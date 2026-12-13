@@ -1,5 +1,5 @@
 import type { Space } from '@damdipedia/shared';
-import { Plus, Settings } from 'lucide-react';
+import { BookOpen, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot, TypeIcon } from '@/components/common';
@@ -45,6 +45,12 @@ function SpaceView({ space }: { space: Space }) {
           {space.description && <p className="text-muted-foreground">{space.description}</p>}
         </div>
         <MoreMenu>
+          <DropdownMenuItem asChild>
+            <Link to={`/journal?espace=${space.id}`}>
+              <BookOpen aria-hidden="true" />
+              {spacesText.sessions}
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to={`/espaces/${space.id}/reglages`}>
               <Settings aria-hidden="true" />

@@ -26,7 +26,8 @@ function renderHtml(path: string, auth: AuthState): string {
 describe('screens', () => {
   it.each([
     ['/', 'Salut !'],
-    ['/journal', 'Tes séances'],
+    ['/journal', 'Journal'],
+    ['/a-ranger', 'Ce que tu as raconté'],
     ['/chercher', 'La recherche'],
     ['/reglages', 'Tester l’IA'],
     ['/reglages/types', 'Nouveau type'],

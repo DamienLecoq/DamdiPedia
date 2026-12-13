@@ -1,4 +1,4 @@
-import type { EntryType, FieldDef, Space } from '@damdipedia/shared';
+import type { Capture, EntryType, FieldDef, Space } from '@damdipedia/shared';
 
 /**
  * Everything the screens read and write. Two implementations: Supabase for the app, and an
@@ -22,7 +22,10 @@ export interface Repo {
   listTypeSpaces(): Promise<TypeSpace[]>;
   setSpaceTypes(spaceId: string, typeIds: string[]): Promise<void>;
 
-  /** Entries of a space, outside the trash, most recently changed first. */
+  /**
+   * Entries of a space, outside the trash, most recently changed first. Entries of a system type
+   * (sessions…) have their own screens and are left out.
+   */
   listSpaceEntries(spaceId: string): Promise<EntrySummary[]>;
   getEntry(id: string): Promise<EntryDetail | null>;
   /** Also proposes the type in the entry's spaces. Returns the new entry's id. */
@@ -30,6 +33,40 @@ export interface Repo {
   updateEntry(id: string, patch: EntryPatch): Promise<void>;
   setEntrySpaces(id: string, spaceIds: string[]): Promise<void>;
   trashEntry(id: string): Promise<void>;
+
+  /** Captures not filed yet ("À ranger", spec 6.1), most recent first. */
+  listPendingCaptures(): Promise<Capture[]>;
+  /** Saves what the user typed before anything else: it is never lost. */
+  createCapture(text: string): Promise<Capture>;
+  /** Changes the text of a capture not filed yet. Fails with `not_found` once it is filed. */
+  updateCaptureText(id: string, text: string): Promise<Capture>;
+  /** Takes a capture out of "À ranger" without filing it. Its text is kept. */
+  discardCapture(id: string): Promise<void>;
+  /**
+   * Files a capture by hand: it becomes a session of the space, on the given day, with the text
+   * as content. Fails with `capture_filed` if it is already filed. Returns the session's id.
+   */
+  fileCaptureAsSession(id: string, input: FileCaptureInput): Promise<string>;
+  /** Undoes the filing: the session goes and the capture waits in "À ranger" again. */
+  unfileCapture(id: string): Promise<void>;
+  /** Sessions outside the trash, the most recent day first. */
+  listSessions(): Promise<SessionSummary[]>;
+}
+
+export interface FileCaptureInput {
+  spaceId: string;
+  /** The user's day, YYYY-MM-DD. */
+  date: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  /** YYYY-MM-DD, or null for a session whose date was cleared. */
+  date: string | null;
+  duration_min: number | null;
+  content_text: string;
+  space_ids: string[];
+  created_at: string;
 }
 
 export interface SpaceInput {
@@ -92,6 +129,7 @@ export type RepoErrorCode =
   | 'needs_a_space'
   | 'space_not_empty'
   | 'type_in_use'
+  | 'capture_filed'
   | 'invalid'
   | 'unknown';
 
@@ -107,4 +145,31 @@ export class RepoError extends Error {
 
 export function repoErrorCode(error: unknown): RepoErrorCode {
   return error instanceof RepoError ? error.code : 'unknown';
+}
+
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A session as the journal lists it, from its stored fields (spec 10.2: date, duration_min). */
+export function sessionSummary(row: {
+  id: string;
+  fields: Record<string, unknown>;
+  content_text: string;
+  space_ids: string[];
+  created_at: string;
+}): SessionSummary {
+  const { date, duration_min } = row.fields;
+  return {
+    id: row.id,
+    date: typeof date === 'string' && DAY_PATTERN.test(date) ? date : null,
+    duration_min:
+      typeof duration_min === 'number' && Number.isFinite(duration_min) ? duration_min : null,
+    content_text: row.content_text,
+    space_ids: row.space_ids,
+    created_at: row.created_at,
+  };
+}
+
+/** The most recent day first; within a day, the session told last first. */
+export function bySessionDate(a: SessionSummary, b: SessionSummary): number {
+  return (b.date ?? '').localeCompare(a.date ?? '') || b.created_at.localeCompare(a.created_at);
 }

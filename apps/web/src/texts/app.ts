@@ -13,12 +13,15 @@ export const navText = {
 
 export const todayText = {
   greeting: 'Salut !',
-  placeholder: 'Ici viendront une idée pour la suite et la zone « Qu’as-tu fait ? ».',
 } as const;
 
 export const journalText = {
   title: 'Journal',
-  empty: 'Tes séances et tes entraînements apparaîtront ici.',
+  empty: 'Tes séances apparaîtront ici. Raconte la première sur « Aujourd’hui ».',
+  filter: 'Espace',
+  allSpaces: 'Tous les espaces',
+  emptyFiltered: 'Aucune séance dans cet espace pour l’instant.',
+  noDate: 'Sans date',
 } as const;
 
 export const searchText = {

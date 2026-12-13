@@ -79,6 +79,24 @@ describe.skipIf(!configured)('supabase repo, two accounts', () => {
       await codeOf(repo.setSpaceTypes(space.id, [type.id]));
       expect(await repo.listTypeSpaces()).toEqual([]);
 
+      const capture = await owner.repo.createCapture('Séance de 45 min.');
+      expect(await repo.listPendingCaptures()).toEqual([]);
+      expect(await repo.listSessions()).toEqual([]);
+      expect(await codeOf(repo.updateCaptureText(capture.id, 'Pris'))).toBe('not_found');
+      expect(await codeOf(repo.discardCapture(capture.id))).toBe('not_found');
+      expect(
+        await codeOf(
+          repo.fileCaptureAsSession(capture.id, { spaceId: space.id, date: '2026-12-13' }),
+        ),
+      ).toBe('not_found');
+      const own = await repo.createCapture('Kana');
+      expect(
+        await codeOf(repo.fileCaptureAsSession(own.id, { spaceId: space.id, date: '2026-12-13' })),
+      ).toBe('invalid');
+      expect(await owner.repo.listPendingCaptures()).toMatchObject([
+        { id: capture.id, raw_text: 'Séance de 45 min.', status: 'new' },
+      ]);
+
       expect(await owner.repo.getEntry(id)).toMatchObject({ title: '', space_ids: [space.id] });
       expect(await owner.repo.listTypeSpaces()).toEqual([{ type_id: type.id, space_id: space.id }]);
     } finally {

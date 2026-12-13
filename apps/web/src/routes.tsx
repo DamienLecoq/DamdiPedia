@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './components/AppLayout';
 import { EntryPage } from './pages/EntryPage';
+import { InboxPage } from './pages/InboxPage';
 import { JournalPage } from './pages/JournalPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -23,6 +24,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <TodayPage /> },
           { path: 'journal', element: <JournalPage /> },
+          { path: 'a-ranger', element: <InboxPage /> },
           { path: 'chercher', element: <SearchPage /> },
           { path: 'espaces/:spaceId', element: <SpacePage /> },
           { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },

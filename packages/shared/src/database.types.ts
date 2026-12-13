@@ -3,6 +3,54 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      captures: {
+        Row: {
+          attachments: NonNullable<Json>;
+          created_at: string;
+          id: string;
+          mode: string;
+          origin: string;
+          owner_id: string;
+          raw_text: string;
+          session_entry_id: string | null;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attachments?: NonNullable<Json>;
+          created_at?: string;
+          id?: string;
+          mode?: string;
+          origin?: string;
+          owner_id?: string;
+          raw_text: string;
+          session_entry_id?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          attachments?: NonNullable<Json>;
+          created_at?: string;
+          id?: string;
+          mode?: string;
+          origin?: string;
+          owner_id?: string;
+          raw_text?: string;
+          session_entry_id?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'captures_session_entry_id_owner_id_fkey';
+            columns: ['session_entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       entries: {
         Row: {
           content: Json | null;
@@ -525,7 +573,12 @@ export type Database = {
         Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
         Returns: string;
       };
+      file_capture_as_session: {
+        Args: { p_capture_id: string; p_date: string; p_space_id: string };
+        Returns: string;
+      };
       set_entry_spaces: { Args: { p_entry_id: string; p_space_ids: string[] }; Returns: undefined };
+      unfile_capture: { Args: { p_capture_id: string }; Returns: undefined };
     };
     Enums: {
       [_ in never]: never;

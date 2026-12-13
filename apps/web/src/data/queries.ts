@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '../services';
-import type { NewEntry, SpaceInput, SpacePatch, TypeInput } from './repo';
+import {
+  repoErrorCode,
+  type FileCaptureInput,
+  type NewEntry,
+  type Repo,
+  type SpaceInput,
+  type SpacePatch,
+  type TypeInput,
+} from './repo';
 
 export const queryKeys = {
   spaces: ['spaces'] as const,
@@ -9,6 +17,8 @@ export const queryKeys = {
   allSpaceEntries: ['space-entries'] as const,
   spaceEntries: (spaceId: string) => ['space-entries', spaceId] as const,
   entry: (id: string) => ['entry', id] as const,
+  pendingCaptures: ['captures', 'pending'] as const,
+  sessions: ['sessions'] as const,
 };
 
 export function useSpaces() {
@@ -148,6 +158,81 @@ export function useTrashEntry() {
     onSuccess: (_result, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.entry(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries });
+    },
+  });
+}
+
+export function usePendingCaptures() {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.pendingCaptures,
+    queryFn: () => repo.listPendingCaptures(),
+  });
+}
+
+export function useSessions() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.sessions, queryFn: () => repo.listSessions() });
+}
+
+/**
+ * Saves a text as a capture: the one already saved for this text while it is not filed, or a new
+ * one (it was filed or discarded meanwhile, from another screen).
+ */
+async function saveCapture(repo: Repo, id: string | null, text: string) {
+  if (id) {
+    try {
+      return await repo.updateCaptureText(id, text);
+    } catch (error) {
+      if (repoErrorCode(error) !== 'not_found') throw error;
+    }
+  }
+  return repo.createCapture(text);
+}
+
+export function useSaveCapture() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, text }: { id: string | null; text: string }) => saveCapture(repo, id, text),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+  });
+}
+
+export function useDiscardCapture() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => repo.discardCapture(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+  });
+}
+
+function refreshCaptures(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+  ]);
+}
+
+export function useFileCapture() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: FileCaptureInput }) =>
+      repo.fileCaptureAsSession(id, input),
+    onSuccess: () => refreshCaptures(queryClient),
+  });
+}
+
+export function useUnfileCapture() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; sessionId: string }) => repo.unfileCapture(id),
+    onSuccess: (_result, { sessionId }) => {
+      queryClient.removeQueries({ queryKey: queryKeys.entry(sessionId) });
+      return refreshCaptures(queryClient);
     },
   });
 }

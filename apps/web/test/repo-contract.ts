@@ -1,4 +1,4 @@
-import type { FieldDef } from '@damdipedia/shared';
+import { textToDoc, type FieldDef } from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
 
@@ -286,5 +286,111 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
   it('reads a missing or malformed entry id as no entry', async () => {
     expect(await repo.getEntry(MISSING)).toBeNull();
     expect(await repo.getEntry('pas-un-identifiant')).toBeNull();
+  });
+
+  it('keeps a capture as typed, changes it until it is filed, and discards it', async () => {
+    const first = await repo.createCapture('  Séance de 45 min.\n');
+    expect(first).toMatchObject({
+      raw_text: '  Séance de 45 min.\n',
+      status: 'new',
+      mode: 'manual',
+      session_entry_id: null,
+    });
+    const changed = await repo.updateCaptureText(first.id, 'Séance de 50 min.');
+    expect(changed.raw_text).toBe('Séance de 50 min.');
+    expect(await codeOf(repo.createCapture(' \n '))).toBe('invalid');
+
+    const second = await repo.createCapture('Japonais');
+    expect((await repo.listPendingCaptures()).map((capture) => capture.id)).toEqual([
+      second.id,
+      first.id,
+    ]);
+
+    await repo.discardCapture(second.id);
+    expect((await repo.listPendingCaptures()).map((capture) => capture.id)).toEqual([first.id]);
+    expect(await codeOf(repo.discardCapture(second.id))).toBe('not_found');
+    expect(await codeOf(repo.updateCaptureText(second.id, 'Autre'))).toBe('not_found');
+    expect(await codeOf(repo.updateCaptureText(MISSING, 'Autre'))).toBe('not_found');
+    expect(await codeOf(repo.discardCapture(MISSING))).toBe('not_found');
+  });
+
+  it('files a capture as a session of a space, and undoes it', async () => {
+    const guitar = await space('Guitare');
+    const text = '  Séance de 45 min.\r\n\r\nWonderwall en entier.  \n';
+    const capture = await repo.createCapture(text);
+
+    const sessionId = await repo.fileCaptureAsSession(capture.id, {
+      spaceId: guitar.id,
+      date: '2026-12-13',
+    });
+    const sessionType = (await repo.listTypes()).find((item) => item.system_kind === 'session');
+    expect(await repo.getEntry(sessionId)).toMatchObject({
+      type_id: sessionType?.id,
+      title: '',
+      fields: { date: '2026-12-13' },
+      content: textToDoc(text),
+      content_text: 'Séance de 45 min.\nWonderwall en entier.',
+      space_ids: [guitar.id],
+    });
+    expect(await repo.listPendingCaptures()).toEqual([]);
+    const [session] = await repo.listSessions();
+    expect(session).toMatchObject({
+      id: sessionId,
+      date: '2026-12-13',
+      duration_min: null,
+      content_text: 'Séance de 45 min.\nWonderwall en entier.',
+      space_ids: [guitar.id],
+    });
+    // A session is in the journal, not among the space's entries.
+    expect(await repo.listSpaceEntries(guitar.id)).toEqual([]);
+
+    expect(
+      await codeOf(
+        repo.fileCaptureAsSession(capture.id, { spaceId: guitar.id, date: '2026-12-13' }),
+      ),
+    ).toBe('capture_filed');
+    expect(await codeOf(repo.updateCaptureText(capture.id, 'Autre'))).toBe('not_found');
+
+    await repo.unfileCapture(capture.id);
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: capture.id, raw_text: text, status: 'new', session_entry_id: null },
+    ]);
+    expect(await repo.getEntry(sessionId)).toBeNull();
+    expect(await repo.listSessions()).toEqual([]);
+    expect(await codeOf(repo.unfileCapture(capture.id))).toBe('invalid');
+  });
+
+  it('refuses to file a capture in a missing space, or a missing capture', async () => {
+    const guitar = await space('Guitare');
+    const capture = await repo.createCapture('Séance');
+
+    expect(
+      await codeOf(repo.fileCaptureAsSession(capture.id, { spaceId: MISSING, date: '2026-12-13' })),
+    ).toBe('invalid');
+    expect((await repo.listPendingCaptures()).map((item) => item.id)).toEqual([capture.id]);
+    expect(await repo.listSessions()).toEqual([]);
+    expect(
+      await codeOf(repo.fileCaptureAsSession(MISSING, { spaceId: guitar.id, date: '2026-12-13' })),
+    ).toBe('not_found');
+    expect(await codeOf(repo.unfileCapture(MISSING))).toBe('not_found');
+  });
+
+  it('lists sessions by day, the most recent first, with their duration', async () => {
+    const guitar = await space('Guitare');
+    const japanese = await space('Japonais');
+    const file = async (text: string, spaceId: string, date: string) =>
+      repo.fileCaptureAsSession((await repo.createCapture(text)).id, { spaceId, date });
+
+    const older = await file('Accords', guitar.id, '2026-12-12');
+    const kana = await file('Kana', japanese.id, '2026-12-13');
+    const latest = await file('Wonderwall', guitar.id, '2026-12-13');
+    await repo.updateEntry(latest, { fields: { date: '2026-12-13', duration_min: 45 } });
+
+    const sessions = await repo.listSessions();
+    expect(sessions.map((item) => item.id)).toEqual([latest, kana, older]);
+    expect(sessions[0]?.duration_min).toBe(45);
+
+    await repo.trashEntry(kana);
+    expect((await repo.listSessions()).map((item) => item.id)).toEqual([latest, older]);
   });
 }

@@ -1,6 +1,17 @@
-import { entryTypeSchema, type EntryType, type Space, type SystemKind } from '@damdipedia/shared';
 import {
+  docToText,
+  entryTypeSchema,
+  textToDoc,
+  type Capture,
+  type EntryType,
+  type FieldDef,
+  type Space,
+  type SystemKind,
+} from '@damdipedia/shared';
+import {
+  bySessionDate,
   RepoError,
+  sessionSummary,
   type EntryDetail,
   type EntrySummary,
   type Repo,
@@ -13,13 +24,22 @@ interface StoredEntry extends Omit<EntryDetail, 'space_ids'> {
   space_ids: Set<string>;
 }
 
-const SYSTEM_TYPES: [SystemKind, string, string][] = [
-  ['session', 'Séance', 'notebook-pen'],
-  ['skill', 'Compétence', 'sprout'],
-  ['goal', 'Objectif', 'flag'],
-  ['source', 'Source', 'file-text'],
-  ['training', 'Entraînement', 'dumbbell'],
+// The fields the screens rely on, as the database gives them at sign-up (spec 10.2).
+const SESSION_FIELDS: FieldDef[] = [
+  { key: 'date', label: 'Date', kind: 'date', required: true },
+  { key: 'duration_min', label: 'Durée', kind: 'number', unit: 'min', min: 0 },
 ];
+
+const SYSTEM_TYPES: [SystemKind, string, string, FieldDef[]][] = [
+  ['session', 'Séance', 'notebook-pen', SESSION_FIELDS],
+  ['skill', 'Compétence', 'sprout', []],
+  ['goal', 'Objectif', 'flag', []],
+  ['source', 'Source', 'file-text', []],
+  ['training', 'Entraînement', 'dumbbell', []],
+];
+
+/** Captures waiting in "À ranger". */
+const PENDING: readonly Capture['status'][] = ['new', 'proposed'];
 
 /**
  * Same behaviour as the database, without a network: the screen tests run on it. Every timestamp
@@ -30,6 +50,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Repo 
   const types = new Map<string, EntryType>();
   const typeSpaces = new Map<string, TypeSpace>();
   const entries = new Map<string, StoredEntry>();
+  const captures = new Map<string, Capture>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
 
   /** One tick, like a request: screens see the same order of events as with the database. */
@@ -68,13 +89,29 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Repo 
     return clone({ ...entry, space_ids: [...entry.space_ids] });
   }
 
+  function isSystemEntry(entry: StoredEntry): boolean {
+    return (types.get(entry.type_id)?.system_kind ?? null) !== null;
+  }
+
+  function sessionType(): EntryType {
+    const type = [...types.values()].find((candidate) => candidate.system_kind === 'session');
+    if (!type) throw new RepoError('not_found', 'session type');
+    return type;
+  }
+
+  function pendingCapture(id: string): Capture {
+    const capture = found(captures.get(id));
+    if (!PENDING.includes(capture.status)) throw new RepoError('not_found');
+    return capture;
+  }
+
   /** Read through the same schema as the database rows. */
   function readType(type: EntryType): EntryType {
     return entryTypeSchema.parse(clone(type));
   }
 
   if (options.systemTypes) {
-    for (const [kind, name, icon] of SYSTEM_TYPES) {
+    for (const [kind, name, icon, fields] of SYSTEM_TYPES) {
       const id = crypto.randomUUID();
       const at = now();
       types.set(id, {
@@ -83,7 +120,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Repo 
         icon,
         color: null,
         system_kind: kind,
-        fields: [],
+        fields: clone(fields),
         display: {},
         created_at: at,
         updated_at: at,
@@ -206,7 +243,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Repo 
     async listSpaceEntries(spaceId) {
       await settle();
       const list: EntrySummary[] = [...entries.values()]
-        .filter((entry) => entry.deleted_at === null && entry.space_ids.has(spaceId))
+        .filter(
+          (entry) =>
+            entry.deleted_at === null && entry.space_ids.has(spaceId) && !isSystemEntry(entry),
+        )
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .map(({ id, type_id, title, updated_at }) => ({ id, type_id, title, updated_at }));
       return list;
@@ -259,6 +299,94 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Repo 
       const entry = found(entries.get(id));
       entry.deleted_at = now();
       entry.updated_at = entry.deleted_at;
+    },
+
+    async listPendingCaptures() {
+      await settle();
+      return clone(
+        [...captures.values()]
+          .filter((capture) => PENDING.includes(capture.status))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      );
+    },
+
+    async createCapture(text) {
+      await settle();
+      if (text.trim() === '') throw new RepoError('invalid', 'empty capture');
+      const at = now();
+      const capture: Capture = {
+        id: crypto.randomUUID(),
+        raw_text: text,
+        mode: 'manual',
+        status: 'new',
+        session_entry_id: null,
+        created_at: at,
+        updated_at: at,
+      };
+      captures.set(capture.id, capture);
+      return clone(capture);
+    },
+
+    async updateCaptureText(id, text) {
+      await settle();
+      if (text.trim() === '') throw new RepoError('invalid', 'empty capture');
+      const capture = pendingCapture(id);
+      Object.assign(capture, { raw_text: text, updated_at: now() });
+      return clone(capture);
+    },
+
+    async discardCapture(id) {
+      await settle();
+      const capture = pendingCapture(id);
+      Object.assign(capture, { status: 'discarded', updated_at: now() });
+    },
+
+    async fileCaptureAsSession(id, { spaceId, date }) {
+      await settle();
+      const capture = found(captures.get(id));
+      if (!PENDING.includes(capture.status)) throw new RepoError('capture_filed');
+      if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
+      const content = textToDoc(capture.raw_text);
+      const at = now();
+      const session: StoredEntry = {
+        id: crypto.randomUUID(),
+        type_id: sessionType().id,
+        title: '',
+        fields: { date },
+        content,
+        content_text: docToText(content),
+        deleted_at: null,
+        created_at: at,
+        updated_at: at,
+        space_ids: new Set([spaceId]),
+      };
+      entries.set(session.id, session);
+      Object.assign(capture, {
+        status: 'done',
+        mode: 'manual',
+        session_entry_id: session.id,
+        updated_at: at,
+      });
+      return session.id;
+    },
+
+    async unfileCapture(id) {
+      await settle();
+      const capture = found(captures.get(id));
+      if (capture.status !== 'done') throw new RepoError('invalid', 'capture not filed');
+      if (capture.session_entry_id) entries.delete(capture.session_entry_id);
+      Object.assign(capture, { status: 'new', session_entry_id: null, updated_at: now() });
+    },
+
+    async listSessions() {
+      await settle();
+      return [...entries.values()]
+        .filter(
+          (entry) =>
+            types.get(entry.type_id)?.system_kind === 'session' && entry.deleted_at === null,
+        )
+        .map((entry) => sessionSummary({ ...clone(entry), space_ids: [...entry.space_ids] }))
+        .sort(bySessionDate);
     },
   };
 }

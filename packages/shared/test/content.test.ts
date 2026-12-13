@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docToText } from '../src/content';
+import { docToText, textToDoc } from '../src/content';
 
 const paragraph = (...text: string[]) => ({
   type: 'paragraph',
@@ -80,5 +80,20 @@ describe('docToText', () => {
     expect(docToText(null)).toBe('');
     expect(docToText('texte')).toBe('');
     expect(docToText({ type: 'doc', content: [null, 3, paragraph('ok')] })).toBe('ok');
+  });
+});
+
+describe('textToDoc', () => {
+  it('makes one paragraph per non-empty line, as the database files a capture', () => {
+    const doc = textToDoc('  Séance de 45 min.\r\n\r\nWonderwall en entier.  \n');
+    expect(doc).toEqual({
+      type: 'doc',
+      content: [paragraph('Séance de 45 min.'), paragraph('Wonderwall en entier.')],
+    });
+    expect(docToText(doc)).toBe('Séance de 45 min.\nWonderwall en entier.');
+  });
+
+  it('gives an empty document for blank text', () => {
+    expect(textToDoc(' \n\t\n')).toEqual({ type: 'doc', content: [] });
   });
 });

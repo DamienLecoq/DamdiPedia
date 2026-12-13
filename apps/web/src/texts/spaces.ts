@@ -14,6 +14,7 @@ export const spacesText = {
   newEntry: 'Nouvelle fiche',
   entries: 'Fiches',
   noEntries: 'Aucune fiche ici pour l’instant. Crée la première avec « Nouvelle fiche ».',
+  sessions: 'Séances',
   settings: 'Réglages de l’espace',
   archived: 'Archivé',
   notFound: 'Cet espace n’existe pas, ou plus.',

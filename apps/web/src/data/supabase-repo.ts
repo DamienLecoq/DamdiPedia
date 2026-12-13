@@ -1,4 +1,5 @@
 import {
+  captureSchema,
   entryTypeSchema,
   spaceSchema,
   type Database,
@@ -7,7 +8,9 @@ import {
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  bySessionDate,
   RepoError,
+  sessionSummary,
   type EntryDetail,
   type EntryPatch,
   type Repo,
@@ -23,6 +26,9 @@ const SPACE_COLUMNS =
 const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, deleted_at, created_at, updated_at';
+const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
+/** Statuses of the captures that wait in "À ranger". */
+const PENDING = ['new', 'proposed'];
 
 interface DbError {
   code?: string;
@@ -34,6 +40,8 @@ type CodeOverrides = Partial<Record<string, RepoErrorCode>>;
 
 const DB_CODES: Record<string, RepoErrorCode> = {
   needs_a_space: 'needs_a_space',
+  capture_filed: 'capture_filed',
+  capture_not_filed: 'invalid',
   '23514': 'invalid',
   '23503': 'invalid',
   '23505': 'invalid',
@@ -42,12 +50,15 @@ const DB_CODES: Record<string, RepoErrorCode> = {
   PGRST116: 'not_found',
 };
 
+/** Hints of the check_violations raised on purpose by the functions and triggers of the base. */
+const RULE_HINTS = new Set(['needs_a_space', 'capture_filed', 'capture_not_filed']);
+
 /**
- * The code of a database error: its SQLSTATE, or `needs_a_space` for the check_violation that the
- * entry functions raise (with that hint), unlike the CHECK constraints of the tables.
+ * The code of a database error: its SQLSTATE, or the hint of a check_violation raised on purpose
+ * (`needs_a_space`…), unlike the CHECK constraints of the tables.
  */
 function dbCode(error: DbError): string {
-  if (error.code === '23514' && error.hint === 'needs_a_space') return 'needs_a_space';
+  if (error.code === '23514' && error.hint && RULE_HINTS.has(error.hint)) return error.hint;
   return error.code ?? '';
 }
 
@@ -196,8 +207,11 @@ export function createSupabaseRepo(supabase: Client): Repo {
       const rows = data(
         await supabase
           .from('entries')
-          .select('id, type_id, title, updated_at, entry_spaces!inner(space_id)')
+          .select(
+            'id, type_id, title, updated_at, entry_spaces!inner(space_id), entry_types!inner(system_kind)',
+          )
           .eq('entry_spaces.space_id', spaceId)
+          .is('entry_types.system_kind', null)
           .is('deleted_at', null)
           .order('updated_at', { ascending: false }),
       );
@@ -256,6 +270,87 @@ export function createSupabaseRepo(supabase: Client): Repo {
             .select('id'),
         ),
       );
+    },
+
+    async listPendingCaptures() {
+      const rows = data(
+        await supabase
+          .from('captures')
+          .select(CAPTURE_COLUMNS)
+          .in('status', PENDING)
+          .order('created_at', { ascending: false }),
+      );
+      return rows.map((row) => captureSchema.parse(row));
+    },
+
+    async createCapture(text) {
+      const row = data(
+        await supabase.from('captures').insert({ raw_text: text }).select(CAPTURE_COLUMNS).single(),
+      );
+      return captureSchema.parse(row);
+    },
+
+    async updateCaptureText(id, text) {
+      const rows = data(
+        await supabase
+          .from('captures')
+          .update({ raw_text: text })
+          .eq('id', id)
+          .in('status', PENDING)
+          .select(CAPTURE_COLUMNS),
+      );
+      found(rows);
+      return captureSchema.parse(rows[0]);
+    },
+
+    async discardCapture(id) {
+      found(
+        data(
+          await supabase
+            .from('captures')
+            .update({ status: 'discarded' })
+            .eq('id', id)
+            .in('status', PENDING)
+            .select('id'),
+        ),
+      );
+    },
+
+    async fileCaptureAsSession(id, { spaceId, date }) {
+      return data(
+        await supabase.rpc('file_capture_as_session', {
+          p_capture_id: id,
+          p_space_id: spaceId,
+          p_date: date,
+        }),
+      );
+    },
+
+    async unfileCapture(id) {
+      ok(await supabase.rpc('unfile_capture', { p_capture_id: id }));
+    },
+
+    async listSessions() {
+      const rows = data(
+        await supabase
+          .from('entries')
+          .select(
+            'id, fields, content_text, created_at, entry_spaces(space_id), entry_types!inner(system_kind)',
+          )
+          .eq('entry_types.system_kind', 'session')
+          .is('deleted_at', null),
+      );
+      return rows
+        .map((row) =>
+          sessionSummary({
+            id: row.id,
+            fields: readFields(row.fields),
+            content_text: row.content_text,
+            space_ids: row.entry_spaces.map((link) => link.space_id),
+            created_at: row.created_at,
+          }),
+        )
+        .sort(bySessionDate);
     },
   };
 }

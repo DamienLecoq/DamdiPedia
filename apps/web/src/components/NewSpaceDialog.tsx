@@ -1,3 +1,4 @@
+import type { Space } from '@damdipedia/shared';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateSpace, useSpaces } from '@/data/queries';
@@ -22,21 +23,30 @@ import { Input } from './ui/input';
 export function NewSpaceDialog({
   open,
   onOpenChange,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Called with the new space instead of opening it: the person stays where they are. */
+  onCreated?: (space: Space) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         {/* Mounted only while open: the form starts empty every time. */}
-        <NewSpaceForm onDone={() => onOpenChange(false)} />
+        <NewSpaceForm onDone={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewSpaceForm({ onDone }: { onDone: () => void }) {
+function NewSpaceForm({
+  onDone,
+  onCreated,
+}: {
+  onDone: () => void;
+  onCreated: ((space: Space) => void) | undefined;
+}) {
   const navigate = useNavigate();
   const spaces = useSpaces();
   const createSpace = useCreateSpace();
@@ -55,7 +65,8 @@ function NewSpaceForm({ onDone }: { onDone: () => void }) {
         description: description.trim() || null,
       });
       onDone();
-      await navigate(`/espaces/${space.id}`);
+      if (onCreated) onCreated(space);
+      else await navigate(`/espaces/${space.id}`);
     } catch {
       // Shown below from the mutation state.
     }

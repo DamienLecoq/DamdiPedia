@@ -1,6 +1,18 @@
 import { common } from '../texts/common';
 
 const dayMonth = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const longDay = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+const longDayYear = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+const time = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const dayMonthYear = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
   month: 'short',
@@ -11,13 +23,49 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+/** Formats a date the French way: the first of the month is "1er". */
+function format(formatter: Intl.DateTimeFormat, date: Date): string {
+  return formatter
+    .formatToParts(date)
+    .map((part) => (part.type === 'day' && part.value === '1' ? '1er' : part.value))
+    .join('');
+}
+
 /** "aujourd’hui", "hier", "12 déc." or "12 déc. 2025". */
 export function formatDay(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
   if (days === 0) return common.today;
   if (days === 1) return common.yesterday;
-  return date.getFullYear() === now.getFullYear()
-    ? dayMonth.format(date)
-    : dayMonthYear.format(date);
+  return format(date.getFullYear() === now.getFullYear() ? dayMonth : dayMonthYear, date);
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "Dimanche 13 décembre": the heading of "Aujourd’hui". */
+export function formatToday(now: Date = new Date()): string {
+  return capitalize(format(longDay, now));
+}
+
+/** The user's day, YYYY-MM-DD, in their own time zone. */
+export function localDay(date: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "Aujourd’hui", "Hier", "Jeudi 11 décembre" or "Jeudi 11 décembre 2025", from YYYY-MM-DD. */
+export function formatLongDay(day: string, now: Date = new Date()): string {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
+  const value = new Date(year, month - 1, date);
+  const days = Math.round((startOfDay(now) - startOfDay(value)) / 86_400_000);
+  if (days === 0) return capitalize(common.today);
+  if (days === 1) return capitalize(common.yesterday);
+  return capitalize(format(year === now.getFullYear() ? longDay : longDayYear, value));
+}
+
+/** "aujourd’hui à 14:32", "hier à 09:05" or "12 déc. à 18:00". */
+export function formatMoment(iso: string, now: Date = new Date()): string {
+  return `${formatDay(iso, now)} à ${time.format(new Date(iso))}`;
 }

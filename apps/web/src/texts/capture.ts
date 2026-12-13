@@ -1,0 +1,35 @@
+export const captureText = {
+  title: 'Qu’as-tu fait ?',
+  label: 'Récit de ta séance',
+  placeholder: 'Raconte ta séance avec tes mots…',
+  shortcut: 'N',
+  shortcutHint: 'Touche N : raconter depuis n’importe quel écran',
+  file: 'Ranger',
+  saving: 'Enregistrement…',
+  whereTitle: 'Où ranger ta séance ?',
+  space: 'Espace',
+  save: 'Enregistrer',
+  back: 'Retour',
+  noSpace:
+    'Tes séances se rangent dans des espaces, un par activité : Guitare, Japonais… Crée le premier, ton texte t’attend.',
+  createSpace: 'Créer un espace',
+  doneTitle: 'C’est rangé !',
+  doneBefore: 'Ta séance est dans le ',
+  doneLink: (space: string) => `journal de ${space}`,
+  doneAfter: ', avec ton texte. Tu pourras la compléter plus tard.',
+  another: 'Raconter autre chose',
+  finish: 'Terminé',
+  undo: 'Annuler',
+  pending: (count: number) => (count === 1 ? '1 récit à ranger' : `${count} récits à ranger`),
+} as const;
+
+export const inboxText = {
+  title: 'À ranger',
+  intro: 'Ce que tu as raconté sans le ranger. Rien n’est perdu.',
+  empty: 'Tout est rangé.',
+  told: (when: string) => `Raconté ${when}`,
+  file: 'Ranger',
+  discard: 'Jeter',
+  discardTitle: 'Jeter ce récit ?',
+  discardBody: 'Il quitte « À ranger » et ne te sera plus proposé.',
+} as const;

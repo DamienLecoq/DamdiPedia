@@ -7,6 +7,7 @@ const repoErrors: Record<RepoErrorCode, string> = {
   space_not_empty:
     'Des fiches n’ont que cet espace (corbeille comprise). Range-les aussi ailleurs, ou archive l’espace.',
   type_in_use: 'Des fiches utilisent encore ce type (corbeille comprise).',
+  capture_filed: 'Ce récit est déjà rangé.',
   invalid: 'Ces informations ne sont pas valides.',
   unknown: 'Une erreur inattendue est survenue. Réessaie dans un instant.',
 };

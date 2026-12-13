@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { CaptureShortcut } from '@/capture/CaptureShortcut';
 import { Sidebar, TopBar } from './Sidebar';
 
 export function AppLayout() {
@@ -11,6 +12,7 @@ export function AppLayout() {
           <Outlet />
         </div>
       </main>
+      <CaptureShortcut />
     </div>
   );
 }

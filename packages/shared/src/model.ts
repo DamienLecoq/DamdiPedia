@@ -55,3 +55,18 @@ export const entrySchema = z.object({
   updated_at: timestamp,
 });
 export type Entry = z.infer<typeof entrySchema>;
+
+export const CAPTURE_STATUSES = ['new', 'proposed', 'done', 'discarded'] as const;
+export type CaptureStatus = (typeof CAPTURE_STATUSES)[number];
+
+/** What the user told, as typed (spec 6.1). `new` and `proposed` wait in "À ranger". */
+export const captureSchema = z.object({
+  id: z.uuid(),
+  raw_text: z.string(),
+  mode: z.enum(['manual', 'ai']),
+  status: z.enum(CAPTURE_STATUSES),
+  session_entry_id: z.uuid().nullable(),
+  created_at: timestamp,
+  updated_at: timestamp,
+});
+export type Capture = z.infer<typeof captureSchema>;

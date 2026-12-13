@@ -98,3 +98,33 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 
 - **Les écrans sont testés sur un dépôt en mémoire** (`memory-repo.ts`), qui reproduit les règles de la base : pas de réseau, des tests rapides et déterministes.
 - **Une même suite « contrat » tourne sur le dépôt en mémoire et sur le vrai Supabase** (`apps/web/test/repo-contract.ts`). La version Supabase tourne dans le job Database de la CI, contre une pile locale (base, connexion, API REST), avec des comptes créés puis supprimés à chaque test. Les écrans sont donc testés sur le même comportement que l'app en production.
+
+## 2026-12-13 — L'étape 2 commence avant la fin de l'étape 1
+
+- **À la demande de l'utilisateur, l'étape 2 (capture et Bibliothécaire) passe juste après le lot 1 de l'étape 1.** Saisir chaque fiche à la main est trop lourd, et c'est l'étape 2 qui automatise le rangement. Elle se fait en 4 lots :
+  1. la capture, les séances, le Journal et « À ranger », avec un rangement à la main ;
+  2. le Bibliothécaire : propositions de l'IA cochées par défaut, validation, annulation ;
+  3. la création guidée d'un espace ;
+  4. Étoffer, le profil IA et les réglages de l'IA.
+- **Ce que l'étape 2 emprunte à l'étape 1 est construit côté serveur dans son lot 2** : les relations (lot 2 de l'étape 1), la fonction de recherche plein texte (lot 4) et les versions qui rendent les changements annulables (lot 6). Leurs écrans, puis les lots 3, 5, 7 et 8 de l'étape 1 (vues, fichiers, export et sauvegarde hebdomadaire, PWA), viennent ensuite.
+
+## 2026-12-13 — Étape 2, lot 1 : capture, séances, Journal et « À ranger »
+
+### Données
+
+- **Une capture garde le texte tel qu'il a été tapé** (`captures.raw_text`). Elle est créée dès qu'on clique sur « Ranger », avant tout choix : rien n'est perdu si l'on s'arrête là (spec 6.1). Son texte reste modifiable tant qu'elle n'est pas rangée, puis il est figé (trigger, indice `capture_filed`).
+- **Une capture ne se supprime pas : on la jette** (`status = 'discarded'`). Elle quitte « À ranger » mais reste en base. Les droits de suppression sont retirés au rôle `authenticated` : Supabase les accorde par défaut sur chaque nouvelle table.
+- **Ranger à la main crée une séance.** La fonction `file_capture_as_session` crée, en une transaction, une fiche du type système `session` dans l'espace choisi, avec le texte en contenu (un paragraphe par ligne), puis marque la capture comme rangée. La maquette propose aussi « Ranger comme : nouvelle fiche, ajout à une fiche » : ces opérations arrivent avec le Bibliothécaire (lot 2), qui saura les proposer.
+- **Annuler un rangement supprime la séance créée** (`unfile_capture`) et remet la capture dans « À ranger ». Sans historique des versions (prévu au lot 2), c'est la seule façon de revenir à l'état d'avant, et le texte reste dans la capture.
+- **La date d'une séance est un jour (`AAAA-MM-JJ`), le jour local de l'utilisateur**, comme tout champ de genre « date » et comme le type Séance créé à l'étape 0. La spec (10.2) parle d'un `timestamptz`. Mais une séance se raconte au jour près, souvent après coup, et le Journal se lit par jour. L'heure du rangement reste dans `created_at`.
+- **Les séances n'apparaissent pas dans la liste des fiches d'un espace** : elles ont leur propre écran, le Journal. L'élément « Séances » du menu « Plus » de l'espace ouvre le Journal filtré sur cet espace.
+
+### Interface
+
+- **Tant que l'IA ne range pas, le bouton principal s'appelle « Ranger »** et mène à « Où ranger ta séance ? ». Au lot 2, il devient « Ranger avec l'IA », avec « Ranger moi-même » à côté (spec 6.1). Ctrl+Entrée (Cmd+Entrée sur Mac) envoie le texte.
+- **La touche N ouvre la capture depuis n'importe quel écran** (P7, spec 6.1). Sur « Aujourd'hui », elle place le curseur dans la zone. Ailleurs, elle ouvre la même zone dans une fenêtre. Elle ne fait rien pendant la saisie dans un champ, ni quand une fenêtre ou un menu est ouvert. Une touche seule, comme dans Gmail ou GitHub : Ctrl+N est réservé par le navigateur à l'ouverture d'une fenêtre.
+- **Un texte pas encore envoyé reste dans ce navigateur**, pour le compte connecté (`localStorage`). Quitter l'écran ou recharger la page ne le perd pas. Une fois envoyé, il vit dans sa capture : une capture non rangée attend dans « À ranger », et « Aujourd'hui » affiche un lien discret vers cet écran tant qu'il en reste (spec 7).
+- **Sans espace, l'étape « Où ranger » propose d'en créer un sur place.** La fenêtre « Nouvel espace » s'ouvre par-dessus et l'on revient au rangement avec le nouvel espace choisi, au lieu d'être envoyé dans la barre latérale (absente sur téléphone).
+- **L'espace proposé est le dernier utilisé** (mémorisé dans ce navigateur), sinon le premier de la liste.
+- **Les pièces jointes de la capture (photos, fichiers) attendent le lot 5 de l'étape 1** (fichiers et liens) : la colonne `attachments` existe déjà.
+- **Le premier du mois s'écrit « 1er »** (« Mardi 1er décembre ») : le format de date du navigateur écrit « 1 ».

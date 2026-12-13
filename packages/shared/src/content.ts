@@ -43,3 +43,19 @@ export function docToText(doc: unknown): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/**
+ * A document from plain text: one paragraph per non-empty line, without the spaces around it.
+ * The database files a capture the same way (`file_capture_as_session`).
+ */
+export function textToDoc(text: string): DocNode {
+  const lines = text
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^[ \t]+|[ \t]+$/g, ''))
+    .filter((line) => line !== '');
+  return {
+    type: 'doc',
+    content: lines.map((line) => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })),
+  };
+}
