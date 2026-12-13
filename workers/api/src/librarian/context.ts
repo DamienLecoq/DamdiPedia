@@ -71,6 +71,7 @@ La séance (session)
 Les opérations (operations)
 - update_entry : une fiche existante (entry : e1, e2…) dont le texte donne une nouvelle valeur de champ. Mets seulement les champs qui changent. Si le texte parle d'une fiche sans rien y changer, mets-la seulement dans mentions.
 - create_entry : une chose nouvelle à suivre (un morceau, un livre, un exercice…) qui n'est dans aucune des fiches données. Donne-lui une référence new_ref (n1, n2…), un type parmi ceux donnés (de préférence un type de l'espace de la séance), un titre court, les champs que le texte donne, et dans note une phrase de contexte tirée du texte (par exemple « Conseillé par un ami. »), ou null.
+- Statut d'une fiche créée : si son type a un statut, mets celui qui dit où en est la personne d'après le texte. Si elle n'a pas encore commencé (on le lui a conseillé, elle a envie de s'y mettre), c'est le premier, celui du début.
 - Ne fais jamais comme si une fiche existait : ce qui n'est pas dans les fiches données se crée.
 - Ne crée pas de fiche pour ce qui ne se suit pas dans le temps, comme une difficulté du moment ou une impression : cela reste dans le résumé.
 - Champs : seulement les clés données pour le type de la fiche. Pour un choix, écris exactement une des options proposées. Pour un nombre, le nombre seul, sans unité. Pour une date, AAAA-MM-JJ. Pour une case à cocher, oui ou non.
@@ -133,8 +134,9 @@ function describeKind(def: FieldDef): string {
     case 'rating20':
       return 'note sur 20';
     case 'select':
-    case 'status':
       return `un choix parmi ${options}`;
+    case 'status':
+      return `un statut parmi ${options}, du début à la fin`;
     case 'multi_select':
       return `un ou plusieurs choix parmi ${options}, séparés par des virgules`;
     case 'date':

@@ -39,7 +39,7 @@ describe('buildLibrarianPrompt', () => {
     expect(prompt).toContain('- s1 : Guitare\n- s2 : Japonais (Apprendre à lire et parler)');
     expect(prompt).toContain('- t1 : Morceau (espaces : s1)');
     expect(prompt).toContain(
-      '  - statut (« Statut ») : un choix parmi « À apprendre », « En cours », « Appris »',
+      '  - statut (« Statut ») : un statut parmi « À apprendre », « En cours », « Appris », du début à la fin',
     );
     expect(prompt).toContain('  - capo (« Capo ») : nombre, de 0 à 12');
     expect(prompt).toContain('  - bpm (« BPM ») : nombre en bpm');
