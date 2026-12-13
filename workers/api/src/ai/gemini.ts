@@ -7,7 +7,7 @@ import type {
   GenerateTextResult,
 } from '@damdipedia/shared';
 import { z } from 'zod';
-import { AiProviderError, AiQuotaError } from './errors';
+import { AiProviderError, AiQuotaError, TRANSIENT_STATUSES } from './errors';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -40,7 +40,12 @@ export interface GeminiOptions {
   apiKey: string;
   model: string;
   fetch?: typeof fetch;
+  /** The waits, in ms, before each new attempt after a passing failure (503…). */
+  retryDelays?: readonly number[];
 }
+
+/** Two more attempts, 1 then 3 seconds later: Gemini's overloads are usually short. */
+const RETRY_DELAYS: readonly number[] = [1000, 3000];
 
 const geminiErrorSchema = z.object({ error: z.object({ message: z.string() }) });
 
@@ -109,14 +114,19 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
       ...(Object.keys(config).length > 0 ? { generationConfig: config } : {}),
     };
 
-    const response = await doFetch(
-      `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
-        body: JSON.stringify(body),
-      },
-    );
+    const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
+    const init: RequestInit = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
+      body: JSON.stringify(body),
+    };
+    let response = await doFetch(url, init);
+    for (const delay of options.retryDelays ?? RETRY_DELAYS) {
+      if (!TRANSIENT_STATUSES.has(response.status)) break;
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      response = await doFetch(url, init);
+    }
 
     if (response.status === 429) throw new AiQuotaError();
     if (!response.ok) {

@@ -16,3 +16,15 @@ export class AiProviderError extends Error {
     this.status = status;
   }
 }
+
+/** Statuses Google gives for a passing failure (overload, timeout): a new attempt usually works. */
+export const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([500, 503, 504]);
+
+/** A failure that says nothing about the request: the provider was busy, or too slow. */
+export function isTransientAiError(error: unknown): boolean {
+  return (
+    error instanceof AiProviderError &&
+    error.status !== undefined &&
+    TRANSIENT_STATUSES.has(error.status)
+  );
+}

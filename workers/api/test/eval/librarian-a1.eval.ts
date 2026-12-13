@@ -1,6 +1,6 @@
 import { normalizeWords, type ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
-import { AiQuotaError } from '../../src/ai/errors';
+import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { fileCaptureWithAi } from '../../src/librarian/file';
 import { fakeStore, IDS, NOW } from '../fixtures';
@@ -30,6 +30,11 @@ describe.skipIf(apiKey === '' || model === '')('Librarian, capture A1, real Gemi
     } catch (error) {
       if (error instanceof AiQuotaError) {
         console.warn('::notice::Quota Gemini atteint : évaluation du Bibliothécaire sautée.');
+        skip();
+      }
+      // Busy even after the provider's new attempts: this says nothing of the prompt.
+      if (isTransientAiError(error)) {
+        console.warn('::notice::Gemini surchargé : évaluation du Bibliothécaire sautée.');
         skip();
       }
       throw error;

@@ -298,7 +298,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
    | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 101 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 20 pour l'app, 4 pour le Worker `api` |
-   | Librarian evaluation (capture A1, real Gemini) | moins d'une minute | raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. Il renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien ce récit (après un changement du prompt ou du modèle). Quota du jour épuisé : le test est sauté, avec un avertissement |
+   | Librarian evaluation (capture A1, real Gemini) | moins d'une minute | raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. Il renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien ce récit (après un changement du prompt ou du modèle). Quota du jour épuisé ou Gemini surchargé : le test est sauté, avec un avertissement |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
    Dans le job Database, l'étape « Run pgTAP tests » doit afficher « All tests successful. » et « Result: PASS ».

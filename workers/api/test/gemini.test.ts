@@ -1,20 +1,20 @@
 import { librarianAnswerSchema } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AiProviderError, AiQuotaError } from '../src/ai/errors';
+import { AiProviderError, AiQuotaError, isTransientAiError } from '../src/ai/errors';
 import { createGeminiProvider, toGeminiSchema } from '../src/ai/gemini';
 
 const API_KEY = 'gemini-secret-key-value';
 
+function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 function fakeFetch(status: number, body: unknown) {
-  return vi.fn<typeof fetch>(() =>
-    Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    ),
-  );
+  return vi.fn<typeof fetch>(() => Promise.resolve(jsonResponse(status, body)));
 }
 
 describe('createGeminiProvider', () => {
@@ -73,11 +73,57 @@ describe('createGeminiProvider', () => {
       apiKey: API_KEY,
       model: 'gemini-test',
       fetch: fakeFetch(500, { error: { message: 'Internal' } }),
+      retryDelays: [],
     });
     const error = await provider.generateText({ prompt: 'Bonjour' }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AiProviderError);
     expect((error as AiProviderError).status).toBe(500);
     expect((error as AiProviderError).message).not.toContain(API_KEY);
+  });
+
+  it('tries again after a passing failure, then gives up', async () => {
+    const busy = { error: { message: 'This model is currently experiencing high demand.' } };
+    const answer = { candidates: [{ content: { parts: [{ text: 'Oui.' }] } }] };
+    const recovering = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(503, busy))
+      .mockResolvedValueOnce(jsonResponse(200, answer));
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: recovering,
+      retryDelays: [0, 0],
+    });
+    expect((await provider.generateText({ prompt: 'Bonjour' })).text).toBe('Oui.');
+    expect(recovering).toHaveBeenCalledTimes(2);
+
+    const overloaded = fakeFetch(503, busy);
+    const error = await createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: overloaded,
+      retryDelays: [0, 0],
+    })
+      .generateText({ prompt: 'Bonjour' })
+      .catch((e: unknown) => e);
+    expect(isTransientAiError(error)).toBe(true);
+    expect((error as AiProviderError).status).toBe(503);
+    expect(overloaded).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not try a refused call again', async () => {
+    const refused = fakeFetch(400, { error: { message: 'Invalid JSON payload' } });
+    const error = await createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: refused,
+      retryDelays: [0, 0],
+    })
+      .generateText({ prompt: 'Bonjour' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AiProviderError);
+    expect(isTransientAiError(error)).toBe(false);
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an empty answer', async () => {
