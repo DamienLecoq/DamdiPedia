@@ -16,7 +16,7 @@ describe('spaces', () => {
     await user.type(within(dialog).getByLabelText('Nom'), 'Guitare');
     await user.type(within(dialog).getByLabelText(/Une phrase de contexte/), 'Folk, au médiator');
     await user.click(within(dialog).getByRole('radio', { name: 'Bleu' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Créer l’espace' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Commencer vide' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
     expect(screen.getByText('Folk, au médiator')).toBeTruthy();

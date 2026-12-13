@@ -3,9 +3,15 @@ import {
   API_ROUTES,
   apiErrorBodySchema,
   librarianFileResponseSchema,
+  setupProposalSchema,
+  setupQuestionsResponseSchema,
   type AiTestResponse,
   type LibrarianFileRequest,
   type LibrarianFileResponse,
+  type SetupProposal,
+  type SetupProposalRequest,
+  type SetupQuestionsRequest,
+  type SetupQuestionsResponse,
   type WebEnv,
 } from '@damdipedia/shared';
 import { apiErrorsText } from '../texts/errors';
@@ -29,6 +35,10 @@ export interface ApiClient {
    * proposals to review. `spaceHint`: the space used last time, if the text does not say.
    */
   fileWithAi(captureId: string, spaceHint: string | null): Promise<LibrarianFileResponse>;
+  /** Guided space creation (spec 6.2): the questions about a new space. */
+  setupQuestions(request: SetupQuestionsRequest): Promise<SetupQuestionsResponse>;
+  /** Guided space creation: the types proposed from the answers. Nothing is created. */
+  setupProposal(request: SetupProposalRequest): Promise<SetupProposal>;
 }
 
 /** Calls the `api` Worker with the user's Supabase access token. */
@@ -73,6 +83,14 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
         space_hint: spaceHint,
       };
       return librarianFileResponseSchema.parse(await post(API_ROUTES.librarianFile, request));
+    },
+
+    async setupQuestions(request) {
+      return setupQuestionsResponseSchema.parse(await post(API_ROUTES.setupQuestions, request));
+    },
+
+    async setupProposal(request) {
+      return setupProposalSchema.parse(await post(API_ROUTES.setupProposal, request));
     },
   };
 }

@@ -1,10 +1,11 @@
-import type { ProposalEdit } from '@damdipedia/shared';
+import type { ProposalEdit, SetupProposalRequest, SetupQuestionsRequest } from '@damdipedia/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '../services';
 import {
   repoErrorCode,
   type FileCaptureInput,
   type NewEntry,
+  type NewSpaceWithTypes,
   type Repo,
   type SpaceInput,
   type SpacePatch,
@@ -57,6 +58,21 @@ export function useCreateSpace() {
   return useMutation({
     mutationFn: (input: SpaceInput) => repo.createSpace(input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
+  });
+}
+
+/** Guided creation: the space and its types appear together. */
+export function useCreateSpaceWithTypes() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewSpaceWithTypes) => repo.createSpaceWithTypes(input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.types }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
+      ]),
   });
 }
 
@@ -270,6 +286,21 @@ export function useFileWithAi() {
         refreshCaptures(queryClient),
         queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
       ]),
+  });
+}
+
+/** Guided space creation: nothing is stored until the user validates. */
+export function useSetupQuestions() {
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (request: SetupQuestionsRequest) => api.setupQuestions(request),
+  });
+}
+
+export function useSetupProposal() {
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (request: SetupProposalRequest) => api.setupProposal(request),
   });
 }
 

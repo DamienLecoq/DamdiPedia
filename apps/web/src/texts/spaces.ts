@@ -8,7 +8,6 @@ export const spacesText = {
   color: 'Couleur',
   description: 'Une phrase de contexte',
   descriptionPlaceholder: 'Ce que tu fais dans cet espace',
-  create: 'Créer l’espace',
   creating: 'Création…',
 
   newEntry: 'Nouvelle fiche',
@@ -37,6 +36,63 @@ export const spacesText = {
   deleteConfirmTitle: (name: string) => `Supprimer l’espace « ${name} » ?`,
   deleteConfirmBody: 'L’espace et ses réglages disparaissent. Aucune fiche n’est supprimée.',
   deleteConfirm: 'Supprimer',
+} as const;
+
+/** Guided creation of a space (spec 6.2). */
+export const spaceSetupText = {
+  withAi: 'Continuer avec l’IA',
+  empty: 'Commencer vide',
+  startHint:
+    'L’IA te pose quelques questions, puis propose les types de fiches de cet espace. Rien n’est créé avant que tu valides.',
+
+  askingTitle: 'Questions en préparation…',
+  asking: 'L’IA prépare quelques questions sur ton espace. Cela prend quelques secondes.',
+  questionCount: (index: number, total: number) => `Question ${index} sur ${total}`,
+  answer: 'Ta réponse',
+  answerHint: 'Entrée pour continuer, Maj + Entrée pour aller à la ligne.',
+  examples: 'Exemples à ajouter à ta réponse',
+  next: 'Suivant',
+  seeProposal: 'Voir la proposition',
+  dontKnow: 'Je ne sais pas',
+  stop: 'Arrêter les questions',
+
+  proposingTitle: 'Proposition en préparation…',
+  proposing:
+    'L’IA choisit les types de fiches et leurs champs d’après tes réponses. Cela prend quelques secondes.',
+  failedTitle: 'L’IA n’a pas abouti',
+  retry: 'Réessayer',
+
+  reviewTitle: 'Vérifie avant de créer',
+  reviewIntro:
+    'Décoche ce que tu ne veux pas. Tu pourras tout changer plus tard dans « Types de fiches ».',
+  space: (name: string) => `L’espace « ${name} » sera créé.`,
+  nothing:
+    'L’IA n’a rien trouvé à proposer. Commence vide : tu ajouteras tes types de fiches plus tard.',
+  createType: (name: string) => `Créer le type « ${name} »`,
+  reuseType: (name: string) => `Utiliser aussi ton type « ${name} »`,
+  noField: 'Sans champ : le titre et le contenu seulement.',
+  typeName: 'Nom du type',
+  fields: 'Champs',
+  keepField: (label: string) => `Garder le champ « ${label} »`,
+  fieldLabel: 'Nom du champ',
+  fieldList: (labels: readonly string[]) => `Champs : ${labels.join(', ')}`,
+  between: (min: string, max: string) => `de ${min} à ${max}`,
+  atLeast: (min: string) => `${min} au moins`,
+  atMost: (max: string) => `${max} au plus`,
+  validateAll: 'Tout valider',
+  validateSome: (count: number) => `Valider (${count})`,
+  creating: 'Création…',
+  fixFirst: 'Un nom manque ou se répète : corrige-le, ou décoche sa ligne.',
+} as const;
+
+/** What went wrong with the AI during a guided creation, by code of the `api` Worker. */
+export const spaceSetupErrors = {
+  ai_quota:
+    'Quota IA du jour atteint (retour vers 9 h). Commence vide : tu ajouteras tes types de fiches plus tard.',
+  rate_limited: 'Trop de demandes à la suite. Réessaie dans une minute, ou commence vide.',
+  ai_error: 'L’IA a mal répondu. Réessaie, ou commence vide.',
+  network: 'Le serveur ne répond pas. Vérifie ta connexion, puis réessaie, ou commence vide.',
+  other: 'L’IA n’a pas pu t’aider cette fois. Réessaie, ou commence vide.',
 } as const;
 
 export const spaceColorLabels: Record<SpaceColor, string> = {

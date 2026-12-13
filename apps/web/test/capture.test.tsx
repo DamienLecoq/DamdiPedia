@@ -136,7 +136,7 @@ describe('telling a session', () => {
     await user.click(screen.getByRole('button', { name: 'Créer un espace' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Nouvel espace' }));
     await user.type(dialog.getByLabelText('Nom'), 'Guitare');
-    await user.click(dialog.getByRole('button', { name: 'Créer l’espace' }));
+    await user.click(dialog.getByRole('button', { name: 'Commencer vide' }));
 
     // Back to the text, with the new space chosen.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

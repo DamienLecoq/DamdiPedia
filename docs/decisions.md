@@ -171,3 +171,39 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 
 - **Réécrire le contenu d'une fiche** (`rewrite_entry`) : au lot 4, avec Étoffer.
 - **Compétences, preuves et niveaux** : à l'étape 3.
+
+## 2026-12-13 — Étape 2, lot 3 : création guidée d'un espace
+
+### Déroulé
+
+- **« Nouvel espace » demande un nom et, au choix, une phrase de contexte** (spec 6.2). « Continuer avec l'IA » est le bouton principal. « Commencer vide » crée l'espace seul, comme avant, et reste possible à chaque étape.
+- **L'IA pose de 3 à 6 questions, une à la fois, les plus utiles d'abord**, chacune avec 2 à 4 exemples. Un exemple cliqué s'ajoute à la réponse. « Je ne sais pas » passe la question. « Arrêter les questions » demande la proposition tout de suite, avec les réponses déjà données. Entrée passe à la suite, Maj+Entrée va à la ligne.
+- **Deux appels à l'IA par espace** : un pour les questions, un pour la proposition (`POST /space-setup/questions`, `POST /space-setup/proposal`). Les questions ne s'adaptent donc pas aux réponses précédentes : un appel par question userait trop vite le quota gratuit.
+- **Les questions portent sur ce que ce lot sait proposer** : ce qu'on suit, ce qu'on garde, les statuts et les notes, les liens. Pas de rappels, d'objectifs ou de planning, et rien sur les séances, que le journal suit déjà.
+- **Rien n'est enregistré avant la validation.** Les questions et la proposition ne sont pas gardées : fermer le dialogue les perd. Un clic à côté ne le ferme donc pas. La croix et Échap le ferment.
+
+### Proposition
+
+- **L'IA propose de 1 à 5 types (le plus souvent 1 à 3), chacun avec 2 à 8 champs et une raison.** Elle peut aussi proposer de reprendre dans le nouvel espace un type qui existe déjà, désigné par une référence courte (`t1`), comme pour le Bibliothécaire.
+- **Le Worker vérifie la réponse avant de la montrer.** Seuls les genres de champ modifiables passent. Un champ à choix sans choix est écarté. L'unité et les bornes ne restent que sur un nombre, et des bornes inversées sont retirées. Les champs « Titre », « Nom », « Notes », « Contenu » ou « Description » sont écartés : chaque fiche a déjà un titre et un contenu. Au plus 12 champs par type. Un type proposé avec le nom d'un type existant devient une reprise de ce type.
+- **L'icône vient d'une liste fermée de 28 icônes**, la même pour l'app et le Worker (`TYPE_ICON_NAMES`). Une icône inconnue est retirée, et l'icône par défaut s'affiche.
+
+### Vérification et création
+
+- **L'écran « Vérifie avant de créer » reprend celui du Bibliothécaire** : une ligne par type à créer et par type à reprendre, tout coché, et « Détails » pour renommer le type, décocher ou renommer un champ, changer ses choix (avec l'éditeur de choix de l'éditeur de types). Un seul bouton principal : « Tout valider », « Valider (2) », ou « Commencer vide » quand tout est décoché.
+- **Le genre d'un champ ne se change pas ici**, comme dans l'éditeur de types : on décoche le champ, puis on l'ajoute plus tard avec le bon genre.
+- **La validation attend qu'un type ou un champ gardé ait un nom, et que ses choix soient distincts** : les règles de l'éditeur de types. Le problème s'affiche en orange sous le champ et au-dessus du bouton.
+- **Les clés des champs et les valeurs des choix sont refaites à partir des noms finaux** : rien ne les utilise encore.
+- **La création est une seule transaction** (`create_space_with_types`, avec les droits de l'utilisateur) : l'espace, ses nouveaux types, et la proposition dans l'espace des nouveaux types et des types repris (`type_spaces`). Un type d'un autre compte ou un type système est ignoré. Les nouveaux types gardent l'ordre de la proposition dans les listes.
+- **Si l'IA échoue** : quota du jour atteint, « Commencer vide » passe en premier ; autre erreur, « Réessayer » puis « Commencer vide ». Une proposition vide le dit et propose de commencer vide.
+
+### Suivi et tests
+
+- **Chaque appel laisse une ligne dans `ai_usage`** (`space_questions`, `space_proposal`), y compris un appel qui échoue ou une réponse illisible.
+- **Une deuxième évaluation sur le vrai Gemini tourne à chaque push sur `main`** (`npm run eval:setup`) : un espace « Jeux vidéo » dont les réponses décrivent le type Jeu de la spec (annexe A4). Attendu : 3 à 6 questions, puis un type « Jeu » avec un statut d'au moins 3 étapes (dont « fini » et « abandonné »), une note sur 20, une date et une case à cocher, sans reprendre « Morceau » ni « Leçon ». Le job `librarian-eval` devient `ai-eval` (« AI evaluations »), avec une étape par évaluation : la seconde tourne même si la première échoue. Trois appels par push, sur le quota gratuit ; il ne bloque toujours pas le déploiement.
+- **Les écrans sont testés avec un Worker simulé**, la suite « contrat » vérifie `createSpaceWithTypes` sur le dépôt en mémoire et sur Supabase, et des tests pgTAP vérifient la fonction : tout ou rien, ordre des types, types d'un autre compte ignorés.
+
+### Reporté
+
+- **Vues, compétences, formats d'entraînement et widgets** (spec 6.2, point 3) : l'IA les proposera quand ils existeront (étape 1 pour les vues, 3 pour les compétences, 5 pour les entraînements et les widgets).
+- **Le Bibliothécaire qui propose d'ajouter un champ manquant** (spec 6.2, point 5) : au lot 4.

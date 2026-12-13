@@ -8,6 +8,7 @@ export const common = {
   cancel: 'Annuler',
   close: 'Fermer',
   more: 'Plus',
+  details: 'Détails',
   retry: 'Réessayer',
   untitled: 'Sans titre',
   optional: 'facultatif',

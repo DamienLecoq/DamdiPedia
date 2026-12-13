@@ -4,7 +4,7 @@ interface ImportMetaEnv {
   readonly SUPABASE_TEST_URL?: string;
   readonly SUPABASE_TEST_PUBLISHABLE_KEY?: string;
   readonly SUPABASE_TEST_SECRET_KEY?: string;
-  /** Real Gemini, for `npm run eval:librarian` only. */
+  /** Real Gemini, for the evaluations only (`npm run eval:librarian`, `npm run eval:setup`). */
   readonly GEMINI_API_KEY?: string;
   readonly GEMINI_MODEL?: string;
 }

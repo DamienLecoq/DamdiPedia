@@ -31,7 +31,7 @@ describe('navigation on a phone', () => {
     await user.click(menu.getByRole('button', { name: 'Nouvel espace' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Nouvel espace' }));
     await user.type(dialog.getByLabelText('Nom'), 'Guitare');
-    await user.click(dialog.getByRole('button', { name: 'Créer l’espace' }));
+    await user.click(dialog.getByRole('button', { name: 'Commencer vide' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

@@ -1,3 +1,4 @@
+import { isTypeIconName, type TypeIconName } from '@damdipedia/shared';
 import {
   BookOpen,
   Brain,
@@ -31,10 +32,10 @@ import {
 } from 'lucide-react';
 
 /**
- * Icons a type can take, by lucide name (`entry_types.icon`). A curated list keeps the bundle small
- * and the picker short. The system types use some of them.
+ * Icons a type can take, by lucide name (`entry_types.icon`, the shared `TYPE_ICON_NAMES`). The
+ * system types use some of them.
  */
-export const TYPE_ICONS: Record<string, LucideIcon> = {
+export const TYPE_ICONS: Record<TypeIconName, LucideIcon> = {
   shapes: Shapes,
   'notebook-pen': NotebookPen,
   'book-open': BookOpen,
@@ -68,5 +69,5 @@ export const TYPE_ICONS: Record<string, LucideIcon> = {
 export const DEFAULT_TYPE_ICON = 'shapes';
 
 export function typeIcon(name: string | null): LucideIcon {
-  return (name !== null && TYPE_ICONS[name]) || Shapes;
+  return name !== null && isTypeIconName(name) ? TYPE_ICONS[name] : Shapes;
 }

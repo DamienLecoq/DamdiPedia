@@ -6,12 +6,12 @@ import {
   type FieldValue,
   type ProposalEdit,
 } from '@damdipedia/shared';
-import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { FormField, LoadError, Loading, Problem } from '@/components/common';
+import { LineItem } from '@/components/LineItem';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import {
   useDecideProposals,
@@ -23,7 +23,6 @@ import {
 } from '@/data/queries';
 import { FieldInput } from '@/entry/FieldInput';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { captureText, librarianErrors, librarianText } from '@/texts/capture';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
@@ -169,80 +168,6 @@ export function ThinkingStep({
       <Problem>{message}</Problem>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">{actions}</div>
     </div>
-  );
-}
-
-function LineItem({
-  id,
-  label,
-  detail,
-  checked,
-  onCheckedChange,
-  open,
-  onOpenChange,
-  children,
-}: {
-  id: string;
-  label: string;
-  detail?: string;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children?: ReactNode;
-}) {
-  return (
-    <li
-      className={cn(
-        'flex flex-col gap-3 rounded-xl border-2 p-4',
-        checked ? 'border-border-strong' : 'border-border',
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id={id}
-          className="mt-0.5 size-6"
-          checked={checked}
-          aria-describedby={detail ? `${id}-detail` : undefined}
-          onChange={(event) => onCheckedChange(event.target.checked)}
-        />
-        {/* On a phone, "Détails" goes under the text, which keeps the whole width. */}
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:gap-3">
-          <div className={cn('flex min-w-0 flex-1 flex-col gap-1', !checked && 'opacity-60')}>
-            <label id={`${id}-label`} htmlFor={id} className="font-extrabold">
-              {label}
-            </label>
-            {detail && (
-              <p id={`${id}-detail`} className="text-[15px] text-muted-foreground">
-                {detail}
-              </p>
-            )}
-          </div>
-          {children && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-mb-2 -ml-4 shrink-0 sm:-my-1.5 sm:ml-0"
-              aria-expanded={open}
-              aria-controls={`${id}-more`}
-              aria-describedby={`${id}-label`}
-              onClick={() => onOpenChange(!open)}
-            >
-              {librarianText.details}
-              <ChevronDown
-                aria-hidden="true"
-                className={cn('size-4 transition-transform', open && 'rotate-180')}
-              />
-            </Button>
-          )}
-        </div>
-      </div>
-      {children && open && (
-        <div id={`${id}-more`} className="flex flex-col gap-4 border-t-2 border-border pt-4">
-          {children}
-        </div>
-      )}
-    </li>
   );
 }
 

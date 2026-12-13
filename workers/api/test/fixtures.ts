@@ -1,4 +1,9 @@
-import type { FieldDef, LibrarianAnswer } from '@damdipedia/shared';
+import type {
+  FieldDef,
+  LibrarianAnswer,
+  SetupProposalAnswer,
+  SetupQuestionsAnswer,
+} from '@damdipedia/shared';
 import { vi } from 'vitest';
 import type {
   AiUsageRecord,
@@ -121,6 +126,59 @@ export function a1Answer(overrides: Partial<LibrarianAnswer> = {}): LibrarianAns
         quote: 'Un pote m’a conseillé Hotel California',
       },
     ],
+    ...overrides,
+  };
+}
+
+/** Questions the AI could ask for a new space "Guitare" (spec 6.2). */
+export function setupQuestionsAnswer(): SetupQuestionsAnswer {
+  return {
+    questions: [
+      {
+        question: 'Que veux-tu suivre dans cet espace ?',
+        examples: ['Des morceaux', 'Des exercices de technique', 'De la théorie'],
+      },
+      {
+        question: 'Quelles informations veux-tu garder pour chaque exercice ?',
+        examples: ['Le tempo', 'Une vidéo', 'Mon niveau'],
+      },
+      {
+        question: 'Comment notes-tu où tu en es ?',
+        examples: ['Un statut', 'Une note sur 20'],
+      },
+    ],
+  };
+}
+
+export function writtenField(
+  label: string,
+  kind: string,
+  more: Partial<SetupProposalAnswer['types'][number]['fields'][number]> = {},
+): SetupProposalAnswer['types'][number]['fields'][number] {
+  return { label, kind, options: [], unit: null, min: null, max: null, ...more };
+}
+
+/**
+ * What the AI could propose for a new space "Guitare", with the references of
+ * `buildProposalPrompt`: a new type, and the user's type Morceau (t1) used there too.
+ */
+export function setupProposalAnswer(
+  overrides: Partial<SetupProposalAnswer> = {},
+): SetupProposalAnswer {
+  return {
+    types: [
+      {
+        name: 'Exercice',
+        icon: 'dumbbell',
+        fields: [
+          writtenField('Statut', 'status', { options: ['À travailler', 'En cours', 'Acquis'] }),
+          writtenField('Tempo', 'number', { unit: 'bpm', min: 40, max: 240 }),
+          writtenField('Vidéo', 'youtube'),
+        ],
+        reason: 'Tu travailles des exercices de technique.',
+      },
+    ],
+    reuse: [{ type: 't1', reason: 'Tes morceaux ont déjà leur type.' }],
     ...overrides,
   };
 }

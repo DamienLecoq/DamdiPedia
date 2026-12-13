@@ -128,6 +128,37 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     typeSpaces.set(`${typeId}:${spaceId}`, { type_id: typeId, space_id: spaceId });
   }
 
+  function addSpace(input: SpaceInput): Space {
+    const position = Math.max(0, ...[...spaces.values()].map((space) => space.position)) + 1;
+    const at = now();
+    const space: Space = {
+      id: crypto.randomUUID(),
+      icon: null,
+      ...input,
+      position,
+      archived_at: null,
+      created_at: at,
+      updated_at: at,
+    };
+    spaces.set(space.id, space);
+    return space;
+  }
+
+  function addType(input: TypeInput): EntryType {
+    const at = now();
+    const type: EntryType = {
+      id: crypto.randomUUID(),
+      color: null,
+      ...clone(input),
+      system_kind: null,
+      display: {},
+      created_at: at,
+      updated_at: at,
+    };
+    types.set(type.id, type);
+    return type;
+  }
+
   function knownSpaces(spaceIds: string[]): string[] {
     for (const id of spaceIds) if (!spaces.has(id)) throw new RepoError('invalid', 'unknown space');
     return [...new Set(spaceIds)];
@@ -356,19 +387,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async createSpace(input: SpaceInput) {
       await settle();
       requireName(input.name);
-      const position = Math.max(0, ...[...spaces.values()].map((space) => space.position)) + 1;
-      const at = now();
-      const space: Space = {
-        id: crypto.randomUUID(),
-        icon: null,
-        ...input,
-        position,
-        archived_at: null,
-        created_at: at,
-        updated_at: at,
-      };
-      spaces.set(space.id, space);
-      return clone(space);
+      return clone(addSpace(input));
     },
 
     async updateSpace(id, { archived, ...patch }) {
@@ -393,6 +412,25 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
     },
 
+    async createSpaceWithTypes({ space: input, types: newTypes, typeIds }) {
+      await settle();
+      // All or nothing, like the database function: every name is checked before anything is made.
+      requireName(input.name);
+      for (const type of newTypes) requireName(type.name);
+      const space = addSpace({
+        name: input.name.trim(),
+        color: input.color,
+        description: input.description?.trim() || null,
+      });
+      for (const type of newTypes) {
+        propose(addType({ ...type, name: type.name.trim(), icon: type.icon || null }).id, space.id);
+      }
+      for (const typeId of typeIds) {
+        if (types.get(typeId)?.system_kind === null) propose(typeId, space.id);
+      }
+      return clone(space);
+    },
+
     async listTypes() {
       await settle();
       return [...types.values()]
@@ -403,18 +441,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async createType(input: TypeInput) {
       await settle();
       requireName(input.name);
-      const at = now();
-      const type: EntryType = {
-        id: crypto.randomUUID(),
-        color: null,
-        ...clone(input),
-        system_kind: null,
-        display: {},
-        created_at: at,
-        updated_at: at,
-      };
-      types.set(type.id, type);
-      return readType(type);
+      return readType(addType(input));
     },
 
     async updateType(id, patch) {

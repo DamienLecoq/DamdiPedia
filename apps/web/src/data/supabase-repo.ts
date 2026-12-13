@@ -146,6 +146,18 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
+    async createSpaceWithTypes({ space, types, typeIds }) {
+      const id = data(
+        await supabase.rpc('create_space_with_types', {
+          p_space: toJson(space),
+          p_types: toJson(types),
+          p_type_ids: typeIds,
+        }),
+      );
+      const row = data(await supabase.from('spaces').select(SPACE_COLUMNS).eq('id', id).single());
+      return spaceSchema.parse(row);
+    },
+
     async listTypes() {
       const rows = data(
         await supabase.from('entry_types').select(TYPE_COLUMNS).order('created_at'),

@@ -6,3 +6,4 @@ export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './datab
 export * from './fields';
 export * from './model';
 export * from './librarian';
+export * from './setup';

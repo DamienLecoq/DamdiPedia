@@ -198,6 +198,63 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.deleteSpace(MISSING))).toBe('not_found');
   });
 
+  it('creates a space with its types in one go, or nothing', async () => {
+    const japanese = await space('Japonais');
+    const song = await type('Morceau', [STATUS]);
+    const session = defined(
+      (await repo.listTypes()).find((item) => item.system_kind === 'session'),
+    );
+
+    const guitar = await repo.createSpaceWithTypes({
+      space: { name: 'Guitare', color: 'blue', description: 'Folk' },
+      types: [
+        { name: 'Exercice', icon: 'dumbbell', fields: [CAPO] },
+        { name: 'Accord', icon: null, fields: [] },
+      ],
+      typeIds: [song.id, session.id, MISSING],
+    });
+    expect(guitar).toMatchObject({
+      name: 'Guitare',
+      color: 'blue',
+      description: 'Folk',
+      archived_at: null,
+    });
+    expect(guitar.position).toBeGreaterThan(japanese.position);
+
+    const types = await repo.listTypes();
+    expect(types.slice(-2)).toMatchObject([
+      { name: 'Exercice', icon: 'dumbbell', system_kind: null, fields: [CAPO] },
+      { name: 'Accord', icon: null, system_kind: null, fields: [] },
+    ]);
+    const [exercise, chord] = types.slice(-2).map((item) => item.id);
+    // The session type keeps its own screens, and an unknown id is left out.
+    expect(
+      sortLinks((await repo.listTypeSpaces()).filter((link) => link.space_id === guitar.id)),
+    ).toEqual(
+      sortLinks(
+        [song.id, defined(exercise), defined(chord)].map((typeId) => ({
+          type_id: typeId,
+          space_id: guitar.id,
+        })),
+      ),
+    );
+
+    expect(
+      await codeOf(
+        repo.createSpaceWithTypes({
+          space: { name: 'Jeux', color: null, description: null },
+          types: [
+            { name: 'Jeu', icon: null, fields: [] },
+            { name: ' ', icon: null, fields: [] },
+          ],
+          typeIds: [song.id],
+        }),
+      ),
+    ).toBe('invalid');
+    expect((await repo.listSpaces()).map((item) => item.name)).toEqual(['Japonais', 'Guitare']);
+    expect((await repo.listTypes()).some((item) => item.name === 'Jeu')).toBe(false);
+  });
+
   it('deletes a space unless an entry, even in the trash, has no other space', async () => {
     const guitar = await space('Guitare');
     const japanese = await space('Japonais');

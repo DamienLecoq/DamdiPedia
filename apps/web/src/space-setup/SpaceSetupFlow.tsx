@@ -1,0 +1,622 @@
+import { kindHasOptions, type SetupQuestion, type Space } from '@damdipedia/shared';
+import { Check, LoaderCircle, Plus } from 'lucide-react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { FormField, Problem } from '@/components/common';
+import { LineItem } from '@/components/LineItem';
+import { ColorSwatches } from '@/components/pickers';
+import { Button } from '@/components/ui/button';
+import { DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Checkbox, Textarea } from '@/components/ui/form-controls';
+import { Input } from '@/components/ui/input';
+import {
+  useCreateSpace,
+  useCreateSpaceWithTypes,
+  useSetupProposal,
+  useSetupQuestions,
+  useSpaces,
+  useTypes,
+} from '@/data/queries';
+import { ApiError } from '@/lib/api';
+import { nextSpaceColor, type SpaceColor } from '@/lib/space-colors';
+import { cn } from '@/lib/utils';
+import { common } from '@/texts/common';
+import { describeError } from '@/texts/errors';
+import { spaceSetupErrors, spaceSetupText, spacesText } from '@/texts/spaces';
+import { fieldKindLabels } from '@/texts/types';
+import { OptionsEditor } from '@/type-editor/OptionsEditor';
+import { withExample } from './answer';
+import {
+  creationOf,
+  fieldSummary,
+  hasProblems,
+  keptCount,
+  keptFields,
+  lineCount,
+  reviewOf,
+  typeProblems,
+  type FieldLine,
+  type SetupReview,
+  type TypeLine,
+} from './review';
+
+/**
+ * Guided creation of a space (spec 6.2): its name and a sentence of context, a few questions of
+ * the AI answered one at a time, then the types of entries it proposes, reviewed before anything
+ * is created. « Commencer vide » creates the space alone, at every step.
+ */
+
+type Step = 'start' | 'asking' | 'question' | 'proposing' | 'review';
+
+const actionsClass = 'flex flex-wrap items-center gap-x-5 gap-y-3';
+const problemClass = 'text-sm font-bold text-destructive';
+
+/** The code of the `api` Worker's error, and the sentence that explains it. */
+function setupError(error: unknown): { code: string; message: string } {
+  const code = error instanceof ApiError ? error.code : '';
+  const known = Object.hasOwn(spaceSetupErrors, code)
+    ? spaceSetupErrors[code as keyof typeof spaceSetupErrors]
+    : undefined;
+  return { code, message: known ?? spaceSetupErrors.other };
+}
+
+function toggle(set: ReadonlySet<string>, key: string, on: boolean): ReadonlySet<string> {
+  const next = new Set(set);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
+export function SpaceSetupFlow({
+  onDone,
+  onCreated,
+}: {
+  onDone: () => void;
+  /** Called with the new space instead of opening it: the person stays where they are. */
+  onCreated: ((space: Space) => void) | undefined;
+}) {
+  const navigate = useNavigate();
+  const spaces = useSpaces();
+  // Loaded now: the review names the person's types that the AI proposes to use again.
+  const types = useTypes();
+  const askQuestions = useSetupQuestions();
+  const propose = useSetupProposal();
+  const createSpace = useCreateSpace();
+  const createWithTypes = useCreateSpaceWithTypes();
+
+  const [step, setStep] = useState<Step>('start');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [color, setColor] = useState<SpaceColor | null>(null);
+  const [questions, setQuestions] = useState<SetupQuestion[]>([]);
+  const [answers, setAnswers] = useState<(string | null)[]>([]);
+  const [review, setReview] = useState<SetupReview | null>(null);
+
+  const chosenColor = color ?? nextSpaceColor((spaces.data ?? []).map((space) => space.color));
+  const basics = { name: name.trim(), description: description.trim() || null };
+  const creating = createSpace.isPending || createWithTypes.isPending;
+  const creationError = createSpace.error ?? createWithTypes.error;
+
+  function finish(space: Space) {
+    onDone();
+    if (onCreated) onCreated(space);
+    else void navigate(`/espaces/${space.id}`);
+  }
+
+  async function startEmpty() {
+    try {
+      finish(await createSpace.mutateAsync({ ...basics, color: chosenColor }));
+    } catch {
+      // Shown from the mutation state.
+    }
+  }
+
+  async function ask() {
+    setStep('asking');
+    try {
+      const response = await askQuestions.mutateAsync(basics);
+      setQuestions(response.questions);
+      setAnswers([]);
+      setStep('question');
+    } catch {
+      // Shown from the mutation state.
+    }
+  }
+
+  async function proposeFrom(given: (string | null)[]) {
+    setAnswers(given);
+    setStep('proposing');
+    try {
+      const proposal = await propose.mutateAsync({
+        ...basics,
+        answers: questions
+          .slice(0, given.length)
+          .map((question, index) => ({ question: question.text, answer: given[index] ?? null })),
+      });
+      setReview(reviewOf(proposal, types.data ?? []));
+      setStep('review');
+    } catch {
+      // Shown from the mutation state.
+    }
+  }
+
+  function answer(value: string | null) {
+    const given = [...answers, value];
+    if (given.length >= questions.length) void proposeFrom(given);
+    else setAnswers(given);
+  }
+
+  async function validate() {
+    if (!review) return;
+    try {
+      finish(
+        await createWithTypes.mutateAsync({
+          space: { ...basics, color: chosenColor },
+          ...creationOf(review),
+        }),
+      );
+    } catch {
+      // Shown from the mutation state.
+    }
+  }
+
+  const problem = creationError && <Problem>{describeError(creationError)}</Problem>;
+  const emptyLink = (
+    <Button variant="link" disabled={creating} onClick={() => void startEmpty()}>
+      {createSpace.isPending ? spaceSetupText.creating : spaceSetupText.empty}
+    </Button>
+  );
+
+  if (step === 'start') {
+    return (
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (basics.name) void ask();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{spacesText.newTitle}</DialogTitle>
+          <p className="text-muted-foreground">{spacesText.newIntro}</p>
+        </DialogHeader>
+
+        <FormField label={spacesText.name} htmlFor="new-space-name">
+          <Input
+            id="new-space-name"
+            autoFocus
+            required
+            maxLength={80}
+            placeholder={spacesText.namePlaceholder}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </FormField>
+
+        <div className="flex flex-col gap-2">
+          <p id="new-space-color" className="text-[15px] font-extrabold text-sidebar-foreground">
+            {spacesText.color}
+          </p>
+          <ColorSwatches value={chosenColor} onChange={setColor} labelledBy="new-space-color" />
+        </div>
+
+        <FormField
+          label={
+            <>
+              {spacesText.description}{' '}
+              <span className="font-bold text-muted-foreground">({common.optional})</span>
+            </>
+          }
+          htmlFor="new-space-description"
+        >
+          <Textarea
+            id="new-space-description"
+            rows={2}
+            maxLength={400}
+            placeholder={spacesText.descriptionPlaceholder}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </FormField>
+
+        <p className="text-[15px] text-muted-foreground">{spaceSetupText.startHint}</p>
+        {problem}
+        <div className={actionsClass}>
+          <Button type="submit" disabled={!basics.name || creating}>
+            {spaceSetupText.withAi}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!basics.name || creating}
+            onClick={() => void startEmpty()}
+          >
+            {createSpace.isPending ? spaceSetupText.creating : spaceSetupText.empty}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  if (step === 'asking' || step === 'proposing') {
+    const call = step === 'asking' ? askQuestions : propose;
+    if (call.isError) {
+      const { code, message } = setupError(call.error);
+      // Trying again would fail the same way: starting empty comes first.
+      const quota = code === 'ai_quota';
+      return (
+        <div className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>{spaceSetupText.failedTitle}</DialogTitle>
+          </DialogHeader>
+          <Problem>{message}</Problem>
+          {problem}
+          <div className={actionsClass}>
+            {!quota && (
+              <Button
+                autoFocus
+                disabled={creating}
+                onClick={() => void (step === 'asking' ? ask() : proposeFrom(answers))}
+              >
+                {spaceSetupText.retry}
+              </Button>
+            )}
+            <Button
+              variant={quota ? 'primary' : 'outline'}
+              autoFocus={quota}
+              disabled={creating}
+              onClick={() => void startEmpty()}
+            >
+              {createSpace.isPending ? spaceSetupText.creating : spaceSetupText.empty}
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle>
+            {step === 'asking' ? spaceSetupText.askingTitle : spaceSetupText.proposingTitle}
+          </DialogTitle>
+        </DialogHeader>
+        <p role="status" className="flex items-center gap-3 text-muted-foreground">
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-5 shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          {step === 'asking' ? spaceSetupText.asking : spaceSetupText.proposing}
+        </p>
+        {problem}
+        <div className={actionsClass}>{emptyLink}</div>
+      </div>
+    );
+  }
+
+  if (step === 'question') {
+    const index = answers.length;
+    const question = questions[index];
+    if (!question) return null;
+    return (
+      <QuestionStep
+        // A new question starts with an empty answer.
+        key={index}
+        question={question}
+        index={index}
+        total={questions.length}
+        busy={creating}
+        onAnswer={answer}
+        onStop={(text) => void proposeFrom(text === null ? answers : [...answers, text])}
+        problem={problem}
+        emptyLink={emptyLink}
+      />
+    );
+  }
+
+  if (!review) return null;
+  return (
+    <ReviewStep
+      spaceName={basics.name}
+      review={review}
+      onChange={setReview}
+      busy={creating}
+      validating={createWithTypes.isPending}
+      onValidate={() => void validate()}
+      problem={problem}
+      emptyLink={emptyLink}
+    />
+  );
+}
+
+function QuestionStep({
+  question,
+  index,
+  total,
+  busy,
+  onAnswer,
+  onStop,
+  problem,
+  emptyLink,
+}: {
+  question: SetupQuestion;
+  index: number;
+  total: number;
+  busy: boolean;
+  /** `null`: « Je ne sais pas ». */
+  onAnswer: (answer: string | null) => void;
+  /** Goes to the proposal with the answers given, and this one if written. */
+  onStop: (answer: string | null) => void;
+  problem: ReactNode;
+  emptyLink: ReactNode;
+}) {
+  const [text, setText] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  const last = index === total - 1;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (text.trim()) onAnswer(text.trim());
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={submit}>
+      <DialogHeader>
+        <p className="text-[15px] font-extrabold text-muted-foreground">
+          {spaceSetupText.questionCount(index + 1, total)}
+        </p>
+        <DialogTitle>{question.text}</DialogTitle>
+      </DialogHeader>
+      <Textarea
+        ref={field}
+        aria-label={spaceSetupText.answer}
+        aria-describedby="space-setup-answer-hint"
+        autoFocus
+        rows={3}
+        maxLength={1000}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }}
+      />
+      <p
+        id="space-setup-answer-hint"
+        // No Shift key on a phone's keyboard: the hint is for a computer.
+        className="-mt-2 hidden text-sm text-muted-foreground sm:block"
+      >
+        {spaceSetupText.answerHint}
+      </p>
+      {question.examples.length > 0 && (
+        <div role="group" aria-label={spaceSetupText.examples} className="flex flex-wrap gap-2">
+          {question.examples.map((example) => (
+            <Button
+              key={example}
+              variant="outline"
+              size="sm"
+              className="h-10 rounded-full px-3.5"
+              onClick={() => {
+                setText((current) => withExample(current, example));
+                field.current?.focus();
+              }}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              {example}
+            </Button>
+          ))}
+        </div>
+      )}
+      {problem}
+      <div className={actionsClass}>
+        <Button type="submit" disabled={busy || !text.trim()}>
+          {last ? spaceSetupText.seeProposal : spaceSetupText.next}
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={() => onAnswer(null)}>
+          {spaceSetupText.dontKnow}
+        </Button>
+        {!last && (
+          <Button variant="link" disabled={busy} onClick={() => onStop(text.trim() || null)}>
+            {spaceSetupText.stop}
+          </Button>
+        )}
+        {emptyLink}
+      </div>
+    </form>
+  );
+}
+
+function FieldRow({
+  id,
+  field,
+  problems,
+  onChange,
+}: {
+  id: string;
+  field: FieldLine;
+  problems: string[];
+  onChange: (field: FieldLine) => void;
+}) {
+  const { def, kept } = field;
+  return (
+    <li
+      className={cn(
+        'flex flex-col gap-3 rounded-xl border-2 p-3',
+        kept ? 'border-border-strong' : 'border-border',
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <Checkbox
+          className="mt-3 size-6"
+          aria-label={spaceSetupText.keepField(def.label.trim() || fieldKindLabels[def.kind])}
+          checked={kept}
+          onChange={(event) => onChange({ ...field, kept: event.target.checked })}
+        />
+        <div className={cn('flex min-w-0 flex-1 flex-col gap-1.5', !kept && 'opacity-60')}>
+          <Input
+            aria-label={spaceSetupText.fieldLabel}
+            className="h-11"
+            maxLength={60}
+            disabled={!kept}
+            value={def.label}
+            onChange={(event) => onChange({ ...field, def: { ...def, label: event.target.value } })}
+          />
+          <p className="text-sm text-muted-foreground">{fieldSummary(def)}</p>
+        </div>
+      </div>
+      {kept && kindHasOptions(def.kind) && (
+        <div className="sm:pl-9">
+          <OptionsEditor id={id} def={def} onChange={(next) => onChange({ ...field, def: next })} />
+        </div>
+      )}
+      {problems.map((problem) => (
+        <p key={problem} className={problemClass}>
+          {problem}
+        </p>
+      ))}
+    </li>
+  );
+}
+
+function ReviewStep({
+  spaceName,
+  review,
+  onChange,
+  busy,
+  validating,
+  onValidate,
+  problem,
+  emptyLink,
+}: {
+  spaceName: string;
+  review: SetupReview;
+  onChange: (review: SetupReview) => void;
+  busy: boolean;
+  validating: boolean;
+  onValidate: () => void;
+  problem: ReactNode;
+  emptyLink: ReactNode;
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const total = lineCount(review);
+  const kept = keptCount(review);
+  const blocked = hasProblems(review);
+
+  let validateLabel: string = spaceSetupText.validateSome(kept);
+  if (kept === 0) validateLabel = spaceSetupText.empty;
+  else if (kept === total) validateLabel = spaceSetupText.validateAll;
+
+  function changeType(key: string, change: (line: TypeLine) => TypeLine) {
+    onChange({
+      ...review,
+      types: review.types.map((line) => (line.key === key ? change(line) : line)),
+    });
+  }
+
+  function typeItem(line: TypeLine) {
+    const id = `space-setup-${line.key}`;
+    const problems = typeProblems(line);
+    const labels = keptFields(line).map((def) => def.label.trim() || fieldKindLabels[def.kind]);
+    return (
+      <LineItem
+        key={line.key}
+        id={id}
+        label={spaceSetupText.createType(line.name.trim() || common.untitled)}
+        detail={labels.length > 0 ? spaceSetupText.fieldList(labels) : spaceSetupText.noField}
+        checked={line.kept}
+        onCheckedChange={(on) => changeType(line.key, (current) => ({ ...current, kept: on }))}
+        open={open.has(line.key)}
+        onOpenChange={(on) => setOpen((set) => toggle(set, line.key, on))}
+      >
+        {line.reason && <p className="text-sm text-muted-foreground">{line.reason}</p>}
+        <FormField label={spaceSetupText.typeName} htmlFor={`${id}-name`}>
+          <Input
+            id={`${id}-name`}
+            maxLength={60}
+            value={line.name}
+            onChange={(event) =>
+              changeType(line.key, (current) => ({ ...current, name: event.target.value }))
+            }
+          />
+        </FormField>
+        {line.kept && problems.name && <p className={problemClass}>{problems.name}</p>}
+        {line.fields.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
+              {spaceSetupText.fields}
+            </legend>
+            <ul className="flex flex-col gap-3">
+              {line.fields.map((field) => (
+                <FieldRow
+                  key={field.def.key}
+                  id={`${id}-${field.def.key}`}
+                  field={field}
+                  problems={line.kept ? (problems.fields.get(field.def.key) ?? []) : []}
+                  onChange={(next) =>
+                    changeType(line.key, (current) => ({
+                      ...current,
+                      fields: current.fields.map((candidate) =>
+                        candidate.def.key === field.def.key ? next : candidate,
+                      ),
+                    }))
+                  }
+                />
+              ))}
+            </ul>
+          </fieldset>
+        )}
+      </LineItem>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle>{spaceSetupText.reviewTitle}</DialogTitle>
+      </DialogHeader>
+      {total > 0 && <p className="text-muted-foreground">{spaceSetupText.reviewIntro}</p>}
+      <div className="flex items-start gap-3 rounded-xl bg-secondary p-4">
+        <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" strokeWidth={3} />
+        <p>{spaceSetupText.space(spaceName)}</p>
+      </div>
+      {total === 0 ? (
+        <p>{spaceSetupText.nothing}</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {review.types.map(typeItem)}
+          {review.reuse.map((line) => (
+            <LineItem
+              key={line.key}
+              id={`space-setup-${line.key}`}
+              label={spaceSetupText.reuseType(line.name)}
+              detail={line.reason || undefined}
+              checked={line.kept}
+              onCheckedChange={(on) =>
+                onChange({
+                  ...review,
+                  reuse: review.reuse.map((candidate) =>
+                    candidate.key === line.key ? { ...candidate, kept: on } : candidate,
+                  ),
+                })
+              }
+              open={false}
+              onOpenChange={() => undefined}
+            />
+          ))}
+        </ul>
+      )}
+      {blocked && <Problem>{spaceSetupText.fixFirst}</Problem>}
+      {problem}
+      <div className={actionsClass}>
+        <Button
+          // The one thing to do on this screen: everything is checked by default.
+          autoFocus
+          disabled={busy || blocked}
+          onClick={onValidate}
+        >
+          {validating ? spaceSetupText.creating : validateLabel}
+        </Button>
+        {kept > 0 && emptyLink}
+      </div>
+    </div>
+  );
+}

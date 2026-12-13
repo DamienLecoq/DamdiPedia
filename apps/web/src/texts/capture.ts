@@ -49,7 +49,6 @@ export const librarianText = {
   create: (title: string) => `Créer la fiche « ${title} »`,
   update: (title: string) => `Modifier « ${title} »`,
   links: (titles: readonly string[]) => `Relier la séance à ${frenchList(titles)}`,
-  details: 'Détails',
   quote: (quote: string) => `Tu as écrit : « ${quote} »`,
   before: (value: string) => `Avant : ${value}`,
   noValueBefore: 'Avant : vide',

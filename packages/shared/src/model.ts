@@ -21,6 +21,46 @@ export const spaceSchema = z.object({
 });
 export type Space = z.infer<typeof spaceSchema>;
 
+/**
+ * Icons a type can take (`entry_types.icon`), by lucide name. A short list keeps the app's bundle
+ * small and its picker short; the AI picks from it too when it proposes a type (spec 6.2).
+ */
+export const TYPE_ICON_NAMES = [
+  'shapes',
+  'notebook-pen',
+  'book-open',
+  'file-text',
+  'lightbulb',
+  'brain',
+  'graduation-cap',
+  'languages',
+  'music',
+  'guitar',
+  'gamepad-2',
+  'film',
+  'tv',
+  'code',
+  'cpu',
+  'wrench',
+  'flask-conical',
+  'puzzle',
+  'palette',
+  'image',
+  'link',
+  'list-checks',
+  'trophy',
+  'star',
+  'heart',
+  'dumbbell',
+  'sprout',
+  'flag',
+] as const;
+export type TypeIconName = (typeof TYPE_ICON_NAMES)[number];
+
+export function isTypeIconName(name: string): name is TypeIconName {
+  return (TYPE_ICON_NAMES as readonly string[]).includes(name);
+}
+
 export const typeDisplaySchema = z
   .object({
     cover_field: z.string().optional(),

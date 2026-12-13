@@ -17,6 +17,11 @@ export interface Repo {
   updateSpace(id: string, patch: SpacePatch): Promise<Space>;
   /** Fails with `space_not_empty` if an entry, even in the trash, has no other space. */
   deleteSpace(id: string): Promise<void>;
+  /**
+   * Guided creation (spec 6.2): the space, its new types, and the existing types it proposes too,
+   * all or nothing.
+   */
+  createSpaceWithTypes(input: NewSpaceWithTypes): Promise<Space>;
 
   /** All the account's types, system types included. */
   listTypes(): Promise<EntryType[]>;
@@ -100,6 +105,14 @@ export interface SpaceInput {
   name: string;
   color: string | null;
   description: string | null;
+}
+
+export interface NewSpaceWithTypes {
+  space: SpaceInput;
+  /** New types, proposed in the new space. */
+  types: TypeInput[];
+  /** Existing types to propose in the new space too. System types and unknown ids are left out. */
+  typeIds: string[];
 }
 
 export interface SpacePatch extends Partial<SpaceInput> {

@@ -4,7 +4,15 @@ import { AiProviderError, AiQuotaError } from '../src/ai/errors';
 import { handleRequest, type Deps } from '../src/app';
 import type { Env } from '../src/env';
 import { StoreError } from '../src/librarian/store';
-import { a1Answer, fakeStore, IDS, NOW, sequentialIds } from './fixtures';
+import {
+  a1Answer,
+  fakeStore,
+  IDS,
+  NOW,
+  sequentialIds,
+  setupProposalAnswer,
+  setupQuestionsAnswer,
+} from './fixtures';
 
 const APP_ORIGIN = 'https://damdipedia-web.example.workers.dev';
 const GEMINI_KEY = 'gemini-secret-key-value';
@@ -72,6 +80,43 @@ function fileRequest(body: unknown, headers: Record<string, string> = {}): Reque
 }
 
 const FILE_BODY = { capture_id: IDS.capture, now: NOW, space_hint: null };
+
+function setupRequest(
+  path: 'questions' | 'proposal',
+  body: unknown,
+  headers: Record<string, string> = {},
+): Request {
+  return new Request(`https://api.example.workers.dev/space-setup/${path}`, {
+    method: 'POST',
+    headers: {
+      Origin: APP_ORIGIN,
+      Authorization: 'Bearer valid-token',
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+
+const BASICS = { name: 'Guitare', description: 'Je joue depuis deux ans.' };
+const PROPOSAL_BODY = {
+  ...BASICS,
+  answers: [
+    { question: 'Que veux-tu suivre ?', answer: 'Des exercices' },
+    { question: 'Comment notes-tu tes progrès ?', answer: null },
+  ],
+};
+
+function answering(data: unknown): Partial<AiProvider> {
+  return {
+    generateStructured: () =>
+      Promise.resolve({
+        data,
+        model: 'gemini-test-001',
+        usage: { inputTokens: 400, outputTokens: 90 },
+      }),
+  };
+}
 
 describe('handleRequest', () => {
   it('reports missing configuration by name, without values', async () => {
@@ -334,5 +379,133 @@ describe('POST /librarian/file', () => {
     const body = await broken.json<{ error: { code: string; message: string } }>();
     expect(body.error.code).toBe('server_error');
     expect(body.error.message).not.toContain('connection reset');
+  });
+});
+
+describe('POST /space-setup/*', () => {
+  it('asks the questions for a new space', async () => {
+    const env = makeEnv();
+    const deps = makeDeps(answering(setupQuestionsAnswer()));
+    const response = await handleRequest(setupRequest('questions', BASICS), env, deps);
+    expect(response.status).toBe(200);
+    const body = await response.json<{ questions: { text: string; examples: string[] }[] }>();
+    expect(body.questions).toHaveLength(3);
+    expect(body.questions[0]?.text).toBe('Que veux-tu suivre dans cet espace ?');
+    expect(env.AI_RATE_LIMITER.limit).toHaveBeenCalledWith({ key: 'user-a' });
+    expect(deps.store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'space_questions', ok: true }),
+    );
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(APP_ORIGIN);
+  });
+
+  it('proposes types, and turns the refs back into ids', async () => {
+    const deps = makeDeps(answering(setupProposalAnswer()));
+    const response = await handleRequest(setupRequest('proposal', PROPOSAL_BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    const body = await response.json<{
+      types: { name: string; icon: string | null; fields: { label: string }[] }[];
+      reuse: { type_id: string; reason: string }[];
+    }>();
+    expect(body.types.map((type) => type.name)).toEqual(['Exercice']);
+    expect(body.types[0]?.icon).toBe('dumbbell');
+    expect(body.types[0]?.fields.map((field) => field.label)).toEqual(['Statut', 'Tempo', 'Vidéo']);
+    expect(body.reuse).toEqual([
+      { type_id: IDS.morceau, reason: 'Tes morceaux ont déjà leur type.' },
+    ]);
+    expect(deps.store.listTypes).toHaveBeenCalledTimes(1);
+    expect(deps.store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'space_proposal', ok: true }),
+    );
+  });
+
+  it('requires a token, a POST and the rate limit', async () => {
+    const deps = makeDeps();
+    for (const path of ['questions', 'proposal'] as const) {
+      const anonymous = await handleRequest(
+        setupRequest(path, PROPOSAL_BODY, { Authorization: '' }),
+        makeEnv(),
+        deps,
+      );
+      expect(anonymous.status).toBe(401);
+      const get = await handleRequest(
+        new Request(`https://api.example.workers.dev/space-setup/${path}`, {
+          headers: { Origin: APP_ORIGIN, Authorization: 'Bearer valid-token' },
+        }),
+        makeEnv(),
+        deps,
+      );
+      expect(get.status).toBe(405);
+      const limited = await handleRequest(
+        setupRequest(path, PROPOSAL_BODY),
+        makeEnv({}, false),
+        deps,
+      );
+      expect(limited.status).toBe(429);
+    }
+    expect(deps.store.logUsage).not.toHaveBeenCalled();
+  });
+
+  it('refuses a malformed request', async () => {
+    const tooMany = Array.from({ length: 7 }, () => ({ question: 'Q ?', answer: null }));
+    const cases: ['questions' | 'proposal', unknown][] = [
+      ['questions', 'not json'],
+      ['questions', { name: '   ' }],
+      ['questions', { name: 'x'.repeat(81) }],
+      ['proposal', { ...BASICS }],
+      ['proposal', { ...BASICS, answers: tooMany }],
+      ['proposal', { ...BASICS, answers: [{ question: '', answer: 'a' }] }],
+    ];
+    for (const [path, body] of cases) {
+      const response = await handleRequest(setupRequest(path, body), makeEnv(), makeDeps());
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'bad_request' } });
+    }
+  });
+
+  it('offers to start empty when the quota is used up', async () => {
+    const deps = makeDeps({ generateStructured: () => Promise.reject(new AiQuotaError()) });
+    const response = await handleRequest(setupRequest('questions', BASICS), makeEnv(), deps);
+    expect(response.status).toBe(429);
+    const body = await response.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe('ai_quota');
+    expect(body.error.message).toContain('Commence vide');
+  });
+
+  it('hides failures behind messages that offer to retry or start empty', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const wrongShape = await handleRequest(
+      setupRequest('proposal', PROPOSAL_BODY),
+      makeEnv(),
+      makeDeps(answering({ types: 'Exercice' })),
+    );
+    expect(wrongShape.status).toBe(502);
+    expect(await wrongShape.json()).toMatchObject({
+      error: {
+        code: 'ai_error',
+        message: 'L’IA a répondu de travers. Réessaie, ou commence vide.',
+      },
+    });
+
+    const provider = await handleRequest(
+      setupRequest('questions', BASICS),
+      makeEnv(),
+      makeDeps({
+        generateStructured: () => Promise.reject(new AiProviderError('Gemini a répondu 500', 500)),
+      }),
+    );
+    expect(provider.status).toBe(502);
+    const body = await provider.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe('ai_error');
+    expect(body.error.message).not.toContain('500');
+
+    const store = fakeStore();
+    store.listTypes.mockRejectedValue(new StoreError('unknown', 'connection reset'));
+    const broken = await handleRequest(
+      setupRequest('proposal', PROPOSAL_BODY),
+      makeEnv(),
+      makeDeps(answering(setupProposalAnswer()), store),
+    );
+    expect(broken.status).toBe(500);
+    expect(await broken.text()).not.toContain('connection reset');
   });
 });

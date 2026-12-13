@@ -1,0 +1,179 @@
+import {
+  EDITABLE_FIELD_KINDS,
+  setupProposalAnswerSchema,
+  setupQuestionsAnswerSchema,
+  TYPE_ICON_NAMES,
+  type FieldKind,
+  type SetupProposalRequest,
+  type SetupQuestionsRequest,
+} from '@damdipedia/shared';
+import { z } from 'zod';
+import type { ContextSpace, ContextType } from '../librarian/store';
+
+/**
+ * What the AI is asked when a space is created (spec 6.2): first a few questions, then types of
+ * entries with their fields. It sees the user's own types, by short references ("t1"), to use one
+ * again rather than propose a copy; never an id.
+ */
+
+export interface SetupPrompt {
+  system: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+}
+
+export interface ProposalPrompt extends SetupPrompt {
+  /** The references of the user's types ("t1") and the ids they stand for. */
+  refs: Map<string, string>;
+}
+
+const QUESTIONS_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit : Guitare, Japonais, Salle de sport… Elle y range des fiches. Chaque fiche a un titre, un contenu libre, et un type (Morceau, Exercice, Jeu…) qui lui donne des champs (statut, note, capo, plateforme…).
+
+Avant de lui proposer des types de fiches et leurs champs, tu lui poses quelques questions, une à la fois.
+- Pose de 3 à 6 questions, les plus utiles d'abord : elle peut s'arrêter quand elle veut. Une seule idée par question, en une phrase courte. Tutoie-la.
+- Demande ce qui aide à choisir les types et leurs champs : ce qu'elle suit dans cet espace (des choses de nature différente donnent des types différents), ce qu'elle veut garder pour chacune, comment elle note où elle en est (un statut, une note), les liens qu'elle garde (vidéos, dépôts, documents).
+- Ne demande pas ce que le nom de l'espace ou sa phrase de contexte disent déjà.
+- Pas de question sur des rappels, un planning, des objectifs chiffrés ou des notifications : l'app n'en fait pas. Ni sur ses séances : son journal les garde déjà, avec leur date et leur durée.
+- examples : 2 à 4 réponses possibles, de quelques mots chacune, adaptées au thème. Elle pourra en choisir ou répondre avec ses mots.
+- Écris en français.`;
+
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs. Elle gardera, modifiera ou refusera chaque élément.
+
+Ce que l'app fait déjà, sans rien à créer :
+- chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
+- son journal garde ses séances, avec leur date, leur durée et ce qu'elle a fait.
+Ne propose donc ni champ « Titre », « Nom », « Notes » ou « Description », ni type pour les séances.
+
+Les types (types)
+- Un type par sorte de chose qu'elle suit dans cet espace : un morceau, un exercice, une leçon, un jeu… En général de 1 à 3 types, 5 au plus. Un seul type si elle ne suit qu'une sorte de chose.
+- name : court, au singulier, avec une majuscule : « Morceau », « Exercice ».
+- icon : l'icône permise la plus proche du type.
+- reason : pourquoi ce type, en une phrase courte tirée de ses réponses.
+
+Ses types existants (reuse)
+- Si l'un de ses types existants convient tel quel à cet espace, propose-le dans reuse (type : sa référence t1, t2…) au lieu d'en créer un semblable. Une même fiche peut appartenir à plusieurs espaces.
+- Sinon, reuse est une liste vide.
+
+Les champs (fields)
+- De 2 à 8 champs par type, les plus utiles d'abord : ce que ses réponses demandent, puis ce qui est courant pour ce thème. Rien qu'elle ne remplirait jamais.
+- label : court, avec une majuscule : « Capo », « Plateforme ».
+- kind, parmi :
+  - text : un texte court ; long_text : un texte long (un avis, des remarques) ;
+  - number : un nombre, avec unit (bpm, kg, km…), min et max s'ils sont utiles ;
+  - rating20 : une note sur 20 ;
+  - select : un choix parmi options ; multi_select : plusieurs choix parmi options ;
+  - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
+  - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
+  - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook.
+- Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
+- options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
+- unit, min et max : pour number seulement, sinon null.
+
+Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
+
+/** Kinds of field as the AI reads them for the types the user already has. */
+const KIND_NAMES: Record<FieldKind, string> = {
+  text: 'texte',
+  long_text: 'texte long',
+  number: 'nombre',
+  rating20: 'note sur 20',
+  select: 'choix',
+  multi_select: 'choix multiples',
+  status: 'statut',
+  date: 'date',
+  duration: 'durée',
+  checkbox: 'case à cocher',
+  url: 'lien',
+  youtube: 'vidéo YouTube',
+  github_repo: 'dépôt GitHub',
+  notebook_link: 'carnet Gemini Notebook',
+  entry_ref: 'lien vers une fiche',
+  file: 'fichier',
+  chords: 'accords',
+  strum: 'grattage',
+};
+
+function spaceLines(request: SetupQuestionsRequest): string[] {
+  return [
+    `Nom de l'espace : « ${request.name} »`,
+    `Phrase de contexte : ${request.description ? `« ${request.description} »` : '(aucune)'}`,
+  ];
+}
+
+type JsonSchema = Record<string, unknown>;
+
+/** The node at `path` in a JSON Schema, to set what zod cannot say (an enum of references). */
+function node(schema: JsonSchema, path: readonly string[]): JsonSchema | undefined {
+  let current: unknown = schema;
+  for (const key of path) {
+    if (typeof current !== 'object' || current === null) return undefined;
+    current = (current as JsonSchema)[key];
+  }
+  return typeof current === 'object' && current !== null ? (current as JsonSchema) : undefined;
+}
+
+let questionsSchema: JsonSchema | undefined;
+let proposalSchema: JsonSchema | undefined;
+
+export function buildQuestionsPrompt(request: SetupQuestionsRequest): SetupPrompt {
+  questionsSchema ??= z.toJSONSchema(setupQuestionsAnswerSchema) as JsonSchema;
+  return {
+    system: QUESTIONS_SYSTEM,
+    prompt: spaceLines(request).join('\n'),
+    schema: structuredClone(questionsSchema),
+  };
+}
+
+/**
+ * The JSON Schema of the proposal: icons and kinds limited to those the app knows, existing types
+ * to the references given.
+ */
+function answerSchema(typeRefs: string[]): JsonSchema {
+  proposalSchema ??= z.toJSONSchema(setupProposalAnswerSchema) as JsonSchema;
+  const schema = structuredClone(proposalSchema);
+  const type = ['properties', 'types', 'items', 'properties'];
+  const icon = node(schema, [...type, 'icon']);
+  if (icon) icon.enum = [...TYPE_ICON_NAMES];
+  const kind = node(schema, [...type, 'fields', 'items', 'properties', 'kind']);
+  if (kind) kind.enum = [...EDITABLE_FIELD_KINDS];
+  const reused = node(schema, ['properties', 'reuse', 'items', 'properties', 'type']);
+  if (reused && typeRefs.length > 0) reused.enum = typeRefs;
+  return schema;
+}
+
+export function buildProposalPrompt(
+  request: SetupProposalRequest,
+  base: { spaces: ContextSpace[]; types: ContextType[] },
+): ProposalPrompt {
+  const refs = new Map<string, string>();
+  const spaceNames = new Map(base.spaces.map((space) => [space.id, space.name]));
+
+  const answers = request.answers.map(
+    ({ question, answer }, index) =>
+      `${index + 1}. ${question} → ${answer?.trim() ? answer.trim() : 'je ne sais pas'}`,
+  );
+
+  const types = base.types.map((type, index) => {
+    const ref = `t${index + 1}`;
+    refs.set(ref, type.id);
+    const where = type.space_ids
+      .map((id) => spaceNames.get(id))
+      .filter((name): name is string => name !== undefined)
+      .join(', ');
+    const fields = type.fields.map((def) => `${def.label} (${KIND_NAMES[def.kind]})`).join(', ');
+    return `- ${ref} : ${type.name}${where ? ` (espaces : ${where})` : ''} ; ${
+      fields ? `champs : ${fields}` : 'aucun champ'
+    }`;
+  });
+
+  const prompt = [
+    spaceLines(request).join('\n'),
+    `Ses réponses :\n${
+      answers.length > 0 ? answers.join('\n') : '(aucune : elle a préféré passer les questions)'
+    }`,
+    `Ses types existants :\n${types.length > 0 ? types.join('\n') : '(aucun)'}`,
+    `Icônes permises : ${TYPE_ICON_NAMES.join(', ')}`,
+  ].join('\n\n');
+
+  return { system: PROPOSAL_SYSTEM, prompt, refs, schema: answerSchema([...refs.keys()]) };
+}

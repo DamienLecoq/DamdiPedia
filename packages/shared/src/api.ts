@@ -5,6 +5,8 @@ export const API_ROUTES = {
   health: '/health',
   aiTest: '/ai/test',
   librarianFile: '/librarian/file',
+  setupQuestions: '/space-setup/questions',
+  setupProposal: '/space-setup/proposal',
 } as const;
 
 export const API_ERROR_CODES = [

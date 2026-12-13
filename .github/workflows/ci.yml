@@ -57,10 +57,10 @@ jobs:
       - name: Run the integration tests (app data layer and api Worker against the database)
         run: npm run test:integration
 
-  librarian-eval:
-    name: Librarian evaluation (capture A1, real Gemini)
-    # Regression test of the prompt (spec 8.5): one call on the free quota per push to main. It
-    # informs and never blocks the deployment; without the key, the test is skipped.
+  ai-eval:
+    name: AI evaluations (real Gemini)
+    # Regression tests of the prompts (spec 8.5): three calls on the free quota per push to main.
+    # They inform and never block the deployment; without the key, the tests are skipped.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -75,11 +75,18 @@ jobs:
           check-latest: true
           cache: npm
       - run: npm ci
-      - name: Tell the reference capture to Gemini
+      - name: Librarian, capture A1
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: npm run eval:librarian
+      - name: Guided space creation, games space
+        # Runs even when the Librarian's evaluation failed: the two say different things.
+        if: success() || failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: npm run eval:setup
 
   deploy:
     name: Deploy

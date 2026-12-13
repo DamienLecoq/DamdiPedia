@@ -5,9 +5,10 @@ import {
   type LibrarianFileRequest,
   type LibrarianFileResponse,
 } from '@damdipedia/shared';
+import { logUsage } from '../usage';
 import { checkAnswer } from './check';
 import { buildLibrarianPrompt, type LibrarianContext } from './context';
-import type { AiUsageRecord, ContextEntry, EntryRow, LibrarianStore, StoredCapture } from './store';
+import type { ContextEntry, EntryRow, LibrarianStore, StoredCapture } from './store';
 
 /**
  * Files a capture with the AI (spec 6.1 and 8.5): read what the text may talk about, ask the AI,
@@ -41,15 +42,6 @@ export interface FileDeps {
   /** The configured model, logged when the call fails before answering. */
   model: string;
   newId: () => string;
-}
-
-/** Logs an AI call. A failure to log never fails what the user asked. */
-export async function logUsage(store: LibrarianStore, record: AiUsageRecord): Promise<void> {
-  try {
-    await store.logUsage(record);
-  } catch (error) {
-    console.error('AI usage not logged', error instanceof Error ? error.message : error);
-  }
 }
 
 async function withSpaces(store: LibrarianStore, rows: EntryRow[]): Promise<ContextEntry[]> {

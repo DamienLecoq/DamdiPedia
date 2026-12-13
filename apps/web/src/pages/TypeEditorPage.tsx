@@ -5,7 +5,7 @@ import {
   type FieldDef,
   type FieldKind,
 } from '@damdipedia/shared';
-import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router';
 import {
@@ -40,9 +40,9 @@ import {
   moveField,
   newField,
   sameDraft,
-  withOption,
   type TypeDraft,
 } from '@/type-editor/draft';
+import { OptionsEditor } from '@/type-editor/OptionsEditor';
 
 export function TypeEditorPage() {
   const { typeId = '' } = useParams();
@@ -344,90 +344,6 @@ function NumberSettings({
         />
       </FormField>
     </div>
-  );
-}
-
-function OptionsEditor({
-  id,
-  def,
-  onChange,
-}: {
-  id: string;
-  def: FieldDef;
-  onChange: (def: FieldDef) => void;
-}) {
-  const [label, setLabel] = useState('');
-  const options = def.options ?? [];
-
-  function add() {
-    if (!label.trim()) return;
-    onChange(withOption(def, label));
-    setLabel('');
-  }
-
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
-        {typesText.options}
-      </legend>
-      {options.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {options.map((option, index) => (
-            <li key={option.value} className="flex items-center gap-2">
-              <Input
-                aria-label={typesText.optionLabel(index + 1)}
-                className="h-11"
-                maxLength={60}
-                value={option.label}
-                onChange={(event) =>
-                  onChange({
-                    ...def,
-                    options: options.map((candidate) =>
-                      candidate.value === option.value
-                        ? { ...candidate, label: event.target.value }
-                        : candidate,
-                    ),
-                  })
-                }
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={typesText.removeOption(option.label)}
-                onClick={() =>
-                  onChange({
-                    ...def,
-                    options: options.filter((candidate) => candidate.value !== option.value),
-                  })
-                }
-              >
-                <X aria-hidden="true" className="size-5" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="flex gap-2">
-        <Input
-          id={`${id}-new-option`}
-          aria-label={typesText.optionPlaceholder}
-          className="h-11"
-          maxLength={60}
-          placeholder={typesText.optionPlaceholder}
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              add();
-            }
-          }}
-        />
-        <Button variant="outline" size="sm" disabled={!label.trim()} onClick={add}>
-          {typesText.addOption}
-        </Button>
-      </div>
-    </fieldset>
   );
 }
 

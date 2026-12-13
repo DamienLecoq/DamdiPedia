@@ -4,6 +4,8 @@ import {
   ConfigError,
   librarianFileRequestSchema,
   parseConfig,
+  setupProposalRequestSchema,
+  setupQuestionsRequestSchema,
   type AiProvider,
   type AiTestResponse,
   type ApiConfig,
@@ -13,8 +15,10 @@ import { AiQuotaError } from './ai/errors';
 import type { AuthUser } from './auth';
 import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
-import { fileCaptureWithAi, LibrarianError, logUsage } from './librarian/file';
+import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
+import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
+import { logUsage } from './usage';
 
 export interface Deps {
   verifyToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
@@ -24,9 +28,28 @@ export interface Deps {
   newId: () => string;
 }
 
+type Reply = (status: number, body: unknown) => Response;
+
+/** What a route of the AI needs: the user's request, the configuration and the user's base. */
+interface RouteContext {
+  request: Request;
+  config: ApiConfig;
+  deps: Deps;
+  store: LibrarianStore;
+  reply: Reply;
+}
+
+const AI_ROUTES: ReadonlySet<string> = new Set([
+  API_ROUTES.aiTest,
+  API_ROUTES.librarianFile,
+  API_ROUTES.setupQuestions,
+  API_ROUTES.setupProposal,
+]);
+
 const AI_TEST_PROMPT =
   'Réponds en une phrase courte, en français : bonjour, est-ce que tu me reçois ?';
 
+const QUOTA = 'Quota IA du jour atteint (retour vers 9 h).';
 const KEPT = 'Ta capture est gardée dans « À ranger ».';
 
 const LIBRARIAN_ERRORS: Record<
@@ -57,6 +80,8 @@ const LIBRARIAN_ERRORS: Record<
   },
 };
 
+const BAD_REQUEST = errorBody('bad_request', 'Requête invalide.');
+
 export async function handleRequest(request: Request, env: Env, deps: Deps): Promise<Response> {
   let config: ApiConfig;
   try {
@@ -77,7 +102,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors ?? {} });
   }
-  const reply = (status: number, body: unknown) => json(status, body, cors ?? undefined);
+  const reply: Reply = (status, body) => json(status, body, cors ?? undefined);
 
   const { pathname } = new URL(request.url);
 
@@ -88,7 +113,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     return reply(200, { ok: true });
   }
 
-  if (pathname !== API_ROUTES.aiTest && pathname !== API_ROUTES.librarianFile) {
+  if (!AI_ROUTES.has(pathname)) {
     return reply(404, errorBody('not_found', 'Route inconnue.'));
   }
 
@@ -105,43 +130,61 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     return reply(429, errorBody('rate_limited', 'Trop de requêtes. Réessaie dans une minute.'));
   }
 
-  const store = deps.createStore(config, token);
+  const context: RouteContext = {
+    request,
+    config,
+    deps,
+    store: deps.createStore(config, token),
+    reply,
+  };
+  switch (pathname) {
+    case API_ROUTES.aiTest:
+      return aiTest(context);
+    case API_ROUTES.librarianFile:
+      return fileWithAi(context);
+    default:
+      return spaceSetup(pathname, context);
+  }
+}
 
-  if (pathname === API_ROUTES.aiTest) {
-    try {
-      const result = await deps.createAi(config).generateText({ prompt: AI_TEST_PROMPT });
-      await logUsage(store, {
-        feature: 'ai_test',
-        model: result.model,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        ok: true,
-      });
-      const body: AiTestResponse = { text: result.text, model: result.model };
-      return reply(200, body);
-    } catch (error) {
-      await logUsage(store, {
-        feature: 'ai_test',
-        model: config.GEMINI_MODEL,
-        inputTokens: 0,
-        outputTokens: 0,
-        ok: false,
-      });
-      if (error instanceof AiQuotaError) {
-        return reply(
-          429,
-          errorBody('ai_quota', 'Quota IA du jour atteint (retour vers 9 h). Réessaie plus tard.'),
-        );
-      }
-      console.error('AI test call failed', error instanceof Error ? error.message : error);
-      return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie plus tard.'));
+async function aiTest({ config, deps, store, reply }: RouteContext): Promise<Response> {
+  try {
+    const result = await deps.createAi(config).generateText({ prompt: AI_TEST_PROMPT });
+    await logUsage(store, {
+      feature: 'ai_test',
+      model: result.model,
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      ok: true,
+    });
+    const body: AiTestResponse = { text: result.text, model: result.model };
+    return reply(200, body);
+  } catch (error) {
+    await logUsage(store, {
+      feature: 'ai_test',
+      model: config.GEMINI_MODEL,
+      inputTokens: 0,
+      outputTokens: 0,
+      ok: false,
+    });
+    if (error instanceof AiQuotaError) {
+      return reply(429, errorBody('ai_quota', `${QUOTA} Réessaie plus tard.`));
     }
+    console.error('AI test call failed', error instanceof Error ? error.message : error);
+    return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie plus tard.'));
   }
+}
 
+/** The Librarian files a capture (spec 6.1 and 8.5). */
+async function fileWithAi({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
   const input = librarianFileRequestSchema.safeParse(await request.json().catch(() => null));
-  if (!input.success) {
-    return reply(400, errorBody('bad_request', 'Requête invalide.'));
-  }
+  if (!input.success) return reply(400, BAD_REQUEST);
   try {
     const body = await fileCaptureWithAi(
       { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
@@ -150,10 +193,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     return reply(200, body);
   } catch (error) {
     if (error instanceof AiQuotaError) {
-      return reply(
-        429,
-        errorBody('ai_quota', `Quota IA du jour atteint (retour vers 9 h). ${KEPT}`),
-      );
+      return reply(429, errorBody('ai_quota', `${QUOTA} ${KEPT}`));
     }
     if (error instanceof LibrarianError || error instanceof StoreError) {
       const known = LIBRARIAN_ERRORS[error.code];
@@ -162,5 +202,46 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     }
     console.error('Librarian call failed', error instanceof Error ? error.message : error);
     return reply(502, errorBody('ai_error', `L’IA n’a pas répondu. Réessaie plus tard. ${KEPT}`));
+  }
+}
+
+/** Guided creation of a space (spec 6.2): the questions, then the proposal. */
+async function spaceSetup(
+  pathname: string,
+  { request, config, deps, store, reply }: RouteContext,
+): Promise<Response> {
+  const body: unknown = await request.json().catch(() => null);
+  const setup = { ai: deps.createAi(config), store, model: config.GEMINI_MODEL };
+  try {
+    if (pathname === API_ROUTES.setupQuestions) {
+      const input = setupQuestionsRequestSchema.safeParse(body);
+      if (!input.success) return reply(400, BAD_REQUEST);
+      return reply(200, await askSetupQuestions(setup, input.data));
+    }
+    const input = setupProposalRequestSchema.safeParse(body);
+    if (!input.success) return reply(400, BAD_REQUEST);
+    return reply(200, await proposeSetup(setup, input.data));
+  } catch (error) {
+    if (error instanceof AiQuotaError) {
+      return reply(
+        429,
+        errorBody('ai_quota', `${QUOTA} Commence vide : tu ajouteras tes types plus tard.`),
+      );
+    }
+    if (error instanceof SetupError) {
+      return reply(
+        502,
+        errorBody('ai_error', 'L’IA a répondu de travers. Réessaie, ou commence vide.'),
+      );
+    }
+    if (error instanceof StoreError) {
+      console.error('Space setup failed', error.code, error.message);
+      return reply(
+        500,
+        errorBody('server_error', 'La création guidée a échoué. Réessaie, ou commence vide.'),
+      );
+    }
+    console.error('Space setup call failed', error instanceof Error ? error.message : error);
+    return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie, ou commence vide.'));
   }
 }
