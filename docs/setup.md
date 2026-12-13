@@ -36,7 +36,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    ```
 
    `npm ci` supprime `node_modules`, puis réinstalle exactement les versions de `package-lock.json`, outil Supabase compris. Compter moins d'une minute.
-   - Attendu : « added 302 packages » et « found 0 vulnerabilities ».
+   - Attendu : « added 294 packages » et « found 0 vulnerabilities ».
    - Le seul avertissement restant, `npm warn deprecated node-domexception`, vient d'une dépendance de Wrangler : sans gravité.
    - Une erreur `EPERM` ou `EBUSY` veut dire qu'un programme garde un fichier ouvert dans `node_modules`. Arrêter les serveurs de dev, fermer les autres fenêtres VS Code, puis relancer.
 3. Vérifier que tout marche avec Node 26 :
@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 15 passed » puis « 6 passed », et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 6 passed » (écrans de l'app), « 15 passed » (API) puis « 6 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -251,7 +251,7 @@ Onglet **Variables** :
 | `SUPABASE_PUBLISHABLE_KEY` | la clé publishable (1.1) |
 | `WORKERS_SUBDOMAIN` | `damdipedia` (3.1) |
 | `GEMINI_MODEL` | l'identifiant exact du modèle (2.2) |
-| `DEPLOY_ENABLED` | `true`, à ajouter en dernier |
+| `DEPLOY_ENABLED` | `true`. Elle autorise la CI à déployer : sans elle, le job Deploy est sauté |
 
 Ménage de la v1 :
 
@@ -268,7 +268,7 @@ Les parties 1 à 4 sont faites :
 - Supabase : SMTP Gmail, modèle d'e-mail, inscriptions fermées, deux comptes, Site URL, jeton ;
 - Gemini : la clé ;
 - Cloudflare : l'Account ID et le jeton ;
-- GitHub : 4 secrets et 4 variables, **sans** `DEPLOY_ENABLED`.
+- GitHub : 4 secrets et 5 variables, dont `DEPLOY_ENABLED`.
 
 Les comptes créés en 1.5 avant le premier déploiement ne posent pas de problème. La migration leur donne au passage leur profil, leurs réglages et leurs cinq types système, comme à un compte créé ensuite.
 
@@ -281,27 +281,26 @@ On crée le commit de l'étape 0, puis on pousse deux branches :
 
 Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la v1, qui publiait sur GitHub Pages : il ne tourne plus.
 
-### 5.3 Premier passage de la CI, sans déploiement
+### 5.3 Suivre la CI
 
 1. Dépôt → onglet **Actions** → workflow **CI** → l'exécution du commit. Un rond jaune veut dire en cours, une coche verte réussi, une croix rouge échec.
-2. Trois jobs :
+2. Trois jobs, environ 2 minutes en tout :
 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
-   | Lint, types, tests, build | 2 à 3 min | vérifie le code et construit l'app |
-   | Database (migrations + RLS tests) | 3 à 5 min | lance une base Postgres sur la machine de GitHub, y applique la migration, puis passe les 18 tests RLS |
-   | Deploy | — | grisé, marqué « skipped » : c'est normal tant que `DEPLOY_ENABLED` n'existe pas |
+   | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
+   | Database (migrations + RLS tests) | 1 à 2 min | lance une base Postgres sur la machine de GitHub, y applique la migration, puis passe les 18 tests RLS |
+   | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
    Dans le job Database, l'étape « Run pgTAP tests » doit afficher « All tests successful. » et « Result: PASS ».
 3. En cas de croix rouge : cliquer sur le job, puis sur l'étape en rouge, et copier le message d'erreur.
 
-   Le test RLS n'a encore jamais tourné sur une vraie base Supabase, seulement sur une base de simulation : un échec à ce premier passage est possible. Il faut alors le corriger avant d'aller plus loin.
+### 5.4 Si Deploy est grisé (« skipped »)
 
-### 5.4 Activer et lancer le déploiement
+`DEPLOY_ENABLED` manque, ou ne vaut pas exactement `true`.
 
-1. Settings → Secrets and variables → Actions → onglet **Variables** → **New repository variable** : `DEPLOY_ENABLED` = `true`.
+1. Settings → Secrets and variables → Actions → onglet **Variables** : ajouter ou corriger `DEPLOY_ENABLED` = `true`.
 2. Actions → **CI** dans la liste de gauche → bouton **Run workflow** → Branch : `main` → **Run workflow**.
-3. La CI repasse les vérifications, puis lance **Deploy**. Compter environ 5 minutes de plus.
 
 ### 5.5 Suivre le job Deploy
 
@@ -365,9 +364,12 @@ Même chose. Les deux sessions restent ouvertes en même temps.
 - Dans le job Deploy, l'étape « Check the bundle for secrets » est verte. Elle compare le bundle aux vraies valeurs des secrets de la CI.
 - Vérification à la main, facultative :
   1. Dans l'app, F12 → onglet **Sources** (Chrome) ou **Débogueur** (Firefox) → fichier `assets/index-….js`.
-  2. Ctrl+F : `AIza`, `cfat_`, `sbp_` et `sb_secret` ne doivent rien trouver.
+  2. Ctrl+F : `AIza`, `cfat_` et `sbp_` ne doivent rien trouver.
 
-  La clé `sb_publishable_…` y figure : c'est normal, elle est publique par nature.
+  Deux résultats sont normaux :
+
+  - `sb_publishable_…` : la clé publique, publique par nature ;
+  - `sb_secret_`, une seule fois, dans un test de la bibliothèque Supabase (`startsWith(…)`) qui repère les clés secrètes : ce n'est pas une clé. Une vraie clé serait `sb_secret_` suivi d'une longue suite de caractères.
 
 Quand tout est bon, l'étape 0 est finie et l'étape 1 peut commencer (spec, partie 14).
 
