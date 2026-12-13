@@ -10,7 +10,7 @@ export const buttonVariants = cva(
         outline:
           'border-2 border-border-strong bg-transparent text-foreground shadow-[0_4px_0_var(--border-strong)] active:translate-y-0.5 active:shadow-[0_2px_0_var(--border-strong)]',
         ghost: 'bg-transparent text-sidebar-foreground hover:bg-secondary',
-        link: 'h-auto px-1 text-info underline underline-offset-4 hover:text-[#b8d8ff]',
+        link: 'text-info underline underline-offset-4 hover:text-[#b8d8ff]',
       },
       size: {
         default: 'h-[52px] px-6 text-base',
@@ -18,6 +18,8 @@ export const buttonVariants = cva(
         icon: 'size-11',
       },
     },
+    // A link lines up with the text around it: the sizes keep their height, not their padding.
+    compoundVariants: [{ variant: 'link', className: 'px-0' }],
     defaultVariants: { variant: 'primary', size: 'default' },
   },
 );

@@ -106,3 +106,219 @@
     color: #8693a0;
   }
 }
+
+/* Content of an entry (Tiptap editor). Tailwind's reset removes the default styles of these tags. */
+@layer components {
+  .entry-content {
+    min-height: 12rem;
+    outline: none;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+
+  .entry-content > * + * {
+    margin-top: 0.75em;
+  }
+
+  .entry-content h2 {
+    margin-top: 1.4em;
+    font-size: 1.5rem;
+    line-height: 1.3;
+    font-weight: 800;
+  }
+
+  .entry-content h3 {
+    margin-top: 1.2em;
+    font-size: 1.2rem;
+    line-height: 1.35;
+    font-weight: 800;
+  }
+
+  .entry-content ul,
+  .entry-content ol {
+    padding-left: 1.5em;
+  }
+
+  .entry-content ul {
+    list-style: disc;
+  }
+
+  .entry-content ol {
+    list-style: decimal;
+  }
+
+  .entry-content li > * + * {
+    margin-top: 0.35em;
+  }
+
+  .entry-content ul[data-type='taskList'] {
+    padding-left: 0.2em;
+    list-style: none;
+  }
+
+  .entry-content ul[data-type='taskList'] li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6em;
+  }
+
+  .entry-content ul[data-type='taskList'] li > label {
+    flex: none;
+    padding-top: 0.2em;
+  }
+
+  .entry-content ul[data-type='taskList'] li > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .entry-content ul[data-type='taskList'] li[data-checked='true'] > div {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+  }
+
+  .entry-content input[type='checkbox'] {
+    width: 1.1em;
+    height: 1.1em;
+    accent-color: var(--primary);
+  }
+
+  .entry-content blockquote {
+    border-left: 4px solid var(--border-strong);
+    padding-left: 1em;
+    color: var(--sidebar-foreground);
+  }
+
+  .entry-content .callout {
+    border: 2px solid #2c4a66;
+    border-radius: 14px;
+    background: #142230;
+    padding: 0.8em 1em;
+  }
+
+  .entry-content .callout > * + * {
+    margin-top: 0.6em;
+  }
+
+  .entry-content a {
+    color: var(--info);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .entry-content code {
+    border-radius: 6px;
+    background: var(--secondary);
+    padding: 0.1em 0.35em;
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 0.9em;
+  }
+
+  .entry-content pre {
+    overflow-x: auto;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    background: #0b1015;
+    padding: 0.9em 1.1em;
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+
+  .entry-content pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .entry-content hr {
+    margin: 1.5em 0;
+    border: none;
+    border-top: 2px solid var(--border);
+  }
+
+  .entry-content .tableWrapper {
+    overflow-x: auto;
+  }
+
+  .entry-content table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .entry-content th,
+  .entry-content td {
+    border: 2px solid var(--border-strong);
+    padding: 0.4em 0.6em;
+    vertical-align: top;
+  }
+
+  .entry-content th {
+    background: var(--secondary);
+    text-align: left;
+    font-weight: 800;
+  }
+
+  .entry-content .selectedCell {
+    background: rgb(143 193 255 / 0.12);
+  }
+
+  .entry-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: #8693a0;
+    pointer-events: none;
+  }
+
+  /* Code highlighting (lowlight classes), dark palette. */
+  .entry-content .hljs-comment,
+  .entry-content .hljs-quote {
+    color: #7d8b99;
+    font-style: italic;
+  }
+
+  .entry-content .hljs-keyword,
+  .entry-content .hljs-selector-tag,
+  .entry-content .hljs-literal,
+  .entry-content .hljs-built_in {
+    color: #c792ea;
+  }
+
+  .entry-content .hljs-string,
+  .entry-content .hljs-regexp,
+  .entry-content .hljs-addition {
+    color: #a5d6a7;
+  }
+
+  .entry-content .hljs-number,
+  .entry-content .hljs-symbol,
+  .entry-content .hljs-variable,
+  .entry-content .hljs-template-variable {
+    color: #ffb374;
+  }
+
+  .entry-content .hljs-title,
+  .entry-content .hljs-section,
+  .entry-content .hljs-function {
+    color: #82b1ff;
+  }
+
+  .entry-content .hljs-type,
+  .entry-content .hljs-class,
+  .entry-content .hljs-attr,
+  .entry-content .hljs-attribute {
+    color: #ffd37a;
+  }
+
+  .entry-content .hljs-meta,
+  .entry-content .hljs-tag,
+  .entry-content .hljs-name {
+    color: #89ddff;
+  }
+
+  .entry-content .hljs-deletion {
+    color: #ff9e80;
+  }
+}

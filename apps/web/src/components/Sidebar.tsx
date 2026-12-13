@@ -1,11 +1,27 @@
-import { BookOpen, Search, Settings, Sun, type LucideIcon } from 'lucide-react';
-import { NavLink } from 'react-router';
+import { BookOpen, Menu, Plus, Search, Settings, Sun, XIcon, type LucideIcon } from 'lucide-react';
+import { Dialog as DialogPrimitive } from 'radix-ui';
+import { useState } from 'react';
+import { NavLink, useLocation } from 'react-router';
+import { useSpaces } from '@/data/queries';
 import { cn } from '@/lib/utils';
+import { navText } from '@/texts/app';
+import { common } from '@/texts/common';
+import { SpaceDot } from './common';
 import { Logo } from './Logo';
+import { NewSpaceDialog } from './NewSpaceDialog';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
 
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-extrabold text-sidebar-foreground',
+    'flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 text-[15px] font-extrabold text-sidebar-foreground',
     isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-secondary',
   );
 }
@@ -29,38 +45,127 @@ function NavItem({
   );
 }
 
-export function Sidebar() {
+function SpacesNav() {
+  const spaces = useSpaces();
+  const [creating, setCreating] = useState(false);
+  const active = (spaces.data ?? []).filter((space) => space.archived_at === null);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-1.5">
+      <p className="px-3 text-xs font-extrabold tracking-[0.8px] text-muted-foreground uppercase">
+        {navText.spaces}
+      </p>
+      {spaces.isError && (
+        <button
+          type="button"
+          className="px-3 text-left text-sm font-bold text-destructive"
+          onClick={() => void spaces.refetch()}
+        >
+          {common.retry}
+        </button>
+      )}
+      {spaces.isSuccess && active.length === 0 && (
+        <p className="px-3 text-sm text-muted-foreground">{navText.noSpace}</p>
+      )}
+      {active.length > 0 && (
+        <ul className="flex flex-col gap-0.5">
+          {active.map((space) => (
+            <li key={space.id}>
+              <NavLink to={`/espaces/${space.id}`} className={navClass}>
+                <SpaceDot color={space.color} />
+                <span className="truncate">{space.name}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="button"
+        onClick={() => setCreating(true)}
+        className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-extrabold text-muted-foreground hover:bg-secondary hover:text-sidebar-foreground"
+      >
+        <Plus aria-hidden="true" className="size-5" />
+        {navText.newSpace}
+      </button>
+      <NewSpaceDialog open={creating} onOpenChange={setCreating} />
+    </div>
+  );
+}
+
+/** The navigation itself: the sidebar on a wide screen, the menu on a phone. */
+function NavPanel({ className }: { className?: string }) {
   return (
     <nav
-      aria-label="Navigation principale"
-      className="flex w-[220px] shrink-0 flex-col gap-6 border-r border-sidebar-border bg-sidebar px-3.5 py-6"
+      aria-label={navText.label}
+      className={cn('flex flex-col gap-6 overflow-y-auto bg-sidebar px-3.5 py-6', className)}
     >
       <div className="px-2.5">
         <Logo />
       </div>
 
       <div className="flex flex-col gap-1">
-        <NavItem to="/" end icon={Sun} label="Aujourd’hui" />
-        <NavItem to="/journal" icon={BookOpen} label="Journal" />
+        <NavItem to="/" end icon={Sun} label={navText.today} />
+        <NavItem to="/journal" icon={BookOpen} label={navText.journal} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <p className="px-3 text-xs font-extrabold tracking-[0.8px] text-muted-foreground uppercase">
-          Espaces
-        </p>
-        <p className="px-3 text-sm text-muted-foreground">Aucun espace pour l’instant.</p>
-      </div>
+      <SpacesNav />
 
       <div className="mt-auto flex flex-col gap-1">
         <NavLink to="/chercher" className={navClass}>
           <Search aria-hidden="true" className="size-5" />
-          Chercher
+          {navText.search}
           <kbd className="ml-auto rounded-md border border-border-strong px-1.5 font-sans text-xs font-extrabold text-muted-foreground">
-            Ctrl K
+            {navText.searchShortcut}
           </kbd>
         </NavLink>
-        <NavItem to="/reglages" icon={Settings} label="Réglages" />
+        <NavItem to="/reglages" icon={Settings} label={navText.settings} />
       </div>
     </nav>
+  );
+}
+
+export function Sidebar() {
+  return (
+    <NavPanel className="sticky top-0 hidden h-screen w-[220px] shrink-0 border-r border-sidebar-border md:flex" />
+  );
+}
+
+/** On a phone (below 768 px): a bar with the logo, whose menu slides the navigation in. */
+export function TopBar() {
+  const location = useLocation();
+  // The page the menu was opened on. Going anywhere else, by a link of the menu or after
+  // creating a space from it, closes it; coming back later does not reopen it.
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  if (openedOn !== null && openedOn !== location.key) setOpenedOn(null);
+
+  return (
+    <header className="flex items-center justify-between border-b border-sidebar-border bg-sidebar py-2.5 pr-2 pl-4 md:hidden">
+      <Logo />
+      <Dialog
+        open={openedOn !== null}
+        onOpenChange={(open) => setOpenedOn(open ? location.key : null)}
+      >
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="sm">
+            <Menu aria-hidden="true" className="size-5" />
+            {navText.menu}
+          </Button>
+        </DialogTrigger>
+        <DialogPortal>
+          <DialogOverlay />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] border-r border-sidebar-border outline-none"
+          >
+            <DialogTitle className="sr-only">{navText.label}</DialogTitle>
+            <NavPanel className="min-w-0 flex-1" />
+            <DialogClose className="absolute top-5 right-2 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
+              <XIcon aria-hidden="true" className="size-5" />
+              <span className="sr-only">{common.close}</span>
+            </DialogClose>
+          </DialogPrimitive.Content>
+        </DialogPortal>
+      </Dialog>
+    </header>
   );
 }

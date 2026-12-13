@@ -33,7 +33,7 @@ jobs:
       - run: npm run check:bundle
 
   database:
-    name: Database (migrations + RLS tests)
+    name: Database (migrations, RLS, generated types, app data layer)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -44,10 +44,18 @@ jobs:
           check-latest: true
           cache: npm
       - run: npm ci
-      - name: Start local Postgres and apply migrations
-        run: npx supabase db start
+      # Postgres with the migrations, plus what the app talks to: Auth, PostgREST and their gateway.
+      - name: Start local Supabase and apply migrations
+        run: npm run db:start:api
       - name: Run pgTAP tests
         run: npx supabase test db
+      - name: Check that the generated database types are up to date
+        run: |
+          npm run db:types
+          git diff --exit-code packages/shared/src/database.types.ts \
+            || { echo "::error::Types à régénérer : npm run db:types"; exit 1; }
+      - name: Run the integration tests (app data layer against the database)
+        run: npm run test:integration
 
   deploy:
     name: Deploy

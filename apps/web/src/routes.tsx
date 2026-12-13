@@ -1,12 +1,17 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './components/AppLayout';
+import { EntryPage } from './pages/EntryPage';
 import { JournalPage } from './pages/JournalPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SpacePage } from './pages/SpacePage';
+import { SpaceSettingsPage } from './pages/SpaceSettingsPage';
 import { TodayPage } from './pages/TodayPage';
+import { TypeEditorPage } from './pages/TypeEditorPage';
+import { TypesPage } from './pages/TypesPage';
 
 export const routes: RouteObject[] = [
   { path: '/connexion', element: <LoginPage /> },
@@ -19,7 +24,12 @@ export const routes: RouteObject[] = [
           { index: true, element: <TodayPage /> },
           { path: 'journal', element: <JournalPage /> },
           { path: 'chercher', element: <SearchPage /> },
+          { path: 'espaces/:spaceId', element: <SpacePage /> },
+          { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },
+          { path: 'fiches/:entryId', element: <EntryPage /> },
           { path: 'reglages', element: <SettingsPage /> },
+          { path: 'reglages/types', element: <TypesPage /> },
+          { path: 'reglages/types/:typeId', element: <TypeEditorPage /> },
         ],
       },
     ],

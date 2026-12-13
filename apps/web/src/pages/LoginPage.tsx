@@ -2,21 +2,20 @@ import type { AuthError } from '@supabase/supabase-js';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth-context';
+import { Problem } from '../components/common';
 import { Logo } from '../components/Logo';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useServices } from '../services';
+import { authText } from '../texts/app';
 
 type Step = { name: 'email' } | { name: 'code'; email: string };
 
 function describeAuthError(error: AuthError, step: Step['name']): string {
   if (error.code === 'over_email_send_rate_limit' || error.status === 429) {
-    return 'Trop de demandes de code. Réessaie dans quelques minutes.';
+    return authText.tooManyRequests;
   }
-  if (step === 'email') {
-    return 'Impossible d’envoyer un code à cette adresse. As-tu bien un compte ?';
-  }
-  return 'Code incorrect ou expiré. Vérifie-le, ou demande un nouveau code.';
+  return step === 'email' ? authText.cannotSend : authText.wrongCode;
 }
 
 export function LoginPage() {
@@ -72,12 +71,12 @@ export function LoginPage() {
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="flex w-full max-w-md flex-col gap-6 rounded-2xl border-2 border-border bg-card p-8">
         <Logo />
-        <h1 className="text-[28px] font-extrabold">Connexion</h1>
+        <h1 className="text-[28px] font-extrabold">{authText.title}</h1>
 
         {step.name === 'email' ? (
           <form className="flex flex-col gap-4" onSubmit={(event) => void sendCode(event)}>
             <label htmlFor="email" className="text-[15px] font-extrabold text-sidebar-foreground">
-              Adresse e-mail
+              {authText.emailLabel}
             </label>
             <Input
               id="email"
@@ -88,17 +87,17 @@ export function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
             <Button type="submit" disabled={busy || !email.trim()}>
-              {busy ? 'Envoi…' : 'Recevoir un code'}
+              {busy ? authText.sending : authText.sendCode}
             </Button>
           </form>
         ) : (
           <form className="flex flex-col gap-4" onSubmit={(event) => void verifyCode(event)}>
             <p className="text-muted-foreground">
-              Code envoyé à <span className="font-bold text-foreground">{step.email}</span>. Il est
-              valable une heure.
+              {authText.codeSentTo} <span className="font-bold text-foreground">{step.email}</span>.{' '}
+              {authText.codeValidity}
             </p>
             <label htmlFor="code" className="text-[15px] font-extrabold text-sidebar-foreground">
-              Code reçu par e-mail
+              {authText.codeLabel}
             </label>
             <Input
               id="code"
@@ -112,7 +111,7 @@ export function LoginPage() {
               className="text-center text-2xl font-bold tracking-[0.3em]"
             />
             <Button type="submit" disabled={busy || code.length < 6}>
-              {busy ? 'Vérification…' : 'Se connecter'}
+              {busy ? authText.verifying : authText.signIn}
             </Button>
             <Button
               variant="link"
@@ -122,19 +121,12 @@ export function LoginPage() {
                 setProblem(null);
               }}
             >
-              Changer d’adresse
+              {authText.changeEmail}
             </Button>
           </form>
         )}
 
-        {problem && (
-          <p
-            role="alert"
-            className="rounded-xl border-2 border-destructive-border bg-destructive-surface p-4 text-destructive"
-          >
-            {problem}
-          </p>
-        )}
+        {problem && <Problem>{problem}</Problem>}
       </div>
     </main>
   );

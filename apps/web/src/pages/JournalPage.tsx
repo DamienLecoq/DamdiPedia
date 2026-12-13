@@ -1,10 +1,12 @@
+import { PageTitle } from '../components/common';
 import { EmptyCard } from '../components/EmptyCard';
+import { journalText } from '../texts/app';
 
 export function JournalPage() {
   return (
     <>
-      <h1 className="text-[34px] font-extrabold tracking-[-0.3px]">Journal</h1>
-      <EmptyCard>Tes séances et tes entraînements apparaîtront ici.</EmptyCard>
+      <PageTitle>{journalText.title}</PageTitle>
+      <EmptyCard>{journalText.empty}</EmptyCard>
     </>
   );
 }

@@ -1,0 +1,89 @@
+// @vitest-environment node
+import type { Database } from '@damdipedia/shared';
+import { createClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import { createSupabaseRepo } from '../../src/data/supabase-repo';
+import { codeOf, repoContract, type TestAccount } from '../repo-contract';
+
+// Given by `npm run test:integration` from the local Supabase (`npx supabase start`). Without
+// them, these tests are skipped.
+function setting(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+const url = setting(import.meta.env.SUPABASE_TEST_URL);
+const publishableKey = setting(import.meta.env.SUPABASE_TEST_PUBLISHABLE_KEY);
+const secretKey = setting(import.meta.env.SUPABASE_TEST_SECRET_KEY);
+const configured = url !== '' && publishableKey !== '' && secretKey !== '';
+
+const options = {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+};
+
+/** A new account, signed in like the app; deleting it removes all its data. */
+async function newAccount(): Promise<TestAccount> {
+  const admin = createClient<Database>(url, secretKey, options);
+  const email = `repo-${crypto.randomUUID()}@example.test`;
+  const password = crypto.randomUUID();
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.error) throw created.error;
+  const userId = created.data.user.id;
+
+  const client = createClient<Database>(url, publishableKey, options);
+  const signedIn = await client.auth.signInWithPassword({ email, password });
+  if (signedIn.error) throw signedIn.error;
+
+  return {
+    repo: createSupabaseRepo(client),
+    cleanup: async () => {
+      const deleted = await admin.auth.admin.deleteUser(userId);
+      if (deleted.error) throw deleted.error;
+    },
+  };
+}
+
+describe.skipIf(!configured)('supabase repo', () => {
+  repoContract(newAccount);
+});
+
+describe.skipIf(!configured)('supabase repo, two accounts', () => {
+  it('keeps each account to its own data', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const space = await owner.repo.createSpace({
+        name: 'Guitare',
+        color: null,
+        description: null,
+      });
+      const type = await owner.repo.createType({ name: 'Morceau', icon: null, fields: [] });
+      const id = await owner.repo.createEntry({ typeId: type.id, spaceIds: [space.id] });
+      const { repo } = other;
+
+      expect(await repo.listSpaces()).toEqual([]);
+      expect((await repo.listTypes()).some((item) => item.id === type.id)).toBe(false);
+      expect(await repo.listSpaceEntries(space.id)).toEqual([]);
+      expect(await repo.getEntry(id)).toBeNull();
+
+      expect(await codeOf(repo.updateSpace(space.id, { name: 'Japonais' }))).toBe('not_found');
+      expect(await codeOf(repo.deleteSpace(space.id))).toBe('not_found');
+      expect(await codeOf(repo.updateType(type.id, { name: 'Jeu' }))).toBe('not_found');
+      expect(await codeOf(repo.deleteType(type.id))).toBe('not_found');
+      expect(await codeOf(repo.updateEntry(id, { title: 'Pris' }))).toBe('not_found');
+      expect(await codeOf(repo.setEntrySpaces(id, [space.id]))).toBe('not_found');
+      expect(await codeOf(repo.trashEntry(id))).toBe('not_found');
+      expect(await codeOf(repo.createEntry({ typeId: type.id, spaceIds: [space.id] }))).toBe(
+        'invalid',
+      );
+      // Proposing types in another account's space changes nothing there, whatever it answers.
+      await codeOf(repo.setSpaceTypes(space.id, []));
+      await codeOf(repo.setSpaceTypes(space.id, [type.id]));
+      expect(await repo.listTypeSpaces()).toEqual([]);
+
+      expect(await owner.repo.getEntry(id)).toMatchObject({ title: '', space_ids: [space.id] });
+      expect(await owner.repo.listTypeSpaces()).toEqual([{ type_id: type.id, space_id: space.id }]);
+    } finally {
+      await owner.cleanup?.();
+      await other.cleanup?.();
+    }
+  });
+});

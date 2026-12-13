@@ -1,0 +1,45 @@
+/** A node of a Tiptap (ProseMirror) JSON document, as stored in `entries.content`. */
+export interface DocNode {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  content?: DocNode[];
+}
+
+/** Blocks whose children are inline: their text is joined without separators. */
+const INLINE_PARENTS = new Set(['paragraph', 'heading', 'codeBlock']);
+
+function isNode(value: unknown): value is DocNode {
+  return typeof value === 'object' && value !== null;
+}
+
+function textOf(node: DocNode): string {
+  switch (node.type) {
+    case 'text':
+      return typeof node.text === 'string' ? node.text : '';
+    case 'hardBreak':
+      return '\n';
+    case 'mention':
+      return typeof node.attrs?.label === 'string' ? node.attrs.label : '';
+    default:
+      break;
+  }
+  const children = (Array.isArray(node.content) ? node.content : []).filter(isNode);
+  if (node.type && INLINE_PARENTS.has(node.type)) return children.map(textOf).join('');
+  if (node.type === 'tableRow') return children.map((cell) => textOf(cell).trim()).join(' | ');
+  return children
+    .map(textOf)
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
+/**
+ * Plain text of a document, one block per line. It feeds full-text search (`content_text`, spec
+ * 10.5) and, later, the context given to the AI.
+ */
+export function docToText(doc: unknown): string {
+  if (!isNode(doc)) return '';
+  return textOf(doc)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

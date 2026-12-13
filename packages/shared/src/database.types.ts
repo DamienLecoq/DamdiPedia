@@ -1,0 +1,644 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      entries: {
+        Row: {
+          content: Json | null;
+          content_text: string;
+          created_at: string;
+          deleted_at: string | null;
+          fields: NonNullable<Json>;
+          id: string;
+          owner_id: string;
+          public_slug: string | null;
+          raw_text: string | null;
+          search: unknown;
+          title: string;
+          type_id: string;
+          updated_at: string;
+          visibility: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content?: Json | null;
+          content_text?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          fields?: NonNullable<Json>;
+          id?: string;
+          owner_id?: string;
+          public_slug?: string | null;
+          raw_text?: string | null;
+          search?: never;
+          title?: string;
+          type_id: string;
+          updated_at?: string;
+          visibility?: string;
+        };
+        Update: {
+          content?: Json | null;
+          content_text?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          fields?: NonNullable<Json>;
+          id?: string;
+          owner_id?: string;
+          public_slug?: string | null;
+          raw_text?: string | null;
+          search?: never;
+          title?: string;
+          type_id?: string;
+          updated_at?: string;
+          visibility?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'entries_type_id_owner_id_fkey';
+            columns: ['type_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      entry_spaces: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          owner_id: string;
+          space_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          owner_id?: string;
+          space_id: string;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          owner_id?: string;
+          space_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'entry_spaces_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'entry_spaces_space_id_owner_id_fkey';
+            columns: ['space_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'spaces';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      entry_types: {
+        Row: {
+          color: string | null;
+          created_at: string;
+          display: NonNullable<Json>;
+          fields: NonNullable<Json>;
+          icon: string | null;
+          id: string;
+          name: string;
+          owner_id: string;
+          system_kind: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          color?: string | null;
+          created_at?: string;
+          display?: NonNullable<Json>;
+          fields?: NonNullable<Json>;
+          icon?: string | null;
+          id?: string;
+          name: string;
+          owner_id?: string;
+          system_kind?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          color?: string | null;
+          created_at?: string;
+          display?: NonNullable<Json>;
+          fields?: NonNullable<Json>;
+          icon?: string | null;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          system_kind?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      entry_versions: {
+        Row: {
+          actor: string;
+          created_at: string;
+          entry_id: string;
+          id: string;
+          owner_id: string;
+          reason: string | null;
+          snapshot: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          created_at?: string;
+          entry_id: string;
+          id?: string;
+          owner_id?: string;
+          reason?: string | null;
+          snapshot: NonNullable<Json>;
+        };
+        Update: {
+          actor?: string;
+          created_at?: string;
+          entry_id?: string;
+          id?: string;
+          owner_id?: string;
+          reason?: string | null;
+          snapshot?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'entry_versions_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      file_pages: {
+        Row: {
+          created_at: string;
+          file_id: string;
+          id: string;
+          owner_id: string;
+          page: number;
+          search: unknown;
+          text: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          file_id: string;
+          id?: string;
+          owner_id?: string;
+          page: number;
+          search?: never;
+          text?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          file_id?: string;
+          id?: string;
+          owner_id?: string;
+          page?: number;
+          search?: never;
+          text?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'file_pages_file_id_owner_id_fkey';
+            columns: ['file_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'files';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      files: {
+        Row: {
+          bucket: string;
+          created_at: string;
+          entry_id: string;
+          extract_status: string;
+          id: string;
+          kind: string;
+          mime: string | null;
+          name: string;
+          owner_id: string;
+          page_count: number | null;
+          path: string;
+          size_bytes: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          bucket: string;
+          created_at?: string;
+          entry_id: string;
+          extract_status?: string;
+          id?: string;
+          kind: string;
+          mime?: string | null;
+          name: string;
+          owner_id?: string;
+          page_count?: number | null;
+          path: string;
+          size_bytes?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          bucket?: string;
+          created_at?: string;
+          entry_id?: string;
+          extract_status?: string;
+          id?: string;
+          kind?: string;
+          mime?: string | null;
+          name?: string;
+          owner_id?: string;
+          page_count?: number | null;
+          path?: string;
+          size_bytes?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'files_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          created_at: string;
+          display_name: string | null;
+          id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          display_name?: string | null;
+          id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          display_name?: string | null;
+          id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      relations: {
+        Row: {
+          created_at: string;
+          from_id: string;
+          id: string;
+          kind: string;
+          note: string | null;
+          owner_id: string;
+          to_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          from_id: string;
+          id?: string;
+          kind: string;
+          note?: string | null;
+          owner_id?: string;
+          to_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          from_id?: string;
+          id?: string;
+          kind?: string;
+          note?: string | null;
+          owner_id?: string;
+          to_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'relations_from_id_owner_id_fkey';
+            columns: ['from_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'relations_to_id_owner_id_fkey';
+            columns: ['to_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      spaces: {
+        Row: {
+          archived_at: string | null;
+          color: string | null;
+          created_at: string;
+          description: string | null;
+          icon: string | null;
+          id: string;
+          name: string;
+          owner_id: string;
+          position: number;
+          settings: NonNullable<Json>;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          color?: string | null;
+          created_at?: string;
+          description?: string | null;
+          icon?: string | null;
+          id?: string;
+          name: string;
+          owner_id?: string;
+          position?: number;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Update: {
+          archived_at?: string | null;
+          color?: string | null;
+          created_at?: string;
+          description?: string | null;
+          icon?: string | null;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          position?: number;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      type_spaces: {
+        Row: {
+          created_at: string;
+          owner_id: string;
+          space_id: string;
+          type_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          owner_id?: string;
+          space_id: string;
+          type_id: string;
+        };
+        Update: {
+          created_at?: string;
+          owner_id?: string;
+          space_id?: string;
+          type_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'type_spaces_space_id_owner_id_fkey';
+            columns: ['space_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'spaces';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'type_spaces_type_id_owner_id_fkey';
+            columns: ['type_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      user_settings: {
+        Row: {
+          ai: NonNullable<Json>;
+          created_at: string;
+          owner_id: string;
+          ui: NonNullable<Json>;
+          updated_at: string;
+          validation: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          ai?: NonNullable<Json>;
+          created_at?: string;
+          owner_id?: string;
+          ui?: NonNullable<Json>;
+          updated_at?: string;
+          validation?: NonNullable<Json>;
+        };
+        Update: {
+          ai?: NonNullable<Json>;
+          created_at?: string;
+          owner_id?: string;
+          ui?: NonNullable<Json>;
+          updated_at?: string;
+          validation?: NonNullable<Json>;
+        };
+        Relationships: [];
+      };
+      views: {
+        Row: {
+          config: NonNullable<Json>;
+          created_at: string;
+          id: string;
+          layout: string;
+          name: string;
+          owner_id: string;
+          position: number;
+          space_id: string | null;
+          type_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          config?: NonNullable<Json>;
+          created_at?: string;
+          id?: string;
+          layout: string;
+          name: string;
+          owner_id?: string;
+          position?: number;
+          space_id?: string | null;
+          type_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          config?: NonNullable<Json>;
+          created_at?: string;
+          id?: string;
+          layout?: string;
+          name?: string;
+          owner_id?: string;
+          position?: number;
+          space_id?: string | null;
+          type_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'views_space_id_owner_id_fkey';
+            columns: ['space_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'spaces';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'views_type_id_owner_id_fkey';
+            columns: ['type_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      bootstrap_account: {
+        Args: { account_email: string; account_id: string };
+        Returns: undefined;
+      };
+      create_entry: {
+        Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
+        Returns: string;
+      };
+      set_entry_spaces: { Args: { p_entry_id: string; p_space_ids: string[] }; Returns: undefined };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, 'public'>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    ? (DefaultSchema['Tables'] & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema['Enums'] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums'][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema['Enums']
+    ? DefaultSchema['Enums'][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    keyof DefaultSchema['CompositeTypes'] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes'][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema['CompositeTypes']
+    ? DefaultSchema['CompositeTypes'][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const;

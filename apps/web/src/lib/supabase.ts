@@ -1,8 +1,8 @@
-import type { WebEnv } from '@damdipedia/shared';
+import type { Database, WebEnv } from '@damdipedia/shared';
 import { createClient } from '@supabase/supabase-js';
 
 export function createSupabase(env: WebEnv) {
-  return createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
+  return createClient<Database>(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
 }

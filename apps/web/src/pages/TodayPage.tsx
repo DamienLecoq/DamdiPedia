@@ -1,4 +1,6 @@
+import { PageTitle } from '../components/common';
 import { EmptyCard } from '../components/EmptyCard';
+import { todayText } from '../texts/app';
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
   weekday: 'long',
@@ -14,9 +16,9 @@ export function TodayPage() {
         <p className="text-sm font-extrabold text-muted-foreground">
           {today.charAt(0).toUpperCase() + today.slice(1)}
         </p>
-        <h1 className="mt-1 text-[34px] font-extrabold tracking-[-0.3px]">Salut !</h1>
+        <PageTitle className="mt-1">{todayText.greeting}</PageTitle>
       </div>
-      <EmptyCard>Ici viendront une idée pour la suite et la zone « Qu’as-tu fait ? ».</EmptyCard>
+      <EmptyCard>{todayText.placeholder}</EmptyCard>
     </>
   );
 }

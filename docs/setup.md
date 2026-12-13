@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 6 passed » (écrans de l'app), « 15 passed » (API) puis « 6 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 64 passed | 13 skipped » (app : les 13 tests d'intégration attendent la base locale, voir 0.3), « 15 passed » (API) puis « 27 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,8 +60,16 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=18 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=36 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
+   ```
+
+4. Tester la couche de données de l'app contre la base (facultatif, la CI le fait aussi) :
+
+   ```powershell
+   npm run db:start:api      # la base, plus la connexion (Auth) et l'API REST : quelques minutes la première fois
+   npm run test:integration  # attendu : « 13 passed »
+   npm run db:stop
    ```
 
 Si Docker Desktop demande de mettre WSL à jour : lancer `wsl --update` dans un terminal, puis redémarrer Docker Desktop.
@@ -289,7 +297,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations + RLS tests) | 1 à 2 min | lance une base Postgres sur la machine de GitHub, y applique la migration, puis passe les 18 tests RLS |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 36 tests de la base, vérifie que les types générés sont à jour, puis passe les 13 tests d'intégration de l'app |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
    Dans le job Database, l'étape « Run pgTAP tests » doit afficher « All tests successful. » et « Result: PASS ».
@@ -353,7 +361,7 @@ Même chose. Les deux sessions restent ouvertes en même temps.
 1. Réglages → **Se déconnecter**.
 2. Se connecter avec l'adresse `+test`. Le code arrive dans la même boîte.
 3. L'app est vide. Elle l'est aussi pour ton compte à ce stade : il n'y a encore rien à afficher.
-4. La vraie preuve de l'isolement, ce sont les 18 tests du job **Database**. Ils vérifient, à chaque push, que :
+4. La vraie preuve de l'isolement, ce sont les tests du job **Database** : ceux de la base et les tests d'intégration. Ils vérifient, à chaque push, que :
    - le second compte ne voit, ne modifie et ne supprime rien du premier ;
    - il ne peut rien créer au nom du premier ;
    - un visiteur non connecté ne lit rien.
@@ -389,4 +397,6 @@ En local, l'app utilise le projet Supabase de production pour la connexion, avec
 
 Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run build`.
 
-Base locale, Docker Desktop lancé : `npm run db:start`, puis `npm run db:test`, puis `npm run db:stop`.
+Base locale, Docker Desktop lancé : `npm run db:start`, puis `npm run db:test`, puis `npm run db:stop`. Pour les tests d'intégration : `npm run db:start:api`, puis `npm run test:integration`.
+
+Après un changement de schéma (nouvelle migration) : `npm run db:types`, base locale lancée, pour régénérer `packages/shared/src/database.types.ts`. La CI échoue si ce fichier n'est pas à jour.

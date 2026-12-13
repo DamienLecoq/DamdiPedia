@@ -5,6 +5,7 @@ import {
   type AiTestResponse,
   type WebEnv,
 } from '@damdipedia/shared';
+import { apiErrorsText } from '../texts/errors';
 import type { AppSupabaseClient } from './supabase';
 
 export class ApiError extends Error {
@@ -26,7 +27,7 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
   async function post(path: string): Promise<unknown> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
-    if (!token) throw new ApiError('unauthorized', 'Connexion requise.');
+    if (!token) throw new ApiError('unauthorized', apiErrorsText.signInRequired);
 
     let response: Response;
     try {
@@ -35,14 +36,14 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
         headers: { Authorization: `Bearer ${token}` },
       });
     } catch {
-      throw new ApiError('network', 'Le serveur ne répond pas. Vérifie ta connexion.');
+      throw new ApiError('network', apiErrorsText.network);
     }
 
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       const parsed = apiErrorBodySchema.safeParse(body);
       if (parsed.success) throw new ApiError(parsed.data.error.code, parsed.data.error.message);
-      throw new ApiError('unknown', `Erreur inattendue (${response.status}).`);
+      throw new ApiError('unknown', apiErrorsText.unexpected(response.status));
     }
     return body;
   }

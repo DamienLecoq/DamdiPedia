@@ -69,3 +69,32 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **`npm dedupe`** : il ne reste qu'un React 19.
 - **`resolve.dedupe` dans la config Vite** : le bundle ne prend qu'une copie de React, même si npm en installe une seconde ailleurs.
 - **Un test affiche chaque écran** (`apps/web/test/screens.test.tsx`), connecté ou non, comme le fait le navigateur. Sur l'ancien arbre de dépendances, il échoue sur les 4 écrans connectés.
+
+## 2026-12-13 — Étape 1, lot 1 : espaces, types et fiches
+
+### Données
+
+- **Une fiche garde toujours au moins un espace.** Deux fonctions SQL, `create_entry` et `set_entry_spaces`, écrivent la fiche et ses espaces dans une seule transaction, avec les droits de l'appelant (RLS comprise). Un trigger de contrainte différé, vérifié au commit, tient la règle pour tous les autres chemins : supprimer un espace, retirer un lien. Ces erreurs portent l'indice `needs_a_space`, ce qui permet à l'app de les distinguer des autres violations de contrainte (un nom vide, par exemple).
+- **Un espace ne se supprime que si chacune de ses fiches est aussi rangée ailleurs**, corbeille comprise. Sinon, on l'archive : il quitte la barre latérale et ses fiches restent intactes.
+- **Un type utilisé dans un espace y devient proposé** (`type_spaces`) : il apparaît en premier quand on crée une fiche dans cet espace. Les réglages de l'espace permettent d'ajuster la liste.
+- **Un type ne se supprime que si aucune fiche ne l'utilise**, corbeille comprise (clé étrangère `on delete restrict`). Les types système restent masqués dans les listes et les choix de type jusqu'à l'arrivée de leurs écrans (spec 14).
+- **Un champ garde sa clé et son genre une fois créé.** Le renommer ne touche pas aux valeurs. Le supprimer non plus : les valeurs restent dans les fiches, sans s'afficher.
+- **La corbeille est une date (`deleted_at`).** Une fiche mise à la corbeille quitte les listes mais reste lisible. L'écran Corbeille, pour la restaurer, arrive avec le lot 6 (historique et corbeille).
+- **Les types TypeScript de la base sont générés** (`npm run db:types`) et versionnés. La CI échoue s'ils ne sont plus à jour.
+
+### Interface
+
+- **La page d'un espace liste ses fiches**, les plus récentes d'abord, en attendant les compétences et la progression des étapes suivantes.
+- **Les fiches s'enregistrent toutes seules, les types avec un bouton.** Une fiche s'écrit au fil de l'eau : chaque changement part 600 ms après le dernier, un envoi à la fois. Un échec est retenté au bout de 4 s, et quitter l'écran envoie ce qui reste. Un type change la forme de toutes ses fiches : on l'enregistre volontairement, et quitter avec des changements non enregistrés demande confirmation.
+- **Une valeur hors limites est enregistrée et signalée en ambre.** Rien ne bloque la saisie, puisque l'enregistrement est automatique. Un texte qui n'est pas un nombre, lui, n'est pas enregistré tant qu'il n'est pas corrigé.
+- **Listes déroulantes natives** (`<select>`) pour les choix uniques et les genres de champ : accessibles, adaptées au mobile, sans code en plus.
+- **Les textes de l'interface sont regroupés** dans `apps/web/src/texts/`, par écran (spec 4).
+- **L'éditeur de contenu (Tiptap) est chargé à la demande**, avec la coloration du code (lowlight, jeu de langages `common`). Il pèse environ 206 Ko compressés, que seules les pages de fiche chargent. Le reste de l'app passe de 193 à 261 Ko compressés depuis l'étape 0 (React Query, menus et dialogues Radix, nouveaux écrans).
+- **Un contenu que l'éditeur ne sait pas lire n'est pas ouvert.** C'est le cas d'un bloc écrit par une version plus récente, ouverte dans un vieil onglet. Tiptap le remplacerait par un document vide et la première frappe l'écraserait. Un message invite plutôt à recharger la page.
+- **Sur téléphone, une barre en haut remplace la barre latérale.** En dessous de 768 px de large, son bouton Menu fait glisser la même navigation depuis la gauche ; aller sur une page la referme. C'est l'affichage adaptable que la spec demande dès maintenant pour un usage d'appoint (spec 4), et qui manquait à l'étape 0. La barre du bas avec un « + » central (spec 7) attend l'optimisation pour téléphone, prévue plus tard (spec 15).
+- **shadcn/ui : le paquet npm `cn` n'est pas utilisé.** La CLI de shadcn l'ajoute désormais, mais la fonction `cn` reste dans `@/lib/utils`. La CLI a aussi besoin des `paths` de `apps/web/tsconfig.json` pour écrire au bon endroit.
+
+### Tests
+
+- **Les écrans sont testés sur un dépôt en mémoire** (`memory-repo.ts`), qui reproduit les règles de la base : pas de réseau, des tests rapides et déterministes.
+- **Une même suite « contrat » tourne sur le dépôt en mémoire et sur le vrai Supabase** (`apps/web/test/repo-contract.ts`). La version Supabase tourne dans le job Database de la CI, contre une pile locale (base, connexion, API REST), avec des comptes créés puis supprimés à chaque test. Les écrans sont donc testés sur le même comportement que l'app en production.
