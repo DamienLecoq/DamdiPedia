@@ -1,0 +1,108 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/nunito';
+@import '@fontsource-variable/noto-sans-jp';
+
+/* Dark theme only (spec 7). Palette of the PC mockup v2. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --radius: 0.875rem;
+  --background: #0f1419;
+  --foreground: #e6ebef;
+  --card: #182028;
+  --card-foreground: #e6ebef;
+  --popover: #202a34;
+  --popover-foreground: #e6ebef;
+  --primary: #5dcb7b;
+  --primary-foreground: #0b1a10;
+  --primary-shadow: #3a8f52;
+  --secondary: #202a34;
+  --secondary-foreground: #e6ebef;
+  --muted: #202a34;
+  --muted-foreground: #9aa6b2;
+  --accent: #17321f;
+  --accent-foreground: #7edb98;
+  /* Problems are shown in amber, never in red (P2). */
+  --destructive: #ffd37a;
+  --destructive-surface: #2b2210;
+  --destructive-border: #6b5318;
+  --border: #2a3540;
+  --border-strong: #34414d;
+  --input: #5f6e7d;
+  --ring: #8fc1ff;
+  --info: #8fc1ff;
+  --sidebar: #141a20;
+  --sidebar-foreground: #c3ccd4;
+  --sidebar-primary: #5dcb7b;
+  --sidebar-primary-foreground: #0b1a10;
+  --sidebar-accent: #17321f;
+  --sidebar-accent-foreground: #7edb98;
+  --sidebar-border: #222a33;
+  --sidebar-ring: #8fc1ff;
+}
+
+@theme inline {
+  --font-sans: 'Nunito Variable', 'Noto Sans JP Variable', system-ui, sans-serif;
+  --font-jp: 'Noto Sans JP Variable', 'Nunito Variable', sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-shadow: var(--primary-shadow);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-destructive-border: var(--destructive-border);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-info: var(--info);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: #8693a0;
+  }
+}

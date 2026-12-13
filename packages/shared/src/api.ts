@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+/** Contract between the front and the `api` Worker. */
+export const API_ROUTES = {
+  health: '/health',
+  aiTest: '/ai/test',
+} as const;
+
+export const API_ERROR_CODES = [
+  'bad_request',
+  'unauthorized',
+  'forbidden_origin',
+  'not_found',
+  'method_not_allowed',
+  'rate_limited',
+  'ai_quota',
+  'ai_error',
+  'config_missing',
+] as const;
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+export const apiErrorBodySchema = z.object({
+  error: z.object({
+    code: z.enum(API_ERROR_CODES),
+    message: z.string(),
+  }),
+});
+export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;
+
+export const aiTestResponseSchema = z.object({
+  text: z.string(),
+  model: z.string(),
+});
+export type AiTestResponse = z.infer<typeof aiTestResponseSchema>;

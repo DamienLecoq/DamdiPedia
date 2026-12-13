@@ -1,0 +1,6 @@
+# Copy to .dev.vars (ignored by git) for `npm run dev:api`.
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+ALLOWED_ORIGINS=http://localhost:5173
+GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_API_KEY=

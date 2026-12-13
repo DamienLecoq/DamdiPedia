@@ -1,9 +1,27 @@
+# Dependencies
 node_modules/
+
+# Builds
 dist/
+*.tsbuildinfo
+
+# Environment and secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Cloudflare and Supabase local state
+.wrangler/
+supabase/.temp/
+supabase/.branches/
+
+# Logs and OS files
 *.log
 .DS_Store
+
+# Local tools and v1 leftovers
 .claude/
 ExempleNoeuds/
