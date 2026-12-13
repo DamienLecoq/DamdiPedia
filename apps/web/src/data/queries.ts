@@ -1,3 +1,4 @@
+import type { ProposalEdit } from '@damdipedia/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '../services';
 import {
@@ -19,6 +20,7 @@ export const queryKeys = {
   entry: (id: string) => ['entry', id] as const,
   pendingCaptures: ['captures', 'pending'] as const,
   sessions: ['sessions'] as const,
+  proposals: (captureId: string) => ['proposals', captureId] as const,
 };
 
 export function useSpaces() {
@@ -44,9 +46,9 @@ export function useSpaceEntries(spaceId: string) {
   });
 }
 
-export function useEntry(id: string) {
+export function useEntry(id: string, enabled = true) {
   const { repo } = useServices();
-  return useQuery({ queryKey: queryKeys.entry(id), queryFn: () => repo.getEntry(id) });
+  return useQuery({ queryKey: queryKeys.entry(id), queryFn: () => repo.getEntry(id), enabled });
 }
 
 export function useCreateSpace() {
@@ -215,6 +217,17 @@ function refreshCaptures(queryClient: ReturnType<typeof useQueryClient>) {
   ]);
 }
 
+/** After proposals are applied or undone: entries may have been created, changed or removed. */
+function refreshAfterProposals(queryClient: ReturnType<typeof useQueryClient>, captureId: string) {
+  return Promise.all([
+    refreshCaptures(queryClient),
+    queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
+    queryClient.invalidateQueries({ queryKey: ['entry'] }),
+  ]);
+}
+
 export function useFileCapture() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
@@ -229,10 +242,59 @@ export function useUnfileCapture() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; sessionId: string }) => repo.unfileCapture(id),
-    onSuccess: (_result, { sessionId }) => {
-      queryClient.removeQueries({ queryKey: queryKeys.entry(sessionId) });
-      return refreshCaptures(queryClient);
+    mutationFn: ({ id }: { id: string; sessionId: string | null }) => repo.unfileCapture(id),
+    onSuccess: (_result, { id, sessionId }) => {
+      if (sessionId) queryClient.removeQueries({ queryKey: queryKeys.entry(sessionId) });
+      return refreshAfterProposals(queryClient, id);
     },
+  });
+}
+
+export function useProposals(captureId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.proposals(captureId),
+    queryFn: () => repo.listProposals(captureId),
+  });
+}
+
+/** Files a saved capture with the AI, through the `api` Worker (spec 6.1 and 8.5). */
+export function useFileWithAi() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ captureId, spaceHint }: { captureId: string; spaceHint: string | null }) =>
+      api.fileWithAi(captureId, spaceHint),
+    onSuccess: (_result, { captureId }) =>
+      Promise.all([
+        refreshCaptures(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
+      ]),
+  });
+}
+
+export function useDecideProposals() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      captureId,
+      accepted,
+      edits,
+    }: {
+      captureId: string;
+      accepted: string[];
+      edits: Record<string, ProposalEdit>;
+    }) => repo.decideProposals(captureId, accepted, edits),
+    onSuccess: (_result, { captureId }) => refreshAfterProposals(queryClient, captureId),
+  });
+}
+
+export function useUndoDecisions() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (captureId: string) => repo.undoDecisions(captureId),
+    onSuccess: (_result, captureId) => refreshAfterProposals(queryClient, captureId),
   });
 }

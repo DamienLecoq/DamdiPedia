@@ -1,0 +1,335 @@
+import {
+  docToText,
+  fieldValueFromText,
+  normalizeWords,
+  readFieldValue,
+  textToDoc,
+  type FieldDef,
+  type FieldValue,
+  type LibrarianAnswer,
+  type ProposalInput,
+  type ProposalPreview,
+  type ProposalRef,
+  type SessionInput,
+} from '@damdipedia/shared';
+import { fillableFields, localDate, type LibrarianContext, type PromptRefs } from './context';
+import type { ContextEntry, ContextType } from './store';
+
+/**
+ * Checks the AI's answer (spec 8.5, step 3). What does not hold is dropped, never stored: an
+ * unknown reference, a field the type does not have, a value that does not fit its field. An entry
+ * that already exists is changed, never created twice.
+ */
+
+/** At most this many entries created or changed for one capture: the review stays short. */
+export const MAX_ENTRY_OPERATIONS = 10;
+const MAX_LINKS = 15;
+const MAX_DURATION_MIN = 24 * 60;
+
+export interface CheckInput {
+  answer: LibrarianAnswer;
+  context: LibrarianContext;
+  refs: PromptRefs;
+  /**
+   * Entries found after the answer, by the titles of the entries it creates: one of them may
+   * already exist without having been in the context.
+   */
+  moreEntries?: ContextEntry[];
+  newId: () => string;
+}
+
+export interface CheckedFiling {
+  session: SessionInput;
+  proposals: ProposalInput[];
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isRealDay(day: string): boolean {
+  if (!DAY.test(day)) return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+function sessionDay(answerDate: string, now: string): string {
+  const today = localDate(now);
+  const day = answerDate.trim();
+  // A session told today cannot be in the future.
+  return isRealDay(day) && day <= today ? day : today;
+}
+
+function sessionDuration(minutes: number | null): number | null {
+  if (minutes === null || !Number.isFinite(minutes)) return null;
+  const rounded = Math.round(minutes);
+  return rounded > 0 && rounded <= MAX_DURATION_MIN ? rounded : null;
+}
+
+function quoteKey(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[’`]/g, "'")
+    .replace(/[«»“”]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The quote, if the capture really says it: the AI cannot make up the words it cites. */
+function checkedQuote(quote: string, rawText: string): string | null {
+  const trimmed = quote.trim().replace(/^["«“\s]+|["»”\s]+$/g, '');
+  const key = quoteKey(trimmed);
+  if (key === '' || !quoteKey(rawText).includes(key)) return null;
+  return trimmed.slice(0, 500);
+}
+
+function shortText(text: string | null, length: number): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, length);
+}
+
+function sameValue(a: FieldValue | undefined, b: FieldValue | undefined): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value) => b.includes(value));
+  }
+  return a === b;
+}
+
+/** Field values the AI wrote, read against the type: unknown keys and misfits are dropped. */
+function readValues(
+  type: ContextType,
+  written: LibrarianAnswer['operations'][number]['fields'],
+): Map<string, { def: FieldDef; value: FieldValue }> {
+  const defs = new Map(fillableFields(type.fields).map((def) => [def.key, def]));
+  const values = new Map<string, { def: FieldDef; value: FieldValue }>();
+  for (const { key, value } of written) {
+    const def = defs.get(key.trim());
+    const read = def ? fieldValueFromText(def, value) : undefined;
+    if (def && read !== undefined) values.set(def.key, { def, value: read });
+  }
+  return values;
+}
+
+function emptyPreview(title: string, typeName: string | null): ProposalPreview {
+  return { title, type_name: typeName, fields: [], before: {}, note: null };
+}
+
+/** A pending change to an existing entry, merged when the AI changes the same entry twice. */
+interface EntryUpdate {
+  entry: ContextEntry;
+  type: ContextType;
+  values: Map<string, { def: FieldDef; value: FieldValue }>;
+  reason: string;
+  quote: string | null;
+}
+
+export function checkAnswer({
+  answer,
+  context,
+  refs,
+  moreEntries = [],
+  newId,
+}: CheckInput): CheckedFiling {
+  const typesById = new Map(context.types.map((type) => [type.id, type]));
+  const entriesById = new Map<string, ContextEntry>();
+  for (const entry of [...context.entries, ...moreEntries]) {
+    if (typesById.has(entry.type_id)) entriesById.set(entry.id, entry);
+  }
+  const entryByTitle = (typeId: string, title: string) => {
+    const key = normalizeWords(title);
+    return [...entriesById.values()].find(
+      (entry) => entry.type_id === typeId && normalizeWords(entry.title) === key,
+    );
+  };
+
+  // The session ------------------------------------------------------------------------------
+  const spaceIds = new Set(context.spaces.map((space) => space.id));
+  const answeredSpace = refs.spaces.get(answer.session.space.trim());
+  const hint = context.spaceHint && spaceIds.has(context.spaceHint) ? context.spaceHint : null;
+  const spaceId =
+    answeredSpace ?? hint ?? (context.spaces.length === 1 ? context.spaces[0]?.id : null);
+  if (!spaceId) throw new Error('No space for the session');
+
+  const summary = answer.session.summary.trim() || context.rawText;
+  const content = textToDoc(summary);
+  const session: SessionInput = {
+    space_id: spaceId,
+    date: sessionDay(answer.session.date, context.now),
+    duration_min: sessionDuration(answer.session.duration_min),
+    content,
+    content_text: docToText(content),
+  };
+
+  // Entries created and changed --------------------------------------------------------------
+  const updates = new Map<string, EntryUpdate>();
+  const creates: ProposalInput[] = [];
+  const createdTitles = new Set<string>();
+  /** What the references of new entries ("n1") stand for. */
+  const newRefs = new Map<string, ProposalRef>();
+  const order: Array<{ kind: 'update'; entryId: string } | { kind: 'create'; index: number }> = [];
+
+  const addUpdate = (
+    entry: ContextEntry,
+    values: EntryUpdate['values'],
+    reason: string,
+    quote: string | null,
+  ) => {
+    const type = typesById.get(entry.type_id);
+    if (!type) return;
+    const existing = updates.get(entry.id);
+    if (existing) {
+      for (const [key, value] of values) existing.values.set(key, value);
+      return;
+    }
+    if (order.length >= MAX_ENTRY_OPERATIONS) return;
+    updates.set(entry.id, { entry, type, values, reason, quote });
+    order.push({ kind: 'update', entryId: entry.id });
+  };
+
+  for (const operation of answer.operations) {
+    const reason = shortText(operation.reason, 300);
+    const quote = checkedQuote(operation.quote, context.rawText);
+
+    if (operation.op === 'update_entry') {
+      const entryId = refs.entries.get(operation.entry?.trim() ?? '');
+      const entry = entryId ? entriesById.get(entryId) : undefined;
+      const type = entry ? typesById.get(entry.type_id) : undefined;
+      if (!entry || !type) continue;
+      addUpdate(entry, readValues(type, operation.fields), reason, quote);
+      continue;
+    }
+
+    const typeId = refs.types.get(operation.type?.trim() ?? '');
+    const type = typeId ? typesById.get(typeId) : undefined;
+    const title = shortText(operation.title, 200);
+    if (!type || title === '') continue;
+    const values = readValues(type, operation.fields);
+    const newRef = operation.new_ref?.trim() ?? '';
+
+    // An entry that already exists is changed, not created again.
+    const existing = entryByTitle(type.id, title);
+    if (existing) {
+      addUpdate(existing, values, reason, quote);
+      if (newRef && !newRefs.has(newRef)) newRefs.set(newRef, { entry_id: existing.id });
+      continue;
+    }
+    const titleKey = `${type.id}:${normalizeWords(title)}`;
+    if (createdTitles.has(titleKey) || order.length >= MAX_ENTRY_OPERATIONS) continue;
+    createdTitles.add(titleKey);
+
+    // Filed where the session is, when the type is used there; else where the type is used.
+    const spaces = type.space_ids.includes(spaceId)
+      ? [spaceId]
+      : type.space_ids.filter((id) => spaceIds.has(id)).slice(0, 1);
+    const note = shortText(operation.note, 500);
+    const noteDoc = note ? textToDoc(note) : null;
+    const id = newId();
+    const fields = Object.fromEntries([...values].map(([key, { value }]) => [key, value]));
+    creates.push({
+      id,
+      op: 'create_entry',
+      target_entry_id: null,
+      payload: {
+        type_id: type.id,
+        space_ids: spaces.length > 0 ? spaces : [spaceId],
+        title,
+        fields,
+        ...(noteDoc ? { content: noteDoc, content_text: docToText(noteDoc) } : {}),
+      },
+      preview: {
+        title,
+        type_name: type.name,
+        fields: [...values.values()].map(({ def }) => def),
+        before: {},
+        note: note || null,
+      },
+      reason,
+      quote,
+    });
+    if (newRef && !newRefs.has(newRef)) newRefs.set(newRef, { proposal_id: id });
+    order.push({ kind: 'create', index: creates.length - 1 });
+  }
+
+  const proposals: ProposalInput[] = [];
+  for (const step of order) {
+    if (step.kind === 'create') {
+      const create = creates[step.index];
+      if (create) proposals.push(create);
+      continue;
+    }
+    const update = updates.get(step.entryId);
+    if (!update) continue;
+    const changed = [...update.values].filter(
+      ([key, { def, value }]) => !sameValue(readFieldValue(def, update.entry.fields[key]), value),
+    );
+    if (changed.length === 0) continue;
+    const before: Record<string, unknown> = {};
+    for (const [key, { def }] of changed) {
+      const current = readFieldValue(def, update.entry.fields[key]);
+      if (current !== undefined) before[key] = current;
+    }
+    proposals.push({
+      id: newId(),
+      op: 'update_entry',
+      target_entry_id: update.entry.id,
+      payload: { fields: Object.fromEntries(changed.map(([key, { value }]) => [key, value])) },
+      preview: {
+        title: update.entry.title,
+        type_name: update.type.name,
+        fields: changed.map(([, { def }]) => def),
+        before,
+        note: null,
+      },
+      reason: update.reason,
+      quote: update.quote,
+    });
+  }
+
+  // Links: the session mentions what it talks about, and every entry created or changed ---------
+  const linked = new Set<string>();
+  const links: ProposalInput[] = [];
+  const addLink = (to: ProposalRef) => {
+    const key =
+      'entry_id' in to ? `e:${to.entry_id}` : 'proposal_id' in to ? `p:${to.proposal_id}` : '';
+    if (key === '' || linked.has(key) || links.length >= MAX_LINKS) return;
+    let preview: ProposalPreview;
+    let target: string | null = null;
+    if ('entry_id' in to) {
+      const entry = entriesById.get(to.entry_id);
+      if (!entry) return;
+      target = entry.id;
+      preview = emptyPreview(entry.title, typesById.get(entry.type_id)?.name ?? null);
+    } else if ('proposal_id' in to) {
+      const create = creates.find((candidate) => candidate.id === to.proposal_id);
+      if (!create || !proposals.includes(create)) return;
+      preview = emptyPreview(create.preview.title, create.preview.type_name);
+    } else {
+      return;
+    }
+    linked.add(key);
+    links.push({
+      id: newId(),
+      op: 'link',
+      target_entry_id: target,
+      payload: { from: { session: true }, to, kind: 'mentions' },
+      preview,
+      reason: '',
+      quote: null,
+    });
+  };
+
+  for (const mention of answer.session.mentions) {
+    const ref = mention.trim();
+    const entryId = refs.entries.get(ref);
+    if (entryId) addLink({ entry_id: entryId });
+    const created = newRefs.get(ref);
+    if (created) addLink(created);
+  }
+  for (const proposal of proposals) {
+    if (proposal.op === 'update_entry' && proposal.target_entry_id) {
+      addLink({ entry_id: proposal.target_entry_id });
+    } else if (proposal.op === 'create_entry') {
+      addLink({ proposal_id: proposal.id });
+    }
+  }
+
+  return { session, proposals: [...proposals, ...links] };
+}

@@ -54,8 +54,32 @@ jobs:
           npm run db:types
           git diff --exit-code packages/shared/src/database.types.ts \
             || { echo "::error::Types à régénérer : npm run db:types"; exit 1; }
-      - name: Run the integration tests (app data layer against the database)
+      - name: Run the integration tests (app data layer and api Worker against the database)
         run: npm run test:integration
+
+  librarian-eval:
+    name: Librarian evaluation (capture A1, real Gemini)
+    # Regression test of the prompt (spec 8.5): one call on the free quota per push to main. It
+    # informs and never blocks the deployment; without the key, the test is skipped.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - name: Tell the reference capture to Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: npm run eval:librarian
 
   deploy:
     name: Deploy

@@ -1,0 +1,194 @@
+import type { FieldDef, LibrarianAnswer } from '@damdipedia/shared';
+import { vi } from 'vitest';
+import type {
+  AiUsageRecord,
+  ContextEntry,
+  ContextSpace,
+  ContextType,
+  EntryRow,
+  FileWithAiInput,
+  LibrarianStore,
+  StoredCapture,
+} from '../src/librarian/store';
+
+/** The reference capture of the spec (annex A1) and the base it is told against. */
+
+export const A1_TEXT =
+  'Séance de 45 min. J’ai enfin Wonderwall en entier : capo 2, grattage ↓ ↓↑ ↑↓↑ à 87 bpm. ' +
+  'Je bloque encore sur le passage Em7 → G. Un pote m’a conseillé Hotel California.';
+
+export const IDS = {
+  capture: '00000000-0000-4000-8000-000000000001',
+  guitare: '00000000-0000-4000-8000-0000000000a1',
+  japonais: '00000000-0000-4000-8000-0000000000a2',
+  morceau: '00000000-0000-4000-8000-0000000000b1',
+  lecon: '00000000-0000-4000-8000-0000000000b2',
+  wonderwall: '00000000-0000-4000-8000-0000000000c1',
+  kana: '00000000-0000-4000-8000-0000000000c2',
+  session: '00000000-0000-4000-8000-0000000000d1',
+} as const;
+
+export const MORCEAU_FIELDS: FieldDef[] = [
+  {
+    key: 'statut',
+    label: 'Statut',
+    kind: 'status',
+    options: [
+      { value: 'a_apprendre', label: 'À apprendre' },
+      { value: 'en_cours', label: 'En cours' },
+      { value: 'appris', label: 'Appris' },
+    ],
+  },
+  { key: 'capo', label: 'Capo', kind: 'number', min: 0, max: 12 },
+  { key: 'bpm', label: 'BPM', kind: 'number', unit: 'bpm' },
+  { key: 'grattage', label: 'Grattage', kind: 'text' },
+  { key: 'accords', label: 'Accords', kind: 'text' },
+];
+
+export const SPACES: ContextSpace[] = [
+  { id: IDS.guitare, name: 'Guitare', description: null },
+  { id: IDS.japonais, name: 'Japonais', description: 'Apprendre à lire et parler' },
+];
+
+export const TYPES: ContextType[] = [
+  { id: IDS.morceau, name: 'Morceau', fields: MORCEAU_FIELDS, space_ids: [IDS.guitare] },
+  {
+    id: IDS.lecon,
+    name: 'Leçon',
+    fields: [{ key: 'vue', label: 'Vue', kind: 'checkbox' }],
+    space_ids: [IDS.japonais],
+  },
+];
+
+export const WONDERWALL: ContextEntry = {
+  id: IDS.wonderwall,
+  type_id: IDS.morceau,
+  title: 'Wonderwall',
+  fields: { statut: 'en_cours', accords: 'Em7, G, Dsus4, A7sus4' },
+  updated_at: '2026-12-10T10:00:00Z',
+  space_ids: [IDS.guitare],
+};
+
+export const KANA: ContextEntry = {
+  id: IDS.kana,
+  type_id: IDS.lecon,
+  title: 'Les kana',
+  fields: { vue: true },
+  updated_at: '2026-12-09T10:00:00Z',
+  space_ids: [IDS.japonais],
+};
+
+export const NOW = '2026-12-13T18:42:00+01:00';
+
+/** What a good answer to A1 looks like, with the references of `buildLibrarianPrompt`. */
+export function a1Answer(overrides: Partial<LibrarianAnswer> = {}): LibrarianAnswer {
+  return {
+    session: {
+      space: 's1',
+      date: '2026-12-13',
+      duration_min: 45,
+      summary:
+        'Séance de 45 minutes.\nJ’ai enfin Wonderwall en entier : capo 2, grattage ↓ ↓↑ ↑↓↑ à 87 bpm.\n' +
+        'Je bloque encore sur le passage Em7 → G.\nUn ami m’a conseillé Hotel California.',
+      mentions: ['e1', 'n1'],
+    },
+    operations: [
+      {
+        op: 'update_entry',
+        entry: 'e1',
+        new_ref: null,
+        type: null,
+        title: null,
+        fields: [
+          { key: 'statut', value: 'Appris' },
+          { key: 'capo', value: '2' },
+          { key: 'grattage', value: '↓ ↓↑ ↑↓↑' },
+          { key: 'bpm', value: '87' },
+        ],
+        note: null,
+        reason: 'Morceau joué en entier',
+        quote: 'J’ai enfin Wonderwall en entier',
+      },
+      {
+        op: 'create_entry',
+        entry: null,
+        new_ref: 'n1',
+        type: 't1',
+        title: 'Hotel California',
+        fields: [{ key: 'statut', value: 'À apprendre' }],
+        note: 'Conseillé par un ami.',
+        reason: 'Morceau conseillé',
+        quote: 'Un pote m’a conseillé Hotel California',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function toRow({ space_ids: _spaces, ...row }: ContextEntry): EntryRow {
+  return row;
+}
+
+export interface FakeStoreOptions {
+  capture?: StoredCapture | null;
+  spaces?: ContextSpace[];
+  types?: ContextType[];
+  entries?: ContextEntry[];
+  /** Entries the search on the capture finds; the others are only found by their title. */
+  searchable?: string[];
+}
+
+/** An in-memory store: search by words of the title, `fileWithAi` recorded. */
+export function fakeStore(options: FakeStoreOptions = {}) {
+  const entries = options.entries ?? [WONDERWALL, KANA];
+  const searchable = new Set(options.searchable ?? entries.map((entry) => entry.id));
+  const store = {
+    getCapture: vi.fn((id: string) =>
+      Promise.resolve(
+        options.capture === undefined
+          ? id === IDS.capture
+            ? { id, raw_text: A1_TEXT, status: 'new' }
+            : null
+          : options.capture,
+      ),
+    ),
+    listSpaces: vi.fn(() => Promise.resolve(options.spaces ?? SPACES)),
+    listTypes: vi.fn(() => Promise.resolve(options.types ?? TYPES)),
+    searchEntries: vi.fn((query: string, { any }: { limit: number; any: boolean }) => {
+      const words = query.toLowerCase().split(/\W+/u);
+      return Promise.resolve(
+        entries
+          .filter((entry) => {
+            const title = entry.title.toLowerCase();
+            return any
+              ? searchable.has(entry.id) &&
+                  words.some((word) => word.length >= 3 && title.includes(word))
+              : title === query.trim().toLowerCase();
+          })
+          .map(toRow),
+      );
+    }),
+    recentEntries: vi.fn((_limit: number) => Promise.resolve<EntryRow[]>([])),
+    entrySpaces: vi.fn((ids: string[]) =>
+      Promise.resolve(
+        new Map(
+          entries
+            .filter((entry) => ids.includes(entry.id))
+            .map((entry) => [entry.id, entry.space_ids]),
+        ),
+      ),
+    ),
+    fileWithAi: vi.fn((_input: FileWithAiInput) => Promise.resolve<string>(IDS.session)),
+    logUsage: vi.fn((_record: AiUsageRecord) => Promise.resolve()),
+  } satisfies LibrarianStore;
+  return store;
+}
+
+/** Ids in the order they are asked for: p1, p2… as valid UUIDs. */
+export function sequentialIds(): () => string {
+  let next = 0;
+  return () => {
+    next += 1;
+    return `00000000-0000-4000-8000-${String(next).padStart(12, '0')}`;
+  };
+}

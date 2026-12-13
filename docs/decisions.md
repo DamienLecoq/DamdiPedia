@@ -128,3 +128,44 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **L'espace proposé est le dernier utilisé** (mémorisé dans ce navigateur), sinon le premier de la liste.
 - **Les pièces jointes de la capture (photos, fichiers) attendent le lot 5 de l'étape 1** (fichiers et liens) : la colonne `attachments` existe déjà.
 - **Le premier du mois s'écrit « 1er »** (« Mardi 1er décembre ») : le format de date du navigateur écrit « 1 ».
+
+## 2026-12-13 — Étape 2, lot 2 : le Bibliothécaire
+
+### Rangement par l'IA
+
+- **L'app enregistre d'abord la capture, puis demande au Worker `api` de la ranger** (`POST /librarian/file`). Le Worker lit ce dont il a besoin avec le jeton de l'utilisateur (les règles RLS s'appliquent), interroge Gemini, vérifie la réponse, puis appelle `file_capture_with_ai` au nom de l'utilisateur. La clé Gemini ne quitte pas le Worker, et le Worker n'a aucun droit de plus que l'utilisateur.
+- **La séance est créée tout de suite, le reste attend une validation.** La spec (8.4) range la séance d'office. Chaque autre opération (créer une fiche, modifier une fiche, relier la séance à une fiche) devient une proposition (`ai_proposals`), et aucune fiche ne change avant la validation. Appliquer certaines propositions sans validation, selon des réglages (spec 8.4), arrive au lot 4 avec les réglages de l'IA.
+- **L'IA ne voit ni n'écrit aucun identifiant.** Le Worker lui donne des références courtes : `s1` pour un espace, `t1` pour un type, `e1` pour une fiche, `n1` pour une fiche qu'elle propose de créer. Il les retraduit ensuite, et ignore une référence inconnue : l'IA ne peut viser que ce qu'on lui a montré.
+- **L'IA écrit les valeurs des champs en texte, et le Worker les convertit** selon la définition du champ : une option par sa valeur exacte, un nombre sans unité, une date en AAAA-MM-JJ, « oui » ou « non » pour une case. Une valeur qui ne convient pas est écartée, comme une valeur identique à celle de la fiche.
+- **Ce que l'IA lit** : les espaces actifs, les types de l'utilisateur avec leurs espaces, et au plus 20 fiches. Ce sont celles que la recherche plein texte trouve à partir des mots du récit (`search_entries`), puis les 8 dernières modifiées. Avant d'enregistrer une création, le Worker cherche une fiche du même type et du même titre : s'il en trouve une, la création devient une modification, sans doublon.
+- **Le Worker borne la réponse** : au plus 10 fiches créées ou modifiées et 15 liens. Une date dans le futur devient aujourd'hui. Une durée hors de 1 min à 24 h est ignorée. Une citation absente du texte est retirée. La réponse est demandée en JSON, selon un schéma (sortie structurée de Gemini).
+- **L'app envoie l'heure locale avec son décalage horaire**, pour que « hier » ou « samedi » se comprennent depuis le jour de l'utilisateur. Elle envoie aussi le dernier espace utilisé, que l'IA prend quand le texte ne dit rien.
+- **Le texte d'origine reste sur la séance** (`entries.raw_text`). Le contenu de la séance est le résumé réécrit par l'IA, et la page de la séance affiche « Texte d'origine » en dessous. Le texte d'une capture est figé dès que l'IA l'a rangée.
+
+### Validation et annulation
+
+- **Valider applique les propositions cochées en une transaction** (`decide_proposals`) : les créations d'abord, puis les modifications, puis les liens, qui peuvent viser une fiche tout juste créée. Un lien vers une création décochée est refusé avec elle.
+- **Une fiche modifiée par l'IA garde son état d'avant dans son historique** (`entry_versions`). Annuler remet cet état et garde aussi celui qu'on annule. Annuler une création supprime la fiche, annuler un lien le retire.
+- **Les fonctions qui appliquent et annulent une proposition sont dans un schéma `private`**, que l'API REST n'expose pas. L'app passe seulement par `decide_proposals`, `undo_decisions` et `unfile_capture`, qui tournent avec les droits de l'utilisateur.
+- **« Annuler », après validation, remet les propositions en attente** sur l'écran de relecture (`undo_decisions`). « Modifier mon texte » annule tout le rangement : la séance et les propositions disparaissent, et l'on revient au texte (`unfile_capture`).
+- **Vider un champ dans une modification veut dire « ne pas toucher à ce champ »**, pas « l'effacer » : l'app renvoie alors la valeur d'avant.
+
+### Interface
+
+- **« Ranger avec l'IA » est le bouton principal, « Ranger moi-même » est à côté** (spec 6.1). Ctrl+Entrée range avec l'IA.
+- **L'écran de relecture n'a qu'un bouton principal, et son nom dit ce qui va se passer** : « Tout valider », « Valider (2) » ou « Garder seulement la séance ». Tout est coché par défaut (spec 6.1). Les liens tiennent sur une seule ligne (« Relier la séance à Wonderwall et Hotel California »). « Détails » montre la phrase du récit, la raison et les champs, qu'on peut changer.
+- **Si l'IA échoue, le récit reste dans « À ranger ».** Quota du jour atteint ou aucun espace : « Ranger moi-même » passe en premier. Autre erreur : « Réessayer ». « Plus tard » laisse le récit en attente.
+- **Dans « À ranger », un récit dont les propositions attendent offre « Vérifier », pas « Jeter »** : sa séance existe déjà. Pour s'en défaire : « Vérifier », « Modifier mon texte », puis « Jeter ».
+- **Le message de quota ne propose pas encore de passer par Claude** : la connexion MCP (spec 8.2) arrive à l'étape 4.
+
+### Suivi et tests
+
+- **Chaque appel à l'IA laisse une ligne dans `ai_usage`** (fonction, modèle, jetons, réussite), écrite par le Worker au nom de l'utilisateur. Elle servira à montrer la consommation (spec 8.1). Un appel qui échoue est noté aussi.
+- **Un test d'évaluation raconte le récit A1 de la spec au vrai Gemini à chaque push sur `main`** (job `librarian-eval`, `npm run eval:librarian`). Il ne bloque pas le déploiement : les réponses d'un modèle varient, et le quota gratuit peut être épuisé (le test est alors sauté, avec un avertissement). Il signale qu'un changement du prompt ou du modèle fait moins bien comprendre ce récit.
+- **Les tests d'intégration du Worker tournent contre la base locale**, avec une IA simulée, dans le job Database : lecture du contexte avec les droits de l'utilisateur, rangement, validation, refus d'une capture déjà rangée ou modifiée, isolement des comptes.
+- **Les écrans sont testés avec un Bibliothécaire simulé**, qui range par le dépôt en mémoire comme le Worker range par `file_capture_with_ai`. La suite « contrat » vérifie que le dépôt en mémoire et Supabase traitent les propositions de la même façon.
+
+### Reporté
+
+- **Réécrire le contenu d'une fiche** (`rewrite_entry`) : au lot 4, avec Étoffer.
+- **Compétences, preuves et niveaux** : à l'étape 3.

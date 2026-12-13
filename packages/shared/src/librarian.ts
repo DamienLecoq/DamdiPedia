@@ -1,0 +1,294 @@
+import { z } from 'zod';
+import {
+  isHttpUrl,
+  parseDuration,
+  parseFieldDefs,
+  RATING20,
+  type FieldDef,
+  type FieldValue,
+} from './fields';
+
+/**
+ * The Librarian (spec 8.5): what the AI answers about a capture, the proposals the app shows, and
+ * the route of the `api` Worker that files a capture. Shared by the Worker and the app.
+ */
+
+/** Operations proposed at this point of the roadmap (spec 14). Skills arrive with step 3. */
+export const LIBRARIAN_OPS = ['create_entry', 'update_entry', 'link'] as const;
+export type LibrarianOp = (typeof LIBRARIAN_OPS)[number];
+
+// What the AI answers ----------------------------------------------------------------------------
+// Short references ("s1", "t2", "e3") stand for the ids of the context: the AI never sees nor
+// writes an id. New entries get a reference of their own ("n1") so that the session can mention
+// them. Field values are written as text and read back with `fieldValueFromText`.
+
+export const librarianAnswerSchema = z.object({
+  session: z.object({
+    space: z.string().describe('Référence de l’espace de la séance, parmi les espaces donnés.'),
+    date: z.string().describe('Jour de la séance, AAAA-MM-JJ.'),
+    duration_min: z
+      .number()
+      .nullable()
+      .describe('Durée en minutes si le texte la donne, sinon null.'),
+    summary: z.string().describe('Le texte, réécrit proprement, sans rien ajouter.'),
+    mentions: z
+      .array(z.string())
+      .describe('Références des fiches dont parle la séance : existantes (e…) ou nouvelles (n…).'),
+  }),
+  operations: z.array(
+    z.object({
+      op: z.enum(['create_entry', 'update_entry']),
+      entry: z.string().nullable().describe('update_entry : référence de la fiche à modifier.'),
+      new_ref: z
+        .string()
+        .nullable()
+        .describe('create_entry : référence de la nouvelle fiche, n1, n2…'),
+      type: z
+        .string()
+        .nullable()
+        .describe('create_entry : référence du type de la nouvelle fiche.'),
+      title: z.string().nullable().describe('create_entry : titre de la nouvelle fiche.'),
+      fields: z
+        .array(z.object({ key: z.string(), value: z.string() }))
+        .describe('Champs à remplir : clé du champ et valeur écrite en texte.'),
+      note: z
+        .string()
+        .nullable()
+        .describe('create_entry : une phrase de contexte pour la nouvelle fiche, ou null.'),
+      reason: z.string().describe('Pourquoi, en quelques mots.'),
+      quote: z.string().describe('Le passage exact du texte qui motive l’opération.'),
+    }),
+  ),
+});
+export type LibrarianAnswer = z.infer<typeof librarianAnswerSchema>;
+
+// Proposals, as stored in ai_proposals ------------------------------------------------------------
+
+/** One end of a link: the capture's session, an entry, or the entry another proposal creates. */
+export const proposalRefSchema = z.union([
+  z.object({ session: z.literal(true) }),
+  z.object({ entry_id: z.uuid() }),
+  z.object({ proposal_id: z.uuid() }),
+]);
+export type ProposalRef = z.infer<typeof proposalRefSchema>;
+
+const fieldValuesSchema = z.record(z.string(), z.unknown());
+
+export const createEntryPayloadSchema = z.object({
+  type_id: z.uuid(),
+  space_ids: z.array(z.uuid()).min(1),
+  title: z.string(),
+  fields: fieldValuesSchema,
+  content: z.unknown().optional(),
+  content_text: z.string().optional(),
+});
+export type CreateEntryPayload = z.infer<typeof createEntryPayloadSchema>;
+
+export const updateEntryPayloadSchema = z.object({ fields: fieldValuesSchema });
+export type UpdateEntryPayload = z.infer<typeof updateEntryPayloadSchema>;
+
+export const linkPayloadSchema = z.object({
+  from: proposalRefSchema,
+  to: proposalRefSchema,
+  kind: z.enum(['mentions', 'related_to']),
+});
+export type LinkPayload = z.infer<typeof linkPayloadSchema>;
+
+/** What the app shows of a proposal without reading anything else. */
+export const proposalPreviewSchema = z.object({
+  /** The entry created, changed or linked to. */
+  title: z.string(),
+  type_name: z.string().nullable(),
+  /** Definitions of the fields the proposal sets, to show and change their values. */
+  fields: z.unknown().transform(parseFieldDefs),
+  /** update_entry: the values before the change. */
+  before: fieldValuesSchema.default({}),
+  /** create_entry: the sentence of context put in the new entry. */
+  note: z.string().nullable().default(null),
+});
+export type ProposalPreview = z.infer<typeof proposalPreviewSchema>;
+
+/** A proposal ready to be stored: the Worker gives it to `file_capture_with_ai`. */
+export type ProposalInput =
+  | ProposalBase<'create_entry', CreateEntryPayload>
+  | ProposalBase<'update_entry', UpdateEntryPayload>
+  | ProposalBase<'link', LinkPayload>;
+
+interface ProposalBase<Op extends LibrarianOp, Payload> {
+  id: string;
+  op: Op;
+  target_entry_id: string | null;
+  payload: Payload;
+  preview: ProposalPreview;
+  reason: string;
+  quote: string | null;
+}
+
+/** The session filed at once with the proposals (spec 8.4: automatic). */
+export interface SessionInput {
+  space_id: string;
+  date: string;
+  duration_min: number | null;
+  content: unknown;
+  content_text: string;
+}
+
+export const PROPOSAL_STATUSES = ['pending', 'applied', 'rejected'] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+/** A proposal as the app reads it. */
+export const aiProposalSchema = z.object({
+  id: z.uuid(),
+  capture_id: z.uuid().nullable(),
+  op: z.enum(LIBRARIAN_OPS),
+  target_entry_id: z.uuid().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  preview: proposalPreviewSchema.catch({
+    title: '',
+    type_name: null,
+    fields: [],
+    before: {},
+    note: null,
+  }),
+  reason: z.string(),
+  quote: z.string().nullable(),
+  position: z.number(),
+  status: z.enum(PROPOSAL_STATUSES),
+  /** Once applied: the entry created (`entry_id`), the version kept, the relation added. */
+  result: z.record(z.string(), z.unknown()).nullable().catch(null),
+});
+export type AiProposal = z.infer<typeof aiProposalSchema>;
+
+/** The entry a proposal created, once applied. */
+export function createdEntryId(proposal: Pick<AiProposal, 'op' | 'result'>): string | null {
+  const id = proposal.op === 'create_entry' ? proposal.result?.entry_id : undefined;
+  return typeof id === 'string' ? id : null;
+}
+
+/** Changes made on the review screen before validating: a new title, other field values. */
+export interface ProposalEdit {
+  title?: string;
+  fields?: Record<string, FieldValue | null>;
+}
+
+// The route of the Worker -------------------------------------------------------------------------
+
+export const librarianFileRequestSchema = z.object({
+  capture_id: z.uuid(),
+  /** The user's local date and time, with its offset: the AI dates the session from it. */
+  now: z.iso.datetime({ offset: true }),
+  /** The space used last time, if the AI cannot tell. */
+  space_hint: z.uuid().nullable().optional(),
+});
+export type LibrarianFileRequest = z.infer<typeof librarianFileRequestSchema>;
+
+export const librarianFileResponseSchema = z.object({
+  session_id: z.uuid(),
+  /** The space the session was filed in: offered again next time. */
+  space_id: z.uuid(),
+  proposals: z.number().int().min(0),
+});
+export type LibrarianFileResponse = z.infer<typeof librarianFileResponseSchema>;
+
+// Field values written as text --------------------------------------------------------------------
+
+/** Lower case, without accents nor spaces around: "À apprendre" and "a apprendre" match. */
+export function normalizeWords(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function optionValue(def: FieldDef, text: string): string | undefined {
+  const wanted = normalizeWords(text);
+  return (def.options ?? []).find(
+    (option) => normalizeWords(option.value) === wanted || normalizeWords(option.label) === wanted,
+  )?.value;
+}
+
+function numberFromText(text: string): number | undefined {
+  const match = /^[-+]?\d+(?:[.,]\d+)?/.exec(text.trim());
+  if (!match) return undefined;
+  const value = Number(match[0].replace(',', '.'));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function withinBounds(value: number, min: number | undefined, max: number | undefined): boolean {
+  return (min === undefined || value >= min) && (max === undefined || value <= max);
+}
+
+const TRUE_WORDS = new Set(['oui', 'vrai', 'true', 'yes', '1', 'coche', 'fait']);
+const FALSE_WORDS = new Set(['non', 'faux', 'false', 'no', '0', 'pas coche', 'pas fait']);
+
+/**
+ * A field value from what the AI wrote, or undefined when it does not fit the field: an unknown
+ * option, a number out of bounds, a kind the app cannot fill yet. Such values are dropped, never
+ * stored (spec 8.5, "rejeter les opérations invalides").
+ */
+export function fieldValueFromText(def: FieldDef, text: string): FieldValue | undefined {
+  const raw = text.trim();
+  if (raw === '') return undefined;
+  switch (def.kind) {
+    case 'text':
+      return raw.slice(0, 500);
+    case 'long_text':
+      return raw.slice(0, 5000);
+    case 'number': {
+      const value = numberFromText(raw);
+      return value !== undefined && withinBounds(value, def.min, def.max) ? value : undefined;
+    }
+    case 'rating20': {
+      const value = numberFromText(raw);
+      if (value === undefined || !withinBounds(value, RATING20.min, RATING20.max)) return undefined;
+      return Math.round(value * 2) / 2;
+    }
+    case 'duration': {
+      const value = parseDuration(raw) ?? numberFromText(raw);
+      return value !== undefined && value >= 0 && withinBounds(value, def.min, def.max)
+        ? Math.round(value)
+        : undefined;
+    }
+    case 'select':
+    case 'status':
+      return optionValue(def, raw);
+    case 'multi_select': {
+      const values = raw
+        .split(/[,;/]| et /)
+        .map((part) => optionValue(def, part))
+        .filter((value): value is string => value !== undefined);
+      return values.length > 0 ? [...new Set(values)] : undefined;
+    }
+    case 'date': {
+      const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+      const french = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+      const [year, month, day] = iso
+        ? [iso[1], iso[2], iso[3]]
+        : french
+          ? [french[3], french[2], french[1]]
+          : [];
+      if (!year || !month || !day) return undefined;
+      const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+      if (date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1) {
+        return undefined;
+      }
+      return date.toISOString().slice(0, 10);
+    }
+    case 'checkbox': {
+      const word = normalizeWords(raw);
+      if (TRUE_WORDS.has(word)) return true;
+      if (FALSE_WORDS.has(word)) return false;
+      return undefined;
+    }
+    case 'url':
+    case 'youtube':
+    case 'github_repo':
+    case 'notebook_link':
+      return isHttpUrl(raw) ? raw : undefined;
+    default:
+      return undefined;
+  }
+}

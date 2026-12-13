@@ -1,0 +1,309 @@
+import type { AiProvider, ApiConfig, Database, Json } from '@damdipedia/shared';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import { fileCaptureWithAi, LibrarianError } from '../../src/librarian/file';
+import { createSupabaseStore, StoreError, type LibrarianStore } from '../../src/librarian/store';
+import { a1Answer, A1_TEXT, MORCEAU_FIELDS, NOW } from '../fixtures';
+
+// The Librarian's reads and writes against the local Supabase, as a signed-in user. Given by
+// `npm run test:integration` (`npx supabase start` first); without them, these tests are skipped.
+const url = import.meta.env.SUPABASE_TEST_URL ?? '';
+const publishableKey = import.meta.env.SUPABASE_TEST_PUBLISHABLE_KEY ?? '';
+const secretKey = import.meta.env.SUPABASE_TEST_SECRET_KEY ?? '';
+const configured = url !== '' && publishableKey !== '' && secretKey !== '';
+
+const options = {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+};
+
+interface Account {
+  client: SupabaseClient<Database>;
+  store: LibrarianStore;
+  cleanup: () => Promise<void>;
+}
+
+const config = {
+  SUPABASE_URL: url,
+  SUPABASE_PUBLISHABLE_KEY: publishableKey,
+  ALLOWED_ORIGINS: [],
+  GEMINI_API_KEY: 'unused',
+  GEMINI_MODEL: 'unused',
+} satisfies ApiConfig;
+
+async function newAccount(): Promise<Account> {
+  const admin = createClient<Database>(url, secretKey, options);
+  const email = `librarian-${crypto.randomUUID()}@example.test`;
+  const password = crypto.randomUUID();
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.error) throw created.error;
+  const userId = created.data.user.id;
+
+  const client = createClient<Database>(url, publishableKey, options);
+  const signedIn = await client.auth.signInWithPassword({ email, password });
+  if (signedIn.error) throw signedIn.error;
+
+  return {
+    client,
+    store: createSupabaseStore(config, signedIn.data.session.access_token),
+    cleanup: async () => {
+      const deleted = await admin.auth.admin.deleteUser(userId);
+      if (deleted.error) throw deleted.error;
+    },
+  };
+}
+
+function ok<T>(result: { data: T; error: unknown }): NonNullable<T> {
+  if (result.error) throw new Error(JSON.stringify(result.error));
+  if (result.data === null || result.data === undefined) throw new Error('empty response');
+  return result.data;
+}
+
+/** The base of annex A1: Guitare (and an archived space), Morceau, Wonderwall, the capture. */
+async function seed(client: SupabaseClient<Database>) {
+  const guitare = ok(
+    await client.from('spaces').insert({ name: 'Guitare', position: 1 }).select('id').single(),
+  ).id;
+  ok(
+    await client
+      .from('spaces')
+      .insert({ name: 'Ancien', position: 2, archived_at: new Date().toISOString() })
+      .select('id')
+      .single(),
+  );
+  const japonais = ok(
+    await client.from('spaces').insert({ name: 'Japonais', position: 3 }).select('id').single(),
+  ).id;
+  const morceau = ok(
+    await client
+      .from('entry_types')
+      .insert({ name: 'Morceau', fields: MORCEAU_FIELDS as unknown as NonNullable<Json> })
+      .select('id')
+      .single(),
+  ).id;
+  const wonderwall = ok(
+    await client.rpc('create_entry', {
+      p_type_id: morceau,
+      p_space_ids: [guitare],
+      p_title: 'Wonderwall',
+      p_fields: { statut: 'en_cours' },
+    }),
+  );
+  const capture = ok(
+    await client.from('captures').insert({ raw_text: A1_TEXT }).select('id').single(),
+  ).id;
+  return { guitare, japonais, morceau, wonderwall, capture };
+}
+
+function answeringAi(): AiProvider {
+  return {
+    generateText: () => Promise.reject(new Error('not used')),
+    generateStructured: () =>
+      Promise.resolve({
+        data: a1Answer(),
+        model: 'gemini-test-001',
+        usage: { inputTokens: 900, outputTokens: 300 },
+      }),
+  };
+}
+
+describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
+  it('reads what the capture may talk about, as the user', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { store } = account;
+
+      expect(await store.getCapture(ids.capture)).toEqual({
+        id: ids.capture,
+        raw_text: A1_TEXT,
+        status: 'new',
+      });
+      expect((await store.listSpaces()).map((space) => space.name)).toEqual([
+        'Guitare',
+        'Japonais',
+      ]);
+      const types = await store.listTypes();
+      expect(types).toHaveLength(1);
+      expect(types[0]).toMatchObject({
+        id: ids.morceau,
+        name: 'Morceau',
+        space_ids: [ids.guitare],
+      });
+      expect(types[0]?.fields.map((def) => def.key)).toEqual(MORCEAU_FIELDS.map((def) => def.key));
+
+      const found = await store.searchEntries(A1_TEXT, { limit: 12, any: true });
+      expect(found.map((row) => row.title)).toEqual(['Wonderwall']);
+      expect(found[0]?.fields).toEqual({ statut: 'en_cours' });
+      expect(await store.searchEntries('Wonderwall', { limit: 5, any: false })).toHaveLength(1);
+      expect((await store.recentEntries(8)).map((row) => row.id)).toEqual([ids.wonderwall]);
+      expect(await store.entrySpaces([ids.wonderwall])).toEqual(
+        new Map([[ids.wonderwall, [ids.guitare]]]),
+      );
+    } finally {
+      await account.cleanup();
+    }
+  });
+
+  it('files a capture, and the proposals apply as the review screen sends them', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+
+      const filed = await fileCaptureWithAi(
+        { ai: answeringAi(), store, model: 'gemini-test', newId: () => crypto.randomUUID() },
+        { capture_id: ids.capture, now: NOW, space_hint: null },
+      );
+      expect(filed.proposals).toBe(4);
+
+      const capture = ok(
+        await client
+          .from('captures')
+          .select('status, mode, session_entry_id')
+          .eq('id', ids.capture)
+          .single(),
+      );
+      expect(capture).toEqual({
+        status: 'proposed',
+        mode: 'ai',
+        session_entry_id: filed.session_id,
+      });
+      const session = ok(
+        await client
+          .from('entries')
+          .select('fields, raw_text, content_text, entry_spaces(space_id)')
+          .eq('id', filed.session_id)
+          .single(),
+      );
+      expect(session.fields).toEqual({ date: '2026-12-13', duration_min: 45 });
+      expect(session.raw_text).toBe(A1_TEXT);
+      expect(session.content_text).toContain('Hotel California');
+      expect(session.entry_spaces).toEqual([{ space_id: ids.guitare }]);
+      const usage = ok(await client.from('ai_usage').select('feature, model, ok'));
+      expect(usage).toEqual([{ feature: 'librarian', model: 'gemini-test-001', ok: true }]);
+
+      const proposals = ok(
+        await client
+          .from('ai_proposals')
+          .select('id, op, status')
+          .eq('capture_id', ids.capture)
+          .order('position'),
+      );
+      expect(proposals.map((proposal) => [proposal.op, proposal.status])).toEqual([
+        ['update_entry', 'pending'],
+        ['create_entry', 'pending'],
+        ['link', 'pending'],
+        ['link', 'pending'],
+      ]);
+
+      const decided = await client.rpc('decide_proposals', {
+        p_capture_id: ids.capture,
+        p_accepted: proposals.map((proposal) => proposal.id),
+      });
+      expect(decided.error).toBeNull();
+      const wonderwall = ok(
+        await client.from('entries').select('fields').eq('id', ids.wonderwall).single(),
+      );
+      expect(wonderwall.fields).toEqual({
+        statut: 'appris',
+        capo: 2,
+        grattage: '↓ ↓↑ ↑↓↑',
+        bpm: 87,
+      });
+      const hotel = ok(
+        await client
+          .from('entries')
+          .select('id, title, fields, content_text, entry_spaces(space_id)')
+          .eq('title', 'Hotel California')
+          .single(),
+      );
+      expect(hotel).toMatchObject({
+        fields: { statut: 'a_apprendre' },
+        content_text: 'Conseillé par un ami.',
+        entry_spaces: [{ space_id: ids.guitare }],
+      });
+      const relations = ok(
+        await client.from('relations').select('from_id, to_id, kind').order('created_at'),
+      );
+      expect(relations).toHaveLength(2);
+      expect(relations.every((relation) => relation.from_id === filed.session_id)).toBe(true);
+      expect(new Set(relations.map((relation) => relation.to_id))).toEqual(
+        new Set([ids.wonderwall, hotel.id]),
+      );
+    } finally {
+      await account.cleanup();
+    }
+  });
+
+  it('refuses a capture filed or changed meanwhile', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const deps = {
+        ai: answeringAi(),
+        store,
+        model: 'gemini-test',
+        newId: () => crypto.randomUUID(),
+      };
+      const request = { capture_id: ids.capture, now: NOW, space_hint: null };
+      await fileCaptureWithAi(deps, request);
+      const again = await fileCaptureWithAi(deps, request).catch((error: unknown) => error);
+      expect(again).toBeInstanceOf(LibrarianError);
+      expect((again as LibrarianError).code).toBe('capture_filed');
+
+      const other = ok(
+        await client.from('captures').insert({ raw_text: 'Texte lu' }).select('id').single(),
+      ).id;
+      const changed = await store
+        .fileWithAi({
+          captureId: other,
+          rawText: 'Texte changé',
+          session: {
+            space_id: ids.guitare,
+            date: '2026-12-13',
+            duration_min: null,
+            content: null,
+            content_text: '',
+          },
+          proposals: [],
+        })
+        .catch((error: unknown) => error);
+      expect(changed).toBeInstanceOf(StoreError);
+      expect((changed as StoreError).code).toBe('capture_changed');
+    } finally {
+      await account.cleanup();
+    }
+  });
+
+  it('keeps each account to its own data', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const ids = await seed(owner.client);
+      expect(await other.store.getCapture(ids.capture)).toBeNull();
+      expect(await other.store.listSpaces()).toEqual([]);
+      expect(await other.store.listTypes()).toEqual([]);
+      expect(await other.store.searchEntries('Wonderwall', { limit: 5, any: false })).toEqual([]);
+      expect(await other.store.entrySpaces([ids.wonderwall])).toEqual(new Map());
+      const refused = await other.store
+        .fileWithAi({
+          captureId: ids.capture,
+          rawText: A1_TEXT,
+          session: {
+            space_id: ids.guitare,
+            date: '2026-12-13',
+            duration_min: null,
+            content: null,
+            content_text: '',
+          },
+          proposals: [],
+        })
+        .catch((error: unknown) => error);
+      expect((refused as StoreError).code).toBe('not_found');
+    } finally {
+      await owner.cleanup();
+      await other.cleanup();
+    }
+  });
+});

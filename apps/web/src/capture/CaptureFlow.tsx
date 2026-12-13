@@ -6,16 +6,35 @@ import { FormField, LoadError, Loading, Problem } from '@/components/common';
 import { NewSpaceDialog } from '@/components/NewSpaceDialog';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, Textarea } from '@/components/ui/form-controls';
-import { useFileCapture, useSaveCapture, useSpaces, useUnfileCapture } from '@/data/queries';
+import {
+  useFileCapture,
+  useFileWithAi,
+  useSaveCapture,
+  useSpaces,
+  useUnfileCapture,
+} from '@/data/queries';
 import { localDay } from '@/lib/dates';
 import { captureText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
 import { EMPTY_DRAFT, useCaptureDraft, type Draft } from './draft';
+import { AiDoneStep, ReviewStep, ThinkingStep } from './LibrarianSteps';
 
 type Stage =
   | { name: 'write' }
+  // Filing by hand.
   | { name: 'where'; capture: Capture }
-  | { name: 'done'; capture: Capture; sessionId: string; space: Space };
+  | { name: 'done'; capture: Capture; sessionId: string; space: Space }
+  // Filing with the AI.
+  | { name: 'thinking'; capture: Capture; failed: boolean; error: unknown }
+  | { name: 'review'; capture: Capture }
+  | { name: 'filed'; capture: Capture };
+
+type Filing = 'ai' | 'hand';
+
+/** A capture from "À ranger" with proposals waiting opens on them; any other, on its text. */
+function firstStage(capture: Capture | undefined): Stage {
+  return capture?.status === 'proposed' ? { name: 'review', capture } : { name: 'write' };
+}
 
 const LAST_SPACE_KEY = 'damdipedia:capture-space';
 
@@ -40,7 +59,7 @@ export interface CaptureFlowProps {
   heading: (title: string) => ReactNode;
   /** Prefix of the ids, unique on the page. */
   idPrefix: string;
-  /** A capture from "À ranger": the flow starts at "where to file it". */
+  /** A capture from "À ranger": its text to file, or the AI's proposals to review. */
   capture?: Capture;
   /** Once filed, a "Fermer" button calls it instead of offering to tell something else. */
   onClose?: () => void;
@@ -51,8 +70,9 @@ export interface CaptureFlowProps {
 }
 
 /**
- * Telling a session and filing it (spec 6.1): the text is saved first, then filed by hand as a
- * session of a space. Filing can be undone, and the capture then waits in "À ranger".
+ * Telling a session and filing it (spec 6.1): the text is saved first, then filed with the AI
+ * (the Librarian proposes, the proposals are reviewed) or by hand as a session of a space.
+ * Filing can be undone, and the capture then waits in "À ranger".
  */
 export function CaptureFlow({
   heading,
@@ -67,15 +87,42 @@ export function CaptureFlow({
     !capture,
     capture ? { text: capture.raw_text, captureId: capture.id } : EMPTY_DRAFT,
   );
-  const [stage, setStage] = useState<Stage>(
-    capture ? { name: 'where', capture } : { name: 'write' },
-  );
+  const [stage, setStage] = useState<Stage>(() => firstStage(capture));
+  const librarian = useFileWithAi();
   // After the first step, each step takes the focus as it appears.
   const [moved, setMoved] = useState(false);
   function go(next: Stage) {
     setMoved(true);
     setStage(next);
     onCaptureChange?.(next.name === 'write' ? null : next.capture.id);
+  }
+
+  /** Back to the text of a capture that is not filed (any more), to change it. */
+  function backToText(told: Capture) {
+    setDraft({ text: told.raw_text, captureId: told.id });
+    go({ name: 'write' });
+  }
+
+  async function fileWithAi(told: Capture) {
+    go({ name: 'thinking', capture: told, failed: false, error: null });
+    try {
+      const result = await librarian.mutateAsync({
+        captureId: told.id,
+        spaceHint: lastSpaceId(),
+      });
+      rememberSpace(result.space_id);
+      const filed: Capture = {
+        ...told,
+        mode: 'ai',
+        session_entry_id: result.session_id,
+        status: result.proposals > 0 ? 'proposed' : 'done',
+      };
+      if (result.proposals > 0) go({ name: 'review', capture: filed });
+      else go({ name: 'filed', capture: filed });
+    } catch (error) {
+      // The capture stays in "À ranger", as typed.
+      go({ name: 'thinking', capture: told, failed: true, error });
+    }
   }
 
   switch (stage.name) {
@@ -88,10 +135,11 @@ export function CaptureFlow({
           setDraft={setDraft}
           autoFocus={autoFocus || moved}
           showShortcut={showShortcut}
-          onSaved={(saved) => {
+          onSaved={(saved, how) => {
             // From here on, the text lives in its capture.
             setDraft(EMPTY_DRAFT);
-            go({ name: 'where', capture: saved });
+            if (how === 'ai') void fileWithAi(saved);
+            else go({ name: 'where', capture: saved });
           }}
         />
       );
@@ -101,10 +149,7 @@ export function CaptureFlow({
           heading={heading}
           idPrefix={idPrefix}
           capture={stage.capture}
-          onBack={() => {
-            setDraft({ text: stage.capture.raw_text, captureId: stage.capture.id });
-            go({ name: 'write' });
-          }}
+          onBack={() => backToText(stage.capture)}
           onFiled={(sessionId, space) =>
             go({ name: 'done', capture: stage.capture, sessionId, space })
           }
@@ -125,6 +170,43 @@ export function CaptureFlow({
           }
         />
       );
+    case 'thinking':
+      return (
+        <ThinkingStep
+          heading={heading}
+          capture={stage.capture}
+          failed={stage.failed}
+          error={stage.error}
+          onRetry={() => void fileWithAi(stage.capture)}
+          onByHand={() => go({ name: 'where', capture: stage.capture })}
+          closeLabel={onClose ? captureText.finish : captureText.another}
+          onClose={onClose ?? (() => go({ name: 'write' }))}
+        />
+      );
+    case 'review':
+      return (
+        <ReviewStep
+          heading={heading}
+          idPrefix={idPrefix}
+          capture={stage.capture}
+          onDecided={() => go({ name: 'filed', capture: { ...stage.capture, status: 'done' } })}
+          onEditText={() => backToText(stage.capture)}
+        />
+      );
+    case 'filed':
+      return (
+        <AiDoneStep
+          heading={heading}
+          capture={stage.capture}
+          onClose={onClose}
+          onAnother={() => go({ name: 'write' })}
+          onUndone={(back) => {
+            if (back === 'review')
+              go({ name: 'review', capture: { ...stage.capture, status: 'proposed' } });
+            else backToText(stage.capture);
+          }}
+        />
+      );
   }
 }
 
@@ -143,24 +225,31 @@ function WriteStep({
   setDraft: (draft: Draft) => void;
   autoFocus: boolean;
   showShortcut: boolean;
-  onSaved: (capture: Capture) => void;
+  onSaved: (capture: Capture, how: Filing) => void;
 }) {
   const save = useSaveCapture();
+  const [how, setHow] = useState<Filing>('ai');
   const textId = `${idPrefix}-text`;
   const ready = draft.text.trim() !== '' && !save.isPending;
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault();
+  async function submit(filing: Filing) {
     if (!ready) return;
+    setHow(filing);
     try {
-      onSaved(await save.mutateAsync({ id: draft.captureId, text: draft.text }));
+      onSaved(await save.mutateAsync({ id: draft.captureId, text: draft.text }), filing);
     } catch {
       // Shown below from the mutation state; the text stays in the draft.
     }
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit('ai');
+      }}
+    >
       <div className="flex items-center justify-between gap-4">
         {heading(captureText.title)}
         {showShortcut && (
@@ -189,15 +278,21 @@ function WriteStep({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
-            void submit();
+            void submit('ai');
           }
         }}
         className="min-h-28 resize-y leading-relaxed"
       />
       {save.isError && <Problem>{describeError(save.error)}</Problem>}
-      <Button type="submit" className="self-start" disabled={!ready}>
-        {save.isPending ? captureText.saving : captureText.file}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        {/* The usual way: the AI files, and nothing changes before it is reviewed. */}
+        <Button type="submit" disabled={!ready}>
+          {save.isPending && how === 'ai' ? captureText.saving : captureText.fileWithAi}
+        </Button>
+        <Button variant="outline" disabled={!ready} onClick={() => void submit('hand')}>
+          {save.isPending && how === 'hand' ? captureText.saving : captureText.fileByHand}
+        </Button>
+      </div>
     </form>
   );
 }

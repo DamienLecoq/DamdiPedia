@@ -1,11 +1,13 @@
+import type { LibrarianFileResponse, ProposalInput, SessionInput } from '@damdipedia/shared';
 import type { Session } from '@supabase/supabase-js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AuthContext, type AuthState } from '../src/auth/auth-context';
-import { createMemoryRepo } from '../src/data/memory-repo';
+import { createMemoryRepo, type MemoryRepo } from '../src/data/memory-repo';
 import type { Repo } from '../src/data/repo';
+import { ApiError, type ApiClient } from '../src/lib/api';
 import { routes } from '../src/routes';
 import { ServicesContext, type Services } from '../src/services';
 
@@ -15,18 +17,20 @@ export const signedIn: AuthState = {
 };
 
 /** A fresh in-memory account, with its system types like a real one. */
-export function newRepo(): Repo {
+export function newRepo(): MemoryRepo {
   return createMemoryRepo({ systemTypes: true });
 }
 
-/** Renders the whole app at `path`, signed in, on an in-memory repo. */
-export function renderApp(path: string, repo: Repo = newRepo()) {
+/**
+ * Renders the whole app at `path`, signed in, on an in-memory repo. `api`: the calls to the
+ * `api` Worker the screens under test make.
+ */
+export function renderApp(path: string, repo: Repo = newRepo(), api: Partial<ApiClient> = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  // The screens under test only talk to the repo.
-  const services = { repo, supabase: {}, api: {} } as unknown as Services;
+  const services = { repo, supabase: {}, api } as unknown as Services;
   const user = userEvent.setup();
 
   render(
@@ -39,4 +43,36 @@ export function renderApp(path: string, repo: Repo = newRepo()) {
     </ServicesContext>,
   );
   return { repo, router, user, queryClient };
+}
+
+/** What the Librarian files for a text: its session, and the proposals to review. */
+export interface LibrarianFiling {
+  session: SessionInput;
+  proposals: ProposalInput[];
+}
+
+/**
+ * The `api` Worker's Librarian, played by the test: it stores what `plan` gives for the text,
+ * through the in-memory repo, as the Worker does with `file_capture_with_ai`.
+ */
+export function fakeLibrarian(
+  repo: MemoryRepo,
+  plan: (text: string) => LibrarianFiling,
+): Pick<ApiClient, 'fileWithAi'> {
+  return {
+    async fileWithAi(captureId): Promise<LibrarianFileResponse> {
+      const capture = (await repo.listPendingCaptures()).find(
+        (candidate) => candidate.id === captureId,
+      );
+      if (capture?.status !== 'new') throw new ApiError('capture_filed', 'Capture filed');
+      const { session, proposals } = plan(capture.raw_text);
+      const sessionId = await repo.fileCaptureWithAi({
+        captureId,
+        rawText: capture.raw_text,
+        session,
+        proposals,
+      });
+      return { session_id: sessionId, space_id: session.space_id, proposals: proposals.length };
+    },
+  };
 }

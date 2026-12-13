@@ -49,10 +49,21 @@ export function formatToday(now: Date = new Date()): string {
   return capitalize(format(longDay, now));
 }
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
 /** The user's day, YYYY-MM-DD, in their own time zone. */
 export function localDay(date: Date = new Date()): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The user's date and time with their offset, "2026-12-13T18:42:05+01:00": what the AI dates from. */
+export function localMoment(date: Date = new Date()): string {
+  const offset = -date.getTimezoneOffset();
+  const sign = offset >= 0 ? '+' : '-';
+  const hours = pad(Math.floor(Math.abs(offset) / 60));
+  const minutes = pad(Math.abs(offset) % 60);
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${localDay(date)}T${time}${sign}${hours}:${minutes}`;
 }
 
 /** "Aujourd’hui", "Hier", "Jeudi 11 décembre" or "Jeudi 11 décembre 2025", from YYYY-MM-DD. */
@@ -63,6 +74,18 @@ export function formatLongDay(day: string, now: Date = new Date()): string {
   if (days === 0) return capitalize(common.today);
   if (days === 1) return capitalize(common.yesterday);
   return capitalize(format(year === now.getFullYear() ? longDay : longDayYear, value));
+}
+
+const calendarDay = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+/** "1er décembre 2026", from YYYY-MM-DD: the value of a date field. */
+export function formatCalendarDay(day: string): string {
+  const [year = 0, month = 1, date = 1] = day.slice(0, 10).split('-').map(Number);
+  return format(calendarDay, new Date(year, month - 1, date));
 }
 
 /** "aujourd’hui à 14:32", "hier à 09:05" or "12 déc. à 18:00". */

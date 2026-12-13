@@ -1,4 +1,11 @@
-import type { AiProvider, GenerateTextInput, GenerateTextResult } from '@damdipedia/shared';
+import type {
+  AiProvider,
+  AiUsage,
+  GenerateStructuredInput,
+  GenerateStructuredResult,
+  GenerateTextInput,
+  GenerateTextResult,
+} from '@damdipedia/shared';
 import { z } from 'zod';
 import { AiProviderError, AiQuotaError } from './errors';
 
@@ -15,6 +22,7 @@ const geminiResponseSchema = z.object({
               .optional(),
           })
           .optional(),
+        finishReason: z.string().optional(),
       }),
     )
     .optional(),
@@ -22,6 +30,7 @@ const geminiResponseSchema = z.object({
     .object({
       promptTokenCount: z.number().optional(),
       candidatesTokenCount: z.number().optional(),
+      thoughtsTokenCount: z.number().optional(),
     })
     .optional(),
   modelVersion: z.string().optional(),
@@ -33,54 +42,132 @@ export interface GeminiOptions {
   fetch?: typeof fetch;
 }
 
+const geminiErrorSchema = z.object({ error: z.object({ message: z.string() }) });
+
+/** The reason Gemini gives for a refused call, for the logs: short, and never with the key. */
+async function errorDetail(response: Response, apiKey: string): Promise<string> {
+  const parsed = geminiErrorSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) return '';
+  return parsed.data.error.message.split(apiKey).join('***').slice(0, 300);
+}
+
+type JsonSchema = Record<string, unknown>;
+
+function isSchema(value: unknown): value is JsonSchema {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The JSON Schema written by zod, in the form Gemini reads best: no `$schema`, and "a value or
+ * null" as a type list (`["string", "null"]`) rather than an `anyOf`.
+ */
+export function toGeminiSchema(schema: JsonSchema): JsonSchema {
+  const result: JsonSchema = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === '$schema' || key === '$id') continue;
+    if (key === 'properties' && isSchema(value)) {
+      result.properties = Object.fromEntries(
+        Object.entries(value).map(([name, child]) => [
+          name,
+          isSchema(child) ? toGeminiSchema(child) : child,
+        ]),
+      );
+    } else if (key === 'items' && isSchema(value)) {
+      result.items = toGeminiSchema(value);
+    } else if (key === 'anyOf' && Array.isArray(value)) {
+      const options = value.filter(isSchema);
+      const others = options.filter((option) => option.type !== 'null');
+      const only = others[0];
+      if (options.length === 2 && others.length === 1 && only && typeof only.type === 'string') {
+        Object.assign(result, toGeminiSchema({ ...only, type: [only.type, 'null'] }));
+      } else {
+        result.anyOf = options.map(toGeminiSchema);
+      }
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 /** Gemini adapter (REST `generateContent`). The key travels in a header, never in the URL. */
 export function createGeminiProvider(options: GeminiOptions): AiProvider {
   const doFetch = options.fetch ?? fetch;
   const model = options.model.replace(/^models\//, '');
 
-  return {
-    async generateText(input: GenerateTextInput): Promise<GenerateTextResult> {
-      const body = {
-        ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
-        contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
-        ...(input.maxOutputTokens
-          ? { generationConfig: { maxOutputTokens: input.maxOutputTokens } }
-          : {}),
-      };
+  async function generate(
+    input: GenerateTextInput,
+    generationConfig: Record<string, unknown>,
+  ): Promise<GenerateTextResult> {
+    const config = {
+      ...generationConfig,
+      ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    };
+    const body = {
+      ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
+      contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
+      ...(Object.keys(config).length > 0 ? { generationConfig: config } : {}),
+    };
 
-      const response = await doFetch(
-        `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
-          body: JSON.stringify(body),
-        },
+    const response = await doFetch(
+      `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
+        body: JSON.stringify(body),
+      },
+    );
+
+    if (response.status === 429) throw new AiQuotaError();
+    if (!response.ok) {
+      const detail = await errorDetail(response, options.apiKey);
+      throw new AiProviderError(
+        `Gemini a répondu ${response.status}${detail ? ` : ${detail}` : ''}`,
+        response.status,
       );
+    }
 
-      if (response.status === 429) throw new AiQuotaError();
-      if (!response.ok) {
-        throw new AiProviderError(`Gemini a répondu ${response.status}`, response.status);
+    const parsed = geminiResponseSchema.safeParse(await response.json());
+    if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
+    const data = parsed.data;
+    const candidate = data.candidates?.[0];
+
+    const text = (candidate?.content?.parts ?? [])
+      .filter((part) => !part.thought)
+      .map((part) => part.text ?? '')
+      .join('')
+      .trim();
+    const usage: AiUsage = {
+      inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
+      outputTokens:
+        (data.usageMetadata?.candidatesTokenCount ?? 0) +
+        (data.usageMetadata?.thoughtsTokenCount ?? 0),
+    };
+    if (!text) {
+      const reason = candidate?.finishReason;
+      throw new AiProviderError(`Réponse vide de Gemini${reason ? ` (${reason})` : ''}`);
+    }
+
+    return { text, model: data.modelVersion ?? model, usage };
+  }
+
+  return {
+    generateText(input: GenerateTextInput): Promise<GenerateTextResult> {
+      return generate(input, {});
+    },
+
+    async generateStructured(input: GenerateStructuredInput): Promise<GenerateStructuredResult> {
+      const result = await generate(input, {
+        responseMimeType: 'application/json',
+        responseJsonSchema: toGeminiSchema(input.schema),
+      });
+      let data: unknown;
+      try {
+        data = JSON.parse(result.text);
+      } catch {
+        throw new AiProviderError('Réponse JSON de Gemini illisible');
       }
-
-      const parsed = geminiResponseSchema.safeParse(await response.json());
-      if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
-      const data = parsed.data;
-
-      const text = (data.candidates?.[0]?.content?.parts ?? [])
-        .filter((part) => !part.thought)
-        .map((part) => part.text ?? '')
-        .join('')
-        .trim();
-      if (!text) throw new AiProviderError('Réponse vide de Gemini');
-
-      return {
-        text,
-        model: data.modelVersion ?? model,
-        usage: {
-          inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-          outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
-        },
-      };
+      return { data, model: result.model, usage: result.usage };
     },
   };
 }

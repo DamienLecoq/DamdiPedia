@@ -1,4 +1,11 @@
-import type { Capture, EntryType, FieldDef, Space } from '@damdipedia/shared';
+import type {
+  AiProposal,
+  Capture,
+  EntryType,
+  FieldDef,
+  ProposalEdit,
+  Space,
+} from '@damdipedia/shared';
 
 /**
  * Everything the screens read and write. Two implementations: Supabase for the app, and an
@@ -34,23 +41,43 @@ export interface Repo {
   setEntrySpaces(id: string, spaceIds: string[]): Promise<void>;
   trashEntry(id: string): Promise<void>;
 
-  /** Captures not filed yet ("À ranger", spec 6.1), most recent first. */
+  /**
+   * Captures waiting in "À ranger" (spec 6.1), most recent first: not filed yet (`new`), or filed
+   * by the AI with proposals still to review (`proposed`).
+   */
   listPendingCaptures(): Promise<Capture[]>;
   /** Saves what the user typed before anything else: it is never lost. */
   createCapture(text: string): Promise<Capture>;
   /** Changes the text of a capture not filed yet. Fails with `not_found` once it is filed. */
   updateCaptureText(id: string, text: string): Promise<Capture>;
-  /** Takes a capture out of "À ranger" without filing it. Its text is kept. */
+  /** Takes a capture not filed yet out of "À ranger". Its text is kept. */
   discardCapture(id: string): Promise<void>;
   /**
    * Files a capture by hand: it becomes a session of the space, on the given day, with the text
    * as content. Fails with `capture_filed` if it is already filed. Returns the session's id.
    */
   fileCaptureAsSession(id: string, input: FileCaptureInput): Promise<string>;
-  /** Undoes the filing: the session goes and the capture waits in "À ranger" again. */
+  /**
+   * Undoes the filing, by hand or by the AI: what the accepted proposals did is undone, the
+   * proposals and the session go, and the capture waits in "À ranger" again.
+   */
   unfileCapture(id: string): Promise<void>;
   /** Sessions outside the trash, the most recent day first. */
   listSessions(): Promise<SessionSummary[]>;
+
+  /** What the AI proposed for a capture (spec 8.5), in its order. */
+  listProposals(captureId: string): Promise<AiProposal[]>;
+  /**
+   * Applies the accepted proposals, with the changes made on the review screen, and refuses the
+   * others, in one go (spec 6.1). Fails with `capture_filed` once decided.
+   */
+  decideProposals(
+    captureId: string,
+    accepted: string[],
+    edits: Record<string, ProposalEdit>,
+  ): Promise<void>;
+  /** Undoes what the accepted proposals did: they all wait again, and so does the capture. */
+  undoDecisions(captureId: string): Promise<void>;
 }
 
 export interface FileCaptureInput {
@@ -104,6 +131,8 @@ export interface EntryDetail {
   fields: Record<string, unknown>;
   content: unknown;
   content_text: string;
+  /** The words as typed, for a session filed from a capture by the AI (spec 5). */
+  raw_text: string | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;

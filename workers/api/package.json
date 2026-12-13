@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "vitest run --config test/eval/vitest.config.ts"
   },
   "dependencies": {
     "@damdipedia/shared": "*",

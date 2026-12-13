@@ -1,0 +1,166 @@
+import {
+  librarianAnswerSchema,
+  type AiProvider,
+  type GenerateStructuredResult,
+  type LibrarianFileRequest,
+  type LibrarianFileResponse,
+} from '@damdipedia/shared';
+import { checkAnswer } from './check';
+import { buildLibrarianPrompt, type LibrarianContext } from './context';
+import type { AiUsageRecord, ContextEntry, EntryRow, LibrarianStore, StoredCapture } from './store';
+
+/**
+ * Files a capture with the AI (spec 6.1 and 8.5): read what the text may talk about, ask the AI,
+ * check its answer, then file the session and store the proposals in one transaction.
+ */
+
+/** Entries found by a full-text search on the words of the capture. */
+const SEARCH_LIMIT = 12;
+/** Plus the entries changed last: what the user works on now. */
+const RECENT_LIMIT = 8;
+/** At most this many entries in the context, to keep it short (spec 8.1, "Économie de quota"). */
+const CONTEXT_LIMIT = 20;
+/** Titles of new entries looked up, to change an entry that exists instead of creating it twice. */
+const TITLE_LOOKUPS = 5;
+
+export type LibrarianErrorCode = 'not_found' | 'capture_filed' | 'needs_a_space' | 'bad_answer';
+
+export class LibrarianError extends Error {
+  readonly code: LibrarianErrorCode;
+
+  constructor(code: LibrarianErrorCode) {
+    super(code);
+    this.name = 'LibrarianError';
+    this.code = code;
+  }
+}
+
+export interface FileDeps {
+  ai: AiProvider;
+  store: LibrarianStore;
+  /** The configured model, logged when the call fails before answering. */
+  model: string;
+  newId: () => string;
+}
+
+/** Logs an AI call. A failure to log never fails what the user asked. */
+export async function logUsage(store: LibrarianStore, record: AiUsageRecord): Promise<void> {
+  try {
+    await store.logUsage(record);
+  } catch (error) {
+    console.error('AI usage not logged', error instanceof Error ? error.message : error);
+  }
+}
+
+async function withSpaces(store: LibrarianStore, rows: EntryRow[]): Promise<ContextEntry[]> {
+  const spaces = await store.entrySpaces(rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, space_ids: spaces.get(row.id) ?? [] }));
+}
+
+function unique(rows: EntryRow[], known: ReadonlySet<string> = new Set()): EntryRow[] {
+  const seen = new Set(known);
+  return rows.filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+
+export async function loadContext(
+  store: LibrarianStore,
+  capture: StoredCapture,
+  request: LibrarianFileRequest,
+): Promise<LibrarianContext> {
+  const [spaces, types, found, recent] = await Promise.all([
+    store.listSpaces(),
+    store.listTypes(),
+    store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
+    store.recentEntries(RECENT_LIMIT),
+  ]);
+  if (spaces.length === 0) throw new LibrarianError('needs_a_space');
+
+  const typeIds = new Set(types.map((type) => type.id));
+  const rows = unique([...found, ...recent])
+    .filter((row) => typeIds.has(row.type_id))
+    .slice(0, CONTEXT_LIMIT);
+  const hint = request.space_hint ?? null;
+  return {
+    rawText: capture.raw_text,
+    now: request.now,
+    spaces,
+    types,
+    entries: await withSpaces(store, rows),
+    spaceHint: hint && spaces.some((space) => space.id === hint) ? hint : null,
+  };
+}
+
+export async function fileCaptureWithAi(
+  deps: FileDeps,
+  request: LibrarianFileRequest,
+): Promise<LibrarianFileResponse> {
+  const { store } = deps;
+  const capture = await store.getCapture(request.capture_id);
+  if (!capture) throw new LibrarianError('not_found');
+  if (capture.status !== 'new') throw new LibrarianError('capture_filed');
+
+  const context = await loadContext(store, capture, request);
+  const { system, prompt, refs, schema } = buildLibrarianPrompt(context);
+
+  let result: GenerateStructuredResult;
+  try {
+    result = await deps.ai.generateStructured({ system, prompt, schema });
+  } catch (error) {
+    await logUsage(store, {
+      feature: 'librarian',
+      model: deps.model,
+      inputTokens: 0,
+      outputTokens: 0,
+      ok: false,
+    });
+    throw error;
+  }
+  const parsed = librarianAnswerSchema.safeParse(result.data);
+  await logUsage(store, {
+    feature: 'librarian',
+    model: result.model,
+    inputTokens: result.usage.inputTokens,
+    outputTokens: result.usage.outputTokens,
+    ok: parsed.success,
+  });
+  if (!parsed.success) throw new LibrarianError('bad_answer');
+  const answer = parsed.data;
+
+  // An entry the AI wants to create may exist without having been in the context.
+  const titles = [
+    ...new Set(
+      answer.operations
+        .filter((operation) => operation.op === 'create_entry')
+        .map((operation) => operation.title?.trim() ?? '')
+        .filter((title) => title !== ''),
+    ),
+  ].slice(0, TITLE_LOOKUPS);
+  const found = await Promise.all(
+    titles.map((title) => store.searchEntries(title, { limit: 5, any: false })),
+  );
+  const known = new Set(context.entries.map((entry) => entry.id));
+  const moreEntries = await withSpaces(store, unique(found.flat(), known));
+
+  let checked;
+  try {
+    checked = checkAnswer({ answer, context, refs, moreEntries, newId: deps.newId });
+  } catch {
+    throw new LibrarianError('bad_answer');
+  }
+
+  const sessionId = await store.fileWithAi({
+    captureId: capture.id,
+    rawText: capture.raw_text,
+    session: checked.session,
+    proposals: checked.proposals,
+  });
+  return {
+    session_id: sessionId,
+    space_id: checked.session.space_id,
+    proposals: checked.proposals.length,
+  };
+}

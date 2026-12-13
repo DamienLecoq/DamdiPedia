@@ -3,6 +3,113 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      ai_proposals: {
+        Row: {
+          capture_id: string | null;
+          created_at: string;
+          decided_at: string | null;
+          id: string;
+          op: string;
+          origin: string;
+          owner_id: string;
+          payload: NonNullable<Json>;
+          position: number;
+          preview: NonNullable<Json>;
+          quote: string | null;
+          reason: string;
+          result: Json | null;
+          status: string;
+          target_entry_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          capture_id?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          id?: string;
+          op: string;
+          origin?: string;
+          owner_id?: string;
+          payload?: NonNullable<Json>;
+          position?: number;
+          preview?: NonNullable<Json>;
+          quote?: string | null;
+          reason?: string;
+          result?: Json | null;
+          status?: string;
+          target_entry_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          capture_id?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          id?: string;
+          op?: string;
+          origin?: string;
+          owner_id?: string;
+          payload?: NonNullable<Json>;
+          position?: number;
+          preview?: NonNullable<Json>;
+          quote?: string | null;
+          reason?: string;
+          result?: Json | null;
+          status?: string;
+          target_entry_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'ai_proposals_capture_id_owner_id_fkey';
+            columns: ['capture_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'captures';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'ai_proposals_target_entry_id_owner_id_fkey';
+            columns: ['target_entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      ai_usage: {
+        Row: {
+          created_at: string;
+          feature: string;
+          id: string;
+          input_tokens: number;
+          model: string;
+          ok: boolean;
+          output_tokens: number;
+          owner_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          feature: string;
+          id?: string;
+          input_tokens?: number;
+          model?: string;
+          ok: boolean;
+          output_tokens?: number;
+          owner_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          feature?: string;
+          id?: string;
+          input_tokens?: number;
+          model?: string;
+          ok?: boolean;
+          output_tokens?: number;
+          owner_id?: string;
+        };
+        Relationships: [];
+      };
       captures: {
         Row: {
           attachments: NonNullable<Json>;
@@ -573,11 +680,37 @@ export type Database = {
         Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
         Returns: string;
       };
+      decide_proposals: {
+        Args: { p_accepted: string[]; p_capture_id: string; p_edits?: Json };
+        Returns: undefined;
+      };
       file_capture_as_session: {
         Args: { p_capture_id: string; p_date: string; p_space_id: string };
         Returns: string;
       };
+      file_capture_with_ai: {
+        Args: {
+          p_capture_id: string;
+          p_origin?: string;
+          p_proposals?: Json;
+          p_raw_text: string;
+          p_session: Json;
+        };
+        Returns: string;
+      };
+      search_entries: {
+        Args: { p_any?: boolean; p_limit?: number; p_query: string };
+        Returns: {
+          fields: Json;
+          id: string;
+          rank: number;
+          title: string;
+          type_id: string;
+          updated_at: string;
+        }[];
+      };
       set_entry_spaces: { Args: { p_entry_id: string; p_space_ids: string[] }; Returns: undefined };
+      undo_decisions: { Args: { p_capture_id: string }; Returns: undefined };
       unfile_capture: { Args: { p_capture_id: string }; Returns: undefined };
     };
     Enums: {

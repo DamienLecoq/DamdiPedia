@@ -29,6 +29,7 @@ export const entriesText = {
   saveFailed: 'Pas encore enregistré : nouvel essai dans un instant.',
   saveNow: 'Réessayer maintenant',
   updated: (when: string) => `Modifiée ${when}`,
+  rawText: 'Texte d’origine',
 
   noValue: 'Aucun',
   openLink: 'Ouvrir le lien',

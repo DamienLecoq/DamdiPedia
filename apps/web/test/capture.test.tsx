@@ -29,9 +29,14 @@ describe('telling a session', () => {
     const { user } = renderApp('/', repo);
 
     expect(screen.getByRole('heading', { name: 'Qu’as-tu fait ?' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ranger' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Ranger avec l’IA' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    expect(screen.getByRole('button', { name: 'Ranger moi-même' }).hasAttribute('disabled')).toBe(
+      true,
+    );
     await user.type(zone(), 'Séance de 45 min.{Enter}Wonderwall en entier.');
-    await user.click(screen.getByRole('button', { name: 'Ranger' }));
+    await user.click(screen.getByRole('button', { name: 'Ranger moi-même' }));
 
     expect(await screen.findByRole('heading', { name: 'Où ranger ta séance ?' })).toBeTruthy();
     await user.selectOptions(screen.getByLabelText('Espace'), 'Japonais');
@@ -58,7 +63,7 @@ describe('telling a session', () => {
     const { user } = renderApp('/', repo);
 
     await user.type(zone(), 'Kana');
-    await user.click(screen.getByRole('button', { name: 'Ranger' }));
+    await user.click(screen.getByRole('button', { name: 'Ranger moi-même' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer' }));
     await user.click(await screen.findByRole('button', { name: 'Annuler' }));
 
@@ -67,7 +72,7 @@ describe('telling a session', () => {
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     expect(zone().value).toBe('Kana');
     await user.type(zone(), ' et katakana');
-    await user.click(screen.getByRole('button', { name: 'Ranger' }));
+    await user.click(screen.getByRole('button', { name: 'Ranger moi-même' }));
     await screen.findByRole('heading', { name: 'Où ranger ta séance ?' });
 
     const pending = await repo.listPendingCaptures();
@@ -81,7 +86,7 @@ describe('telling a session', () => {
     await user.type(zone(), 'Kana');
     expect((await leaveAndComeBack(router)).value).toBe('Kana');
 
-    await user.click(screen.getByRole('button', { name: 'Ranger' }));
+    await user.click(screen.getByRole('button', { name: 'Ranger moi-même' }));
     await screen.findByRole('heading', { name: 'Où ranger ta séance ?' });
     // The text being filed is not counted as waiting.
     expect(screen.queryByRole('link', { name: /à ranger/ })).toBeNull();
@@ -91,7 +96,10 @@ describe('telling a session', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'À ranger' })).toBeTruthy();
     expect(screen.getByText('Kana')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Ranger' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Où ranger ta séance ?' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Qu’as-tu fait ?' }));
+    expect(dialog.getByLabelText<HTMLTextAreaElement>('Récit de ta séance').value).toBe('Kana');
+    await user.click(dialog.getByRole('button', { name: 'Ranger moi-même' }));
+    await dialog.findByRole('heading', { name: 'Où ranger ta séance ?' });
     await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
     await user.click(await dialog.findByRole('button', { name: 'Terminé' }));
 
@@ -117,7 +125,7 @@ describe('telling a session', () => {
     const { user, router } = renderApp('/', repo);
 
     await user.type(zone(), 'Première séance');
-    await user.click(screen.getByRole('button', { name: 'Ranger' }));
+    await user.click(screen.getByRole('button', { name: 'Ranger moi-même' }));
 
     expect(await screen.findByText(/Crée le premier, ton texte t’attend/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
@@ -155,7 +163,7 @@ describe('telling a session', () => {
     await user.keyboard('n');
     const dialog = within(await screen.findByRole('dialog', { name: 'Qu’as-tu fait ?' }));
     await user.type(dialog.getByLabelText('Récit de ta séance'), 'Accords barrés');
-    await user.click(dialog.getByRole('button', { name: 'Ranger' }));
+    await user.click(dialog.getByRole('button', { name: 'Ranger moi-même' }));
     await user.click(await dialog.findByRole('button', { name: 'Enregistrer' }));
     await dialog.findByRole('heading', { name: 'C’est rangé !' });
     await user.keyboard('{Escape}');

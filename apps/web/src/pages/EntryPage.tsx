@@ -188,6 +188,16 @@ function EntryEditor({
         />
       </Suspense>
 
+      {entry.raw_text && (
+        // A session filed by the AI keeps the text as it was told (spec 6.1).
+        <details className="rounded-2xl border-2 border-border bg-card px-6 py-4">
+          <summary className="cursor-pointer font-extrabold text-sidebar-foreground">
+            {entriesText.rawText}
+          </summary>
+          <p className="mt-3 whitespace-pre-line text-muted-foreground">{entry.raw_text.trim()}</p>
+        </details>
+      )}
+
       <ConfirmDialog
         open={confirmingTrash}
         onOpenChange={setConfirmingTrash}

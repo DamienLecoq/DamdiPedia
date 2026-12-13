@@ -3,5 +3,8 @@ import { createMemoryRepo } from '../src/data/memory-repo';
 import { repoContract } from './repo-contract';
 
 describe('memory repo', () => {
-  repoContract(() => Promise.resolve({ repo: createMemoryRepo({ systemTypes: true }) }));
+  repoContract(() => {
+    const repo = createMemoryRepo({ systemTypes: true });
+    return Promise.resolve({ repo, fileWithAi: (input) => repo.fileCaptureWithAi(input) });
+  });
 });

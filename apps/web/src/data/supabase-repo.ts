@@ -1,9 +1,11 @@
 import {
+  aiProposalSchema,
   captureSchema,
   entryTypeSchema,
   spaceSchema,
   type Database,
   type Json,
+  type ProposalEdit,
   type TablesUpdate,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -25,8 +27,10 @@ const SPACE_COLUMNS =
   'id, name, icon, color, description, position, archived_at, created_at, updated_at';
 const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
 const ENTRY_COLUMNS =
-  'id, type_id, title, fields, content, content_text, deleted_at, created_at, updated_at';
+  'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
+const PROPOSAL_COLUMNS =
+  'id, capture_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
 /** Statuses of the captures that wait in "À ranger". */
 const PENDING = ['new', 'proposed'];
 
@@ -296,7 +300,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .from('captures')
           .update({ raw_text: text })
           .eq('id', id)
-          .in('status', PENDING)
+          .eq('status', 'new')
           .select(CAPTURE_COLUMNS),
       );
       found(rows);
@@ -310,7 +314,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
             .from('captures')
             .update({ status: 'discarded' })
             .eq('id', id)
-            .in('status', PENDING)
+            .eq('status', 'new')
             .select('id'),
         ),
       );
@@ -351,6 +355,31 @@ export function createSupabaseRepo(supabase: Client): Repo {
           }),
         )
         .sort(bySessionDate);
+    },
+
+    async listProposals(captureId) {
+      const rows = data(
+        await supabase
+          .from('ai_proposals')
+          .select(PROPOSAL_COLUMNS)
+          .eq('capture_id', captureId)
+          .order('position'),
+      );
+      return rows.map((row) => aiProposalSchema.parse(row));
+    },
+
+    async decideProposals(captureId, accepted, edits: Record<string, ProposalEdit>) {
+      ok(
+        await supabase.rpc('decide_proposals', {
+          p_capture_id: captureId,
+          p_accepted: accepted,
+          p_edits: toJson(edits),
+        }),
+      );
+    },
+
+    async undoDecisions(captureId) {
+      ok(await supabase.rpc('undo_decisions', { p_capture_id: captureId }));
     },
   };
 }

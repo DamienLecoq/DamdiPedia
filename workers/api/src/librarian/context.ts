@@ -1,0 +1,251 @@
+import {
+  librarianAnswerSchema,
+  readFieldValue,
+  type FieldDef,
+  type FieldValue,
+} from '@damdipedia/shared';
+import { z } from 'zod';
+import type { ContextEntry, ContextSpace, ContextType } from './store';
+
+/**
+ * What the Librarian is given about a capture (spec 8.5, step 1): the spaces, the types with their
+ * fields, the entries the text may talk about, and the user's date and time. The AI-profile arrives
+ * with step 2, lot 4, the skills with step 3.
+ */
+export interface LibrarianContext {
+  rawText: string;
+  /** The user's local date and time, ISO with its offset. */
+  now: string;
+  spaces: ContextSpace[];
+  types: ContextType[];
+  entries: ContextEntry[];
+  /** The space used last time, offered when the text does not say. */
+  spaceHint: string | null;
+}
+
+/** Short references the AI reads and writes ("s1", "t1", "e1"), and the ids they stand for. */
+export interface PromptRefs {
+  spaces: Map<string, string>;
+  types: Map<string, string>;
+  entries: Map<string, string>;
+}
+
+export interface LibrarianPrompt {
+  system: string;
+  prompt: string;
+  refs: PromptRefs;
+  schema: Record<string, unknown>;
+}
+
+/** Field kinds the AI can fill: values it writes as text and that the app reads back. */
+const FILLABLE_KINDS: ReadonlySet<FieldDef['kind']> = new Set([
+  'text',
+  'long_text',
+  'number',
+  'rating20',
+  'select',
+  'multi_select',
+  'status',
+  'date',
+  'duration',
+  'checkbox',
+  'url',
+  'youtube',
+  'github_repo',
+  'notebook_link',
+]);
+
+export function fillableFields(fields: readonly FieldDef[]): FieldDef[] {
+  return fields.filter((def) => FILLABLE_KINDS.has(def.kind));
+}
+
+const SYSTEM = `Tu es le Bibliothécaire de DamdiPedia, le journal de bord personnel d'une seule personne. Elle vient d'écrire ce qu'elle a fait. Tu ranges son texte : une séance dans son journal, et des propositions de changements sur ses fiches. Elle verra chaque proposition et pourra la refuser.
+
+La séance (session)
+- space : l'espace dont parle le texte, parmi les espaces donnés. Si le texte ne le dit pas clairement, prends l'espace utilisé la dernière fois, s'il est donné.
+- date : le jour de la séance, au format AAAA-MM-JJ. Le texte peut dire « hier » ou « samedi » : compte à partir de la date d'aujourd'hui. Sans indication, c'est aujourd'hui.
+- duration_min : la durée en minutes, seulement si le texte la donne (« 45 min », « une heure et demie »). Sinon null.
+- summary : le texte réécrit proprement, à la première personne et dans la langue du texte. Corrige l'orthographe et la ponctuation, garde tout ce qu'il dit, n'ajoute rien. Une idée par ligne.
+- mentions : les références des fiches dont parle le texte, existantes (e1, e2…) ou nouvelles (n1, n2…).
+
+Les opérations (operations)
+- update_entry : une fiche existante (entry : e1, e2…) dont le texte donne une nouvelle valeur de champ. Mets seulement les champs qui changent. Si le texte parle d'une fiche sans rien y changer, mets-la seulement dans mentions.
+- create_entry : une chose nouvelle à suivre (un morceau, un livre, un exercice…) qui n'est dans aucune des fiches données. Donne-lui une référence new_ref (n1, n2…), un type parmi ceux donnés (de préférence un type de l'espace de la séance), un titre court, les champs que le texte donne, et dans note une phrase de contexte tirée du texte (par exemple « Conseillé par un ami. »), ou null.
+- Ne fais jamais comme si une fiche existait : ce qui n'est pas dans les fiches données se crée.
+- Ne crée pas de fiche pour ce qui ne se suit pas dans le temps, comme une difficulté du moment ou une impression : cela reste dans le résumé.
+- Champs : seulement les clés données pour le type de la fiche. Pour un choix, écris exactement une des options proposées. Pour un nombre, le nombre seul, sans unité. Pour une date, AAAA-MM-JJ. Pour une case à cocher, oui ou non.
+- quote : le passage du texte qui motive l'opération, recopié mot pour mot. reason : pourquoi, en quelques mots.
+- Mets null dans ce qui ne sert pas à l'opération : entry pour une création ; new_ref, type, title et note pour une modification.
+- Si rien d'autre que la séance n'est utile, operations est une liste vide.
+- Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte.`;
+
+const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MONTHS = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+/** The user's local day, from an ISO date and time with its offset. */
+export function localDate(now: string): string {
+  return now.slice(0, 10);
+}
+
+/** "samedi 13 décembre 2026, 18 h 42", read from the local ISO time without converting it. */
+export function describeNow(now: string): string {
+  const [year, month, day] = localDate(now).split('-').map(Number);
+  if (!year || !month || !day) return now;
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? '';
+  const time = /T(\d{2}):(\d{2})/.exec(now);
+  const date = `${weekday} ${day === 1 ? '1er' : day} ${MONTHS[month - 1] ?? ''} ${year}`;
+  return time ? `${date}, ${Number(time[1])} h ${time[2]}` : date;
+}
+
+function quoted(values: readonly string[]): string {
+  return values.map((value) => `« ${value} »`).join(', ');
+}
+
+function describeKind(def: FieldDef): string {
+  const options = quoted((def.options ?? []).map((option) => option.label));
+  switch (def.kind) {
+    case 'text':
+      return 'texte court';
+    case 'long_text':
+      return 'texte long';
+    case 'number': {
+      const unit = def.unit ? ` en ${def.unit}` : '';
+      if (def.min !== undefined && def.max !== undefined) {
+        return `nombre${unit}, de ${def.min} à ${def.max}`;
+      }
+      if (def.min !== undefined) return `nombre${unit}, au moins ${def.min}`;
+      if (def.max !== undefined) return `nombre${unit}, au plus ${def.max}`;
+      return `nombre${unit}`;
+    }
+    case 'rating20':
+      return 'note sur 20';
+    case 'select':
+    case 'status':
+      return `un choix parmi ${options}`;
+    case 'multi_select':
+      return `un ou plusieurs choix parmi ${options}, séparés par des virgules`;
+    case 'date':
+      return 'date AAAA-MM-JJ';
+    case 'duration':
+      return 'durée en minutes';
+    case 'checkbox':
+      return 'case à cocher : oui ou non';
+    default:
+      return 'lien (adresse web)';
+  }
+}
+
+function shorten(text: string, length: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
+}
+
+/** A stored value as the AI reads it: an option by its label, a box as oui or non. */
+export function describeValue(def: FieldDef, value: FieldValue): string {
+  const label = (option: string) =>
+    def.options?.find((candidate) => candidate.value === option)?.label ?? option;
+  if (Array.isArray(value)) return value.map(label).join(', ');
+  if (typeof value === 'boolean') return value ? 'oui' : 'non';
+  if (typeof value === 'number') return def.unit ? `${value} ${def.unit}` : String(value);
+  if (def.kind === 'select' || def.kind === 'status') return label(value);
+  return shorten(value, 150);
+}
+
+function list(lines: string[], empty: string): string {
+  return lines.length > 0 ? lines.join('\n') : empty;
+}
+
+let baseSchema: Record<string, unknown> | undefined;
+
+/** The JSON Schema of the answer, with the space of the session restricted to the given ones. */
+function answerSchema(spaceRefs: string[]): Record<string, unknown> {
+  baseSchema ??= z.toJSONSchema(librarianAnswerSchema) as Record<string, unknown>;
+  const schema = structuredClone(baseSchema);
+  const session = (schema.properties as Record<string, Record<string, unknown>> | undefined)
+    ?.session;
+  const space = (session?.properties as Record<string, Record<string, unknown>> | undefined)?.space;
+  if (space && spaceRefs.length > 0) space.enum = spaceRefs;
+  return schema;
+}
+
+export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt {
+  const refs: PromptRefs = { spaces: new Map(), types: new Map(), entries: new Map() };
+  const spaceRef = new Map<string, string>();
+  const typeRef = new Map<string, string>();
+
+  context.spaces.forEach((space, index) => {
+    const ref = `s${index + 1}`;
+    refs.spaces.set(ref, space.id);
+    spaceRef.set(space.id, ref);
+  });
+  context.types.forEach((type, index) => {
+    const ref = `t${index + 1}`;
+    refs.types.set(ref, type.id);
+    typeRef.set(type.id, ref);
+  });
+
+  const spaceRefs = (ids: readonly string[]) =>
+    ids
+      .map((id) => spaceRef.get(id))
+      .filter((ref): ref is string => ref !== undefined)
+      .join(', ');
+
+  const spaces = context.spaces.map((space, index) => {
+    const description = space.description?.trim();
+    return `- s${index + 1} : ${space.name}${description ? ` (${shorten(description, 150)})` : ''}`;
+  });
+
+  const types = context.types.map((type, index) => {
+    const where = spaceRefs(type.space_ids);
+    const fields = fillableFields(type.fields).map(
+      (def) => `  - ${def.key} (« ${def.label} ») : ${describeKind(def)}`,
+    );
+    return [
+      `- t${index + 1} : ${type.name}${where ? ` (espaces : ${where})` : ''}`,
+      fields.length > 0 ? fields.join('\n') : '  - aucun champ',
+    ].join('\n');
+  });
+
+  const typesById = new Map(context.types.map((type) => [type.id, type]));
+  const entries: string[] = [];
+  for (const entry of context.entries) {
+    const type = typesById.get(entry.type_id);
+    if (!type) continue;
+    const ref = `e${refs.entries.size + 1}`;
+    refs.entries.set(ref, entry.id);
+    const values = fillableFields(type.fields).flatMap((def) => {
+      const value = readFieldValue(def, entry.fields[def.key]);
+      return value === undefined ? [] : [`${def.key} : ${describeValue(def, value)}`];
+    });
+    const where = spaceRefs(entry.space_ids);
+    entries.push(
+      `- ${ref} : « ${shorten(entry.title, 120) || 'Sans titre'} », ${type.name} (${typeRef.get(type.id) ?? ''})` +
+        `${where ? `, espaces : ${where}` : ''}${values.length > 0 ? ` ; ${values.join(' ; ')}` : ''}`,
+    );
+  }
+
+  const hint = context.spaceHint ? spaceRef.get(context.spaceHint) : undefined;
+  const prompt = [
+    `Aujourd'hui : ${describeNow(context.now)} (${localDate(context.now)}).`,
+    `Espaces :\n${list(spaces, '(aucun)')}`,
+    ...(hint ? [`Espace utilisé la dernière fois : ${hint}.`] : []),
+    `Types de fiches :\n${list(types, '(aucun)')}`,
+    `Fiches existantes dont le texte parle peut-être :\n${list(entries, '(aucune)')}`,
+    `Le texte :\n<<<\n${context.rawText.trim()}\n>>>`,
+  ].join('\n\n');
+
+  return { system: SYSTEM, prompt, refs, schema: answerSchema([...refs.spaces.keys()]) };
+}

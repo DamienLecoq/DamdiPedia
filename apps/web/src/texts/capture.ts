@@ -1,10 +1,17 @@
+/** "A", "A et B", "A, B et C". */
+function frenchList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} et ${items.at(-1) ?? ''}`;
+}
+
 export const captureText = {
   title: 'Qu’as-tu fait ?',
   label: 'Récit de ta séance',
   placeholder: 'Raconte ta séance avec tes mots…',
   shortcut: 'N',
   shortcutHint: 'Touche N : raconter depuis n’importe quel écran',
-  file: 'Ranger',
+  fileWithAi: 'Ranger avec l’IA',
+  fileByHand: 'Ranger moi-même',
   saving: 'Enregistrement…',
   whereTitle: 'Où ranger ta séance ?',
   space: 'Espace',
@@ -23,12 +30,71 @@ export const captureText = {
   pending: (count: number) => (count === 1 ? '1 récit à ranger' : `${count} récits à ranger`),
 } as const;
 
+/** Filing with the AI: the Librarian (spec 6.1 and 8.5). */
+export const librarianText = {
+  thinkingTitle: 'Rangement en cours…',
+  thinking:
+    'L’IA lit ton texte et cherche ce qu’il change dans tes fiches. Cela prend quelques secondes.',
+  failedTitle: 'Le rangement n’a pas abouti',
+  retry: 'Réessayer',
+  later: 'Plus tard',
+
+  reviewTitle: 'Vérifie avant de ranger',
+  reviewIntro: 'Ton texte est gardé tel quel. Décoche ce que tu ne veux pas.',
+  session: (space: string, duration: string | null) =>
+    duration
+      ? `Ta séance de ${duration} est dans le journal de ${space}, avec ton texte d’origine.`
+      : `Ta séance est dans le journal de ${space}, avec ton texte d’origine.`,
+  someSpace: 'ton espace',
+  create: (title: string) => `Créer la fiche « ${title} »`,
+  update: (title: string) => `Modifier « ${title} »`,
+  links: (titles: readonly string[]) => `Relier la séance à ${frenchList(titles)}`,
+  details: 'Détails',
+  quote: (quote: string) => `Tu as écrit : « ${quote} »`,
+  before: (value: string) => `Avant : ${value}`,
+  noValueBefore: 'Avant : vide',
+  entryTitle: 'Titre de la fiche',
+  validateAll: 'Tout valider',
+  validateSome: (count: number) => `Valider (${count})`,
+  keepSessionOnly: 'Garder seulement la séance',
+  validating: 'Validation…',
+  editText: 'Modifier mon texte',
+
+  doneBefore: 'Ta séance est dans le ',
+  journal: 'journal',
+  doneAfter: '.',
+  created: 'Fiche créée :',
+  changed: 'Fiche modifiée :',
+  linked: (count: number) =>
+    count === 1 ? 'La séance est reliée à 1 fiche.' : `La séance est reliée à ${count} fiches.`,
+
+  yes: 'Oui',
+  no: 'Non',
+} as const;
+
+/** What went wrong while filing with the AI, by code of the `api` Worker. */
+export const librarianErrors = {
+  ai_quota:
+    'Quota IA du jour atteint (retour vers 9 h). Ton récit est gardé dans « À ranger » : range-le toi-même, ou réessaie plus tard.',
+  rate_limited: 'Trop de demandes à la suite. Réessaie dans une minute.',
+  ai_error:
+    'L’IA n’a pas su ranger ton récit. Réessaie, ou range-le toi-même : il reste dans « À ranger ».',
+  network:
+    'Le serveur ne répond pas. Vérifie ta connexion, puis réessaie. Ton récit est gardé dans « À ranger ».',
+  needs_a_space: 'Crée d’abord un espace : chaque séance se range dans un espace.',
+  capture_filed: 'Ce récit est déjà rangé.',
+  capture_changed: 'Ton texte a changé pendant le rangement. Réessaie.',
+  other: 'Le rangement a échoué. Ton récit est gardé dans « À ranger ».',
+} as const;
+
 export const inboxText = {
   title: 'À ranger',
   intro: 'Ce que tu as raconté sans le ranger. Rien n’est perdu.',
   empty: 'Tout est rangé.',
   told: (when: string) => `Raconté ${when}`,
   file: 'Ranger',
+  waiting: 'Propositions de l’IA à vérifier',
+  review: 'Vérifier',
   discard: 'Jeter',
   discardTitle: 'Jeter ce récit ?',
   discardBody: 'Il quitte « À ranger » et ne te sera plus proposé.',

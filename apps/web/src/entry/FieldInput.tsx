@@ -43,12 +43,15 @@ export function FieldInput({
   def,
   raw,
   onChange,
+  idPrefix = 'entry-field',
 }: {
   def: FieldDef;
   raw: unknown;
   onChange: Change;
+  /** Prefix of the ids, unique on the page: several entries' fields can be shown at once. */
+  idPrefix?: string;
 }) {
-  const id = `entry-field-${def.key}`;
+  const id = `${idPrefix}-${def.key}`;
   const value = readFieldValue(def, raw);
   const [touched, setTouched] = useState(false);
   const [typedProblem, setTypedProblem] = useState<string | null>(null);

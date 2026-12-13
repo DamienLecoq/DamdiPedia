@@ -28,6 +28,7 @@ export function InboxPage() {
       <ul className="flex flex-col gap-4">
         {captures.data.map((capture) => {
           const toldId = `told-${capture.id}`;
+          const waiting = capture.status === 'proposed';
           return (
             <li
               key={capture.id}
@@ -37,6 +38,11 @@ export function InboxPage() {
                 {inboxText.told(formatMoment(capture.created_at))}
               </p>
               <p className="line-clamp-4 whitespace-pre-line">{capture.raw_text.trim()}</p>
+              {waiting && (
+                <p className="text-[15px] font-extrabold text-sidebar-foreground">
+                  {inboxText.waiting}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                 <Button
                   variant="outline"
@@ -44,18 +50,21 @@ export function InboxPage() {
                   aria-describedby={toldId}
                   onClick={() => setFiling(capture)}
                 >
-                  {inboxText.file}
+                  {waiting ? inboxText.review : inboxText.file}
                 </Button>
-                <Button
-                  variant="link"
-                  aria-describedby={toldId}
-                  onClick={() => {
-                    discard.reset();
-                    setDiscarding(capture);
-                  }}
-                >
-                  {inboxText.discard}
-                </Button>
+                {/* Its session exists: refusing the proposals is done on the review screen. */}
+                {!waiting && (
+                  <Button
+                    variant="link"
+                    aria-describedby={toldId}
+                    onClick={() => {
+                      discard.reset();
+                      setDiscarding(capture);
+                    }}
+                  >
+                    {inboxText.discard}
+                  </Button>
+                )}
               </div>
             </li>
           );

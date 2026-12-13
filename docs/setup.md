@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 80 passed | 17 skipped » (app : les 17 tests d'intégration attendent la base locale, voir 0.3), « 15 passed » (API) puis « 29 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 94 passed | 20 skipped » (app : les 20 tests d'intégration attendent la base locale, voir 0.3), « 55 passed | 4 skipped » (API : 4 tests d'intégration, de même) puis « 36 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,15 +60,15 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=58 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=101 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
-4. Tester la couche de données de l'app contre la base (facultatif, la CI le fait aussi) :
+4. Tester la couche de données de l'app et le Worker `api` contre la base (facultatif, la CI le fait aussi) :
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth) et l'API REST : quelques minutes la première fois
-   npm run test:integration  # attendu : « 17 passed »
+   npm run test:integration  # attendu : « 20 passed » (app), puis « 4 passed » (Worker api)
    npm run db:stop
    ```
 
@@ -292,12 +292,13 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
 ### 5.3 Suivre la CI
 
 1. Dépôt → onglet **Actions** → workflow **CI** → l'exécution du commit. Un rond jaune veut dire en cours, une coche verte réussi, une croix rouge échec.
-2. Trois jobs, environ 2 minutes en tout :
+2. Quatre jobs, environ 4 minutes en tout :
 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 58 tests de la base, vérifie que les types générés sont à jour, puis passe les 17 tests d'intégration de l'app |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 101 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 20 pour l'app, 4 pour le Worker `api` |
+   | Librarian evaluation (capture A1, real Gemini) | moins d'une minute | raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. Il renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien ce récit (après un changement du prompt ou du modèle). Quota du jour épuisé : le test est sauté, avec un avertissement |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
    Dans le job Database, l'étape « Run pgTAP tests » doit afficher « All tests successful. » et « Result: PASS ».
@@ -396,6 +397,8 @@ Quand tout est bon, l'étape 0 est finie et l'étape 1 peut commencer (spec, par
 En local, l'app utilise le projet Supabase de production pour la connexion, avec les mêmes comptes.
 
 Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run build`.
+
+Évaluation du Bibliothécaire sur le PC (facultatif, la CI la lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian`. Un appel, sur le quota gratuit.
 
 Base locale, Docker Desktop lancé : `npm run db:start`, puis `npm run db:test`, puis `npm run db:stop`. Pour les tests d'intégration : `npm run db:start:api`, puis `npm run test:integration`.
 

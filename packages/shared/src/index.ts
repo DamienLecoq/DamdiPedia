@@ -5,3 +5,4 @@ export * from './content';
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types';
 export * from './fields';
 export * from './model';
+export * from './librarian';

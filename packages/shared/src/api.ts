@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const API_ROUTES = {
   health: '/health',
   aiTest: '/ai/test',
+  librarianFile: '/librarian/file',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -16,6 +17,10 @@ export const API_ERROR_CODES = [
   'ai_quota',
   'ai_error',
   'config_missing',
+  'server_error',
+  'needs_a_space',
+  'capture_filed',
+  'capture_changed',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

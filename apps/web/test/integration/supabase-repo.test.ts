@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { Database } from '@damdipedia/shared';
+import type { Database, Json } from '@damdipedia/shared';
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createSupabaseRepo } from '../../src/data/supabase-repo';
@@ -34,6 +34,17 @@ async function newAccount(): Promise<TestAccount> {
 
   return {
     repo: createSupabaseRepo(client),
+    // As the `api` Worker does, with the user's rights.
+    fileWithAi: async ({ captureId, rawText, session, proposals }) => {
+      const filed = await client.rpc('file_capture_with_ai', {
+        p_capture_id: captureId,
+        p_raw_text: rawText,
+        p_session: session as unknown as Json,
+        p_proposals: proposals as unknown as Json,
+      });
+      if (filed.error) throw new Error(filed.error.message);
+      return filed.data;
+    },
     cleanup: async () => {
       const deleted = await admin.auth.admin.deleteUser(userId);
       if (deleted.error) throw deleted.error;

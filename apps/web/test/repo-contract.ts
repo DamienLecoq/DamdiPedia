@@ -1,9 +1,12 @@
-import { textToDoc, type FieldDef } from '@damdipedia/shared';
+import { createdEntryId, textToDoc, type FieldDef } from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { AiFilingInput } from '../src/data/memory-repo';
 import { repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
 
 export interface TestAccount {
   repo: Repo;
+  /** Files a capture as the `api` Worker's Librarian does, for this account. */
+  fileWithAi: (input: AiFilingInput) => Promise<string>;
   /** Deletes the account and its data. */
   cleanup?: () => Promise<void>;
 }
@@ -26,6 +29,18 @@ function defined<T>(value: T | undefined): T {
   return value;
 }
 
+const STATUS: FieldDef = {
+  key: 'statut',
+  label: 'Statut',
+  kind: 'status',
+  options: [
+    { value: 'a_apprendre', label: 'À apprendre' },
+    { value: 'en_cours', label: 'En cours' },
+    { value: 'appris', label: 'Appris' },
+  ],
+};
+const CAPO: FieldDef = { key: 'capo', label: 'Capo', kind: 'number', min: 0, max: 12 };
+
 function sortLinks(links: TypeSpace[]): TypeSpace[] {
   return [...links].sort((a, b) =>
     `${a.type_id}${a.space_id}`.localeCompare(`${b.type_id}${b.space_id}`),
@@ -40,10 +55,12 @@ function sortLinks(links: TypeSpace[]): TypeSpace[] {
 export function repoContract(newAccount: () => Promise<TestAccount>) {
   let account: TestAccount | undefined;
   let repo: Repo;
+  let fileWithAi: TestAccount['fileWithAi'];
 
   beforeEach(async () => {
     account = await newAccount();
     repo = account.repo;
+    fileWithAi = account.fileWithAi;
   });
   afterEach(async () => {
     await account?.cleanup?.();
@@ -55,6 +72,101 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
   }
   function type(name: string, fields: FieldDef[] = []) {
     return repo.createType({ name, icon: 'music', fields });
+  }
+
+  /**
+   * A text filed by the Librarian (spec annex A1): Wonderwall is learnt, Hotel California is to
+   * learn, and the session mentions both.
+   */
+  async function fileA1() {
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [STATUS, CAPO]);
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    await repo.updateEntry(wonderwall, { fields: { statut: 'en_cours' } });
+    const text = 'Wonderwall en entier, capo 2. Envie d’apprendre Hotel California.';
+    const capture = await repo.createCapture(text);
+    const ids = {
+      update: crypto.randomUUID(),
+      creation: crypto.randomUUID(),
+      toWonderwall: crypto.randomUUID(),
+      toCreation: crypto.randomUUID(),
+    };
+    const preview = { type_name: 'Morceau', before: {}, note: null };
+    const sessionId = await fileWithAi({
+      captureId: capture.id,
+      rawText: text,
+      session: {
+        space_id: guitar.id,
+        date: '2026-12-13',
+        duration_min: 45,
+        content: textToDoc('Wonderwall en entier.'),
+        content_text: 'Wonderwall en entier.',
+      },
+      proposals: [
+        {
+          id: ids.update,
+          op: 'update_entry',
+          target_entry_id: wonderwall,
+          payload: { fields: { statut: 'appris', capo: 2 } },
+          preview: {
+            ...preview,
+            title: 'Wonderwall',
+            fields: [STATUS, CAPO],
+            before: { statut: 'en_cours' },
+          },
+          reason: 'Tu la joues en entier.',
+          quote: 'Wonderwall en entier',
+        },
+        {
+          id: ids.creation,
+          op: 'create_entry',
+          target_entry_id: null,
+          payload: {
+            type_id: song.id,
+            space_ids: [guitar.id],
+            title: 'Hotel California',
+            fields: { statut: 'a_apprendre' },
+            content: textToDoc('Envie de l’apprendre.'),
+            content_text: 'Envie de l’apprendre.',
+          },
+          preview: {
+            ...preview,
+            title: 'Hotel California',
+            fields: [STATUS],
+            note: 'Envie de l’apprendre.',
+          },
+          reason: 'Un morceau à apprendre.',
+          quote: null,
+        },
+        {
+          id: ids.toWonderwall,
+          op: 'link',
+          target_entry_id: wonderwall,
+          payload: { from: { session: true }, to: { entry_id: wonderwall }, kind: 'mentions' },
+          preview: { ...preview, title: 'Wonderwall', fields: [] },
+          reason: '',
+          quote: null,
+        },
+        {
+          id: ids.toCreation,
+          op: 'link',
+          target_entry_id: null,
+          payload: { from: { session: true }, to: { proposal_id: ids.creation }, kind: 'mentions' },
+          preview: { ...preview, title: 'Hotel California', fields: [] },
+          reason: '',
+          quote: null,
+        },
+      ],
+    });
+    return { guitar, song, wonderwall, text, captureId: capture.id, sessionId, ...ids };
+  }
+
+  async function fieldsOf(id: string) {
+    return (await repo.getEntry(id))?.fields;
   }
 
   it('creates spaces after the existing ones, and changes them', async () => {
@@ -392,5 +504,141 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
 
     await repo.trashEntry(kana);
     expect((await repo.listSessions()).map((item) => item.id)).toEqual([latest, older]);
+  });
+
+  it('files with the AI: the session at once, and proposals waiting to be decided', async () => {
+    const filed = await fileA1();
+
+    expect(await repo.getEntry(filed.sessionId)).toMatchObject({
+      title: '',
+      fields: { date: '2026-12-13', duration_min: 45 },
+      content: textToDoc('Wonderwall en entier.'),
+      content_text: 'Wonderwall en entier.',
+      raw_text: filed.text,
+      space_ids: [filed.guitar.id],
+    });
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: filed.captureId, status: 'proposed', mode: 'ai', session_entry_id: filed.sessionId },
+    ]);
+    const proposals = await repo.listProposals(filed.captureId);
+    expect(proposals.map((item) => [item.id, item.op, item.status, item.position])).toEqual([
+      [filed.update, 'update_entry', 'pending', 1],
+      [filed.creation, 'create_entry', 'pending', 2],
+      [filed.toWonderwall, 'link', 'pending', 3],
+      [filed.toCreation, 'link', 'pending', 4],
+    ]);
+    expect(proposals[0]).toMatchObject({
+      capture_id: filed.captureId,
+      target_entry_id: filed.wonderwall,
+      payload: { fields: { statut: 'appris', capo: 2 } },
+      preview: {
+        title: 'Wonderwall',
+        type_name: 'Morceau',
+        fields: [STATUS, CAPO],
+        before: { statut: 'en_cours' },
+        note: null,
+      },
+      reason: 'Tu la joues en entier.',
+      quote: 'Wonderwall en entier',
+      result: null,
+    });
+    expect(await repo.listProposals(MISSING)).toEqual([]);
+
+    // Nothing changes before it is decided, and the text stays as told.
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'en_cours' });
+    expect(await repo.listSpaceEntries(filed.guitar.id)).toHaveLength(1);
+    expect(await codeOf(repo.updateCaptureText(filed.captureId, 'Autre'))).toBe('not_found');
+    expect(await codeOf(repo.discardCapture(filed.captureId))).toBe('not_found');
+    expect(
+      await codeOf(
+        repo.fileCaptureAsSession(filed.captureId, {
+          spaceId: filed.guitar.id,
+          date: '2026-12-13',
+        }),
+      ),
+    ).toBe('capture_filed');
+    expect(await codeOf(repo.undoDecisions(filed.captureId))).toBe('invalid');
+
+    // Unfiled before deciding: the session and the proposals go.
+    await repo.unfileCapture(filed.captureId);
+    expect(await repo.getEntry(filed.sessionId)).toBeNull();
+    expect(await repo.listProposals(filed.captureId)).toEqual([]);
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: filed.captureId, raw_text: filed.text, status: 'new', session_entry_id: null },
+    ]);
+  });
+
+  it('applies the proposals accepted, with the changes made, and undoes them', async () => {
+    const filed = await fileA1();
+    const all = [filed.update, filed.creation, filed.toWonderwall, filed.toCreation];
+    await repo.decideProposals(filed.captureId, all, {
+      [filed.update]: { fields: { capo: 3 } },
+      [filed.creation]: { title: 'Hotel California (live)' },
+    });
+
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'appris', capo: 3 });
+    const proposals = await repo.listProposals(filed.captureId);
+    expect(proposals.map((item) => item.status)).toEqual([
+      'applied',
+      'applied',
+      'applied',
+      'applied',
+    ]);
+    expect(proposals[0]?.payload).toEqual({ fields: { statut: 'appris', capo: 3 } });
+    const created = createdEntryId(defined(proposals[1])) ?? MISSING;
+    expect(await repo.getEntry(created)).toMatchObject({
+      type_id: filed.song.id,
+      title: 'Hotel California (live)',
+      fields: { statut: 'a_apprendre' },
+      content_text: 'Envie de l’apprendre.',
+      raw_text: null,
+      space_ids: [filed.guitar.id],
+    });
+    expect(await repo.listPendingCaptures()).toEqual([]);
+    expect(await codeOf(repo.decideProposals(filed.captureId, all, {}))).toBe('capture_filed');
+
+    // Undone: everything is back as before, and the proposals wait again.
+    await repo.undoDecisions(filed.captureId);
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'en_cours' });
+    expect(await repo.getEntry(created)).toBeNull();
+    expect(
+      (await repo.listProposals(filed.captureId)).map((item) => [item.status, item.result]),
+    ).toEqual(all.map(() => ['pending', null]));
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: filed.captureId, status: 'proposed', session_entry_id: filed.sessionId },
+    ]);
+  });
+
+  it('rejects what is not accepted, with the links to it, then unfiles the capture', async () => {
+    const filed = await fileA1();
+    await repo.decideProposals(filed.captureId, [filed.toWonderwall, filed.toCreation], {});
+
+    expect((await repo.listProposals(filed.captureId)).map((item) => item.status)).toEqual([
+      'rejected',
+      'rejected',
+      'applied',
+      // Its entry is not created: there is nothing to link.
+      'rejected',
+    ]);
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'en_cours' });
+    expect((await repo.listSpaceEntries(filed.guitar.id)).map((entry) => entry.title)).toEqual([
+      'Wonderwall',
+    ]);
+    expect((await repo.listSessions()).map((session) => session.id)).toEqual([filed.sessionId]);
+
+    await repo.unfileCapture(filed.captureId);
+    expect(await repo.getEntry(filed.sessionId)).toBeNull();
+    expect(await repo.listProposals(filed.captureId)).toEqual([]);
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: filed.captureId, status: 'new', mode: 'manual', session_entry_id: null },
+    ]);
+    // Filed again, by hand this time.
+    await repo.fileCaptureAsSession(filed.captureId, {
+      spaceId: filed.guitar.id,
+      date: '2026-12-13',
+    });
+    expect(await repo.listPendingCaptures()).toEqual([]);
+    expect(await codeOf(repo.decideProposals(MISSING, [], {}))).toBe('not_found');
+    expect(await codeOf(repo.undoDecisions(MISSING))).toBe('not_found');
   });
 }
