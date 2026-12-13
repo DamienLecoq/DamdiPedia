@@ -39,7 +39,7 @@ Choix faits pendant le développement sur des points que la spec ne tranche pas 
 
 ### API et IA
 
-- **Limite IA de 20 requêtes par minute et par utilisateur**, avec le Rate Limiting des Workers. Le comptage est approximatif, par point de présence : ça suffit pour protéger le quota d'un usage personnel. Le premier déploiement confirmera que le plan gratuit l'accepte.
+- **Limite IA de 20 requêtes par minute et par utilisateur**, avec le Rate Limiting des Workers. Le comptage est approximatif, par point de présence : ça suffit pour protéger le quota d'un usage personnel. Le plan gratuit l'accepte : le premier déploiement (2026-12-13) est passé avec ce binding.
 - **Le modèle Gemini vient de la configuration** (`GEMINI_MODEL`), sans valeur par défaut. Une configuration manquante renvoie une erreur qui nomme les variables, jamais leurs valeurs.
 
 ### Interface
@@ -61,3 +61,11 @@ Choix faits pendant le développement sur des points que la spec ne tranche pas 
 - **Node 26 (LTS actuelle) sur le PC et en CI** (`.nvmrc`), **22.22 au minimum** (`engines`, exigé par react-router 8). Node 22 n'est plus maintenu après le 30 avril 2027 : autant ne mettre à jour qu'une fois.
 - **Scripts d'installation d'esbuild et de workerd refusés** (`allowScripts` dans `package.json`). npm 11 bloque par défaut les scripts d'installation des dépendances. Ces deux-là n'ajoutent rien : leurs binaires arrivent par des paquets propres à chaque plateforme. Aucun code de dépendance ne s'exécute donc pendant l'installation.
 - **Le fichier de verrouillage a été réparé avec `npm audit fix`.** Un Vite 5 et un esbuild 0.21 traînaient à côté du Vite 8, avec 5 vulnérabilités d'outils de développement. Il ne reste qu'un Vite 8, sans vulnérabilité, et les binaires Linux dont la CI a besoin sont bien enregistrés.
+
+## 2026-12-13 — Une seule copie de React
+
+Le premier déploiement plantait juste après la connexion (erreur React 525). Le fichier de verrouillage gardait un React 18 à la racine du monorepo pour lucide-react, alors que l'app utilise React 19. Les icônes étaient donc créées par React 18 et refusées par React 19.
+
+- **`npm dedupe`** : il ne reste qu'un React 19.
+- **`resolve.dedupe` dans la config Vite** : le bundle ne prend qu'une copie de React, même si npm en installe une seconde ailleurs.
+- **Un test affiche chaque écran** (`apps/web/test/screens.test.tsx`), connecté ou non, comme le fait le navigateur. Sur l'ancien arbre de dépendances, il échoue sur les 4 écrans connectés.
