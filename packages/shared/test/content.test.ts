@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docToText, textToDoc } from '../src/content';
+import { docToText, mentionedIds, textToDoc } from '../src/content';
 
 const paragraph = (...text: string[]) => ({
   type: 'paragraph',
@@ -95,5 +95,35 @@ describe('textToDoc', () => {
 
   it('gives an empty document for blank text', () => {
     expect(textToDoc(' \n\t\n')).toEqual({ type: 'doc', content: [] });
+  });
+});
+
+describe('mentionedIds', () => {
+  const A = 'AAAAAAAA-0000-4000-8000-000000000001';
+  const B = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const mention = (id: unknown) => ({ type: 'mention', attrs: { id, label: 'x' } });
+
+  it('lists each entry a document mentions once, in order, nested ones included', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [mention(A), { type: 'text', text: ' et ' }, mention(B)] },
+        {
+          type: 'bulletList',
+          content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [mention(A)] }] }],
+        },
+      ],
+    };
+    expect(mentionedIds(doc)).toEqual([A.toLowerCase(), B]);
+  });
+
+  it('ignores what is not an entry id', () => {
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [mention('x'), mention(3)] }],
+    };
+    expect(mentionedIds(doc)).toEqual([]);
+    expect(mentionedIds(null)).toEqual([]);
+    expect(mentionedIds('texte')).toEqual([]);
   });
 });

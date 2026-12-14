@@ -4,11 +4,12 @@ import type {
   SetupProposalRequest,
   SetupQuestionsRequest,
 } from '@damdipedia/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '../services';
 import {
   repoErrorCode,
   type FileCaptureInput,
+  type LinkKind,
   type NewEntry,
   type NewSpaceWithTypes,
   type Repo,
@@ -35,6 +36,10 @@ export const queryKeys = {
   allEntryProposals: ['entry-proposals'] as const,
   entryProposals: (entryId: string) => ['entry-proposals', 'pending', entryId] as const,
   proposalsById: (ids: readonly string[]) => ['entry-proposals', 'ids', ...ids] as const,
+  allFoundEntries: ['find-entries'] as const,
+  foundEntries: (query: string, exclude: string) => ['find-entries', query, exclude] as const,
+  allEntryTitles: ['entry-titles'] as const,
+  entryTitles: (ids: readonly string[]) => ['entry-titles', ...ids] as const,
 };
 
 export function useSpaces() {
@@ -163,6 +168,7 @@ export function useCreateEntry() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
         queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
       ]),
   });
 }
@@ -189,6 +195,9 @@ export function useTrashEntry() {
     onSuccess: (_result, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.entry(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles });
     },
   });
 }
@@ -266,6 +275,8 @@ function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: ['entry'] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryProposals }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
   ]);
 }
 
@@ -417,6 +428,40 @@ export function useRemoveLink() {
   return useMutation({
     mutationFn: (relationId: string) => repo.removeLink(relationId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+  });
+}
+
+/** Entries to link to or mention, by their title (spec 5 and 10.4). */
+export function useFindEntries(query: string, exclude: string, enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.foundEntries(query, exclude),
+    queryFn: () => repo.findEntries(query, { exclude, limit: 8 }),
+    enabled,
+    // The previous results stay while the next ones load: the list does not flicker.
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useLinkEntries() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ fromId, toId, kind }: { fromId: string; toId: string; kind: LinkKind }) =>
+      repo.linkEntries(fromId, toId, kind),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+  });
+}
+
+/** The current titles of the entries a content mentions, sorted ids as the key. */
+export function useEntryTitles(ids: readonly string[]) {
+  const { repo } = useServices();
+  const sorted = [...ids].sort();
+  return useQuery({
+    queryKey: queryKeys.entryTitles(sorted),
+    queryFn: () => repo.getEntryTitles(sorted),
+    enabled: sorted.length > 0,
+    placeholderData: keepPreviousData,
   });
 }
 

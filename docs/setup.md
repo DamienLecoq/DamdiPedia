@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 130 passed | 27 skipped » (app : les 27 tests d'intégration attendent la base locale, voir 0.3), « 98 passed | 5 skipped » (API : 5 tests d'intégration, de même) puis « 39 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 139 passed | 31 skipped » (app : les 31 tests d'intégration attendent la base locale, voir 0.3), « 98 passed | 5 skipped » (API : 5 tests d'intégration, de même) puis « 41 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=178 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=203 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth) et l'API REST : quelques minutes la première fois
-   npm run test:integration  # attendu : « 27 passed » (app), puis « 5 passed » (Worker api)
+   npm run test:integration  # attendu : « 31 passed » (app), puis « 5 passed » (Worker api)
    npm run db:stop
    ```
 

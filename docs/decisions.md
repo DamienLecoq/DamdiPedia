@@ -248,3 +248,30 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Une troisième évaluation sur le vrai Gemini** (`npm run eval:entry`) : Étoffer sur Wonderwall doit trouver exactement le capo 2 (dans les notes) et 87 bpm (dans une séance), et la réécriture doit garder les mots importants. Cinq appels par push.
 - **La suite « contrat » couvre les réglages, la politique au rangement, Étoffer, la réécriture et les liens** sur le dépôt en mémoire et sur Supabase ; pgTAP vérifie les fonctions, l'isolation entre comptes comprise.
 
+
+## 2026-12-14 — Étape 1, lot 2 : relations, liens entrants et mentions @
+
+### Relier à la main
+
+- **« Relier à une fiche »**, dans le menu « Plus » de la fiche et au bas de la section « Liens ». On choisit le lien, puis la fiche. Cinq choix, lus depuis la fiche ouverte : « est en rapport avec », « fait partie de », « contient », « est un prérequis de », « demande d’abord ». « Contient » et « demande d’abord » enregistrent les deux premiers genres dans l’autre sens : la base ne garde que les trois genres de la spec (5).
+- **La fiche se trouve par son titre** (`find_entries`) : ceux qui commencent par les mots tapés d’abord, puis les plus récents, sans tenir compte des accents ni de la casse. Sans rien taper, les dernières fiches modifiées. Les séances et les autres types système ne sont pas proposés. La recherche plein texte (lot 4) cherchera aussi dans le contenu.
+- **Cliquer une fiche crée le lien tout de suite** ; Entrée prend la première. Relier deux fois rend le même lien, et « en rapport avec » vaut dans les deux sens.
+- **Un lien qui tournerait en rond est refusé** (`link_entries`, indice `link_loop`) : A fait partie de B, qui fait partie de A, même par plusieurs étapes ; de même pour les prérequis. L’arbre de compétences de l’étape 3 lira ces liens comme une hiérarchie. Le message s’affiche en orange dans la fenêtre.
+
+### Liens entrants
+
+- **La section « Liens (n) » range les liens par genre**, dans les deux sens : fait partie de, contient, prérequis de, demande d’abord, en rapport avec, mentionne, mentionnée dans, puis les séances (les plus récentes d’abord). Elle reste repliée, et s’ouvre sur le lien qu’on vient d’ajouter.
+
+### Mentions @
+
+- **Taper @ dans le contenu ouvre la liste des fiches** dont le titre contient ce qui suit, avec la même recherche. Flèches, Entrée ou Tab pour choisir, Échap pour fermer. La mention garde l’identifiant de la fiche et son titre du moment (`mention`, `attrs.id` et `attrs.label`).
+- **Une mention affiche le titre actuel de la fiche et l’ouvre d’un clic.** Le titre enregistré ne sert que si la fiche n’a pas encore été relue. Une fiche à la corbeille s’affiche barrée, sans lien. Le texte de recherche (`content_text`) garde le titre du moment de la mention.
+- **La base relie la fiche à chaque fiche mentionnée** (genre « mentionne »), quel que soit l’auteur du texte : l’app, l’IA, une version restaurée (trigger `sync_content_mentions`). Seul ce qui change est touché : une mention retirée du texte retire son lien, une nouvelle en ajoute un. Les liens faits autrement restent, comme ceux d’une séance vers ses morceaux, posés par le Bibliothécaire.
+- **Un lien venu d’une mention ne se retire pas depuis la section « Liens »** : il part avec la mention. La ligne l’indique (« mentionnée dans ton texte »).
+- **Un texte avec une mention n’est pas proposé à la réécriture** : l’IA la perdrait (comme le code ou les tableaux, lot 4 de l’étape 2).
+
+### Reporté
+
+- **Le champ « Lien vers une fiche » (`entry_ref`, spec 10.3)** : il demande de choisir le type visé dans l’éditeur de types et de garder le champ et sa relation d’accord. Il viendra avec les vues (lot 3), qui en ont besoin pour filtrer et regrouper.
+- **Créer une fiche depuis le menu @ ou la fenêtre « Relier »** : pour l’instant, on crée d’abord la fiche.
+- **La note d’un lien** (`relations.note`) : rien ne l’affiche encore.

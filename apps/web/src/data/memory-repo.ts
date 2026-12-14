@@ -2,6 +2,7 @@ import {
   aiPreferencesSchema,
   docToText,
   entryTypeSchema,
+  mentionedIds,
   textToDoc,
   validationPolicySchema,
   type AiProposal,
@@ -258,6 +259,46 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     }
   }
 
+  function addRelation(fromId: string, toId: string, kind: string): string {
+    const existing = [...relations.values()].find(
+      (relation) =>
+        relation.from_id === fromId && relation.to_id === toId && relation.kind === kind,
+    );
+    if (existing) return existing.id;
+    const id = crypto.randomUUID();
+    relations.set(id, { id, from_id: fromId, to_id: toId, kind, created_at: now() });
+    return id;
+  }
+
+  /**
+   * Like the trigger sync_content_mentions: the @ mentions removed from the content lose their
+   * link, the new ones get one. Other links stay.
+   */
+  function syncMentions(entry: StoredEntry, before: unknown): void {
+    const was = mentionedIds(before);
+    const is = mentionedIds(entry.content);
+    for (const [key, relation] of relations) {
+      if (
+        relation.from_id === entry.id &&
+        relation.kind === 'mentions' &&
+        was.includes(relation.to_id) &&
+        !is.includes(relation.to_id)
+      ) {
+        relations.delete(key);
+      }
+    }
+    for (const id of is) {
+      if (id !== entry.id && entries.has(id)) addRelation(entry.id, id, 'mentions');
+    }
+  }
+
+  /** Changes what an entry holds; its @ mentions follow its content. */
+  function changeEntry(entry: StoredEntry, patch: Partial<StoredEntry>): void {
+    const before = entry.content;
+    Object.assign(entry, patch);
+    if ('content' in patch) syncMentions(entry, before);
+  }
+
   function snapshot(entry: StoredEntry): StoredVersion['snapshot'] {
     return clone({
       title: entry.title,
@@ -351,7 +392,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         );
         let result: Record<string, unknown> = { version_id: versionId };
         if (rewrite) {
-          Object.assign(entry, {
+          changeEntry(entry, {
             content: clone(payload.content),
             content_text: typeof payload.content_text === 'string' ? payload.content_text : '',
             raw_text: entry.raw_text ?? entry.content_text,
@@ -451,13 +492,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           keepVersion(entry, 'undo');
           const { content, content_text, raw_text } = clone(version.snapshot);
           // After a rewrite, only the text comes back: the title and the fields may have changed.
-          Object.assign(
-            entry,
-            proposal.op === 'rewrite_entry'
+          changeEntry(entry, {
+            ...(proposal.op === 'rewrite_entry'
               ? { content, content_text, raw_text }
-              : clone(version.snapshot),
-            { updated_at: now() },
-          );
+              : clone(version.snapshot)),
+            updated_at: now(),
+          });
         }
         break;
       }
@@ -747,7 +787,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async updateEntry(id, patch) {
       await settle();
       const entry = found(entries.get(id));
-      Object.assign(entry, clone(patch), { updated_at: now() });
+      changeEntry(entry, { ...clone(patch), updated_at: now() });
     },
 
     async setEntrySpaces(id, spaceIds) {
@@ -928,6 +968,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           space_ids: new Set([session.space_id]),
         };
         entries.set(entry.id, entry);
+        syncMentions(entry, null);
         const stored = storeProposals(filed, { capture_id: captureId, subject_entry_id: null });
         // The session exists before the proposals are applied: links start from it.
         Object.assign(capture, { mode: 'ai', session_entry_id: entry.id, updated_at: at });
@@ -1105,6 +1146,79 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       found(relations.get(relationId));
       relations.delete(relationId);
+    },
+
+    async findEntries(query, { exclude, limit = 8 } = {}) {
+      await settle();
+      const fold = (text: string) =>
+        text
+          .normalize('NFD')
+          .replace(/\p{Diacritic}/gu, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+      const words = fold(query);
+      const starts = (entry: StoredEntry) => words !== '' && fold(entry.title).startsWith(words);
+      return [...entries.values()]
+        .filter(
+          (entry) =>
+            entry.deleted_at === null &&
+            !isSystemEntry(entry) &&
+            entry.id !== exclude &&
+            fold(entry.title).includes(words),
+        )
+        .sort(
+          (a, b) =>
+            Number(starts(b)) - Number(starts(a)) ||
+            b.updated_at.localeCompare(a.updated_at) ||
+            a.id.localeCompare(b.id),
+        )
+        .slice(0, Math.min(Math.max(limit, 1), 20))
+        .map(({ id, type_id, title, updated_at }) => ({ id, type_id, title, updated_at }));
+    },
+
+    async linkEntries(fromId, toId, kind) {
+      await settle();
+      if (fromId === toId) throw new RepoError('link_loop');
+      for (const id of [fromId, toId]) {
+        if (entries.get(id)?.deleted_at !== null) throw new RepoError('not_found');
+      }
+      const existing = [...relations.values()].find(
+        (relation) =>
+          relation.kind === kind &&
+          ((relation.from_id === fromId && relation.to_id === toId) ||
+            (kind === 'related_to' && relation.from_id === toId && relation.to_id === fromId)),
+      );
+      if (existing) return existing.id;
+      if (kind !== 'related_to') {
+        // A loop: the new end already leads back to the start through links of the same kind.
+        const reached = new Set([toId]);
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const relation of relations.values()) {
+            if (
+              relation.kind === kind &&
+              reached.has(relation.from_id) &&
+              !reached.has(relation.to_id)
+            ) {
+              reached.add(relation.to_id);
+              grew = true;
+            }
+          }
+        }
+        if (reached.has(fromId)) throw new RepoError('link_loop');
+      }
+      return addRelation(fromId, toId, kind);
+    },
+
+    async getEntryTitles(ids) {
+      await settle();
+      return ids.flatMap((id) => {
+        const entry = entries.get(id);
+        return entry
+          ? [{ id, title: entry.title, type_id: entry.type_id, deleted: entry.deleted_at !== null }]
+          : [];
+      });
     },
   };
 }

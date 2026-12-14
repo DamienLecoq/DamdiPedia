@@ -756,6 +756,16 @@ export type Database = {
         };
         Returns: string;
       };
+      find_entries: {
+        Args: { p_exclude?: string; p_limit?: number; p_query?: string };
+        Returns: {
+          id: string;
+          title: string;
+          type_id: string;
+          updated_at: string;
+        }[];
+      };
+      link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };
       search_entries: {
         Args: { p_any?: boolean; p_limit?: number; p_query: string };

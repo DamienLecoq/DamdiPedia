@@ -42,6 +42,14 @@ export function useAutosave(entryId: string) {
           old ? { ...old, ...patch } : old,
         );
         void queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries });
+        // Its @ mentions follow the content; its title shows in the links and mentions of others.
+        if ('content' in patch || 'title' in patch) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
+        }
+        if ('title' in patch) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles });
+        }
         setStatus(isEmpty(pending.current) ? 'saved' : 'pending');
       } catch {
         // Newer changes win over the failed ones.

@@ -1,7 +1,13 @@
-import { rewriteBlocker, type EntryType, type FieldValue, type Space } from '@damdipedia/shared';
+import {
+  mentionedIds,
+  rewriteBlocker,
+  type EntryType,
+  type FieldValue,
+  type Space,
+} from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link2, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Card, LoadError, Loading, TypeIcon } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -25,10 +31,11 @@ import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { EntryLinks } from '@/entry/EntryLinks';
 import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
+import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { useServices } from '@/services';
-import { entriesText, entryAiText } from '@/texts/entries';
+import { entriesText, entryAiText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
@@ -124,6 +131,8 @@ function EntryEditor({
   });
   const [doc, setDoc] = useState<unknown>(entry.content);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [ai, setAi] = useState<EntryAiState>({ name: 'idle' });
   const [offerEnrich, setOfferEnrich] = useState(false);
   const offerTimer = useRef<number | undefined>(undefined);
@@ -135,6 +144,7 @@ function EntryEditor({
   const enrichable = type !== undefined && type.system_kind === null;
   const enrichOffered = enrichable && !(settings.data?.ai.enrich_off.includes(type.id) ?? false);
   const rewritable = rewriteBlocker(doc) === null;
+  const mentioned = useMemo(() => mentionedIds(doc), [doc]);
 
   // What the AI proposed and still waits opens again (spec 6.5): nothing is lost on leaving.
   const resumed = waiting.data?.length ? waiting.data : null;
@@ -235,6 +245,10 @@ function EntryEditor({
               {entryAiText.rewrite}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onSelect={() => setLinking(true)}>
+            <Link2 aria-hidden="true" />
+            {linksText.add}
+          </DropdownMenuItem>
           {type && (
             <DropdownMenuItem asChild>
               <Link to={`/reglages/types/${type.id}`}>
@@ -324,6 +338,7 @@ function EntryEditor({
       <Suspense fallback={<Loading />}>
         <ContentEditor
           key={content.version}
+          entryId={entry.id}
           initialContent={content.doc}
           onChange={(next, text) => {
             setDoc(next);
@@ -333,7 +348,24 @@ function EntryEditor({
         />
       </Suspense>
 
-      <EntryLinks entryId={entry.id} types={types} />
+      <EntryLinks
+        entryId={entry.id}
+        types={types}
+        mentioned={mentioned}
+        open={linksOpen}
+        onOpenChange={setLinksOpen}
+        onAdd={() => setLinking(true)}
+      />
+      <LinkEntryDialog
+        entry={{ id: entry.id, title }}
+        types={types}
+        open={linking}
+        onOpenChange={setLinking}
+        onLinked={() => {
+          setLinking(false);
+          setLinksOpen(true);
+        }}
+      />
 
       {entry.raw_text && (
         // A session filed by the AI, or a rewritten entry, keeps the text as it was written

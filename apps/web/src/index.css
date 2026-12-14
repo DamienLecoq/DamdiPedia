@@ -207,6 +207,19 @@
     text-underline-offset: 3px;
   }
 
+  /* An @ mention of an entry: bold, without the underline of a web link until hovered. */
+  .entry-content .mention-link {
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .entry-content .mention-link:hover {
+    text-decoration: underline;
+  }
+  .entry-content .mention-gone {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+  }
+
   .entry-content code {
     border-radius: 6px;
     background: var(--secondary);

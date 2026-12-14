@@ -113,6 +113,34 @@ export interface Repo {
   /** The links of an entry, both ways, oldest first. Entries in the trash are left out. */
   listEntryLinks(entryId: string): Promise<EntryLink[]>;
   removeLink(relationId: string): Promise<void>;
+  /**
+   * Entries whose title contains the words typed (accents and case aside), those starting with
+   * them first, then the latest changed; with nothing typed, the latest changed. Entries in the
+   * trash and system entries (sessions...) are left out.
+   */
+  findEntries(
+    query: string,
+    options?: { exclude?: string; limit?: number },
+  ): Promise<EntrySummary[]>;
+  /**
+   * Links two entries by hand and returns the link: the existing one when they already are.
+   * Refused with `link_loop` when it would close a loop, or link an entry to itself.
+   */
+  linkEntries(fromId: string, toId: string, kind: LinkKind): Promise<string>;
+  /** The current title of the given entries, for the @ mentions of a content. */
+  getEntryTitles(ids: string[]): Promise<EntryTitle[]>;
+}
+
+/** The links a person makes by hand (spec 5). The system also makes `mentions` and `evidence_for`. */
+export const LINK_KINDS = ['part_of', 'prerequisite_of', 'related_to'] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];
+
+export interface EntryTitle {
+  id: string;
+  title: string;
+  type_id: string;
+  /** In the trash. */
+  deleted: boolean;
 }
 
 /** A link of an entry, with what the screen shows of the other end. */
@@ -219,6 +247,7 @@ export type RepoErrorCode =
   | 'capture_filed'
   | 'proposal_decided'
   | 'entry_changed'
+  | 'link_loop'
   | 'invalid'
   | 'unknown';
 

@@ -975,4 +975,140 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       raw_text: 'jouer avec capo 2, puis 3',
     });
   });
+
+  // Links by hand and @ mentions (step 1, lot 2) ------------------------------------------------
+
+  /** A space of notions, changed in this order: the last one is the most recent. */
+  async function notions(...titles: string[]) {
+    const ue5 = await space('UE5');
+    const notion = await type('Notion');
+    const ids: string[] = [];
+    for (const title of titles) {
+      ids.push(await repo.createEntry({ typeId: notion.id, spaceIds: [ue5.id], title }));
+    }
+    return { ue5, notion, ids };
+  }
+
+  const mention = (id: string, label: string) => ({ type: 'mention', attrs: { id, label } });
+  const withMentions = (...nodes: object[]) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Voir ' }, ...nodes] }],
+  });
+
+  it('finds entries by title: those starting with the words first, accents aside', async () => {
+    const { ue5, ids } = await notions(
+      'Blueprints',
+      'Les Blueprints de classe',
+      'Événements',
+      'Variables',
+    );
+    const [blueprints, , , variables] = ids;
+    // Changed last: most recent first when nothing else decides.
+    await repo.updateEntry(defined(blueprints), { title: 'Blueprints' });
+    await repo.fileCaptureAsSession((await repo.createCapture('Blueprints revus')).id, {
+      spaceId: ue5.id,
+      date: '2026-12-14',
+    });
+
+    const titles = async (query: string, options?: { exclude?: string; limit?: number }) =>
+      (await repo.findEntries(query, options)).map((entry) => entry.title);
+    expect(await titles('blueprint')).toEqual(['Blueprints', 'Les Blueprints de classe']);
+    expect(await titles('  BLUEprints  de ')).toEqual(['Les Blueprints de classe']);
+    expect(await titles('evene')).toEqual(['Événements']);
+    // Nothing typed: the latest changed; sessions are not offered.
+    expect(await titles('')).toEqual([
+      'Blueprints',
+      'Variables',
+      'Événements',
+      'Les Blueprints de classe',
+    ]);
+    expect(await titles('', { limit: 2, exclude: blueprints })).toEqual([
+      'Variables',
+      'Événements',
+    ]);
+    await repo.trashEntry(defined(variables));
+    expect(await titles('variables')).toEqual([]);
+  });
+
+  it('links entries by hand, once, both ways for "related to", and never in a loop', async () => {
+    const {
+      ids: [game, mode, level, skill],
+    } = await notions('Jeu', 'Mode histoire', 'Niveau 1', 'Saut');
+    const [a, b, c, d] = [defined(game), defined(mode), defined(level), defined(skill)];
+
+    const partOf = await repo.linkEntries(c, b, 'part_of');
+    expect(await repo.linkEntries(c, b, 'part_of')).toBe(partOf);
+    await repo.linkEntries(b, a, 'part_of');
+    // a contains b, which contains c: c cannot contain a.
+    expect(await codeOf(repo.linkEntries(a, c, 'part_of'))).toBe('link_loop');
+    expect(await codeOf(repo.linkEntries(a, b, 'part_of'))).toBe('link_loop');
+    expect(await codeOf(repo.linkEntries(d, d, 'related_to'))).toBe('link_loop');
+    // Another kind of link is another hierarchy.
+    await repo.linkEntries(a, c, 'prerequisite_of');
+
+    const related = await repo.linkEntries(d, c, 'related_to');
+    expect(await repo.linkEntries(c, d, 'related_to')).toBe(related);
+    expect(await codeOf(repo.linkEntries(d, MISSING, 'related_to'))).toBe('not_found');
+
+    expect(await repo.listEntryLinks(c)).toMatchObject([
+      { kind: 'part_of', outgoing: true, entry_id: b, title: 'Mode histoire' },
+      { kind: 'prerequisite_of', outgoing: false, entry_id: a },
+      { kind: 'related_to', outgoing: false, entry_id: d },
+    ]);
+    await repo.trashEntry(a);
+    expect(await codeOf(repo.linkEntries(d, a, 'related_to'))).toBe('not_found');
+  });
+
+  it('links an entry to those its content mentions, and follows the text', async () => {
+    const {
+      ids: [blueprints, events, variables],
+    } = await notions('Blueprints', 'Événements', 'Variables');
+    const [a, b, c] = [defined(blueprints), defined(events), defined(variables)];
+    const mentions = async (id: string) =>
+      (await repo.listEntryLinks(id))
+        .filter((link) => link.kind === 'mentions' && link.outgoing)
+        .map((link) => link.entry_id)
+        .sort();
+
+    await repo.updateEntry(a, {
+      content: withMentions(mention(b, 'Événements'), mention(c, 'Variables'), mention(a, 'Moi')),
+    });
+    expect(await mentions(a)).toEqual([b, c].sort());
+    expect(await repo.listEntryLinks(b)).toMatchObject([
+      { kind: 'mentions', outgoing: false, entry_id: a },
+    ]);
+
+    // A mention removed from the text loses its link; a link made by hand stays.
+    await repo.linkEntries(a, b, 'related_to');
+    await repo.updateEntry(a, { content: withMentions(mention(c, 'Variables')) });
+    expect(await mentions(a)).toEqual([c]);
+    expect((await repo.listEntryLinks(a)).map((link) => link.kind).sort()).toEqual([
+      'mentions',
+      'related_to',
+    ]);
+
+    // Titles as they are now, the trash included.
+    await repo.updateEntry(c, { title: 'Variables locales' });
+    await repo.trashEntry(b);
+    const titles = await repo.getEntryTitles([b, c, MISSING]);
+    expect(titles).toHaveLength(2);
+    expect(titles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: c, title: 'Variables locales', deleted: false }),
+        expect.objectContaining({ id: b, title: 'Événements', deleted: true }),
+      ]),
+    );
+  });
+
+  it('keeps the links the Librarian made when the session text changes', async () => {
+    const filed = await fileA1();
+    await repo.decideProposals(filed.captureId, [filed.toWonderwall], {});
+    await repo.updateEntry(filed.sessionId, {
+      content: textToDoc('Wonderwall en entier, enfin.'),
+      content_text: 'Wonderwall en entier, enfin.',
+    });
+    expect(await repo.listEntryLinks(filed.sessionId)).toMatchObject([
+      { kind: 'mentions', outgoing: true, entry_id: filed.wonderwall },
+    ]);
+  });
 }

@@ -1,11 +1,11 @@
 import { docToText } from '@damdipedia/shared';
 import { Editor, type JSONContent } from '@tiptap/core';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ContentEditor from '../src/editor/ContentEditor';
 import { contentExtensions } from '../src/editor/extensions';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, renderWithServices } from './render';
 
 const paragraph = (text: string): JSONContent => ({
   type: 'paragraph',
@@ -71,8 +71,12 @@ describe('ContentEditor', () => {
   it('formats from the toolbar and reports the document with its text', async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    render(
-      <ContentEditor initialContent={doc(paragraph('Accords : G C D'))} onChange={onChange} />,
+    renderWithServices(
+      <ContentEditor
+        entryId="entry-1"
+        initialContent={doc(paragraph('Accords : G C D'))}
+        onChange={onChange}
+      />,
     );
     const toolbar = within(screen.getByRole('toolbar', { name: 'Mise en forme' }));
     expect(screen.getByRole('textbox', { name: 'Contenu de la fiche' }).textContent).toBe(
@@ -107,16 +111,20 @@ describe('ContentEditor', () => {
   });
 
   it('opens an empty editor when there is no content yet', () => {
-    render(<ContentEditor initialContent={doc()} onChange={() => {}} />);
+    renderWithServices(
+      <ContentEditor entryId="entry-1" initialContent={doc()} onChange={() => {}} />,
+    );
     expect(screen.getByRole('textbox', { name: 'Contenu de la fiche' }).textContent).toBe('');
   });
 
   it.each([
-    ['a block it does not know', doc({ type: 'mention', attrs: { id: 'x' } })],
+    ['a block it does not know', doc({ type: 'chordGrid', attrs: { sections: [] } })],
     ['something that is not a document', { text: 'pas un document' }],
   ])('does not open %s, so that it is never saved over', (_case, content) => {
     const onChange = vi.fn();
-    render(<ContentEditor initialContent={content} onChange={onChange} />);
+    renderWithServices(
+      <ContentEditor entryId="entry-1" initialContent={content} onChange={onChange} />,
+    );
     expect(screen.getByRole('alert').textContent).toContain('version plus récente');
     expect(screen.queryByRole('textbox', { name: 'Contenu de la fiche' })).toBeNull();
     expect(onChange).not.toHaveBeenCalled();

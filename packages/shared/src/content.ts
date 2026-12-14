@@ -44,6 +44,25 @@ export function docToText(doc: unknown): string {
     .trim();
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The entries a document mentions with @ (nodes `mention`, attrs.id), each once, in order. Like
+ * private.mentioned_ids in the database, which links the entry to each of them.
+ */
+export function mentionedIds(doc: unknown): string[] {
+  const ids = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (!isNode(node)) return;
+    const id = node.attrs?.id;
+    if (node.type === 'mention' && typeof id === 'string' && UUID.test(id))
+      ids.add(id.toLowerCase());
+    if (Array.isArray(node.content)) node.content.forEach(visit);
+  };
+  visit(doc);
+  return [...ids];
+}
+
 /**
  * A document from plain text: one paragraph per non-empty line, without the spaces around it.
  * The database files a capture the same way (`file_capture_as_session`).

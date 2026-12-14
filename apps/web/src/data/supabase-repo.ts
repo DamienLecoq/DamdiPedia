@@ -51,6 +51,7 @@ const DB_CODES: Record<string, RepoErrorCode> = {
   capture_filed: 'capture_filed',
   proposal_decided: 'proposal_decided',
   entry_changed: 'entry_changed',
+  link_loop: 'link_loop',
   capture_not_filed: 'invalid',
   '23514': 'invalid',
   '23503': 'invalid',
@@ -67,6 +68,7 @@ const RULE_HINTS = new Set([
   'capture_not_filed',
   'proposal_decided',
   'entry_changed',
+  'link_loop',
 ]);
 
 /**
@@ -485,6 +487,37 @@ export function createSupabaseRepo(supabase: Client): Repo {
 
     async removeLink(relationId) {
       found(data(await supabase.from('relations').delete().eq('id', relationId).select('id')));
+    },
+
+    async findEntries(query, { exclude, limit } = {}) {
+      return data(
+        await supabase.rpc('find_entries', {
+          p_query: query,
+          ...(limit !== undefined && { p_limit: limit }),
+          ...(exclude !== undefined && { p_exclude: exclude }),
+        }),
+        { '22P02': 'not_found' },
+      );
+    },
+
+    async linkEntries(fromId, toId, kind) {
+      return data(
+        await supabase.rpc('link_entries', { p_from: fromId, p_to: toId, p_kind: kind }),
+        { '22P02': 'not_found' },
+      );
+    },
+
+    async getEntryTitles(ids) {
+      if (ids.length === 0) return [];
+      const rows = data(
+        await supabase.from('entries').select('id, title, type_id, deleted_at').in('id', ids),
+      );
+      return rows.map(({ id, title, type_id, deleted_at }) => ({
+        id,
+        title,
+        type_id,
+        deleted: deleted_at !== null,
+      }));
     },
   };
 }

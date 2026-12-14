@@ -12,6 +12,8 @@ const repoErrors: Record<RepoErrorCode, string> = {
     'Ces propositions sont déjà traitées. Recharge la page pour voir où en est ta fiche.',
   entry_changed:
     'Ta fiche a changé depuis que l’IA l’a lue : la réécriture n’est plus à jour. Relance-la.',
+  link_loop:
+    'Ce lien tournerait en rond : l’autre fiche dépend déjà de celle-ci, ou c’est la même fiche.',
   invalid: 'Ces informations ne sont pas valides.',
   unknown: 'Une erreur inattendue est survenue. Réessaie dans un instant.',
 };

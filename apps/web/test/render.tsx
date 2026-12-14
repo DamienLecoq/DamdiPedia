@@ -2,8 +2,9 @@ import type { LibrarianFileResponse, ProposalInput, SessionInput } from '@damdip
 import type { Session } from '@supabase/supabase-js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { AuthContext, type AuthState } from '../src/auth/auth-context';
 import { createMemoryRepo, type MemoryRepo } from '../src/data/memory-repo';
 import type { Repo } from '../src/data/repo';
@@ -43,6 +44,21 @@ export function renderApp(path: string, repo: Repo = newRepo(), api: Partial<Api
     </ServicesContext>,
   );
   return { repo, router, user, queryClient };
+}
+
+/** Renders one component with what the screens rely on: the repo, queries and a router. */
+export function renderWithServices(ui: ReactNode, repo: Repo = newRepo()) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const services = { repo, supabase: {}, api: {} } as unknown as Services;
+  return render(
+    <ServicesContext value={services}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </QueryClientProvider>
+    </ServicesContext>,
+  );
 }
 
 /** What the Librarian files for a text: its session, and the proposals to review. */

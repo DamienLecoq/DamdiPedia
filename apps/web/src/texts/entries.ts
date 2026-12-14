@@ -49,7 +49,7 @@ export const entriesText = {
 export const editorText = {
   label: 'Contenu de la fiche',
   placeholder:
-    'Écris librement. Raccourcis : ## titre, - liste, [ ] case à cocher, > citation, ``` code.',
+    'Écris librement. Raccourcis : ## titre, - liste, [ ] case à cocher, > citation, ``` code, @ pour mentionner une fiche.',
   loading: 'Chargement de l’éditeur…',
   unreadable:
     'Ce contenu vient d’une version plus récente de DamdiPedia. Recharge la page pour le voir et le modifier.',
@@ -76,6 +76,9 @@ export const editorText = {
   deleteRow: 'Supprimer la ligne',
   deleteColumn: 'Supprimer la colonne',
   deleteTable: 'Supprimer le tableau',
+  mentionMenu: 'Fiches à mentionner',
+  mentionNone: 'Aucune fiche ne correspond.',
+  mentionTrashed: 'Cette fiche est dans la corbeille.',
 } as const;
 
 /** The AI on an entry (spec 6.5): Étoffer, rewriting, and the links. */
@@ -120,9 +123,42 @@ export const entryAiText = {
   rewriteDone: 'Contenu réécrit. Ton texte d’avant est sous « Texte d’origine ».',
   undo: 'Annuler',
   undoing: 'Annulation…',
+} as const;
 
-  links: (count: number) => `Liens (${count})`,
+/** The links of an entry, both ways (spec 5 and 7), and linking by hand. */
+export const linksText = {
+  section: (count: number) => `Liens (${count})`,
+  groups: {
+    part_of: 'Fait partie de',
+    contains: 'Contient',
+    prerequisite_of: 'Prérequis de',
+    requires: 'Demande d’abord',
+    related_to: 'En rapport avec',
+    mentions: 'Mentionne',
+    mentioned_in: 'Mentionnée dans',
+    sessions: 'Séances',
+    evidence_for: 'Preuve de',
+    evidence: 'Preuves',
+  },
   session: (day: string) => `Séance du ${day}`,
   sessionUndated: 'Séance',
+  inText: 'mentionnée dans ton texte',
   removeLink: (title: string) => `Retirer le lien avec « ${title} »`,
+  add: 'Relier à une fiche',
+
+  dialogTitle: 'Relier à une fiche',
+  dialogIntro: (title: string) => `Quel lien entre « ${title} » et une autre fiche ?`,
+  kind: 'Cette fiche…',
+  choices: {
+    related_to: 'est en rapport avec…',
+    part_of: 'fait partie de…',
+    contains: 'contient…',
+    prerequisite_of: 'est un prérequis de…',
+    requires: 'demande d’abord…',
+  },
+  search: 'Quelle fiche ?',
+  searchPlaceholder: 'Tape un titre',
+  results: 'Fiches trouvées',
+  noResult: 'Aucune fiche ne correspond.',
+  noEntries: 'Aucune autre fiche pour l’instant.',
 } as const;
