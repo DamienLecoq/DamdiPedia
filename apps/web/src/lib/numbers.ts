@@ -9,3 +9,11 @@ export function parseDecimal(text: string): number | undefined {
 export function formatDecimal(value: number): string {
   return String(value).replace('.', ',');
 }
+
+/** A file size, in French: "820 o", "12 ko", "2,3 Mo". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} o`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} ko`;
+  const megabytes = bytes / 1_000_000;
+  return `${formatDecimal(megabytes < 10 ? Math.round(megabytes * 10) / 10 : Math.round(megabytes))} Mo`;
+}

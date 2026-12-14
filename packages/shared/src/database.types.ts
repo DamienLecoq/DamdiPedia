@@ -468,6 +468,40 @@ export type Database = {
           },
         ];
       };
+      link_previews: {
+        Row: {
+          created_at: string;
+          data: NonNullable<Json>;
+          fetched_at: string;
+          id: string;
+          kind: string;
+          owner_id: string;
+          ref: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          data: NonNullable<Json>;
+          fetched_at?: string;
+          id?: string;
+          kind: string;
+          owner_id?: string;
+          ref: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          data?: NonNullable<Json>;
+          fetched_at?: string;
+          id?: string;
+          kind?: string;
+          owner_id?: string;
+          ref?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           created_at: string;
@@ -579,6 +613,31 @@ export type Database = {
           position?: number;
           settings?: NonNullable<Json>;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      storage_cleanup: {
+        Row: {
+          bucket: string;
+          created_at: string;
+          id: number;
+          owner_id: string;
+          path: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          bucket: string;
+          created_at?: string;
+          id?: never;
+          owner_id: string;
+          path: string;
+        };
+        Update: {
+          bucket?: string;
+          created_at?: string;
+          id?: never;
+          owner_id?: string;
+          path?: string;
         };
         Relationships: [];
       };
@@ -768,12 +827,20 @@ export type Database = {
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };
+      save_file_pages: {
+        Args: { p_file_id: string; p_last: boolean; p_pages: string[]; p_start: number };
+        Returns: undefined;
+      };
       search_all: {
         Args: { p_limit?: number; p_query: string; p_space_id?: string; p_type_id?: string };
         Returns: {
           entry_id: string;
           excerpt: string;
           fields: Json;
+          file_id: string;
+          file_kind: string;
+          file_name: string;
+          page: number;
           rank: number;
           space_ids: string[];
           title: string;

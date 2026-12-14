@@ -10,6 +10,11 @@ import {
   type ProposalEdit,
   type TablesUpdate,
   validationPolicySchema,
+  addedFileType,
+  readLinkPreview,
+  EXTRACT_STATUSES,
+  ADDED_FILE_KINDS,
+  MAX_FILE_BYTES,
   EMPTY_VIEW_CONFIG,
   viewSchema,
 } from '@damdipedia/shared';
@@ -21,6 +26,7 @@ import {
   RepoError,
   sessionSummary,
   type EntryDetail,
+  type EntryFile,
   type EntryLink,
   type EntryPatch,
   type Repo,
@@ -38,6 +44,13 @@ const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
 const VIEW_COLUMNS =
   'id, space_id, type_id, name, layout, config, position, created_at, updated_at';
+const FILE_COLUMNS =
+  'id, entry_id, name, kind, mime, size_bytes, path, extract_status, page_count, created_at';
+const FILE_BUCKET = 'files';
+/** Signed links to files last this long. */
+const URL_SECONDS = 3600;
+/** Pages of a file saved per call: a long PDF goes in parts. */
+const PAGES_PER_CALL = 200;
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
 const PROPOSAL_COLUMNS =
   'id, capture_id, subject_entry_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
@@ -111,6 +124,48 @@ function found(rows: unknown[]): void {
   if (rows.length === 0) throw new RepoError('not_found');
 }
 
+/** Errors of Supabase Storage: a refused file (too big, wrong type) or an unreachable service. */
+function storageError(error: { message: string; statusCode?: string; status?: number }): RepoError {
+  const status = Number(error.statusCode ?? error.status ?? 0);
+  if (status === 413 || status === 415 || /size|mime|type/i.test(error.message)) {
+    return new RepoError('file_refused', error.message);
+  }
+  if (status === 404 || /not found/i.test(error.message)) {
+    return new RepoError('not_found', error.message);
+  }
+  if (/fetch|network|load failed/i.test(error.message))
+    return new RepoError('network', error.message);
+  return new RepoError('unknown', error.message);
+}
+
+/** The base refuses NUL characters, which some PDFs hold. */
+function withoutNul(text: string): string {
+  return text.replace(/\0/g, '');
+}
+
+function readFile(row: {
+  id: string;
+  entry_id: string;
+  name: string;
+  kind: string;
+  mime: string | null;
+  size_bytes: number | null;
+  path: string;
+  extract_status: string;
+  page_count: number | null;
+  created_at: string;
+}): EntryFile {
+  return {
+    ...row,
+    kind: oneOf(ADDED_FILE_KINDS, row.kind, 'pdf'),
+    extract_status: oneOf(EXTRACT_STATUSES, row.extract_status, 'failed'),
+  };
+}
+
+function oneOf<T extends string>(values: readonly T[], value: string, fallback: T): T {
+  return (values as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
 /** Values written here come from JSON-safe sources: Tiptap documents and field values. */
 function toJson(value: unknown): NonNullable<Json> {
   return value as NonNullable<Json>;
@@ -121,6 +176,30 @@ function readFields(value: Json): Record<string, unknown> {
 }
 
 export function createSupabaseRepo(supabase: Client): Repo {
+  /** Deletes the stored content of the files that went (see Repo.cleanUpFiles). */
+  async function cleanUpFiles(): Promise<number> {
+    const rows = data(
+      await supabase
+        .from('storage_cleanup')
+        .select('id, path')
+        .eq('bucket', FILE_BUCKET)
+        .limit(100),
+    );
+    if (rows.length === 0) return 0;
+    const removed = await supabase.storage.from(FILE_BUCKET).remove(rows.map((row) => row.path));
+    if (removed.error) throw storageError(removed.error);
+    ok(
+      await supabase
+        .from('storage_cleanup')
+        .delete()
+        .in(
+          'id',
+          rows.map((row) => row.id),
+        ),
+    );
+    return rows.length;
+  }
+
   return {
     async listSpaces() {
       const rows = data(
@@ -356,6 +435,8 @@ export function createSupabaseRepo(supabase: Client): Repo {
           { '22P02': 'not_found' },
         ),
       );
+      // Its files went with it: their content goes too.
+      await cleanUpFiles().catch(() => 0);
     },
 
     async listVersions(entryId) {
@@ -676,6 +757,180 @@ export function createSupabaseRepo(supabase: Client): Repo {
         type_id,
         deleted: deleted_at !== null,
       }));
+    },
+
+    async listEntryFiles(entryId) {
+      const rows = data(
+        await supabase
+          .from('files')
+          .select(FILE_COLUMNS)
+          .eq('entry_id', entryId)
+          .order('created_at')
+          .order('id'),
+        { '22P02': 'not_found' },
+      );
+      return rows.map(readFile);
+    },
+
+    async addFile(entryId, file) {
+      const type = addedFileType(file.name);
+      if (!type || file.size > MAX_FILE_BYTES) throw new RepoError('file_refused');
+      const { data: auth } = await supabase.auth.getSession();
+      const ownerId = auth.session?.user.id;
+      if (!ownerId) throw new RepoError('unknown', 'signed out');
+      const id = crypto.randomUUID();
+      const path = `${ownerId}/${id}`;
+      ok(
+        await supabase.from('files').insert({
+          id,
+          entry_id: entryId,
+          bucket: FILE_BUCKET,
+          path,
+          name: file.name.trim().slice(0, 255),
+          mime: type.contentType,
+          size_bytes: file.size,
+          kind: type.kind,
+        }),
+        { '23503': 'not_found', '22P02': 'not_found' },
+      );
+      const uploaded = await supabase.storage
+        .from(FILE_BUCKET)
+        .upload(path, file, { contentType: type.contentType, upsert: false });
+      if (uploaded.error) {
+        // The row goes, and with it what may have been stored.
+        await supabase.from('files').delete().eq('id', id);
+        await cleanUpFiles().catch(() => 0);
+        throw storageError(uploaded.error);
+      }
+      const status = type.kind === 'image' ? 'skipped' : 'pending';
+      const updated = data(
+        await supabase
+          .from('files')
+          .update({ extract_status: status })
+          .eq('id', id)
+          .select(FILE_COLUMNS),
+      );
+      const [added] = updated;
+      if (!added) throw new RepoError('not_found');
+      return readFile(added);
+    },
+
+    async readFile(file) {
+      const result = await supabase.storage.from(FILE_BUCKET).download(file.path);
+      if (result.error) throw storageError(result.error);
+      return result.data;
+    },
+
+    async saveFilePages(fileId, pages) {
+      const parts = Math.max(1, Math.ceil(pages.length / PAGES_PER_CALL));
+      for (let part = 0; part < parts; part += 1) {
+        const start = part * PAGES_PER_CALL;
+        ok(
+          await supabase.rpc('save_file_pages', {
+            p_file_id: fileId,
+            p_start: start + 1,
+            p_pages: pages.slice(start, start + PAGES_PER_CALL).map(withoutNul),
+            p_last: part === parts - 1,
+          }),
+          { '22P02': 'not_found' },
+        );
+      }
+    },
+
+    async markFileFailed(fileId) {
+      found(
+        data(
+          await supabase
+            .from('files')
+            .update({ extract_status: 'failed' })
+            .eq('id', fileId)
+            .select('id'),
+          { '22P02': 'not_found' },
+        ),
+      );
+    },
+
+    async deleteFile(fileId) {
+      found(
+        data(await supabase.from('files').delete().eq('id', fileId).select('id'), {
+          '22P02': 'not_found',
+        }),
+      );
+      await cleanUpFiles().catch(() => 0);
+    },
+
+    async fileUrl(file, { download = false } = {}) {
+      const signed = await supabase.storage
+        .from(FILE_BUCKET)
+        .createSignedUrl(file.path, URL_SECONDS, download ? { download: file.name } : undefined);
+      if (signed.error) throw storageError(signed.error);
+      return signed.data.signedUrl;
+    },
+
+    async entryPictures(entryIds) {
+      if (entryIds.length === 0) return {};
+      const rows = data(
+        await supabase
+          .from('files')
+          .select('entry_id, path')
+          .in('entry_id', entryIds)
+          .eq('kind', 'image')
+          .eq('extract_status', 'skipped')
+          .order('created_at')
+          .order('id'),
+      );
+      const firstPath = new Map<string, string>();
+      for (const row of rows) {
+        if (!firstPath.has(row.entry_id)) firstPath.set(row.entry_id, row.path);
+      }
+      if (firstPath.size === 0) return {};
+      const signed = await supabase.storage
+        .from(FILE_BUCKET)
+        .createSignedUrls([...firstPath.values()], URL_SECONDS);
+      if (signed.error) throw storageError(signed.error);
+      const urls = new Map(
+        signed.data.flatMap((item) =>
+          item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : [],
+        ),
+      );
+      const pictures: Record<string, string> = {};
+      for (const [entryId, path] of firstPath) {
+        const url = urls.get(path);
+        if (url) pictures[entryId] = url;
+      }
+      return pictures;
+    },
+
+    cleanUpFiles,
+
+    async listLinkPreviews(kind, refs) {
+      if (refs.length === 0) return [];
+      const rows = data(
+        await supabase
+          .from('link_previews')
+          .select('kind, ref, data, fetched_at')
+          .eq('kind', kind)
+          .in('ref', refs),
+      );
+      return rows.flatMap((row) => {
+        const preview = readLinkPreview(row);
+        return preview ? [preview] : [];
+      });
+    },
+
+    async saveLinkPreview({ kind, ref, data: details }) {
+      const [row] = data(
+        await supabase
+          .from('link_previews')
+          .upsert(
+            { kind, ref, data: toJson(details), fetched_at: new Date().toISOString() },
+            { onConflict: 'owner_id,kind,ref' },
+          )
+          .select('kind, ref, data, fetched_at'),
+      );
+      const preview = row ? readLinkPreview(row) : null;
+      if (!preview) throw new RepoError('invalid', 'bad link details');
+      return preview;
     },
   };
 }

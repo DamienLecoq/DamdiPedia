@@ -285,29 +285,25 @@ function SettingsForm({
 
       {view.layout === 'gallery' && (
         <Section title={viewsText.coverTitle}>
-          {covers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{viewsText.noCoverField}</p>
-          ) : (
-            <FormField
-              label={viewsText.cover}
-              htmlFor="view-cover"
-              hint={viewsText.coverHint}
-              className="max-w-80"
+          <FormField
+            label={viewsText.cover}
+            htmlFor="view-cover"
+            hint={viewsText.coverHint}
+            className="max-w-80"
+          >
+            <NativeSelect
+              id="view-cover"
+              value={config.cover ?? ''}
+              onChange={(event) => change({ cover: event.target.value || null })}
             >
-              <NativeSelect
-                id="view-cover"
-                value={config.cover ?? ''}
-                onChange={(event) => change({ cover: event.target.value || null })}
-              >
-                <option value="">{viewsText.noCover}</option>
-                {covers.map((column) => (
-                  <option key={column.key} value={column.key}>
-                    {column.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </FormField>
-          )}
+              <option value="">{viewsText.noCover}</option>
+              {covers.map((column) => (
+                <option key={column.key} value={column.key}>
+                  {column.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
         </Section>
       )}
 

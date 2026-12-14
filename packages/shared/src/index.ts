@@ -5,6 +5,8 @@ export * from './content';
 export * from './entry-ai';
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types';
 export * from './fields';
+export * from './files';
+export * from './links';
 export * from './model';
 export * from './librarian';
 export * from './setup';

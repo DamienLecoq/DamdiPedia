@@ -1387,4 +1387,83 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     await repo.updateEntry(hiragana, { content: null });
     expect(await pointed()).toEqual([]);
   });
+  it('keeps the files of an entry, their pages for the search, and deletes them for good', async () => {
+    const ue5 = await space('UE5');
+    const course = await type('Cours');
+    const entry = await repo.createEntry({
+      typeId: course.id,
+      spaceIds: [ue5.id],
+      title: 'Blueprints',
+    });
+
+    expect(await codeOf(repo.addFile(entry, new File(['x'], 'archive.zip')))).toBe('file_refused');
+    const pdf = await repo.addFile(
+      entry,
+      new File(['%PDF-1.7 fake'], 'Cours 3.pdf', { type: 'application/pdf' }),
+    );
+    expect(pdf).toMatchObject({ name: 'Cours 3.pdf', kind: 'pdf', extract_status: 'pending' });
+    const picture = await repo.addFile(
+      entry,
+      new File(['png'], 'Graphe.PNG', { type: 'image/png' }),
+    );
+    expect(picture).toMatchObject({ kind: 'image', extract_status: 'skipped' });
+    expect((await repo.listEntryFiles(entry)).map((file) => file.name)).toEqual([
+      'Cours 3.pdf',
+      'Graphe.PNG',
+    ]);
+    expect(await (await repo.readFile(pdf)).text()).toBe('%PDF-1.7 fake');
+    expect(await repo.fileUrl(pdf)).toMatch(/^https?:\/\//);
+
+    await repo.saveFilePages(pdf.id, ['Introduction', 'Le nœud BeginPlay', 'Annexe']);
+    expect((await repo.listEntryFiles(entry))[0]).toMatchObject({
+      extract_status: 'done',
+      page_count: 3,
+    });
+    expect(await repo.searchAll('beginplay')).toMatchObject([
+      { entry_id: entry, title: 'Blueprints', file_id: pdf.id, file_name: 'Cours 3.pdf', page: 2 },
+    ]);
+    const byTitle = await repo.searchAll('blueprints');
+    expect(byTitle.map((result) => result.file_id)).toEqual([null]);
+    expect(Object.keys(await repo.entryPictures([entry]))).toEqual([entry]);
+
+    await repo.markFileFailed(pdf.id);
+    expect((await repo.listEntryFiles(entry))[0]?.extract_status).toBe('failed');
+
+    await repo.deleteFile(pdf.id);
+    expect((await repo.listEntryFiles(entry)).map((file) => file.name)).toEqual(['Graphe.PNG']);
+    expect(await repo.searchAll('beginplay')).toEqual([]);
+    expect(await codeOf(repo.readFile(pdf))).not.toBe('none');
+
+    // With its entry, for good, the picture goes too.
+    await repo.trashEntry(entry);
+    expect(await repo.entryPictures([entry])).toEqual({ [entry]: expect.any(String) as string });
+    await repo.deleteEntryForever(entry);
+    expect(await codeOf(repo.readFile(picture))).not.toBe('none');
+    expect(await repo.cleanUpFiles()).toBe(0);
+  });
+
+  it('keeps what YouTube and GitHub said about a link, the latest only', async () => {
+    expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ'])).toEqual([]);
+    await repo.saveLinkPreview({
+      kind: 'youtube',
+      ref: 'uHGShqcAHlQ',
+      data: { status: 'ok', title: 'Bande-annonce', channel: 'Nintendo' },
+    });
+    await repo.saveLinkPreview({
+      kind: 'youtube',
+      ref: 'uHGShqcAHlQ',
+      data: { status: 'ok', title: 'Bande-annonce 2', channel: 'Nintendo' },
+    });
+    await repo.saveLinkPreview({
+      kind: 'github_repo',
+      ref: 'vitejs/vite',
+      data: { status: 'not_found' },
+    });
+    expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ', 'autre'])).toMatchObject([
+      { kind: 'youtube', ref: 'uHGShqcAHlQ', data: { title: 'Bande-annonce 2' } },
+    ]);
+    expect(await repo.listLinkPreviews('github_repo', ['vitejs/vite'])).toMatchObject([
+      { data: { status: 'not_found' } },
+    ]);
+  });
 }

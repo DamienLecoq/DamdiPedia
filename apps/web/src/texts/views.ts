@@ -58,9 +58,9 @@ export const viewsText = {
   coverTitle: 'Couverture',
   cover: 'Image de couverture',
   noCover: 'Aucune',
-  coverHint: 'Un champ « Lien » vers une image, ou un champ « Vidéo YouTube ».',
-  noCoverField:
-    'Ajoute un champ « Lien » ou « Vidéo YouTube » au type pour donner une couverture aux cartes.',
+  coverHint:
+    'Un champ « Lien » vers une image, un champ « Vidéo YouTube », ou la première image jointe à la fiche. Sans image, la carte montre l’icône du type.',
+  pictureCover: 'Image jointe à la fiche',
   save: 'Enregistrer',
   saving: 'Enregistrement…',
   delete: 'Supprimer la vue',

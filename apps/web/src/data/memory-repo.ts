@@ -21,6 +21,9 @@ import {
   type Space,
   type SystemKind,
   type View,
+  addedFileType,
+  MAX_FILE_BYTES,
+  type LinkPreview,
 } from '@damdipedia/shared';
 import {
   bySessionDate,
@@ -30,6 +33,7 @@ import {
   sessionSummary,
   VERSION_PAUSE_MS,
   type EntryDetail,
+  type EntryFile,
   type EntryLink,
   type Repo,
   type SpaceEntry,
@@ -65,6 +69,8 @@ export interface MemoryRepo extends Repo {
   storeEntryProposals(input: EntryProposalsInput): Promise<EntryAiResponse>;
   /** A call to the AI, as the Worker logs it. */
   logAiUse(feature: string, use?: { ok?: boolean; input?: number; output?: number }): void;
+  /** How many files have stored content: those deleted lose it at cleanUpFiles. */
+  storedFileCount(): number;
   /** Moves the clock on, as if the person had paused that long. */
   passTime(ms: number): void;
 }
@@ -147,6 +153,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
+  const files = new Map<string, EntryFile & { pages: string[] }>();
+  const storedFiles = new Map<string, Blob>();
+  let cleanup: string[] = [];
+  const previews = new Map<string, LinkPreview>();
   let captures = new Map<string, Capture>();
   let proposals = new Map<string, AiProposal>();
   let versions = new Map<string, StoredVersion>();
@@ -173,6 +183,29 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
   function clone<T>(value: T): T {
     return structuredClone(value);
+  }
+
+  function fileOf(file: EntryFile & { pages: string[] }): EntryFile {
+    return {
+      id: file.id,
+      entry_id: file.entry_id,
+      name: file.name,
+      kind: file.kind,
+      mime: file.mime,
+      size_bytes: file.size_bytes,
+      path: file.path,
+      extract_status: file.extract_status,
+      page_count: file.page_count,
+      created_at: file.created_at,
+    };
+  }
+
+  /** Like the app's cleanup through the Storage API. */
+  function cleanStoredFiles(): number {
+    const count = cleanup.length;
+    for (const path of cleanup) storedFiles.delete(path);
+    cleanup = [];
+    return count;
   }
 
   function found<T>(value: T | undefined): T {
@@ -267,8 +300,18 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   }
 
   /** Deleting an entry removes its links and the proposals about it, as the foreign keys do. */
+  function dropFile(id: string): void {
+    const file = files.get(id);
+    if (!file) return;
+    files.delete(id);
+    cleanup.push(file.path);
+  }
+
   function deleteEntry(id: string): void {
     entries.delete(id);
+    for (const file of [...files.values()]) {
+      if (file.entry_id === id) dropFile(file.id);
+    }
     lastChangeKept.delete(id);
     for (const [key, version] of versions) {
       if (version.entry_id === id) versions.delete(key);
@@ -889,6 +932,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       if (found(entries.get(id)).deleted_at === null) throw new RepoError('not_found');
       deleteEntry(id);
+      // Like the app after the base deleted the rows: the content of its files goes too.
+      cleanStoredFiles();
     },
 
     async listVersions(entryId) {
@@ -1367,14 +1412,60 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
               : entry.content_text.slice(0, 160),
           rank: textRank + Number(byTitle),
           updated_at: entry.updated_at,
+          file_id: null,
+          file_name: null,
+          file_kind: null,
+          page: null,
         });
+      }
+      for (const file of files.values()) {
+        const entry = entries.get(file.entry_id);
+        if (!entry || entry.deleted_at !== null) continue;
+        if (typeId !== undefined && entry.type_id !== typeId) continue;
+        if (spaceId !== undefined && !entry.space_ids.has(spaceId)) continue;
+        // Like ts_rank, a page where the words come back often ranks first; three per file.
+        file.pages
+          .map((text, index) => ({ text, page: index + 1 }))
+          .filter(({ text }) => matches(text))
+          .map(({ text, page }) => ({
+            text,
+            page,
+            score:
+              0.01 *
+              words.reduce(
+                (sum, word) =>
+                  sum +
+                  (foldText(text).match(WORD) ?? []).filter((token) => wordMatches(word, token))
+                    .length,
+                0,
+              ),
+          }))
+          .sort((a, b) => b.score - a.score || a.page - b.page)
+          .slice(0, 3)
+          .forEach(({ text, page, score }) => {
+            results.push({
+              entry_id: entry.id,
+              type_id: entry.type_id,
+              title: entry.title,
+              fields: clone(entry.fields),
+              space_ids: [...entry.space_ids],
+              excerpt: excerptOf(text, words),
+              rank: score,
+              updated_at: entry.updated_at,
+              file_id: file.id,
+              file_name: file.name,
+              file_kind: file.kind,
+              page,
+            });
+          });
       }
       return results
         .sort(
           (a, b) =>
             b.rank - a.rank ||
             b.updated_at.localeCompare(a.updated_at) ||
-            a.entry_id.localeCompare(b.entry_id),
+            a.entry_id.localeCompare(b.entry_id) ||
+            (a.page ?? 0) - (b.page ?? 0),
         )
         .slice(0, Math.min(Math.max(limit, 1), 50));
     },
@@ -1432,6 +1523,105 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       found(views.get(id));
       views.delete(id);
+    },
+
+    async listEntryFiles(entryId) {
+      await settle();
+      return [...files.values()]
+        .filter((file) => file.entry_id === entryId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+        .map(fileOf);
+    },
+
+    async addFile(entryId, file) {
+      await settle();
+      const type = addedFileType(file.name);
+      if (!type || file.size > MAX_FILE_BYTES) throw new RepoError('file_refused');
+      found(entries.get(entryId));
+      const id = crypto.randomUUID();
+      const stored = {
+        id,
+        entry_id: entryId,
+        name: file.name.trim().slice(0, 255),
+        kind: type.kind,
+        mime: type.contentType,
+        size_bytes: file.size,
+        path: `user-a/${id}`,
+        extract_status: type.kind === 'image' ? ('skipped' as const) : ('pending' as const),
+        page_count: null,
+        created_at: now(),
+        pages: [],
+      };
+      files.set(id, stored);
+      storedFiles.set(stored.path, file);
+      return fileOf(stored);
+    },
+
+    async readFile(file) {
+      await settle();
+      return found(storedFiles.get(file.path));
+    },
+
+    async saveFilePages(fileId, pages) {
+      await settle();
+      const file = found(files.get(fileId));
+      file.pages = pages.map((text) => text.replace(/\0/g, ''));
+      file.extract_status = 'done';
+      file.page_count = pages.length;
+    },
+
+    async markFileFailed(fileId) {
+      await settle();
+      found(files.get(fileId)).extract_status = 'failed';
+    },
+
+    async deleteFile(fileId) {
+      await settle();
+      found(files.get(fileId));
+      dropFile(fileId);
+      cleanStoredFiles();
+    },
+
+    async fileUrl(file, { download = false } = {}) {
+      await settle();
+      found(storedFiles.get(file.path));
+      const name = download ? `?download=${encodeURIComponent(file.name)}` : '';
+      return `https://storage.test/${file.path}${name}`;
+    },
+
+    async entryPictures(entryIds) {
+      await settle();
+      const pictures: Record<string, string> = {};
+      const sorted = [...files.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      for (const file of sorted) {
+        if (file.kind !== 'image' || !entryIds.includes(file.entry_id)) continue;
+        pictures[file.entry_id] ??= `https://storage.test/${file.path}`;
+      }
+      return pictures;
+    },
+
+    async cleanUpFiles() {
+      await settle();
+      return cleanStoredFiles();
+    },
+
+    async listLinkPreviews(kind, refs) {
+      await settle();
+      return refs.flatMap((ref) => {
+        const preview = previews.get(`${kind}:${ref}`);
+        return preview ? [clone(preview)] : [];
+      });
+    },
+
+    async saveLinkPreview(input) {
+      await settle();
+      const preview: LinkPreview = { ...clone(input), fetched_at: now() };
+      previews.set(`${input.kind}:${input.ref}`, preview);
+      return clone(preview);
+    },
+
+    storedFileCount() {
+      return storedFiles.size;
     },
 
     async getEntryTitles(ids) {

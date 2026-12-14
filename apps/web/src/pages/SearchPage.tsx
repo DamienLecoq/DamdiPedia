@@ -1,10 +1,11 @@
 import { Link, useSearchParams } from 'react-router';
+import { FileText } from 'lucide-react';
 import { LoadError, PageTitle, SpaceDot, TypeIcon } from '@/components/common';
 import { NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { useSearch, useSpaces, useTypes } from '@/data/queries';
 import { useSettled } from '@/lib/useSettled';
-import { resultTitle, searchableTypes } from '@/search/describe';
+import { resultFile, resultKey, resultPath, resultTitle, searchableTypes } from '@/search/describe';
 import { Highlighted } from '@/search/Highlighted';
 import { searchText } from '@/texts/app';
 
@@ -109,10 +110,11 @@ export function SearchPage() {
             {results.map((result) => {
               const type = types.find((candidate) => candidate.id === result.type_id);
               const where = spaces.filter((space) => result.space_ids.includes(space.id));
+              const file = resultFile(result);
               return (
-                <li key={result.entry_id}>
+                <li key={resultKey(result)}>
                   <Link
-                    to={`/fiches/${result.entry_id}`}
+                    to={resultPath(result)}
                     className="flex flex-col gap-1.5 rounded-xl border-2 border-border-strong px-4 py-3 hover:border-primary hover:bg-accent"
                   >
                     <span className="flex items-center gap-3">
@@ -125,6 +127,12 @@ export function SearchPage() {
                       </span>
                       {type && <span className="text-sm text-muted-foreground">{type.name}</span>}
                     </span>
+                    {file && (
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-sidebar-foreground">
+                        <FileText aria-hidden="true" className="size-4 shrink-0" />
+                        <span className="break-words">{file}</span>
+                      </span>
+                    )}
                     {result.excerpt.trim() !== '' && (
                       <span className="line-clamp-2 text-muted-foreground">
                         <Highlighted text={result.excerpt} />

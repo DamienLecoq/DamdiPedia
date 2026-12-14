@@ -1,5 +1,5 @@
 import type { EntryType } from '@damdipedia/shared';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, FileText } from 'lucide-react';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Problem, TypeIcon } from '@/components/common';
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useSettled } from '@/lib/useSettled';
 import { paletteText } from '@/texts/app';
 import { describeError } from '@/texts/errors';
-import { resultTitle } from './describe';
+import { resultFile, resultKey, resultPath, resultTitle } from './describe';
 import { Highlighted } from './Highlighted';
 
 const PALETTE_LIMIT = 8;
@@ -64,6 +64,8 @@ interface Item {
   title: string;
   type?: EntryType;
   excerpt?: string;
+  /** Found in this file of the entry. */
+  file?: string | null;
   seeAll?: boolean;
 }
 
@@ -92,11 +94,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           ...(found.data ?? []).map((result) => {
             const type = typeOf(result.type_id);
             return {
-              key: result.entry_id,
-              to: `/fiches/${result.entry_id}`,
+              key: resultKey(result),
+              to: resultPath(result),
               title: resultTitle(result, type),
               type,
               excerpt: result.excerpt,
+              file: resultFile(result),
             };
           }),
           { key: 'all', to: toAll, title: paletteText.seeAll(typed), seeAll: true },
@@ -202,6 +205,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                   )}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-extrabold">{item.title}</span>
+                    {item.file && (
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-sidebar-foreground">
+                        <FileText aria-hidden="true" className="size-4 shrink-0" />
+                        <span className="truncate">{item.file}</span>
+                      </span>
+                    )}
                     {item.excerpt && (
                       <span className="truncate text-sm text-muted-foreground">
                         <Highlighted text={item.excerpt} />

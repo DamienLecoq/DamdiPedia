@@ -340,7 +340,7 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Tri sur une seule clé**, les valeurs vides toujours à la fin. Un statut ou un choix se trie dans l’ordre de ses choix.
 - **Filtres : toutes les conditions doivent être remplies** (8 au plus). Conditions selon le genre : contient (texte), est (choix, statut, type), contient l’un de (choix multiples), est cochée ou non, au moins / au plus (nombres, notes, durées), à partir du / jusqu’au (dates), est vide / est rempli. Un filtre pas encore rempli, ou sur un champ supprimé, ne filtre rien.
 - **Regroupement par choix unique, statut, case à cocher, lien vers une fiche ou type** : groupes dans l’ordre des choix, « Non renseigné » à la fin, seuls les groupes non vides s’affichent. Pas par choix multiples (une fiche serait dans plusieurs groupes).
-- **Galerie** : la couverture vient d’un champ « Lien » vers une image ou d’un champ « Vidéo YouTube » (miniature de YouTube) ; sans image, l’icône du type. Les images en fichier arrivent avec le lot 5.
+- **Galerie** : la couverture vient d’un champ « Lien » vers une image ou d’un champ « Vidéo YouTube » (miniature de YouTube) ; sans image, l’icône du type. Les images jointes servent de couverture depuis le lot 5.
 - **Tout est calculé dans l’app** à partir des fiches de l’espace (avec leurs champs) : un espace en compte quelques centaines au plus. La table `views` (depuis l’étape 0) garde les réglages dans `config` ; la base refuse désormais un `config` qui n’est pas un objet.
 - Les vues proposées par l’IA à la création d’un espace (spec 6.2) viendront plus tard : la création guidée ne propose encore que des types.
 
@@ -350,3 +350,26 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Sur une fiche** : la fiche choisie (lien), « Changer » et une croix pour la retirer. Le choix se fait dans une recherche par titre limitée au type demandé (`find_entries` prend un `p_type_id`).
 - **Le lien est un lien « mentions »**, créé par la base (déclencheur `sync_mentions`, qui remplace `sync_content_mentions`) : les mentions @ du texte et les champs de lien sont suivis ensemble, si bien qu’un lien reste tant que le texte ou un champ pointe encore vers la fiche. Il s’affiche dans « Liens » avec « par le champ « … » » et ne se retire qu’en vidant le champ.
 - Si le type change (champ supprimé ou changé de genre), les liens déjà faits restent : ils ne viennent plus d’un champ et se retirent à la main dans « Liens ».
+
+## 2026-12-14 — Étape 1, lot 5 : fichiers des fiches, liens YouTube et GitHub
+
+### Fichiers
+
+- **Une fiche reçoit des PDF, des textes (.txt, .md) et des images, jusqu’à 50 Mo chacun** (la limite par fichier du plan gratuit de Supabase). Les PPTX, l’audio et les vidéos viendront avec l’étape 4. Le genre se lit à l’extension : les navigateurs ne donnent pas de type fiable pour le Markdown.
+- **Trois façons d’ajouter** : « Ajouter un fichier » dans le menu « Plus » de la fiche, le même bouton dans la section « Fichiers », ou un glisser-déposer n’importe où sur la page (un cadre l’annonce pendant le glissement). La section « Fichiers » n’apparaît qu’une fois un fichier ajouté : une fiche sans fichier reste sobre.
+- **Stockage** : bucket privé `files` de Supabase Storage, chemin `<compte>/<id du fichier>` (le nom reste dans la table `files`). Chaque compte ne lit, n’ajoute et ne supprime que dans son dossier. Les fichiers s’ouvrent par des liens signés valables une heure, redemandés avant qu’ils n’expirent.
+- **La ligne de `files` est créée avant l’envoi** (état « en cours d’envoi »), puis le contenu est envoyé : aucun contenu stocké sans sa ligne. Une ligne restée « en cours d’envoi » (onglet fermé) se signale et se supprime.
+- **Le texte est lu dans le navigateur**, page par page pour un PDF (pdf.js, chargé seulement à la première lecture : la page d’accueil ne grossit pas), en morceaux d’environ 20 000 caractères coupés aux retours à la ligne pour un texte. Il est enregistré dans `file_pages` par `save_file_pages`, par parties de 200 pages. Si la lecture est interrompue ou échoue, « Relancer la lecture » relit le fichier stocké. Un PDF scanné (sans texte) l’indique : la reconnaissance de texte n’est pas prévue ici.
+- **Supprimer un fichier est définitif** (pas de corbeille pour les fichiers), après confirmation. Le contenu stocké ne peut pas être supprimé depuis SQL (Supabase l’interdit) : quand une ligne de `files` disparaît, seule ou avec sa fiche (purge nocturne de la corbeille, suppression définitive), un déclencheur note le chemin dans `storage_cleanup`, et l’app supprime ces contenus par l’API Storage, juste après la suppression et à chaque ouverture.
+- **Une fiche à la corbeille garde ses fichiers** : ils reviennent avec elle.
+- **Recherche** : `search_all` renvoie aussi les pages des fichiers (trois au plus par fichier), avec le nom du fichier et la page. Le résultat « Cours 3.pdf, page 12 » ouvre la fiche sur ce fichier, mis en évidence, avec « Ouvrir à la page 12 » (le lecteur PDF du navigateur comprend `#page=12`).
+- **Galerie** : la couverture peut être « Image jointe à la fiche » (la première image ajoutée). Une couverture tirée d’un champ prend aussi l’image jointe quand le champ est vide. Une nouvelle galerie sans champ d’image prend l’image jointe par défaut.
+- **Pas de champ « Fichier » ni d’image dans le texte pour l’instant** : la section « Fichiers » suffit. Les pièces jointes des captures sont reportées (voir `plan.md`).
+
+### Liens YouTube et GitHub
+
+- **Sous un champ « Vidéo YouTube »** : miniature, titre et chaîne ; **sous un champ « Repo GitHub »** : nom, description, étoiles, langages principaux, sujets, date du dernier push, « archivé ».
+- **Lus par le navigateur, pas par le Worker** : l’oEmbed de YouTube et l’API de GitHub acceptent les appels de n’importe quel site, sans clé. La spec (11) confiait YouTube et GitHub au Worker ; ce sera nécessaire pour l’import de playlists (clé de l’API YouTube Data, étape 6) et les repos privés, pas ici. Sans compte, GitHub permet 60 appels par heure et par adresse IP, ce qui suffit à un usage personnel.
+- **Les détails sont gardés** (table `link_previews`, un par lien et par compte) et relus quand ils ont plus d’une semaine, ou sur « Relire les détails ». Une vidéo privée ou un repo introuvable (ou privé) le disent ; si GitHub limite les appels, ce qui était gardé reste affiché.
+- **Le README et l’arborescence d’un repo** ne sont pas lus : ils serviront à l’IA à l’étape 4 (lecture des repos). Les tableaux et les cartes de galerie montrent toujours l’adresse du lien, pas son titre.
+

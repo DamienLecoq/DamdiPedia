@@ -1,15 +1,26 @@
 import type {
   AiSettings,
+  LinkPreview,
+  PreviewKind,
   View,
   ProposalEdit,
   SetupProposalRequest,
   SetupQuestionsRequest,
 } from '@damdipedia/shared';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { extractPages } from '../files/extract';
 import { useServices } from '../services';
 import {
   repoErrorCode,
+  type EntryFile,
   type FileCaptureInput,
+  type LinkPreviewInput,
   type LinkKind,
   type NewEntry,
   type NewSpaceWithTypes,
@@ -52,7 +63,17 @@ export const queryKeys = {
   versions: (entryId: string) => ['versions', entryId] as const,
   allViews: ['views'] as const,
   views: (spaceId: string) => ['views', spaceId] as const,
+  allEntryFiles: ['entry-files'] as const,
+  entryFiles: (entryId: string) => ['entry-files', entryId] as const,
+  fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
+  allPictures: ['entry-pictures'] as const,
+  pictures: (entryIds: readonly string[]) => ['entry-pictures', ...entryIds] as const,
+  linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
+    ['link-previews', kind, ...refs] as const,
 };
+
+/** Signed links last an hour: they are asked again a little before. */
+const FILE_URL_STALE_MS = 50 * 60_000;
 
 /** An entry came back, went for good or changed back: every list that shows entries follows. */
 function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
@@ -64,6 +85,7 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allPictures }),
   ]);
 }
 
@@ -698,5 +720,136 @@ export function useDeleteView(spaceId: string) {
       );
       return queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) });
     },
+  });
+}
+
+/** The files of an entry (spec 8.8). */
+export function useEntryFiles(entryId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.entryFiles(entryId),
+    queryFn: () => repo.listEntryFiles(entryId),
+  });
+}
+
+/** Links to open the files given, by file id: asked again before they expire. */
+export function useFileUrls(entryId: string, files: readonly EntryFile[]) {
+  const { repo } = useServices();
+  const stored = files.filter((file) => file.extract_status !== 'uploading');
+  return useQuery({
+    queryKey: queryKeys.fileUrls(
+      entryId,
+      stored.map((file) => file.id),
+    ),
+    queryFn: async () => {
+      const urls = await Promise.all(stored.map((file) => repo.fileUrl(file)));
+      return Object.fromEntries(stored.map((file, index) => [file.id, urls[index] ?? '']));
+    },
+    enabled: stored.length > 0,
+    staleTime: FILE_URL_STALE_MS,
+    refetchInterval: FILE_URL_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The first picture added to each entry, for the covers of a gallery. */
+export function useEntryPictures(entryIds: readonly string[], enabled = true) {
+  const { repo } = useServices();
+  const sorted = [...entryIds].sort();
+  return useQuery({
+    queryKey: queryKeys.pictures(sorted),
+    queryFn: () => repo.entryPictures(sorted),
+    enabled: enabled && sorted.length > 0,
+    staleTime: FILE_URL_STALE_MS,
+    refetchInterval: FILE_URL_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A file was added or deleted: the files, the covers and the search follow. */
+function refreshFiles(queryClient: ReturnType<typeof useQueryClient>, entryId: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.entryFiles(entryId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allPictures }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+  ]);
+}
+
+export function useAddFile() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entryId, file }: { entryId: string; file: File }) => repo.addFile(entryId, file),
+    onSettled: (_file, _error, { entryId }) => refreshFiles(queryClient, entryId),
+  });
+}
+
+const EXTRACT_KEY = ['extract-file'] as const;
+
+interface ExtractInput {
+  file: EntryFile;
+  /** The content just sent; read again from the storage otherwise. */
+  blob?: Blob;
+}
+
+/**
+ * Reads the text of a PDF or a text file and saves it page by page. It goes on when the entry is
+ * left: the search finds the pages once it is done.
+ */
+export function useExtractFile() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: EXTRACT_KEY,
+    mutationFn: async ({ file, blob }: ExtractInput) => {
+      try {
+        const pages = await extractPages(blob ?? (await repo.readFile(file)), file.kind);
+        await repo.saveFilePages(file.id, pages);
+      } catch (error) {
+        await repo.markFileFailed(file.id).catch(() => undefined);
+        throw error;
+      }
+    },
+    onSettled: (_result, _error, { file }) => refreshFiles(queryClient, file.entry_id),
+  });
+}
+
+/** The files whose text is being read now, in this tab. */
+export function useExtractingFiles(): ReadonlySet<string> {
+  const ids = useMutationState({
+    filters: { mutationKey: EXTRACT_KEY, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as ExtractInput | undefined)?.file.id ?? '',
+  });
+  return new Set(ids);
+}
+
+export function useDeleteFile() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: EntryFile) => repo.deleteFile(file.id),
+    onSettled: (_result, _error, file) => refreshFiles(queryClient, file.entry_id),
+  });
+}
+
+/** What was kept about these links of a kind. */
+export function useLinkPreviews(kind: PreviewKind, refs: readonly string[]) {
+  const { repo } = useServices();
+  const sorted = [...new Set(refs)].sort();
+  return useQuery({
+    queryKey: queryKeys.linkPreviews(kind, sorted),
+    queryFn: () => repo.listLinkPreviews(kind, sorted),
+    enabled: sorted.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSaveLinkPreview() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preview: LinkPreviewInput): Promise<LinkPreview> => repo.saveLinkPreview(preview),
+    onSuccess: (_preview, { kind }) =>
+      queryClient.invalidateQueries({ queryKey: ['link-previews', kind] }),
   });
 }

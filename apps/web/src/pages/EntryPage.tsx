@@ -7,9 +7,9 @@ import {
   type Space,
 } from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { History, Link2, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { History, Link2, Paperclip, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Card, LoadError, Loading, Problem, TypeIcon } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyCard } from '@/components/EmptyCard';
@@ -30,6 +30,8 @@ import {
 } from '@/data/queries';
 import { TRASH_DAYS, type EntryDetail } from '@/data/repo';
 import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
+import { DropFrame, EntryFiles } from '@/entry/EntryFiles';
+import { useFileDrop, useFileUploads } from '@/entry/file-uploads';
 import { EntryLinks } from '@/entry/EntryLinks';
 import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
@@ -41,6 +43,7 @@ import { formatOnDay } from '@/lib/dates';
 import { useServices } from '@/services';
 import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
+import { filesText } from '@/texts/files';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
 
@@ -164,6 +167,18 @@ function EntryEditor({
   const [offerEnrich, setOfferEnrich] = useState(false);
   const offerTimer = useRef<number | undefined>(undefined);
   const focusTitle = (location.state as EntryPageState | null)?.focusTitle === true;
+  const uploads = useFileUploads(entry.id);
+  const dragging = useFileDrop((dropped) => void uploads.upload(dropped));
+  // A search result found in a file points to it, and to the page.
+  const [params] = useSearchParams();
+  const focusedFile = params.get('fichier');
+  const focusedPage = Number(params.get('page'));
+  const fileFocus = focusedFile
+    ? {
+        fileId: focusedFile,
+        page: Number.isInteger(focusedPage) && focusedPage > 0 ? focusedPage : null,
+      }
+    : undefined;
 
   useEffect(() => () => window.clearTimeout(offerTimer.current), []);
 
@@ -285,6 +300,10 @@ function EntryEditor({
             <Link2 aria-hidden="true" />
             {linksText.add}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={uploads.pick}>
+            <Paperclip aria-hidden="true" />
+            {filesText.add}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
             <History aria-hidden="true" />
             {historyText.menu}
@@ -388,6 +407,10 @@ function EntryEditor({
           }}
         />
       </Suspense>
+
+      <EntryFiles entryId={entry.id} uploads={uploads} focus={fileFocus} />
+      {uploads.picker}
+      {dragging && <DropFrame />}
 
       <EntryLinks
         entryId={entry.id}

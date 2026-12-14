@@ -12,6 +12,7 @@ import { LoadError, Loading } from '@/components/common';
 import { EmptyCard } from '@/components/EmptyCard';
 import { Button } from '@/components/ui/button';
 import {
+  useEntryPictures,
   useEntryTitles,
   useSpaceEntries,
   useTypeSpaces,
@@ -109,6 +110,16 @@ function LoadedViews({
   const columns = viewColumns(type);
   const shown = visibleColumns(columns, config.hidden);
   const titles = useEntryTitles(referencedEntryIds(entries, shown));
+  // The pictures added to the entries, for the covers of a gallery.
+  const covered = view?.layout === 'gallery' && config.cover !== null;
+  const pictures = useEntryPictures(
+    covered
+      ? entries
+          .filter((entry) => !view.type_id || entry.type_id === view.type_id)
+          .map((entry) => entry.id)
+      : [],
+    covered,
+  );
   const context: ViewContext = {
     types: typeMap,
     titleOf: (id) => {
@@ -196,6 +207,7 @@ function LoadedViews({
           result={result}
           columns={shown}
           cover={coverColumns(columns).find((column) => column.key === config.cover) ?? null}
+          pictures={pictures.data ?? {}}
           context={context}
         />
       ) : (

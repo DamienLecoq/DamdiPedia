@@ -585,7 +585,7 @@ Utiliser les versions stables actuelles au moment de l'installation.
 
 ## 14. Feuille de route
 
-Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses critères sont remplis.
+Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses critères sont remplis. Le découpage en lots et l'avancement sont suivis dans `plan.md`.
 
 ### Étape 0 — Fondations
 

@@ -2,6 +2,7 @@ import type { EntryType } from '@damdipedia/shared';
 import { formatCalendarDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
+import { filesText } from '@/texts/files';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,4 +23,33 @@ export function resultTitle(
 /** The types a search can be narrowed to: the user's own, and the sessions. */
 export function searchableTypes(types: EntryType[]): EntryType[] {
   return types.filter((type) => type.system_kind === null || type.system_kind === 'session');
+}
+
+/** A result: an entry, or a page of one of its files. */
+interface Found {
+  entry_id: string;
+  file_id: string | null;
+  file_name: string | null;
+  file_kind: string | null;
+  page: number | null;
+}
+
+/** One key per result: an entry can come once, and once per page of its files. */
+export function resultKey(result: Found): string {
+  return result.file_id
+    ? `${result.entry_id}:${result.file_id}:${result.page ?? 0}`
+    : result.entry_id;
+}
+
+/** Where a result leads: its entry, with the file and the page when found in a file. */
+export function resultPath(result: Found): string {
+  if (!result.file_id) return `/fiches/${result.entry_id}`;
+  const page = result.page === null ? '' : `&page=${result.page}`;
+  return `/fiches/${result.entry_id}?fichier=${result.file_id}${page}`;
+}
+
+/** "Cours 3.pdf, page 12" for a result found in a file; null for the entry itself. */
+export function resultFile(result: Found): string | null {
+  if (!result.file_id || !result.file_name) return null;
+  return filesText.foundIn(result.file_name, result.page, result.file_kind === 'pdf');
 }

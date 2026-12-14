@@ -1,0 +1,123 @@
+import { z } from 'zod';
+
+/**
+ * Links to a YouTube video or a GitHub repo (spec 8.8): what they point to, and the details the app
+ * reads from YouTube and GitHub and keeps (`link_previews`).
+ */
+
+export const PREVIEW_KINDS = ['youtube', 'github_repo'] as const;
+export type PreviewKind = (typeof PREVIEW_KINDS)[number];
+
+const YOUTUBE_ID =
+  /^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/i;
+
+/** The id of a YouTube video, from any of its links; null for another link. */
+export function youtubeVideoId(url: string): string | null {
+  return YOUTUBE_ID.exec(url.trim())?.[1] ?? null;
+}
+
+/** The thumbnail YouTube gives every video. */
+export function youtubeThumbnail(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+}
+
+/** First parts of github.com paths that are not a user or an organisation. */
+const GITHUB_RESERVED = new Set([
+  'about',
+  'apps',
+  'collections',
+  'enterprise',
+  'events',
+  'explore',
+  'features',
+  'issues',
+  'login',
+  'marketplace',
+  'new',
+  'notifications',
+  'orgs',
+  'pricing',
+  'pulls',
+  'search',
+  'settings',
+  'sponsors',
+  'topics',
+  'trending',
+]);
+
+const GITHUB_REPO =
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z\d](?:[a-z\d-]{0,38}))\/([\w.-]{1,100})(?:[/?#]|$)/i;
+
+/** "owner/repo" in lower case, from a link to a repo or to a page in it; null otherwise. */
+export function githubRepoRef(url: string): string | null {
+  const match = GITHUB_REPO.exec(url.trim());
+  if (!match?.[1] || !match[2]) return null;
+  const owner = match[1].toLowerCase();
+  const repo = match[2].replace(/\.git$/i, '').toLowerCase();
+  if (GITHUB_RESERVED.has(owner) || repo === '' || repo === '.' || repo === '..') return null;
+  return `${owner}/${repo}`;
+}
+
+/** What a link of this kind points to, as `link_previews.ref` keeps it; null if it is not one. */
+export function previewRef(kind: PreviewKind, url: string): string | null {
+  return kind === 'youtube' ? youtubeVideoId(url) : githubRepoRef(url);
+}
+
+export const youtubePreviewSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('ok'),
+    title: z.string(),
+    channel: z.string().nullable(),
+  }),
+  /** Deleted, private, or never existed. */
+  z.object({ status: z.literal('not_found') }),
+]);
+export type YoutubePreview = z.infer<typeof youtubePreviewSchema>;
+
+export const githubPreviewSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('ok'),
+    /** "Owner/Repo", as GitHub writes it. */
+    full_name: z.string(),
+    description: z.string().nullable(),
+    stars: z.number().int().nonnegative(),
+    /** The main languages, the most used first. */
+    languages: z.array(z.string()),
+    topics: z.array(z.string()),
+    /** The last push, as an ISO date. */
+    pushed_at: z.string().nullable(),
+    archived: z.boolean(),
+  }),
+  /** Not found: deleted, renamed away, or private (private repos come later, spec 15). */
+  z.object({ status: z.literal('not_found') }),
+]);
+export type GithubPreview = z.infer<typeof githubPreviewSchema>;
+
+export type LinkPreview =
+  | { kind: 'youtube'; ref: string; data: YoutubePreview; fetched_at: string }
+  | { kind: 'github_repo'; ref: string; data: GithubPreview; fetched_at: string };
+
+/** Reads a stored row; null when its data no longer fits (it is then read again). */
+export function readLinkPreview(row: {
+  kind: string;
+  ref: string;
+  data: unknown;
+  fetched_at: string;
+}): LinkPreview | null {
+  if (row.kind === 'youtube') {
+    const data = youtubePreviewSchema.safeParse(row.data);
+    return data.success
+      ? { kind: 'youtube', ref: row.ref, data: data.data, fetched_at: row.fetched_at }
+      : null;
+  }
+  if (row.kind === 'github_repo') {
+    const data = githubPreviewSchema.safeParse(row.data);
+    return data.success
+      ? { kind: 'github_repo', ref: row.ref, data: data.data, fetched_at: row.fetched_at }
+      : null;
+  }
+  return null;
+}
+
+/** Details older than this are read again when the link is shown: a repo changes. */
+export const PREVIEW_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;

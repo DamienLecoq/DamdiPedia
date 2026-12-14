@@ -2,25 +2,35 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { TypeIcon } from '@/components/common';
 import type { SpaceEntry } from '@/data/repo';
-import { cellText, coverUrl, type ViewColumn, type ViewContext, type ViewResult } from './engine';
+import {
+  cellText,
+  coverUrl,
+  PICTURE_COVER,
+  type ViewColumn,
+  type ViewContext,
+  type ViewResult,
+} from './engine';
 
 /** At most this many lines under the title of a card: the grid stays light. */
 const CARD_LINES = 4;
 
 /**
  * A gallery view (spec 3, the grid of covers): one card per entry, covered by a picture when a
- * field gives one, with the title and a few values.
+ * field or a file added to it gives one, with the title and a few values.
  */
 export function GalleryView({
   result,
   columns,
   cover,
+  pictures,
   context,
 }: {
   result: ViewResult;
   /** The columns shown, the title first. */
   columns: ViewColumn[];
   cover: ViewColumn | null;
+  /** The first picture added to each entry that has one. */
+  pictures: Readonly<Record<string, string>>;
   context: ViewContext;
 }) {
   const lines = columns.filter((column) => column.key !== '$title' && column.key !== cover?.key);
@@ -41,7 +51,13 @@ export function GalleryView({
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {group.entries.map((entry) => (
               <li key={entry.id}>
-                <EntryCard entry={entry} lines={lines} cover={cover} context={context} />
+                <EntryCard
+                  entry={entry}
+                  lines={lines}
+                  cover={cover}
+                  picture={pictures[entry.id] ?? null}
+                  context={context}
+                />
               </li>
             ))}
           </ul>
@@ -55,15 +71,20 @@ function EntryCard({
   entry,
   lines,
   cover,
+  picture: added,
   context,
 }: {
   entry: SpaceEntry;
   lines: ViewColumn[];
   cover: ViewColumn | null;
+  /** The first picture added to the entry. */
+  picture: string | null;
   context: ViewContext;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
-  const picture = cover?.def ? coverUrl(cover.def, entry.fields[cover.def.key]) : null;
+  // The field chosen gives the cover; without a value, the picture added to the entry does.
+  const fromField = cover?.def ? coverUrl(cover.def, entry.fields[cover.def.key]) : null;
+  const picture = cover?.key === PICTURE_COVER || cover?.def ? (fromField ?? added) : null;
   const values = lines.flatMap((column) => {
     const text = cellText(entry, column, context);
     return text === null ? [] : [{ column, text }];

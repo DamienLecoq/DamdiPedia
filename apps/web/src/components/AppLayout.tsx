@@ -1,9 +1,18 @@
+import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
 import { SearchPalette } from '@/search/SearchPalette';
+import { useServices } from '@/services';
 import { Sidebar, TopBar } from './Sidebar';
 
 export function AppLayout() {
+  const { repo } = useServices();
+  // What files left behind (deleted with their entry by the nightly purge, or a send that
+  // stopped) is deleted from the storage, quietly: it is tried again next time.
+  useEffect(() => {
+    void repo.cleanUpFiles().catch(() => 0);
+  }, [repo]);
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <TopBar />

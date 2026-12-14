@@ -1,15 +1,21 @@
 import type {
+  AddedFileKind,
   AiProposal,
   AiSettings,
   AiUsageToday,
   Capture,
   EntryType,
+  ExtractStatus,
   FieldDef,
+  GithubPreview,
+  LinkPreview,
+  PreviewKind,
   ProposalEdit,
   Space,
   View,
   ViewConfig,
   ViewLayout,
+  YoutubePreview,
 } from '@damdipedia/shared';
 
 /**
@@ -159,6 +165,57 @@ export interface Repo {
   /** Renames a view or changes its settings; the type and the layout stay. */
   updateView(id: string, patch: ViewPatch): Promise<View>;
   deleteView(id: string): Promise<void>;
+
+  /** The files of an entry (spec 8.8), the first added first. */
+  listEntryFiles(entryId: string): Promise<EntryFile[]>;
+  /**
+   * Adds a file to an entry: its row first, then its content, so that stored content always has
+   * its row. A PDF or a text file then waits for its text (`pending`). Fails with `file_refused`
+   * for a kind the app does not take (see addedFileType) or a file over MAX_FILE_BYTES.
+   */
+  addFile(entryId: string, file: File): Promise<EntryFile>;
+  /** The content of a file, to read its text. */
+  readFile(file: EntryFile): Promise<Blob>;
+  /** Saves the text of each page of a file, replacing what was saved, and marks it `done`. */
+  saveFilePages(fileId: string, pages: string[]): Promise<void>;
+  /** The text of a file could not be read. */
+  markFileFailed(fileId: string): Promise<void>;
+  /** Deletes a file, its pages and its stored content. */
+  deleteFile(fileId: string): Promise<void>;
+  /** A link to open the file, or to download it under its name; valid for an hour. */
+  fileUrl(file: EntryFile, options?: { download?: boolean }): Promise<string>;
+  /** The first picture added to each of these entries, when it has one: links valid for an hour. */
+  entryPictures(entryIds: string[]): Promise<Record<string, string>>;
+  /**
+   * Deletes the stored content of the files that went, with their entry or alone (the base cannot:
+   * see public.storage_cleanup). Returns how many.
+   */
+  cleanUpFiles(): Promise<number>;
+
+  /** What was kept about these links (spec 8.8). */
+  listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
+  /** Keeps what YouTube or GitHub said about a link, replacing what was kept. */
+  saveLinkPreview(preview: LinkPreviewInput): Promise<LinkPreview>;
+}
+
+export type LinkPreviewInput =
+  | { kind: 'youtube'; ref: string; data: YoutubePreview }
+  | { kind: 'github_repo'; ref: string; data: GithubPreview };
+
+/** A file of an entry (spec 8.8). */
+export interface EntryFile {
+  id: string;
+  entry_id: string;
+  name: string;
+  kind: AddedFileKind;
+  mime: string | null;
+  size_bytes: number | null;
+  /** Where it is stored: `<owner id>/<file id>` in the bucket `files`. */
+  path: string;
+  extract_status: ExtractStatus;
+  /** Pages of text saved, once `done`. */
+  page_count: number | null;
+  created_at: string;
 }
 
 export interface NewView {
@@ -195,6 +252,11 @@ export interface SearchResult {
   excerpt: string;
   rank: number;
   updated_at: string;
+  /** For a page of a file of the entry: the file and the page; null for the entry itself. */
+  file_id: string | null;
+  file_name: string | null;
+  file_kind: string | null;
+  page: number | null;
 }
 
 /** The links a person makes by hand (spec 5). The system also makes `mentions` and `evidence_for`. */
@@ -382,6 +444,7 @@ export type RepoErrorCode =
   | 'proposal_decided'
   | 'entry_changed'
   | 'link_loop'
+  | 'file_refused'
   | 'invalid'
   | 'unknown';
 

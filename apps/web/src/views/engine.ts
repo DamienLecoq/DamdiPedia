@@ -1,5 +1,7 @@
 import {
   readFieldValue,
+  youtubeThumbnail,
+  youtubeVideoId,
   type BuiltInKey,
   type EntryType,
   type FieldDef,
@@ -235,9 +237,18 @@ export function groupableColumns(columns: readonly ViewColumn[]): ViewColumn[] {
   );
 }
 
-/** The columns a gallery card can be covered by: a picture link or a YouTube video. */
+/** The cover made of the first picture added to the entry (spec 8.8). */
+export const PICTURE_COVER = '$picture';
+
+/**
+ * What a gallery card can be covered by: a picture link or a YouTube video of the type, or the
+ * first picture added to the entry.
+ */
 export function coverColumns(columns: readonly ViewColumn[]): ViewColumn[] {
-  return columns.filter((column) => column.def?.kind === 'url' || column.def?.kind === 'youtube');
+  return [
+    ...columns.filter((column) => column.def?.kind === 'url' || column.def?.kind === 'youtube'),
+    { key: PICTURE_COVER, label: viewsText.pictureCover, def: null },
+  ];
 }
 
 function groupEntries(
@@ -397,8 +408,6 @@ export function referencedEntryIds(
   return [...ids];
 }
 
-const YOUTUBE_ID =
-  /^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/i;
 const IMAGE_URL = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]\S*)?$/i;
 
 /** The picture covering a card: a YouTube video's thumbnail, or a link to an image. */
@@ -406,8 +415,8 @@ export function coverUrl(def: FieldDef, raw: unknown): string | null {
   const value = readFieldValue(def, raw);
   if (typeof value !== 'string') return null;
   if (def.kind === 'youtube') {
-    const id = YOUTUBE_ID.exec(value)?.[1];
-    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+    const id = youtubeVideoId(value);
+    return id ? youtubeThumbnail(id) : null;
   }
   return IMAGE_URL.test(value) ? value : null;
 }

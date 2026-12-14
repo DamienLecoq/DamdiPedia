@@ -15,6 +15,7 @@ import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls'
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { entriesText } from '@/texts/entries';
+import { LinkDetails } from '@/links/LinkDetails';
 import { EntryRefInput } from './EntryRefInput';
 
 type Change = (value: FieldValue | undefined) => void;
@@ -207,32 +208,36 @@ export function FieldInput({
     case 'github_repo':
     case 'notebook_link': {
       const text = typeof raw === 'string' ? raw : '';
+      const detailed = (def.kind === 'youtube' || def.kind === 'github_repo') && isHttpUrl(text);
       control = (
-        <div className="flex items-center gap-2">
-          <Input
-            id={id}
-            type="url"
-            inputMode="url"
-            placeholder="https://"
-            aria-describedby={describedBy}
-            value={text}
-            onChange={(event) =>
-              change(event.target.value.trim() === '' ? undefined : event.target.value.trim())
-            }
-            onBlur={() => setTouched(true)}
-          />
-          {isHttpUrl(text) && (
-            <a
-              href={text}
-              target="_blank"
-              rel="noreferrer noopener"
-              aria-label={entriesText.openLink}
-              title={entriesText.openLink}
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-info hover:bg-secondary"
-            >
-              <ExternalLink aria-hidden="true" className="size-5" />
-            </a>
-          )}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <Input
+              id={id}
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              aria-describedby={describedBy}
+              value={text}
+              onChange={(event) =>
+                change(event.target.value.trim() === '' ? undefined : event.target.value.trim())
+              }
+              onBlur={() => setTouched(true)}
+            />
+            {isHttpUrl(text) && (
+              <a
+                href={text}
+                target="_blank"
+                rel="noreferrer noopener"
+                aria-label={entriesText.openLink}
+                title={entriesText.openLink}
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl text-info hover:bg-secondary"
+              >
+                <ExternalLink aria-hidden="true" className="size-5" />
+              </a>
+            )}
+          </div>
+          {detailed && <LinkDetails kind={def.kind as 'youtube' | 'github_repo'} url={text} />}
         </div>
       );
       break;
