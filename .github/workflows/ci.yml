@@ -59,8 +59,10 @@ jobs:
 
   ai-eval:
     name: AI evaluations (real Gemini)
-    # Regression tests of the prompts (spec 8.5): five calls on the free quota per push to main.
-    # They inform and never block the deployment; without the key, the tests are skipped.
+    # Regression tests of the prompts (spec 8.5): five calls on the free quota, shared with the
+    # app (same key). They run only when a push changes what the AI is asked or how its answer is
+    # read, or by hand (workflow_dispatch). They inform and never block the deployment; without the
+    # key, or with the quota used up, the tests are skipped.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -69,26 +71,52 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Does this push concern the AI?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" != "push" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BEFORE" HEAD -- \
+            workers/api/src workers/api/test/eval workers/api/package.json \
+            packages/shared/src/ai.ts packages/shared/src/api.ts packages/shared/src/content.ts \
+            packages/shared/src/entry-ai.ts packages/shared/src/fields.ts \
+            packages/shared/src/librarian.ts packages/shared/src/setup.ts)
+          if [ -n "$changed" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Rien de l'IA n'a changé : évaluations sautées, le quota Gemini est gardé pour l'app."
+          fi
       - uses: actions/setup-node@v5
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version-file: .nvmrc
           check-latest: true
           cache: npm
       - run: npm ci
+        if: steps.scope.outputs.run == 'true'
       - name: Librarian, capture A1
+        if: steps.scope.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: npm run eval:librarian
       - name: Guided space creation, games space
         # Runs even when the Librarian's evaluation failed: the two say different things.
-        if: success() || failure()
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: npm run eval:setup
       - name: Étoffer and rewriting, Wonderwall
-        if: success() || failure()
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
