@@ -59,7 +59,7 @@ jobs:
 
   ai-eval:
     name: AI evaluations (real Gemini)
-    # Regression tests of the prompts (spec 8.5): three calls on the free quota per push to main.
+    # Regression tests of the prompts (spec 8.5): five calls on the free quota per push to main.
     # They inform and never block the deployment; without the key, the tests are skipped.
     if: >-
       github.ref == 'refs/heads/main' &&
@@ -87,6 +87,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: npm run eval:setup
+      - name: Étoffer and rewriting, Wonderwall
+        if: success() || failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: npm run eval:entry
 
   deploy:
     name: Deploy

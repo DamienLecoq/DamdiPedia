@@ -1,5 +1,7 @@
 import {
+  entryAiResponseSchema,
   parseFieldDefs,
+  type EntryAiResponse,
   type ApiConfig,
   type Database,
   type FieldDef,
@@ -60,6 +62,40 @@ export interface FileWithAiInput {
   proposals: ProposalInput[];
 }
 
+export interface FiledCapture {
+  sessionId: string;
+  /** Proposals waiting for the review; the others were applied at once (spec 8.4). */
+  pending: number;
+}
+
+/** An entry as Étoffer and the rewrite read it, with its type. */
+export interface StoredEntry {
+  id: string;
+  type_id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  content: unknown;
+  content_text: string;
+  deleted_at: string | null;
+  type_name: string;
+  system_kind: string | null;
+  type_fields: FieldDef[];
+  space_ids: string[];
+}
+
+/** The other end of one of an entry's links. */
+export interface StoredLink {
+  entry_id: string;
+  kind: string;
+  outgoing: boolean;
+  title: string;
+  type_id: string;
+  fields: Record<string, unknown>;
+  excerpt: string;
+}
+
+export type EntryProposalsKind = 'enrich' | 'rewrite';
+
 export interface LibrarianStore {
   getCapture(id: string): Promise<StoredCapture | null>;
   /** Spaces in use, archived ones left out. */
@@ -69,9 +105,24 @@ export interface LibrarianStore {
   searchEntries(query: string, options: { limit: number; any: boolean }): Promise<EntryRow[]>;
   recentEntries(limit: number): Promise<EntryRow[]>;
   entrySpaces(entryIds: string[]): Promise<Map<string, string[]>>;
-  /** Files the capture: its session at once, the proposals waiting. Returns the session id. */
-  fileWithAi(input: FileWithAiInput): Promise<string>;
+  /**
+   * Files the capture: its session at once, the proposals the settings let the AI apply, and the
+   * others waiting.
+   */
+  fileWithAi(input: FileWithAiInput): Promise<FiledCapture>;
   logUsage(record: AiUsageRecord): Promise<void>;
+  /** The AI profile in short (spec 8.7): the user's notes, and later the levels. */
+  getProfile(): Promise<string>;
+  /** Fields the user refused to add: they are not proposed again. */
+  refusedFields(): Promise<Array<{ type_id: string; label: string }>>;
+  getEntry(id: string): Promise<StoredEntry | null>;
+  entryLinks(id: string): Promise<StoredLink[]>;
+  /** Stores what the AI proposes about an entry; the settings may apply some at once. */
+  storeEntryProposals(
+    entryId: string,
+    kind: EntryProposalsKind,
+    proposals: ProposalInput[],
+  ): Promise<EntryAiResponse>;
 }
 
 export type StoreErrorCode =
@@ -221,7 +272,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
     },
 
     async fileWithAi({ captureId, rawText, session, proposals }) {
-      return data(
+      const sessionId = data(
         await supabase.rpc('file_capture_with_ai', {
           p_capture_id: captureId,
           p_raw_text: rawText,
@@ -229,6 +280,13 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           p_proposals: toJson(proposals),
         }),
       );
+      const pending = await supabase
+        .from('ai_proposals')
+        .select('id', { count: 'exact', head: true })
+        .eq('capture_id', captureId)
+        .eq('status', 'pending');
+      if (pending.error) throw toStoreError(pending.error);
+      return { sessionId, pending: pending.count ?? 0 };
     },
 
     async logUsage(record) {
@@ -240,6 +298,96 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         ok: record.ok,
       });
       if (result.error) throw toStoreError(result.error);
+    },
+
+    async getProfile() {
+      const result = await supabase.from('ai_profile').select('generated, notes').maybeSingle();
+      if (result.error) throw toStoreError(result.error);
+      if (!result.data) return '';
+      return [result.data.generated, result.data.notes]
+        .map((part) => part.trim())
+        .filter((part) => part !== '')
+        .join('\n');
+    },
+
+    async refusedFields() {
+      const rows = data(
+        await supabase
+          .from('ai_proposals')
+          .select('payload')
+          .eq('op', 'add_field')
+          .eq('status', 'rejected')
+          .order('created_at', { ascending: false })
+          .limit(100),
+      );
+      return rows.flatMap(({ payload }) => {
+        const value = readFields(payload);
+        const field = readFields(toJson(value.field));
+        return typeof value.type_id === 'string' && typeof field.label === 'string'
+          ? [{ type_id: value.type_id, label: field.label }]
+          : [];
+      });
+    },
+
+    async getEntry(id) {
+      const result = await supabase
+        .from('entries')
+        .select(
+          'id, type_id, title, fields, content, content_text, deleted_at, ' +
+            'entry_types!inner(name, system_kind, fields), entry_spaces(space_id)',
+        )
+        .eq('id', id)
+        .maybeSingle();
+      if (result.error) throw toStoreError(result.error);
+      const row = result.data as unknown as {
+        id: string;
+        type_id: string;
+        title: string;
+        fields: Json;
+        content: Json;
+        content_text: string;
+        deleted_at: string | null;
+        entry_types: { name: string; system_kind: string | null; fields: Json };
+        entry_spaces: { space_id: string }[];
+      } | null;
+      if (!row) return null;
+      return {
+        id: row.id,
+        type_id: row.type_id,
+        title: row.title,
+        fields: readFields(row.fields),
+        content: row.content,
+        content_text: row.content_text,
+        deleted_at: row.deleted_at,
+        type_name: row.entry_types.name,
+        system_kind: row.entry_types.system_kind,
+        type_fields: parseFieldDefs(row.entry_types.fields),
+        space_ids: row.entry_spaces.map((link) => link.space_id),
+      };
+    },
+
+    async entryLinks(id) {
+      const rows = data(await supabase.rpc('entry_links', { p_entry_id: id }));
+      return rows.map((row) => ({
+        entry_id: row.entry_id,
+        kind: row.kind,
+        outgoing: row.outgoing,
+        title: row.title,
+        type_id: row.type_id,
+        fields: readFields(row.fields),
+        excerpt: row.excerpt,
+      }));
+    },
+
+    async storeEntryProposals(entryId, kind, proposals) {
+      const result = data(
+        await supabase.rpc('store_entry_proposals', {
+          p_entry_id: entryId,
+          p_kind: kind,
+          p_proposals: toJson(proposals),
+        }),
+      );
+      return entryAiResponseSchema.parse(result);
     },
   };
 }

@@ -1,6 +1,8 @@
 import type { AiProvider, ApiConfig, Database, Json } from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
+import { enrichEntry } from '../../src/entry/enrich';
+import { rewriteEntry } from '../../src/entry/rewrite';
 import { fileCaptureWithAi, LibrarianError } from '../../src/librarian/file';
 import { createSupabaseStore, StoreError, type LibrarianStore } from '../../src/librarian/store';
 import { a1Answer, A1_TEXT, MORCEAU_FIELDS, NOW } from '../fixtures';
@@ -56,6 +58,10 @@ function ok<T>(result: { data: T; error: unknown }): NonNullable<T> {
   if (result.error) throw new Error(JSON.stringify(result.error));
   if (result.data === null || result.data === undefined) throw new Error('empty response');
   return result.data;
+}
+
+function noError(result: { error: unknown }): void {
+  if (result.error) throw new Error(JSON.stringify(result.error));
 }
 
 /** The base of annex A1: Guitare (and an archived space), Morceau, Wonderwall, the capture. */
@@ -276,6 +282,128 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('follows the settings, then enriches and rewrites an entry (lot 4)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      noError(await client.rpc('set_ai_profile_notes', { p_notes: 'Guitare depuis deux ans.' }));
+      expect(await store.getProfile()).toBe('Guitare depuis deux ans.');
+      noError(
+        await client.rpc('save_ai_settings', {
+          p_validation: { create_entry: 'auto', link: 'auto' },
+        }),
+      );
+
+      // Creating and linking are automatic: only the change to Wonderwall waits.
+      const filed = await fileCaptureWithAi(
+        { ai: answeringAi(), store, model: 'gemini-test', newId: () => crypto.randomUUID() },
+        { capture_id: ids.capture, now: NOW, space_hint: null },
+      );
+      expect(filed).toMatchObject({ proposals: 4, pending: 1 });
+      expect(
+        ok(await client.from('entries').select('title').eq('title', 'Hotel California')),
+      ).toHaveLength(1);
+
+      const entry = await store.getEntry(ids.wonderwall);
+      expect(entry).toMatchObject({ title: 'Wonderwall', type_name: 'Morceau', system_kind: null });
+      expect(entry?.type_fields.map((def) => def.key)).toContain('capo');
+      const links = await store.entryLinks(ids.wonderwall);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toMatchObject({
+        entry_id: filed.session_id,
+        kind: 'mentions',
+        outgoing: false,
+      });
+      expect(links[0]?.excerpt).toContain('Wonderwall');
+
+      // Étoffer: the capo is in the session, the AI proposes it, the user validates.
+      const enrichAi: AiProvider = {
+        generateText: () => Promise.reject(new Error('not used')),
+        generateStructured: () =>
+          Promise.resolve({
+            data: {
+              fields: [{ key: 'capo', value: '2', quote: 'capo 2', reason: 'Dit dans ta séance' }],
+              links: [],
+            },
+            model: 'gemini-test-001',
+            usage: { inputTokens: 100, outputTokens: 20 },
+          }),
+      };
+      const deps = { ai: enrichAi, store, model: 'gemini-test', newId: () => crypto.randomUUID() };
+      const enriched = await enrichEntry(deps, { entry_id: ids.wonderwall, now: NOW });
+      expect(enriched).toMatchObject({ applied: 0, pending: 1 });
+      noError(
+        await client.rpc('decide_entry_proposals', {
+          p_ids: enriched.ids,
+          p_accepted: enriched.ids,
+        }),
+      );
+      const wonderwall = ok(
+        await client.from('entries').select('fields').eq('id', ids.wonderwall).single(),
+      );
+      expect(wonderwall.fields).toMatchObject({ capo: 2 });
+
+      // Rewriting: the clean text replaces the notes, the words as typed stay beside them.
+      const notes = 'jouer avec capo 2 sinon ca sonne faux, travailler le passage em7 g';
+      noError(
+        await client
+          .from('entries')
+          .update({
+            content: {
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: notes }] }],
+            },
+            content_text: notes,
+          })
+          .eq('id', ids.wonderwall),
+      );
+      const rewriteAi: AiProvider = {
+        generateText: () => Promise.reject(new Error('not used')),
+        generateStructured: () =>
+          Promise.resolve({
+            data: {
+              already_clean: false,
+              blocks: [
+                { kind: 'bullet', text: 'Jouer avec un capo en 2, sinon ça sonne faux.' },
+                { kind: 'bullet', text: 'Travailler le passage Em7 → G.' },
+              ],
+            },
+            model: 'gemini-test-001',
+            usage: { inputTokens: 100, outputTokens: 20 },
+          }),
+      };
+      const rewritten = await rewriteEntry(
+        { ...deps, ai: rewriteAi },
+        { entry_id: ids.wonderwall, now: NOW },
+      );
+      expect(rewritten).toMatchObject({ pending: 1 });
+      noError(
+        await client.rpc('decide_entry_proposals', {
+          p_ids: rewritten.ids,
+          p_accepted: rewritten.ids,
+        }),
+      );
+      const clean = ok(
+        await client
+          .from('entries')
+          .select('content_text, raw_text')
+          .eq('id', ids.wonderwall)
+          .single(),
+      );
+      expect(clean).toEqual({
+        content_text:
+          'Jouer avec un capo en 2, sinon ça sonne faux.\nTravailler le passage Em7 → G.',
+        raw_text: notes,
+      });
+
+      const usage = ok(await client.rpc('ai_usage_today'));
+      expect(JSON.stringify(usage)).toContain('"feature":"enrich"');
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();
@@ -286,6 +414,9 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       expect(await other.store.listTypes()).toEqual([]);
       expect(await other.store.searchEntries('Wonderwall', { limit: 5, any: false })).toEqual([]);
       expect(await other.store.entrySpaces([ids.wonderwall])).toEqual(new Map());
+      expect(await other.store.getEntry(ids.wonderwall)).toBeNull();
+      expect(await other.store.entryLinks(ids.wonderwall)).toEqual([]);
+      expect(await other.store.getProfile()).toBe('');
       const refused = await other.store
         .fileWithAi({
           captureId: ids.capture,

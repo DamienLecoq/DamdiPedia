@@ -1,6 +1,8 @@
 import type {
+  EntryAiResponse,
   FieldDef,
   LibrarianAnswer,
+  ProposalInput,
   SetupProposalAnswer,
   SetupQuestionsAnswer,
 } from '@damdipedia/shared';
@@ -8,12 +10,15 @@ import { vi } from 'vitest';
 import type {
   AiUsageRecord,
   ContextEntry,
+  EntryProposalsKind,
   ContextSpace,
   ContextType,
   EntryRow,
   FileWithAiInput,
   LibrarianStore,
   StoredCapture,
+  StoredEntry,
+  StoredLink,
 } from '../src/librarian/store';
 
 /** The reference capture of the spec (annex A1) and the base it is told against. */
@@ -126,6 +131,7 @@ export function a1Answer(overrides: Partial<LibrarianAnswer> = {}): LibrarianAns
         quote: 'Un pote m’a conseillé Hotel California',
       },
     ],
+    new_fields: [],
     ...overrides,
   };
 }
@@ -194,6 +200,11 @@ export interface FakeStoreOptions {
   entries?: ContextEntry[];
   /** Entries the search on the capture finds; the others are only found by their title. */
   searchable?: string[];
+  profile?: string;
+  /** The entry Étoffer or the rewrite reads. */
+  entry?: StoredEntry | null;
+  links?: StoredLink[];
+  refusedFields?: Array<{ type_id: string; label: string }>;
 }
 
 /** An in-memory store: search by words of the title, `fileWithAi` recorded. */
@@ -236,8 +247,24 @@ export function fakeStore(options: FakeStoreOptions = {}) {
         ),
       ),
     ),
-    fileWithAi: vi.fn((_input: FileWithAiInput) => Promise.resolve<string>(IDS.session)),
+    fileWithAi: vi.fn((input: FileWithAiInput) =>
+      Promise.resolve({ sessionId: IDS.session, pending: input.proposals.length }),
+    ),
     logUsage: vi.fn((_record: AiUsageRecord) => Promise.resolve()),
+    getProfile: vi.fn(() => Promise.resolve(options.profile ?? '')),
+    refusedFields: vi.fn(() => Promise.resolve(options.refusedFields ?? [])),
+    getEntry: vi.fn((id: string) =>
+      Promise.resolve(options.entry && options.entry.id === id ? options.entry : null),
+    ),
+    entryLinks: vi.fn((_id: string) => Promise.resolve(options.links ?? [])),
+    storeEntryProposals: vi.fn(
+      (_entryId: string, _kind: EntryProposalsKind, proposals: ProposalInput[]) =>
+        Promise.resolve<EntryAiResponse>({
+          ids: proposals.map((proposal) => proposal.id),
+          applied: 0,
+          pending: proposals.length,
+        }),
+    ),
   } satisfies LibrarianStore;
   return store;
 }
@@ -250,3 +277,37 @@ export function sequentialIds(): () => string {
     return `00000000-0000-4000-8000-${String(next).padStart(12, '0')}`;
   };
 }
+
+/** Wonderwall as Étoffer reads it: notes that give the capo, an empty BPM, one session. */
+export const WONDERWALL_ENTRY: StoredEntry = {
+  id: IDS.wonderwall,
+  type_id: IDS.morceau,
+  title: 'Wonderwall',
+  fields: { statut: 'en_cours', accords: 'Em7, G, Dsus4, A7sus4' },
+  content: {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'jouer avec capo 2 sinon ca sonne faux' }],
+      },
+    ],
+  },
+  content_text: 'jouer avec capo 2 sinon ca sonne faux',
+  deleted_at: null,
+  type_name: 'Morceau',
+  system_kind: null,
+  type_fields: MORCEAU_FIELDS,
+  space_ids: [IDS.guitare],
+};
+
+/** A session that talks about Wonderwall. */
+export const WONDERWALL_SESSION: StoredLink = {
+  entry_id: IDS.session,
+  kind: 'mentions',
+  outgoing: false,
+  title: '',
+  type_id: '00000000-0000-4000-8000-0000000000e9',
+  fields: { date: '2026-12-12' },
+  excerpt: 'Wonderwall en entier à 87 bpm.',
+};

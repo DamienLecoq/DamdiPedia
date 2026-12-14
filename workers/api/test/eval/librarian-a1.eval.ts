@@ -72,5 +72,8 @@ describe.skipIf(apiKey === '' || model === '')('Librarian, capture A1, real Gemi
       expect.arrayContaining([{ entry_id: IDS.wonderwall }, { proposal_id: creates[0]?.id }]),
     );
     expect(links).toHaveLength(2);
+
+    // Capo, BPM and strumming have their fields: nothing to add to the type.
+    expect(only(filed.proposals, 'add_field')).toEqual([]);
   });
 });

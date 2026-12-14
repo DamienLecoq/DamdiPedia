@@ -207,3 +207,44 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 
 - **Vues, compétences, formats d'entraînement et widgets** (spec 6.2, point 3) : l'IA les proposera quand ils existeront (étape 1 pour les vues, 3 pour les compétences, 5 pour les entraînements et les widgets).
 - **Le Bibliothécaire qui propose d'ajouter un champ manquant** (spec 6.2, point 5) : au lot 4.
+
+## 2026-12-14 — Étape 2, lot 4 : réglages de l'IA, Étoffer et réécriture
+
+### Réglages de l'IA
+
+- **Profil IA : des notes libres, 1 000 caractères au plus** (spec 8.7), dans la table `ai_profile`. Le Worker les place en tête de chaque prompt (Bibliothécaire, création d'espace, Étoffer, réécriture), présentées comme ce que la personne dit d'elle-même, pas comme des consignes. Le profil « généré » par l'IA viendra plus tard ; sa colonne existe déjà, vide.
+- **Politique de validation** (spec 8.4), dans `user_settings.validation` : créer une fiche, remplir ou changer des champs, relier des fiches, chacun « À valider » ou « Automatique » ; la réécriture se règle type par type. Ce qui manque ou est inconnu vaut « À valider ». Deux règles fixes, qui ne sont pas des réglages : la séance d'un récit est toujours créée tout de suite, et un champ ajouté à un type attend toujours la validation.
+- **Ce qui est automatique est appliqué dès l'enregistrement des propositions**, dans la même transaction (`private.apply_automatic`). Un lien attend tant qu'un de ses bouts n'existe pas encore (une fiche à créer encore à valider) ; une modification qui ne s'applique plus (fiche changée) attend aussi. Les propositions appliquées ainsi restent dans la liste, marquées « Déjà fait selon tes réglages », et « Annuler » les défait avec le reste : tout redevient à vérifier. Un récit dont tout a été appliqué passe directement à « C'est rangé ! ».
+- **« Proposer Étoffer » se règle type par type** (`user_settings.ai.enrich_off`) : il décide seulement si le bouton apparaît après une modification ; Étoffer reste dans le menu.
+- **Consommation IA du jour** : le nombre d'appels par fonction depuis minuit, heure du Pacifique (le moment où repart le quota gratuit de Gemini, vers 9 h à Paris), avec les échecs. Les deux appels de la création d'espace font une seule ligne. Le bouton « Tester l'IA » rejoint cette carte.
+
+### Le Bibliothécaire propose un champ manquant
+
+- **Au plus un champ par récit, toujours à valider** (`add_field`). Il faut une citation exacte du récit, un genre parmi ceux que l'éditeur de types sait gérer, et un nom absent du type. Un choix (select, statut) doit avoir au moins deux options. La clé vient du nom, comme dans l'éditeur de types.
+- **Un champ refusé n'est plus proposé** pour ce type : le Worker lit les `add_field` refusés avant de vérifier la réponse.
+- **Si le champ a été ajouté entre-temps, la proposition est marquée refusée** au lieu d'échouer. L'annuler retire le champ du type ; les valeurs déjà saisies restent dans les fiches, cachées, et reviennent avec le champ.
+
+### Étoffer
+
+- **Étoffer remplit les champs vides et propose des liens, à partir de la base seulement** (spec 6.5) : le titre et les notes de la fiche, les séances qui la mentionnent (les 8 plus récentes, leur début de texte), et jusqu'à 15 autres fiches trouvées par la recherche ou récentes. Pas de recherche sur le Web.
+- **Une proposition par champ, avec une citation retrouvée dans la fiche ou les séances** ; une valeur sans citation est écartée. Les liens sont « en rapport avec » (`related_to`), 5 au plus, vers des fiches que la fiche ne touche pas encore.
+- **Un champ n'est rempli que s'il est toujours vide au moment d'appliquer** (`only_empty`) : une valeur saisie entre-temps est gardée. Annuler ne vide que les champs dont la valeur n'a pas changé depuis.
+- **Rien à demander, pas d'appel** : sans champ vide ni fiche à relier, le Worker répond sans appeler l'IA.
+- **Le bouton « ✨ Étoffer » apparaît 20 secondes après une modification enregistrée**, à côté de « Enregistré », pour les fiches des types de l'utilisateur. Une demande encore en attente revient à l'ouverture de la fiche ; en redemander une remplace celles qui attendent.
+
+### Réécriture
+
+- **« Réécrire proprement » ne touche que le contenu**, jamais le titre ni les champs. Le texte d'avant va dans `raw_text` (« Texte d'origine ») : le premier seulement, si la fiche est réécrite plusieurs fois. Chaque état reste dans l'historique des versions.
+- **Seuls les textes simples se réécrivent** : titres, paragraphes, listes, citations, entre 20 et 6 000 caractères. Un texte avec du code, un tableau, des cases à cocher ou un encadré ne la propose pas : l'IA les abîmerait. L'IA renvoie des blocs (titre, sous-titre, paragraphe, puce, numéro, citation), que le Worker transforme en document.
+- **Une réécriture qui perd plus de 60 % du texte est refusée** comme réponse de travers. Un texte déjà propre le dit, sans rien proposer.
+- **Si le texte a changé depuis que l'IA l'a lu, la réécriture n'est pas appliquée** (`entry_changed`) : elle perdrait les nouveaux mots. L'écran propose de la relancer.
+
+### Liens d'une fiche
+
+- **Une section repliée « Liens (n) » en bas de la fiche** liste les liens dans les deux sens : une séance par sa date et son début de texte, une autre fiche par son titre et son type. Un lien se retire d'un clic ; les fiches restent. Les fiches à la corbeille n'y figurent pas.
+
+### Tests
+
+- **Une troisième évaluation sur le vrai Gemini** (`npm run eval:entry`) : Étoffer sur Wonderwall doit trouver exactement le capo 2 (dans les notes) et 87 bpm (dans une séance), et la réécriture doit garder les mots importants. Cinq appels par push.
+- **La suite « contrat » couvre les réglages, la politique au rangement, Étoffer, la réécriture et les liens** sur le dépôt en mémoire et sur Supabase ; pgTAP vérifie les fonctions, l'isolation entre comptes comprise.
+

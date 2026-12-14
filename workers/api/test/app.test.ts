@@ -12,6 +12,8 @@ import {
   sequentialIds,
   setupProposalAnswer,
   setupQuestionsAnswer,
+  WONDERWALL_ENTRY,
+  WONDERWALL_SESSION,
 } from './fixtures';
 
 const APP_ORIGIN = 'https://damdipedia-web.example.workers.dev';
@@ -259,6 +261,7 @@ describe('POST /librarian/file', () => {
       session_id: IDS.session,
       space_id: IDS.guitare,
       proposals: 4,
+      pending: 4,
     });
     expect(env.AI_RATE_LIMITER.limit).toHaveBeenCalledWith({ key: 'user-a' });
     expect(deps.store.fileWithAi).toHaveBeenCalledTimes(1);
@@ -507,5 +510,158 @@ describe('POST /space-setup/*', () => {
     );
     expect(broken.status).toBe(500);
     expect(await broken.text()).not.toContain('connection reset');
+  });
+});
+
+describe('POST /entry/*', () => {
+  const ENTRY_BODY = { entry_id: IDS.wonderwall, now: NOW };
+
+  function entryRequest(
+    path: 'enrich' | 'rewrite',
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) {
+    return new Request(`https://api.example.workers.dev/entry/${path}`, {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+  }
+
+  const entryStore = () =>
+    fakeStore({
+      entry: WONDERWALL_ENTRY,
+      links: [WONDERWALL_SESSION],
+    });
+
+  it('enriches an entry for the signed-in user', async () => {
+    const deps = makeDeps(
+      {
+        generateStructured: () =>
+          Promise.resolve({
+            data: {
+              fields: [{ key: 'capo', value: '2', quote: 'capo 2', reason: 'Tes notes' }],
+              links: [],
+            },
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          }),
+      },
+      entryStore(),
+    );
+    const response = await handleRequest(entryRequest('enrich', ENTRY_BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ids: ['00000000-0000-4000-8000-000000000001'],
+      applied: 0,
+      pending: 1,
+    });
+  });
+
+  it('rewrites an entry, or says it is already clean', async () => {
+    const deps = makeDeps(
+      {
+        generateStructured: () =>
+          Promise.resolve({
+            data: { already_clean: true, blocks: [] },
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          }),
+      },
+      entryStore(),
+    );
+    const response = await handleRequest(entryRequest('rewrite', ENTRY_BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ already_clean: true, pending: 0 });
+  });
+
+  it('requires a token, a POST and a valid request', async () => {
+    const deps = makeDeps(undefined, entryStore());
+    const anonymous = await handleRequest(
+      entryRequest('enrich', ENTRY_BODY, { Authorization: '' }),
+      makeEnv(),
+      deps,
+    );
+    expect(anonymous.status).toBe(401);
+    for (const body of ['nope', { entry_id: 'x', now: NOW }, { entry_id: IDS.wonderwall }]) {
+      const response = await handleRequest(entryRequest('rewrite', body), makeEnv(), deps);
+      expect(response.status).toBe(400);
+    }
+    expect(deps.store.getEntry).not.toHaveBeenCalled();
+  });
+
+  it('explains an entry that is missing or cannot be rewritten', async () => {
+    const missing = await handleRequest(
+      entryRequest('enrich', ENTRY_BODY),
+      makeEnv(),
+      makeDeps(undefined, fakeStore()),
+    );
+    expect(missing.status).toBe(404);
+    const rich = await handleRequest(
+      entryRequest('rewrite', ENTRY_BODY),
+      makeEnv(),
+      makeDeps(
+        undefined,
+        fakeStore({
+          entry: {
+            ...WONDERWALL_ENTRY,
+            content: { type: 'doc', content: [{ type: 'codeBlock' }] },
+          },
+        }),
+      ),
+    );
+    expect(rich.status).toBe(409);
+    expect(await rich.json()).toMatchObject({ error: { code: 'not_rewritable' } });
+  });
+
+  it('says the entry did not change when the AI fails', async () => {
+    const quota = await handleRequest(
+      entryRequest('enrich', ENTRY_BODY),
+      makeEnv(),
+      makeDeps({ generateStructured: () => Promise.reject(new AiQuotaError()) }, entryStore()),
+    );
+    expect(quota.status).toBe(429);
+    expect(await quota.json()).toMatchObject({
+      error: { code: 'ai_quota', message: expect.stringContaining('pas changé') as unknown },
+    });
+    const wrong = await handleRequest(
+      entryRequest('enrich', ENTRY_BODY),
+      makeEnv(),
+      makeDeps(
+        {
+          generateStructured: () =>
+            Promise.resolve({
+              data: { nope: 1 },
+              model: 'm',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            }),
+        },
+        entryStore(),
+      ),
+    );
+    expect(wrong.status).toBe(502);
+    const store = entryStore();
+    store.storeEntryProposals.mockRejectedValue(new StoreError('unknown'));
+    const failed = await handleRequest(
+      entryRequest('rewrite', ENTRY_BODY),
+      makeEnv(),
+      makeDeps(
+        {
+          generateStructured: () =>
+            Promise.resolve({
+              data: { already_clean: true, blocks: [] },
+              model: 'm',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            }),
+        },
+        store,
+      ),
+    );
+    expect(failed.status).toBe(500);
   });
 });

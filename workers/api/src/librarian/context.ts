@@ -5,12 +5,13 @@ import {
   type FieldValue,
 } from '@damdipedia/shared';
 import { z } from 'zod';
+import { profileSection } from '../profile';
 import type { ContextEntry, ContextSpace, ContextType } from './store';
 
 /**
  * What the Librarian is given about a capture (spec 8.5, step 1): the spaces, the types with their
- * fields, the entries the text may talk about, and the user's date and time. The AI-profile arrives
- * with step 2, lot 4, the skills with step 3.
+ * fields, the entries the text may talk about, the AI profile and the user's date and time. The
+ * skills arrive with step 3.
  */
 export interface LibrarianContext {
   rawText: string;
@@ -21,6 +22,8 @@ export interface LibrarianContext {
   entries: ContextEntry[];
   /** The space used last time, offered when the text does not say. */
   spaceHint: string | null;
+  /** The AI profile in short (spec 8.7). */
+  profile: string;
 }
 
 /** Short references the AI reads and writes ("s1", "t1", "e1"), and the ids they stand for. */
@@ -78,7 +81,14 @@ Les opérations (operations)
 - quote : le passage du texte qui motive l'opération, recopié mot pour mot. reason : pourquoi, en quelques mots.
 - Mets null dans ce qui ne sert pas à l'opération : entry pour une création ; new_ref, type, title et note pour une modification.
 - Si rien d'autre que la séance n'est utile, operations est une liste vide.
-- Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte.`;
+
+Les champs manquants (new_fields)
+- Le plus souvent, new_fields est une liste vide.
+- Si le texte donne, pour une chose qu'elle suit, une information qui se mesure ou se choisit (une charge en kg, un tempo, une difficulté…) et qu'aucun champ de son type ne garde, tu peux proposer d'ajouter ce champ au type : la référence du type, un nom court (label), et un genre (kind) parmi : text (texte court), number (nombre), rating20 (note sur 20), date, duration (durée), checkbox (case à cocher), url (lien), select (un choix), status (une étape d'avancement). Pour un nombre, son unité (unit) si elle existe, sinon null. Pour un choix ou un statut, les choix (options), du début à la fin.
+- Au plus un champ, et seulement pour une information qu'elle donnera sans doute à chaque fois. Jamais pour un détail ponctuel, ni pour ce qu'un champ du type garde déjà.
+- quote : le passage du texte qui donne l'information, recopié mot pour mot.
+
+Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte.`;
 
 const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MONTHS = [
@@ -115,7 +125,7 @@ function quoted(values: readonly string[]): string {
   return values.map((value) => `« ${value} »`).join(', ');
 }
 
-function describeKind(def: FieldDef): string {
+export function describeKind(def: FieldDef): string {
   const options = quoted((def.options ?? []).map((option) => option.label));
   switch (def.kind) {
     case 'text':
@@ -172,14 +182,33 @@ function list(lines: string[], empty: string): string {
 
 let baseSchema: Record<string, unknown> | undefined;
 
-/** The JSON Schema of the answer, with the space of the session restricted to the given ones. */
+/** Field kinds the Librarian may propose to add: what it can describe in a few words. */
+export const NEW_FIELD_KINDS = [
+  'text',
+  'number',
+  'rating20',
+  'date',
+  'duration',
+  'checkbox',
+  'url',
+  'select',
+  'status',
+] as const;
+
+type SchemaNode = Record<string, unknown> & { properties?: Record<string, SchemaNode> };
+
+/**
+ * The JSON Schema of the answer, with the space of the session restricted to the given ones and
+ * the kinds of new fields to those the app knows.
+ */
 function answerSchema(spaceRefs: string[]): Record<string, unknown> {
   baseSchema ??= z.toJSONSchema(librarianAnswerSchema) as Record<string, unknown>;
-  const schema = structuredClone(baseSchema);
-  const session = (schema.properties as Record<string, Record<string, unknown>> | undefined)
-    ?.session;
-  const space = (session?.properties as Record<string, Record<string, unknown>> | undefined)?.space;
+  const schema = structuredClone(baseSchema) as SchemaNode;
+  const space = schema.properties?.session?.properties?.space;
   if (space && spaceRefs.length > 0) space.enum = spaceRefs;
+  const newField = schema.properties?.new_fields?.items as SchemaNode | undefined;
+  const kind = newField?.properties?.kind;
+  if (kind) kind.enum = [...NEW_FIELD_KINDS];
   return schema;
 }
 
@@ -241,6 +270,7 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
 
   const hint = context.spaceHint ? spaceRef.get(context.spaceHint) : undefined;
   const prompt = [
+    ...profileSection(context.profile),
     `Aujourd'hui : ${describeNow(context.now)} (${localDate(context.now)}).`,
     `Espaces :\n${list(spaces, '(aucun)')}`,
     ...(hint ? [`Espace utilisé la dernière fois : ${hint}.`] : []),

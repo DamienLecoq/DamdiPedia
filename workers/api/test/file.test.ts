@@ -50,6 +50,7 @@ describe('fileCaptureWithAi', () => {
       session_id: IDS.session,
       space_id: IDS.guitare,
       proposals: 4,
+      pending: 4,
     });
 
     const input = ai.generateStructured.mock.calls[0]?.[0];
@@ -156,6 +157,7 @@ describe('fileCaptureWithAi', () => {
       session_id: IDS.session,
       space_id: IDS.guitare,
       proposals: 4,
+      pending: 4,
     });
   });
 });

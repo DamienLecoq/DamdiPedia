@@ -69,10 +69,51 @@ export const settingsText = {
   manageTypes: 'Gérer les types',
   archivedSpaces: 'Espaces archivés',
   archivedIntro: 'Ils n’apparaissent plus dans la barre latérale. Leurs fiches restent intactes.',
-  ai: 'IA',
-  aiIntro:
-    'Vérifie que le serveur de l’app joint bien Gemini. Le test utilise un appel de ton quota gratuit.',
   aiTest: 'Tester l’IA',
   aiTesting: 'Test en cours…',
   aiModel: 'Modèle :',
+  aiTestHint: 'Vérifie que l’app joint bien Gemini. Le test compte pour 1 appel.',
+
+  aiProfile: 'Ce que l’IA sait de toi',
+  aiProfileIntro:
+    'Quelques lignes sur toi : tes activités, ton niveau, tes objectifs. L’IA les lit avant chaque tâche pour mieux te comprendre.',
+  aiProfileLabel: 'Tes notes pour l’IA',
+  aiProfilePlaceholder:
+    'Par exemple : je joue de la guitare depuis deux ans, surtout du folk. J’apprends le japonais, niveau débutant.',
+  aiProfileCount: (count: number, max: number) => `${count} / ${max} caractères`,
+  save: 'Enregistrer',
+  saving: 'Enregistrement…',
+  saved: 'Enregistré',
+
+  validation: 'Ce que l’IA fait seule',
+  validationIntro:
+    '« À valider » : tu vérifies chaque proposition avant. « Automatique » : c’est fait tout de suite, et tu peux toujours annuler.',
+  modes: { confirm: 'À valider', auto: 'Automatique' },
+  policyCreate: 'Créer une fiche',
+  policyUpdate: 'Remplir ou changer des champs',
+  policyLink: 'Relier des fiches',
+  policyRewrite: 'Réécrire le contenu, type par type',
+  policyFixed:
+    'Toujours : ta séance est rangée tout de suite, et un champ ajouté à un type attend ta validation.',
+  enrich: 'Proposer « Étoffer »',
+  enrichIntro:
+    'Après une modification, un bouton « ✨ Étoffer » apparaît quelques secondes à côté de « Enregistré ». Choisis les types où il est utile.',
+  noTypes: 'Crée d’abord un type de fiche.',
+
+  usage: 'Consommation IA du jour',
+  usageIntro: (time: string) =>
+    `Le quota gratuit de Gemini repart à zéro chaque jour vers ${time}.`,
+  usageEmpty: 'Aucun appel à l’IA aujourd’hui.',
+  usageCalls: (count: number) => (count === 1 ? '1 appel' : `${count} appels`),
+  usageFailed: (count: number) => (count === 1 ? ', dont 1 en échec' : `, dont ${count} en échec`),
+  usageTotal: 'Total',
+  features: {
+    librarian: 'Bibliothécaire (rangement)',
+    space_questions: 'Création d’espace',
+    space_proposal: 'Création d’espace',
+    enrich: 'Étoffer',
+    rewrite: 'Réécriture',
+    ai_test: 'Test de l’IA',
+  } as Record<string, string>,
+  otherFeature: 'Autre',
 } as const;

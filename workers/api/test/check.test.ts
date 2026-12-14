@@ -23,13 +23,23 @@ function a1Context(overrides: Partial<LibrarianContext> = {}): LibrarianContext 
     types: TYPES,
     entries: [WONDERWALL, KANA],
     spaceHint: null,
+    profile: '',
     ...overrides,
   };
 }
 
-function check(answer: LibrarianAnswer, context = a1Context(), moreEntries: ContextEntry[] = []) {
+type WrittenAnswer = Omit<LibrarianAnswer, 'new_fields'> &
+  Partial<Pick<LibrarianAnswer, 'new_fields'>>;
+
+function check(answer: WrittenAnswer, context = a1Context(), moreEntries: ContextEntry[] = []) {
   const { refs } = buildLibrarianPrompt(context);
-  return checkAnswer({ answer, context, refs, moreEntries, newId: sequentialIds() });
+  return checkAnswer({
+    answer: { new_fields: [], ...answer },
+    context,
+    refs,
+    moreEntries,
+    newId: sequentialIds(),
+  });
 }
 
 type Operation = LibrarianAnswer['operations'][number];
@@ -284,5 +294,88 @@ describe('checkAnswer', () => {
     expect(proposals.filter((proposal) => proposal.op === 'create_entry')).toHaveLength(
       MAX_ENTRY_OPERATIONS,
     );
+  });
+});
+
+describe('new fields (spec 6.2, point 5)', () => {
+  type NewField = LibrarianAnswer['new_fields'][number];
+  const field = (overrides: Partial<NewField> = {}): NewField => ({
+    type: 't1',
+    label: 'Tonalité',
+    kind: 'select',
+    unit: null,
+    options: ['Mi mineur', 'Sol majeur'],
+    reason: 'Tu la donnes souvent',
+    quote: 'passage Em7 → G',
+    ...overrides,
+  });
+  const fieldsOf = (
+    newFields: NewField[],
+    refusedFields: Array<{ type_id: string; label: string }> = [],
+  ) => {
+    const context = a1Context();
+    const { refs } = buildLibrarianPrompt(context);
+    return checkAnswer({
+      answer: { ...a1Answer(), new_fields: newFields },
+      context,
+      refs,
+      refusedFields,
+      newId: sequentialIds(),
+    }).proposals.filter((proposal) => proposal.op === 'add_field');
+  };
+
+  it('proposes a field the type lacks, always before the links', () => {
+    const context = a1Context();
+    const { refs } = buildLibrarianPrompt(context);
+    const { proposals } = checkAnswer({
+      answer: { ...a1Answer(), new_fields: [field()] },
+      context,
+      refs,
+      newId: sequentialIds(),
+    });
+    expect(proposals.map((proposal) => proposal.op)).toEqual([
+      'update_entry',
+      'create_entry',
+      'add_field',
+      'link',
+      'link',
+    ]);
+    expect(proposals[2]).toMatchObject({
+      target_entry_id: null,
+      payload: {
+        type_id: IDS.morceau,
+        field: {
+          key: 'tonalite',
+          label: 'Tonalité',
+          kind: 'select',
+          options: [
+            { value: 'mi_mineur', label: 'Mi mineur' },
+            { value: 'sol_majeur', label: 'Sol majeur' },
+          ],
+        },
+      },
+      preview: { title: 'Morceau', type_name: 'Morceau' },
+      quote: 'passage Em7 → G',
+    });
+  });
+
+  it('keeps a number with its unit, and one field at most', () => {
+    const kept = fieldsOf([
+      field({ label: 'Durée de travail', kind: 'number', unit: 'min', options: [] }),
+      field({ label: 'Tonalité' }),
+    ]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.payload).toMatchObject({
+      field: { key: 'duree_de_travail', kind: 'number', unit: 'min' },
+    });
+  });
+
+  it('drops a field the type has, one refused before, or one that does not hold', () => {
+    expect(fieldsOf([field({ label: 'capo' })])).toEqual([]);
+    expect(fieldsOf([field()], [{ type_id: IDS.morceau, label: 'tonalite' }])).toEqual([]);
+    expect(fieldsOf([field({ kind: 'chords' })])).toEqual([]);
+    expect(fieldsOf([field({ options: ['Mi mineur'] })])).toEqual([]);
+    expect(fieldsOf([field({ type: 't9' })])).toEqual([]);
+    expect(fieldsOf([field({ quote: 'une phrase jamais écrite' })])).toEqual([]);
   });
 });

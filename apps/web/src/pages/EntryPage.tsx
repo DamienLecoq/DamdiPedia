@@ -1,6 +1,7 @@
-import type { EntryType, FieldValue, Space } from '@damdipedia/shared';
-import { Pencil, Trash2 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { rewriteBlocker, type EntryType, type FieldValue, type Space } from '@damdipedia/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Card, LoadError, Loading, TypeIcon } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -8,13 +9,26 @@ import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { useEntry, useSpaces, useTrashEntry, useTypes } from '@/data/queries';
+import {
+  queryKeys,
+  useAiSettings,
+  useEntry,
+  useEntryAi,
+  useEntryProposals,
+  useSpaces,
+  useTrashEntry,
+  useTypes,
+  type EntryAiKind,
+} from '@/data/queries';
 import type { EntryDetail } from '@/data/repo';
+import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
+import { EntryLinks } from '@/entry/EntryLinks';
 import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
-import { entriesText } from '@/texts/entries';
+import { useServices } from '@/services';
+import { entriesText, entryAiText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
@@ -43,7 +57,15 @@ export function EntryPage() {
 
   const type = types.data.find((candidate) => candidate.id === detail.type_id);
   // Keyed by entry: the screen keeps its own copy of the text while it is being edited.
-  return <EntryEditor key={detail.id} entry={detail} type={type} spaces={spaces.data} />;
+  return (
+    <EntryEditor
+      key={detail.id}
+      entry={detail}
+      type={type}
+      types={types.data}
+      spaces={spaces.data}
+    />
+  );
 }
 
 function SaveIndicator({ status, onRetry }: { status: SaveStatus; onRetry: () => void }) {
@@ -70,23 +92,102 @@ function SaveIndicator({ status, onRetry }: { status: SaveStatus; onRetry: () =>
   );
 }
 
+/** How long « ✨ Étoffer » stays offered after a change is saved. */
+const ENRICH_OFFER_MS = 20_000;
+
 function EntryEditor({
   entry,
   type,
+  types,
   spaces,
 }: {
   entry: EntryDetail;
   type: EntryType | undefined;
+  types: EntryType[];
   spaces: Space[];
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { repo } = useServices();
   const trash = useTrashEntry();
+  const entryAi = useEntryAi();
+  const settings = useAiSettings();
+  const waiting = useEntryProposals(entry.id);
   const { status, queue, flush } = useAutosave(entry.id);
   const [title, setTitle] = useState(entry.title);
   const [fields, setFields] = useState<Record<string, unknown>>(entry.fields);
+  // The editor opens on this content; a new version remounts it (after the AI changed the text).
+  const [content, setContent] = useState<{ doc: unknown; version: number }>({
+    doc: entry.content,
+    version: 0,
+  });
+  const [doc, setDoc] = useState<unknown>(entry.content);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
+  const [ai, setAi] = useState<EntryAiState>({ name: 'idle' });
+  const [offerEnrich, setOfferEnrich] = useState(false);
+  const offerTimer = useRef<number | undefined>(undefined);
   const focusTitle = (location.state as EntryPageState | null)?.focusTitle === true;
+
+  useEffect(() => () => window.clearTimeout(offerTimer.current), []);
+
+  // Sessions and the other system types are not completed by the AI.
+  const enrichable = type !== undefined && type.system_kind === null;
+  const enrichOffered = enrichable && !(settings.data?.ai.enrich_off.includes(type.id) ?? false);
+  const rewritable = rewriteBlocker(doc) === null;
+
+  // What the AI proposed and still waits opens again (spec 6.5): nothing is lost on leaving.
+  const resumed = waiting.data?.length ? waiting.data : null;
+  let shown = ai;
+  if (ai.name === 'idle' && resumed) {
+    const kind: EntryAiKind = resumed[0]?.op === 'rewrite_entry' ? 'rewrite' : 'enrich';
+    const ids = resumed
+      .filter((proposal) => (proposal.op === 'rewrite_entry') === (kind === 'rewrite'))
+      .map((proposal) => proposal.id);
+    shown = { name: 'review', kind, ids };
+  }
+
+  /** A change by hand: what the AI just did is settled, and Étoffer is offered for a while. */
+  function edited() {
+    if (ai.name === 'done' || ai.name === 'nothing' || ai.name === 'failed') {
+      setAi({ name: 'idle' });
+    }
+    window.clearTimeout(offerTimer.current);
+    setOfferEnrich(true);
+    offerTimer.current = window.setTimeout(() => setOfferEnrich(false), ENRICH_OFFER_MS);
+  }
+
+  /** Reads the entry again after the AI changed it, and shows it as it is now. */
+  async function reload() {
+    await flush();
+    const fresh = await queryClient.fetchQuery({
+      queryKey: queryKeys.entry(entry.id),
+      queryFn: () => repo.getEntry(entry.id),
+      staleTime: 0,
+    });
+    if (!fresh) return;
+    setTitle(fresh.title);
+    setFields(fresh.fields);
+    setDoc(fresh.content);
+    setContent((current) => ({ doc: fresh.content, version: current.version + 1 }));
+  }
+
+  async function runAi(kind: EntryAiKind) {
+    window.clearTimeout(offerTimer.current);
+    setOfferEnrich(false);
+    setAi({ name: 'working', kind });
+    try {
+      // The AI reads the entry as it is now.
+      await flush();
+      const result = await entryAi.mutateAsync({ kind, entryId: entry.id });
+      if (result.applied > 0) await reload();
+      if (result.pending > 0) setAi({ name: 'review', kind, ids: result.ids });
+      else if (result.applied > 0) setAi({ name: 'done', kind, ids: result.ids });
+      else setAi({ name: 'nothing', kind, clean: result.already_clean === true });
+    } catch (error) {
+      setAi({ name: 'failed', kind, error });
+    }
+  }
 
   function changeField(key: string, value: FieldValue | undefined) {
     const next = { ...fields };
@@ -94,6 +195,7 @@ function EntryEditor({
     else next[key] = value;
     setFields(next);
     queue({ fields: next });
+    edited();
   }
 
   async function moveToTrash() {
@@ -115,6 +217,24 @@ function EntryEditor({
           <EntrySpaces entryId={entry.id} spaceIds={entry.space_ids} spaces={spaces} />
         </div>
         <MoreMenu>
+          {enrichable && (
+            <DropdownMenuItem
+              disabled={ai.name === 'working'}
+              onSelect={() => void runAi('enrich')}
+            >
+              <Sparkles aria-hidden="true" />
+              {entryAiText.enrich}
+            </DropdownMenuItem>
+          )}
+          {rewritable && (
+            <DropdownMenuItem
+              disabled={ai.name === 'working'}
+              onSelect={() => void runAi('rewrite')}
+            >
+              <WandSparkles aria-hidden="true" />
+              {entryAiText.rewrite}
+            </DropdownMenuItem>
+          )}
           {type && (
             <DropdownMenuItem asChild>
               <Link to={`/reglages/types/${type.id}`}>
@@ -148,6 +268,7 @@ function EntryEditor({
             const next = event.target.value.replace(/\n/g, ' ');
             setTitle(next);
             queue({ title: next });
+            edited();
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.preventDefault();
@@ -162,11 +283,30 @@ function EntryEditor({
             </span>
           )}
           <SaveIndicator status={status} onRetry={() => void flush()} />
+          {enrichOffered && offerEnrich && status === 'saved' && shown.name === 'idle' && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-3"
+              title={entryAiText.enrichPillHint}
+              onClick={() => void runAi('enrich')}
+            >
+              {entryAiText.enrichPill}
+            </Button>
+          )}
         </div>
       </div>
 
+      <EntryAiPanel
+        state={shown}
+        setState={setAi}
+        onRun={(kind) => void runAi(kind)}
+        reload={reload}
+      />
+
       {type && type.fields.length > 0 && (
-        <Card labelledBy="entry-fields">
+        // Remounted when the AI changed the entry: the inputs show the values as they are now.
+        <Card key={content.version} labelledBy="entry-fields">
           <h2 id="entry-fields" className="sr-only">
             {entriesText.fields}
           </h2>
@@ -183,13 +323,21 @@ function EntryEditor({
 
       <Suspense fallback={<Loading />}>
         <ContentEditor
-          initialContent={entry.content}
-          onChange={(doc, text) => queue({ content: doc, content_text: text })}
+          key={content.version}
+          initialContent={content.doc}
+          onChange={(next, text) => {
+            setDoc(next);
+            queue({ content: next, content_text: text });
+            edited();
+          }}
         />
       </Suspense>
 
+      <EntryLinks entryId={entry.id} types={types} />
+
       {entry.raw_text && (
-        // A session filed by the AI keeps the text as it was told (spec 6.1).
+        // A session filed by the AI, or a rewritten entry, keeps the text as it was written
+        // (spec 6.1 and P6).
         <details className="rounded-2xl border-2 border-border bg-card px-6 py-4">
           <summary className="cursor-pointer font-extrabold text-sidebar-foreground">
             {entriesText.rawText}

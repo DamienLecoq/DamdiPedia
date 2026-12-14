@@ -1,4 +1,9 @@
-import type { ProposalEdit, SetupProposalRequest, SetupQuestionsRequest } from '@damdipedia/shared';
+import type {
+  AiSettings,
+  ProposalEdit,
+  SetupProposalRequest,
+  SetupQuestionsRequest,
+} from '@damdipedia/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '../services';
 import {
@@ -22,6 +27,14 @@ export const queryKeys = {
   pendingCaptures: ['captures', 'pending'] as const,
   sessions: ['sessions'] as const,
   proposals: (captureId: string) => ['proposals', captureId] as const,
+  aiProfile: ['ai-profile'] as const,
+  aiSettings: ['ai-settings'] as const,
+  aiUsage: ['ai-usage'] as const,
+  allEntryLinks: ['entry-links'] as const,
+  entryLinks: (entryId: string) => ['entry-links', entryId] as const,
+  allEntryProposals: ['entry-proposals'] as const,
+  entryProposals: (entryId: string) => ['entry-proposals', 'pending', entryId] as const,
+  proposalsById: (ids: readonly string[]) => ['entry-proposals', 'ids', ...ids] as const,
 };
 
 export function useSpaces() {
@@ -233,14 +246,26 @@ function refreshCaptures(queryClient: ReturnType<typeof useQueryClient>) {
   ]);
 }
 
-/** After proposals are applied or undone: entries may have been created, changed or removed. */
+/**
+ * After proposals are applied or undone: entries may have been created, changed or removed, fields
+ * added to types, links made.
+ */
 function refreshAfterProposals(queryClient: ReturnType<typeof useQueryClient>, captureId: string) {
   return Promise.all([
     refreshCaptures(queryClient),
     queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
+    refreshEntries(queryClient),
+  ]);
+}
+
+function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.types }),
     queryClient.invalidateQueries({ queryKey: ['entry'] }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryProposals }),
   ]);
 }
 
@@ -281,10 +306,11 @@ export function useFileWithAi() {
   return useMutation({
     mutationFn: ({ captureId, spaceHint }: { captureId: string; spaceHint: string | null }) =>
       api.fileWithAi(captureId, spaceHint),
+    // What the settings let the AI do alone is applied at once (spec 8.4).
     onSuccess: (_result, { captureId }) =>
       Promise.all([
-        refreshCaptures(queryClient),
-        queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
+        refreshAfterProposals(queryClient, captureId),
+        queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
       ]),
   });
 }
@@ -327,5 +353,130 @@ export function useUndoDecisions() {
   return useMutation({
     mutationFn: (captureId: string) => repo.undoDecisions(captureId),
     onSuccess: (_result, captureId) => refreshAfterProposals(queryClient, captureId),
+  });
+}
+
+// AI settings (spec 8.4 and 8.7) -----------------------------------------------------------------
+
+export function useAiProfileNotes() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.aiProfile, queryFn: () => repo.getAiProfileNotes() });
+}
+
+export function useSaveAiProfileNotes() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notes: string) => repo.saveAiProfileNotes(notes),
+    onSuccess: (_result, notes) => queryClient.setQueryData(queryKeys.aiProfile, notes),
+  });
+}
+
+export function useAiSettings() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.aiSettings, queryFn: () => repo.getAiSettings() });
+}
+
+/** Saves at once, and shows the change at once: it comes back if the save fails. */
+export function useSaveAiSettings() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<AiSettings>) => repo.saveAiSettings(patch),
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.aiSettings });
+      const before = queryClient.getQueryData<AiSettings>(queryKeys.aiSettings);
+      if (before) queryClient.setQueryData(queryKeys.aiSettings, { ...before, ...patch });
+      return { before };
+    },
+    onError: (_error, _patch, context) => {
+      if (context?.before) queryClient.setQueryData(queryKeys.aiSettings, context.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.aiSettings }),
+  });
+}
+
+export function useAiUsageToday() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.aiUsage, queryFn: () => repo.getAiUsageToday() });
+}
+
+// An entry's links, and the AI on an entry (spec 6.5) --------------------------------------------
+
+export function useEntryLinks(entryId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.entryLinks(entryId),
+    queryFn: () => repo.listEntryLinks(entryId),
+  });
+}
+
+export function useRemoveLink() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (relationId: string) => repo.removeLink(relationId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+  });
+}
+
+/** What the AI proposed for an entry and still waits: the review opens on it again. */
+export function useEntryProposals(entryId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.entryProposals(entryId),
+    queryFn: () => repo.listEntryProposals(entryId),
+  });
+}
+
+export function useProposalsById(ids: readonly string[], enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.proposalsById(ids),
+    queryFn: () => repo.listProposalsById([...ids]),
+    enabled: enabled && ids.length > 0,
+  });
+}
+
+export type EntryAiKind = 'enrich' | 'rewrite';
+
+/** Étoffer or a rewrite, through the `api` Worker. */
+export function useEntryAi() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, entryId }: { kind: EntryAiKind; entryId: string }) =>
+      kind === 'enrich' ? api.enrichEntry(entryId) : api.rewriteEntry(entryId),
+    onSettled: () =>
+      Promise.all([
+        refreshEntries(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
+      ]),
+  });
+}
+
+export function useDecideEntryProposals() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ids,
+      accepted,
+      edits,
+    }: {
+      ids: string[];
+      accepted: string[];
+      edits: Record<string, ProposalEdit>;
+    }) => repo.decideEntryProposals(ids, accepted, edits),
+    onSettled: () => refreshEntries(queryClient),
+  });
+}
+
+export function useUndoEntryProposals() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => repo.undoEntryProposals(ids),
+    onSettled: () => refreshEntries(queryClient),
   });
 }

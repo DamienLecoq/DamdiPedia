@@ -63,11 +63,12 @@ export async function loadContext(
   capture: StoredCapture,
   request: LibrarianFileRequest,
 ): Promise<LibrarianContext> {
-  const [spaces, types, found, recent] = await Promise.all([
+  const [spaces, types, found, recent, profile] = await Promise.all([
     store.listSpaces(),
     store.listTypes(),
     store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
     store.recentEntries(RECENT_LIMIT),
+    store.getProfile(),
   ]);
   if (spaces.length === 0) throw new LibrarianError('needs_a_space');
 
@@ -83,6 +84,7 @@ export async function loadContext(
     types,
     entries: await withSpaces(store, rows),
     spaceHint: hint && spaces.some((space) => space.id === hint) ? hint : null,
+    profile,
   };
 }
 
@@ -135,24 +137,35 @@ export async function fileCaptureWithAi(
     titles.map((title) => store.searchEntries(title, { limit: 5, any: false })),
   );
   const known = new Set(context.entries.map((entry) => entry.id));
-  const moreEntries = await withSpaces(store, unique(found.flat(), known));
+  const [moreEntries, refusedFields] = await Promise.all([
+    withSpaces(store, unique(found.flat(), known)),
+    answer.new_fields.length > 0 ? store.refusedFields() : Promise.resolve([]),
+  ]);
 
   let checked;
   try {
-    checked = checkAnswer({ answer, context, refs, moreEntries, newId: deps.newId });
+    checked = checkAnswer({
+      answer,
+      context,
+      refs,
+      moreEntries,
+      refusedFields,
+      newId: deps.newId,
+    });
   } catch {
     throw new LibrarianError('bad_answer');
   }
 
-  const sessionId = await store.fileWithAi({
+  const filed = await store.fileWithAi({
     captureId: capture.id,
     rawText: capture.raw_text,
     session: checked.session,
     proposals: checked.proposals,
   });
   return {
-    session_id: sessionId,
+    session_id: filed.sessionId,
     space_id: checked.session.space_id,
     proposals: checked.proposals.length,
+    pending: filed.pending,
   };
 }

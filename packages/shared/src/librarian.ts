@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  fieldDefSchema,
   isHttpUrl,
   parseDuration,
   parseFieldDefs,
@@ -13,9 +14,21 @@ import {
  * the route of the `api` Worker that files a capture. Shared by the Worker and the app.
  */
 
-/** Operations proposed at this point of the roadmap (spec 14). Skills arrive with step 3. */
-export const LIBRARIAN_OPS = ['create_entry', 'update_entry', 'link'] as const;
-export type LibrarianOp = (typeof LIBRARIAN_OPS)[number];
+/**
+ * Operations proposed at this point of the roadmap (spec 14): by the Librarian for a capture, and
+ * by Étoffer and "Réécrire proprement" for an entry. Skills arrive with step 3.
+ */
+export const PROPOSAL_OPS = [
+  'create_entry',
+  'update_entry',
+  'rewrite_entry',
+  'link',
+  'add_field',
+] as const;
+export type ProposalOp = (typeof PROPOSAL_OPS)[number];
+
+/** At most this many fields proposed for one capture (spec 6.2, point 5: always to validate). */
+export const MAX_NEW_FIELDS = 1;
 
 // What the AI answers ----------------------------------------------------------------------------
 // Short references ("s1", "t2", "e3") stand for the ids of the context: the AI never sees nor
@@ -59,6 +72,21 @@ export const librarianAnswerSchema = z.object({
       quote: z.string().describe('Le passage exact du texte qui motive l’opération.'),
     }),
   ),
+  new_fields: z
+    .array(
+      z.object({
+        type: z.string().describe('Référence du type auquel ajouter le champ : t1, t2…'),
+        label: z.string().describe('Nom court du champ : Charge, Capo…'),
+        kind: z.string().describe('Genre du champ, parmi ceux permis.'),
+        unit: z.string().nullable().describe('number : l’unité (kg, bpm…), sinon null.'),
+        options: z
+          .array(z.string())
+          .describe('select et status : les choix, du début à la fin. Sinon une liste vide.'),
+        reason: z.string().describe('Pourquoi, en quelques mots.'),
+        quote: z.string().describe('Le passage exact du texte qui donne cette information.'),
+      }),
+    )
+    .describe('Champs à ajouter à un type : le plus souvent aucun.'),
 });
 export type LibrarianAnswer = z.infer<typeof librarianAnswerSchema>;
 
@@ -84,7 +112,11 @@ export const createEntryPayloadSchema = z.object({
 });
 export type CreateEntryPayload = z.infer<typeof createEntryPayloadSchema>;
 
-export const updateEntryPayloadSchema = z.object({ fields: fieldValuesSchema });
+export const updateEntryPayloadSchema = z.object({
+  fields: fieldValuesSchema,
+  /** Étoffer: only fields still empty are filled, a value given meanwhile is kept. */
+  only_empty: z.boolean().optional(),
+});
 export type UpdateEntryPayload = z.infer<typeof updateEntryPayloadSchema>;
 
 export const linkPayloadSchema = z.object({
@@ -93,6 +125,22 @@ export const linkPayloadSchema = z.object({
   kind: z.enum(['mentions', 'related_to']),
 });
 export type LinkPayload = z.infer<typeof linkPayloadSchema>;
+
+/** The clean text that replaces an entry's content; the words as typed stay in raw_text. */
+export const rewriteEntryPayloadSchema = z.object({
+  content: z.unknown(),
+  content_text: z.string(),
+  /** The text the AI read: if the entry's text changed since, the rewrite is refused. */
+  before_text: z.string(),
+});
+export type RewriteEntryPayload = z.infer<typeof rewriteEntryPayloadSchema>;
+
+/** A field added to a type of the user (spec 6.2, point 5). */
+export const addFieldPayloadSchema = z.object({
+  type_id: z.uuid(),
+  field: fieldDefSchema,
+});
+export type AddFieldPayload = z.infer<typeof addFieldPayloadSchema>;
 
 /** What the app shows of a proposal without reading anything else. */
 export const proposalPreviewSchema = z.object({
@@ -112,9 +160,11 @@ export type ProposalPreview = z.infer<typeof proposalPreviewSchema>;
 export type ProposalInput =
   | ProposalBase<'create_entry', CreateEntryPayload>
   | ProposalBase<'update_entry', UpdateEntryPayload>
-  | ProposalBase<'link', LinkPayload>;
+  | ProposalBase<'link', LinkPayload>
+  | ProposalBase<'rewrite_entry', RewriteEntryPayload>
+  | ProposalBase<'add_field', AddFieldPayload>;
 
-interface ProposalBase<Op extends LibrarianOp, Payload> {
+interface ProposalBase<Op extends ProposalOp, Payload> {
   id: string;
   op: Op;
   target_entry_id: string | null;
@@ -140,7 +190,9 @@ export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 export const aiProposalSchema = z.object({
   id: z.uuid(),
   capture_id: z.uuid().nullable(),
-  op: z.enum(LIBRARIAN_OPS),
+  /** The entry Étoffer or a rewrite was asked for; null for a capture's proposals. */
+  subject_entry_id: z.uuid().nullable().default(null),
+  op: z.enum(PROPOSAL_OPS),
   target_entry_id: z.uuid().nullable(),
   payload: z.record(z.string(), z.unknown()),
   preview: proposalPreviewSchema.catch({
@@ -187,6 +239,8 @@ export const librarianFileResponseSchema = z.object({
   /** The space the session was filed in: offered again next time. */
   space_id: z.uuid(),
   proposals: z.number().int().min(0),
+  /** How many wait for the review; the others were applied at once (spec 8.4). */
+  pending: z.number().int().min(0),
 });
 export type LibrarianFileResponse = z.infer<typeof librarianFileResponseSchema>;
 

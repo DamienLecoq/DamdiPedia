@@ -2,6 +2,7 @@ import {
   API_ROUTES,
   apiEnvSchema,
   ConfigError,
+  entryAiRequestSchema,
   librarianFileRequestSchema,
   parseConfig,
   setupProposalRequestSchema,
@@ -13,6 +14,9 @@ import {
 } from '@damdipedia/shared';
 import { AiQuotaError } from './ai/errors';
 import type { AuthUser } from './auth';
+import { EntryAiError } from './entry/ask';
+import { enrichEntry } from './entry/enrich';
+import { rewriteEntry } from './entry/rewrite';
 import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
@@ -44,6 +48,8 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.librarianFile,
   API_ROUTES.setupQuestions,
   API_ROUTES.setupProposal,
+  API_ROUTES.enrichEntry,
+  API_ROUTES.rewriteEntry,
 ]);
 
 const AI_TEST_PROMPT =
@@ -142,6 +148,9 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return aiTest(context);
     case API_ROUTES.librarianFile:
       return fileWithAi(context);
+    case API_ROUTES.enrichEntry:
+    case API_ROUTES.rewriteEntry:
+      return entryAi(pathname, context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -243,5 +252,75 @@ async function spaceSetup(
     }
     console.error('Space setup call failed', error instanceof Error ? error.message : error);
     return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie, ou commence vide.'));
+  }
+}
+
+const UNCHANGED = 'Ta fiche n’a pas changé.';
+
+const ENTRY_AI_ERRORS: Record<
+  EntryAiError['code'],
+  { status: number; code: ApiErrorCode; message: string }
+> = {
+  not_found: { status: 404, code: 'not_found', message: 'Fiche introuvable.' },
+  not_enrichable: {
+    status: 400,
+    code: 'bad_request',
+    message: 'Étoffer ne s’applique pas à ce genre de fiche.',
+  },
+  not_rewritable: {
+    status: 409,
+    code: 'not_rewritable',
+    message:
+      'Ce texte ne se réécrit pas : il est vide, très court ou très long, ou il contient du code, un tableau ou un encadré.',
+  },
+  bad_answer: {
+    status: 502,
+    code: 'ai_error',
+    message: `L’IA a répondu de travers. Réessaie. ${UNCHANGED}`,
+  },
+};
+
+/** Étoffer (spec 6.5) and "Réécrire proprement" (spec P6) on one entry. */
+async function entryAi(
+  pathname: string,
+  { request, config, deps, store, reply }: RouteContext,
+): Promise<Response> {
+  const input = entryAiRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const entryDeps = {
+    ai: deps.createAi(config),
+    store,
+    model: config.GEMINI_MODEL,
+    newId: deps.newId,
+  };
+  try {
+    const body =
+      pathname === API_ROUTES.enrichEntry
+        ? await enrichEntry(entryDeps, input.data)
+        : await rewriteEntry(entryDeps, input.data);
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) {
+      return reply(429, errorBody('ai_quota', `${QUOTA} ${UNCHANGED}`));
+    }
+    if (error instanceof EntryAiError) {
+      const known = ENTRY_AI_ERRORS[error.code];
+      return reply(known.status, errorBody(known.code, known.message));
+    }
+    if (error instanceof StoreError) {
+      if (error.code === 'not_found') {
+        return reply(404, errorBody('not_found', ENTRY_AI_ERRORS.not_found.message));
+      }
+      console.error('Entry AI failed', error.code, error.message);
+      return reply(
+        500,
+        errorBody('server_error', `L’enregistrement a échoué. Réessaie plus tard.`),
+      );
+    }
+    console.error('Entry AI call failed', error instanceof Error ? error.message : error);
+    return reply(
+      502,
+      errorBody('ai_error', `L’IA n’a pas répondu. Réessaie plus tard. ${UNCHANGED}`),
+    );
   }
 }

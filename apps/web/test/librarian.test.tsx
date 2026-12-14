@@ -358,4 +358,93 @@ describe('filing with the AI', () => {
     expect(screen.getByText(TOLD)).toBeTruthy();
     expect(await screen.findByText('Wonderwall en entier, capo 2.')).toBeTruthy();
   });
+
+  it('applies at once what the settings allow, and reviews the rest', async () => {
+    const account = await guitarAccount();
+    const { repo } = account;
+    const policy = (await repo.getAiSettings()).validation;
+    await repo.saveAiSettings({ validation: { ...policy, update_entry: 'auto', link: 'auto' } });
+    const { user } = renderApp('/', repo, fakeLibrarian(repo, a1(account)));
+
+    await tellWithAi(user);
+    expect(await screen.findByRole('heading', { name: 'Vérifie avant de ranger' })).toBeTruthy();
+    expect(await screen.findByText('Déjà fait selon tes réglages :')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Wonderwall' })).toBeTruthy();
+    expect(screen.getByText('La séance est reliée à 1 fiche.')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Modifier « Wonderwall »' })).toBeNull();
+    expect(line('Créer la fiche « Hotel California »').box.checked).toBe(true);
+    expect(await fieldsOf(repo, account.wonderwall)).toEqual({ statut: 'appris', capo: 2 });
+
+    await user.click(screen.getByRole('button', { name: 'Tout valider' }));
+    expect(await screen.findByRole('heading', { name: 'C’est rangé !' })).toBeTruthy();
+    expect(await titlesIn(repo, account.guitarId)).toEqual(['Hotel California', 'Wonderwall']);
+  });
+
+  it('files at once when the settings let the AI do everything, and undoes it', async () => {
+    const account = await guitarAccount();
+    const { repo } = account;
+    await repo.saveAiSettings({
+      validation: { create_entry: 'auto', update_entry: 'auto', link: 'auto', rewrite_entry: {} },
+    });
+    const { user } = renderApp('/', repo, fakeLibrarian(repo, a1(account)));
+
+    await tellWithAi(user);
+    expect(await screen.findByRole('heading', { name: 'C’est rangé !' })).toBeTruthy();
+    const done = within(screen.getByRole('status'));
+    expect(await done.findByRole('link', { name: 'Hotel California' })).toBeTruthy();
+    expect(await repo.listPendingCaptures()).toEqual([]);
+
+    const undo = screen.getByRole<HTMLButtonElement>('button', { name: 'Annuler' });
+    await waitFor(() => expect(undo.disabled).toBe(false));
+    await user.click(undo);
+    // Everything waits again, to be reviewed by hand.
+    expect(await screen.findByRole('checkbox', { name: 'Modifier « Wonderwall »' })).toBeTruthy();
+    expect(await fieldsOf(repo, account.wonderwall)).toEqual({ statut: 'en_cours' });
+  });
+
+  it('proposes a missing field, and adds it to the type once validated', async () => {
+    const account = await guitarAccount();
+    const { repo } = account;
+    const field: FieldDef = {
+      key: 'difficulte',
+      label: 'Difficulté',
+      kind: 'select',
+      options: [
+        { value: 'facile', label: 'Facile' },
+        { value: 'dure', label: 'Dure' },
+      ],
+    };
+    const withField = (): LibrarianFiling => ({
+      session: session(account),
+      proposals: [
+        {
+          id: crypto.randomUUID(),
+          op: 'add_field',
+          target_entry_id: null,
+          payload: { type_id: account.songId, field },
+          preview: {
+            title: 'Morceau',
+            type_name: 'Morceau',
+            fields: [field],
+            before: {},
+            note: null,
+          },
+          reason: 'Tu parles souvent de la difficulté.',
+          quote: 'elle est dure',
+        },
+      ],
+    });
+    const { user } = renderApp('/', repo, fakeLibrarian(repo, withField));
+
+    await tellWithAi(user, 'Wonderwall, elle est dure.');
+    await screen.findByRole('checkbox', {
+      name: 'Ajouter le champ « Difficulté » au type Morceau',
+    });
+    const proposal = line('Ajouter le champ « Difficulté » au type Morceau');
+    expect(proposal.item.getByText('Choix unique : Facile, Dure')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Tout valider' }));
+    expect(await screen.findByText('Champ « Difficulté » ajouté au type Morceau.')).toBeTruthy();
+    const song = (await repo.listTypes()).find((type) => type.id === account.songId);
+    expect(song?.fields.map((def) => def.key)).toEqual(['statut', 'capo', 'difficulte']);
+  });
 });

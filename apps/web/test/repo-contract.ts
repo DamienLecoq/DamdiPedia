@@ -1,12 +1,20 @@
-import { createdEntryId, textToDoc, type FieldDef } from '@damdipedia/shared';
+import {
+  createdEntryId,
+  textToDoc,
+  type EntryAiResponse,
+  type FieldDef,
+  type ProposalInput,
+} from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { AiFilingInput } from '../src/data/memory-repo';
+import type { AiFilingInput, EntryProposalsInput } from '../src/data/memory-repo';
 import { repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
 
 export interface TestAccount {
   repo: Repo;
   /** Files a capture as the `api` Worker's Librarian does, for this account. */
   fileWithAi: (input: AiFilingInput) => Promise<string>;
+  /** Stores what Étoffer or a rewrite proposes for an entry, as the `api` Worker does. */
+  storeEntryProposals: (input: EntryProposalsInput) => Promise<EntryAiResponse>;
   /** Deletes the account and its data. */
   cleanup?: () => Promise<void>;
 }
@@ -56,11 +64,13 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
   let account: TestAccount | undefined;
   let repo: Repo;
   let fileWithAi: TestAccount['fileWithAi'];
+  let storeEntryProposals: TestAccount['storeEntryProposals'];
 
   beforeEach(async () => {
     account = await newAccount();
     repo = account.repo;
     fileWithAi = account.fileWithAi;
+    storeEntryProposals = account.storeEntryProposals;
   });
   afterEach(async () => {
     await account?.cleanup?.();
@@ -697,5 +707,272 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listPendingCaptures()).toEqual([]);
     expect(await codeOf(repo.decideProposals(MISSING, [], {}))).toBe('not_found');
     expect(await codeOf(repo.undoDecisions(MISSING))).toBe('not_found');
+  });
+
+  it('keeps the AI profile and the settings, each part on its own', async () => {
+    expect(await repo.getAiProfileNotes()).toBe('');
+    await repo.saveAiProfileNotes('Guitare folk depuis deux ans.');
+    expect(await repo.getAiProfileNotes()).toBe('Guitare folk depuis deux ans.');
+    expect(await codeOf(repo.saveAiProfileNotes('x'.repeat(1001)))).toBe('invalid');
+
+    const defaults = await repo.getAiSettings();
+    expect(defaults).toEqual({
+      validation: {
+        create_entry: 'confirm',
+        update_entry: 'confirm',
+        link: 'confirm',
+        rewrite_entry: {},
+      },
+      ai: { enrich_off: [] },
+    });
+    const validation = {
+      ...defaults.validation,
+      update_entry: 'auto' as const,
+      rewrite_entry: { [MISSING]: 'auto' as const },
+    };
+    await repo.saveAiSettings({ validation });
+    await repo.saveAiSettings({ ai: { enrich_off: [MISSING] } });
+    expect(await repo.getAiSettings()).toEqual({ validation, ai: { enrich_off: [MISSING] } });
+  });
+
+  it('files with the AI as the settings allow: the rest waits, and all of it can be undone', async () => {
+    const policy = (await repo.getAiSettings()).validation;
+    await repo.saveAiSettings({ validation: { ...policy, update_entry: 'auto', link: 'auto' } });
+    const filed = await fileA1();
+
+    // The change and the link to an existing entry are done; the creation and its link wait.
+    expect(
+      (await repo.listProposals(filed.captureId)).map((item) => [item.id, item.status]),
+    ).toEqual([
+      [filed.update, 'applied'],
+      [filed.creation, 'pending'],
+      [filed.toWonderwall, 'applied'],
+      [filed.toCreation, 'pending'],
+    ]);
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'appris', capo: 2 });
+    expect((await repo.listEntryLinks(filed.wonderwall)).map((link) => link.entry_id)).toEqual([
+      filed.sessionId,
+    ]);
+    expect(await repo.listPendingCaptures()).toMatchObject([
+      { id: filed.captureId, status: 'proposed' },
+    ]);
+
+    // Deciding the rest; undoing brings everything back to wait, the automatic part too.
+    await repo.decideProposals(filed.captureId, [filed.creation, filed.toCreation], {});
+    await repo.undoDecisions(filed.captureId);
+    expect(await fieldsOf(filed.wonderwall)).toEqual({ statut: 'en_cours' });
+    expect(await repo.listEntryLinks(filed.wonderwall)).toEqual([]);
+    expect(
+      (await repo.listProposals(filed.captureId)).every((item) => item.status === 'pending'),
+    ).toBe(true);
+  });
+
+  it('files with the AI at once when the settings let it do everything', async () => {
+    await repo.saveAiSettings({
+      validation: { create_entry: 'auto', update_entry: 'auto', link: 'auto', rewrite_entry: {} },
+    });
+    const filed = await fileA1();
+    expect((await repo.listProposals(filed.captureId)).map((item) => item.status)).toEqual([
+      'applied',
+      'applied',
+      'applied',
+      'applied',
+    ]);
+    expect(await repo.listPendingCaptures()).toEqual([]);
+    expect((await repo.listSpaceEntries(filed.guitar.id)).map((entry) => entry.title)).toContain(
+      'Hotel California',
+    );
+  });
+
+  /** Wonderwall to complete, and Hotel California to link it to. */
+  async function songs() {
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [STATUS, CAPO]);
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    await repo.updateEntry(wonderwall, {
+      fields: { statut: 'en_cours' },
+      content: textToDoc('jouer avec capo 2'),
+      content_text: 'jouer avec capo 2',
+    });
+    const hotel = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Hotel California',
+    });
+    return { guitar, song, wonderwall, hotel };
+  }
+
+  function enrichProposals(entryId: string, hotel: string): ProposalInput[] {
+    const preview = { title: 'Wonderwall', type_name: 'Morceau', before: {}, note: null };
+    return [
+      {
+        id: crypto.randomUUID(),
+        op: 'update_entry',
+        target_entry_id: entryId,
+        payload: { fields: { capo: 2 }, only_empty: true },
+        preview: { ...preview, fields: [CAPO] },
+        reason: 'Tu l’as noté.',
+        quote: 'capo 2',
+      },
+      {
+        id: crypto.randomUUID(),
+        op: 'update_entry',
+        target_entry_id: entryId,
+        payload: { fields: { statut: 'appris' }, only_empty: true },
+        preview: { ...preview, fields: [STATUS] },
+        reason: '',
+        quote: null,
+      },
+      {
+        id: crypto.randomUUID(),
+        op: 'link',
+        target_entry_id: hotel,
+        payload: {
+          from: { entry_id: entryId },
+          to: { entry_id: hotel },
+          kind: 'related_to',
+        },
+        preview: { ...preview, title: 'Hotel California', fields: [] },
+        reason: 'Même accordage.',
+        quote: null,
+      },
+    ];
+  }
+
+  it('enriches an entry: empty fields only, a link both ways, and undoes it', async () => {
+    const { wonderwall, hotel } = await songs();
+    const stored = await storeEntryProposals({
+      entryId: wonderwall,
+      kind: 'enrich',
+      proposals: enrichProposals(wonderwall, hotel),
+    });
+    expect(stored).toMatchObject({ applied: 0, pending: 3 });
+    const waiting = await repo.listEntryProposals(wonderwall);
+    expect(waiting.map((item) => item.id)).toEqual(stored.ids);
+    expect(waiting[0]).toMatchObject({ capture_id: null, subject_entry_id: wonderwall });
+
+    // Asked again: the new proposals replace those still waiting.
+    const again = await storeEntryProposals({
+      entryId: wonderwall,
+      kind: 'enrich',
+      proposals: enrichProposals(wonderwall, hotel),
+    });
+    expect((await repo.listEntryProposals(wonderwall)).map((item) => item.id)).toEqual(again.ids);
+
+    await repo.decideEntryProposals(again.ids, again.ids, {});
+    // The status was already set: it is kept.
+    expect(await fieldsOf(wonderwall)).toEqual({ statut: 'en_cours', capo: 2 });
+    expect(await repo.listEntryProposals(wonderwall)).toEqual([]);
+    expect((await repo.listProposalsById(again.ids)).map((item) => item.status)).toEqual([
+      'applied',
+      'applied',
+      'applied',
+    ]);
+    expect(await repo.listEntryLinks(wonderwall)).toMatchObject([
+      { kind: 'related_to', outgoing: true, entry_id: hotel, title: 'Hotel California' },
+    ]);
+    expect(await repo.listEntryLinks(hotel)).toMatchObject([
+      { kind: 'related_to', outgoing: false, entry_id: wonderwall, excerpt: 'jouer avec capo 2' },
+    ]);
+    expect(await codeOf(repo.decideEntryProposals(again.ids, [], {}))).toBe('proposal_decided');
+
+    await repo.undoEntryProposals(again.ids);
+    expect(await fieldsOf(wonderwall)).toEqual({ statut: 'en_cours' });
+    expect(await repo.listEntryLinks(wonderwall)).toEqual([]);
+    expect((await repo.listEntryProposals(wonderwall)).map((item) => item.id)).toEqual(again.ids);
+
+    // Refused this time; a link made by hand can be removed.
+    await repo.decideEntryProposals(again.ids, [], {});
+    expect(await repo.listEntryProposals(wonderwall)).toEqual([]);
+    expect(await fieldsOf(wonderwall)).toEqual({ statut: 'en_cours' });
+  });
+
+  it('applies Étoffer at once when the settings allow, and links can be removed', async () => {
+    const { wonderwall, hotel } = await songs();
+    const policy = (await repo.getAiSettings()).validation;
+    await repo.saveAiSettings({ validation: { ...policy, update_entry: 'auto', link: 'auto' } });
+    const stored = await storeEntryProposals({
+      entryId: wonderwall,
+      kind: 'enrich',
+      proposals: enrichProposals(wonderwall, hotel),
+    });
+    expect(stored).toMatchObject({ applied: 3, pending: 0 });
+    expect(await fieldsOf(wonderwall)).toEqual({ statut: 'en_cours', capo: 2 });
+
+    const [link] = await repo.listEntryLinks(wonderwall);
+    await repo.removeLink(defined(link).relation_id);
+    expect(await repo.listEntryLinks(hotel)).toEqual([]);
+    expect(await codeOf(repo.removeLink(defined(link).relation_id))).toBe('not_found');
+
+    expect(
+      await codeOf(
+        storeEntryProposals({
+          entryId: wonderwall,
+          kind: 'rewrite',
+          proposals: enrichProposals(wonderwall, hotel),
+        }),
+      ),
+    ).not.toBe('none');
+  });
+
+  it('rewrites the content, keeps the first original, and refuses once the text changed', async () => {
+    const { song, wonderwall } = await songs();
+    const rewrite = (before: string): ProposalInput => ({
+      id: crypto.randomUUID(),
+      op: 'rewrite_entry',
+      target_entry_id: wonderwall,
+      payload: {
+        content: textToDoc('Jouer avec un capodastre en case 2.'),
+        content_text: 'Jouer avec un capodastre en case 2.',
+        before_text: before,
+      },
+      preview: { title: 'Wonderwall', type_name: 'Morceau', fields: [], before: {}, note: null },
+      reason: '',
+      quote: null,
+    });
+
+    const first = await storeEntryProposals({
+      entryId: wonderwall,
+      kind: 'rewrite',
+      proposals: [rewrite('jouer avec capo 2')],
+    });
+    expect(first).toMatchObject({ applied: 0, pending: 1 });
+    await repo.decideEntryProposals(first.ids, first.ids, {});
+    expect(await repo.getEntry(wonderwall)).toMatchObject({
+      content_text: 'Jouer avec un capodastre en case 2.',
+      raw_text: 'jouer avec capo 2',
+      fields: { statut: 'en_cours' },
+    });
+    await repo.undoEntryProposals(first.ids);
+    expect(await repo.getEntry(wonderwall)).toMatchObject({
+      content_text: 'jouer avec capo 2',
+      raw_text: null,
+    });
+
+    // The text changed after the AI read it: the rewrite would lose the new words.
+    await repo.updateEntry(wonderwall, {
+      content: textToDoc('jouer avec capo 2, puis 3'),
+      content_text: 'jouer avec capo 2, puis 3',
+    });
+    expect(await codeOf(repo.decideEntryProposals(first.ids, first.ids, {}))).toBe('entry_changed');
+    expect((await repo.listEntryProposals(wonderwall)).map((item) => item.id)).toEqual(first.ids);
+
+    // Automatic for this type: done at once.
+    const policy = (await repo.getAiSettings()).validation;
+    await repo.saveAiSettings({ validation: { ...policy, rewrite_entry: { [song.id]: 'auto' } } });
+    const second = await storeEntryProposals({
+      entryId: wonderwall,
+      kind: 'rewrite',
+      proposals: [rewrite('jouer avec capo 2, puis 3')],
+    });
+    expect(second).toMatchObject({ applied: 1, pending: 0 });
+    expect(await repo.getEntry(wonderwall)).toMatchObject({
+      content_text: 'Jouer avec un capodastre en case 2.',
+      raw_text: 'jouer avec capo 2, puis 3',
+    });
   });
 }

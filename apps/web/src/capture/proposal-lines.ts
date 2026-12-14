@@ -8,13 +8,14 @@ import {
 import { formatCalendarDay } from '@/lib/dates';
 import { formatDecimal } from '@/lib/numbers';
 import { librarianText } from '@/texts/capture';
+import { fieldKindLabels } from '@/texts/types';
 
 /**
- * The review screen (spec 6.1): one line per entry created or changed, and every link of the
- * session on a single line ("Relier la séance à…", spec annex A1).
+ * The review screen (spec 6.1): one line per entry created or changed and per field to add, and
+ * every link of the session on a single line ("Relier la séance à…", spec annex A1).
  */
 export type ReviewLine =
-  | { key: string; kind: 'create' | 'update'; proposal: AiProposal }
+  | { key: string; kind: 'create' | 'update' | 'field'; proposal: AiProposal }
   | { key: 'links'; kind: 'links'; links: AiProposal[] };
 
 export const LINKS_LINE = 'links';
@@ -26,15 +27,31 @@ export function reviewLines(proposals: readonly AiProposal[]): ReviewLine[] {
     if (proposal.status !== 'pending') continue;
     if (proposal.op === 'link') links.push(proposal);
     else {
-      lines.push({
-        key: proposal.id,
-        kind: proposal.op === 'create_entry' ? 'create' : 'update',
-        proposal,
-      });
+      lines.push({ key: proposal.id, kind: lineKind(proposal), proposal });
     }
   }
   if (links.length > 0) lines.push({ key: LINKS_LINE, kind: 'links', links });
   return lines;
+}
+
+function lineKind(proposal: AiProposal): 'create' | 'update' | 'field' {
+  if (proposal.op === 'create_entry') return 'create';
+  if (proposal.op === 'add_field') return 'field';
+  return 'update';
+}
+
+/** The field an add_field proposal adds, as the preview shows it. */
+export function proposedField(proposal: AiProposal): FieldDef | null {
+  return proposal.op === 'add_field' ? (proposal.preview.fields[0] ?? null) : null;
+}
+
+/** "Nombre (min)", "Choix unique : Facile, Moyen, Difficile". */
+export function fieldDetail(def: FieldDef): string {
+  const kind = fieldKindLabels[def.kind];
+  if (def.options && def.options.length > 0) {
+    return `${kind} : ${def.options.map((option) => option.label).join(', ')}`;
+  }
+  return def.unit ? `${kind} (${def.unit})` : kind;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

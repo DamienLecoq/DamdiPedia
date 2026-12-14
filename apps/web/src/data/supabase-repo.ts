@@ -1,5 +1,7 @@
 import {
+  aiPreferencesSchema,
   aiProposalSchema,
+  aiUsageTodaySchema,
   captureSchema,
   entryTypeSchema,
   spaceSchema,
@@ -7,6 +9,7 @@ import {
   type Json,
   type ProposalEdit,
   type TablesUpdate,
+  validationPolicySchema,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -14,6 +17,7 @@ import {
   RepoError,
   sessionSummary,
   type EntryDetail,
+  type EntryLink,
   type EntryPatch,
   type Repo,
   type RepoErrorCode,
@@ -30,7 +34,7 @@ const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
 const PROPOSAL_COLUMNS =
-  'id, capture_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
+  'id, capture_id, subject_entry_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
 /** Statuses of the captures that wait in "À ranger". */
 const PENDING = ['new', 'proposed'];
 
@@ -45,6 +49,8 @@ type CodeOverrides = Partial<Record<string, RepoErrorCode>>;
 const DB_CODES: Record<string, RepoErrorCode> = {
   needs_a_space: 'needs_a_space',
   capture_filed: 'capture_filed',
+  proposal_decided: 'proposal_decided',
+  entry_changed: 'entry_changed',
   capture_not_filed: 'invalid',
   '23514': 'invalid',
   '23503': 'invalid',
@@ -55,7 +61,13 @@ const DB_CODES: Record<string, RepoErrorCode> = {
 };
 
 /** Hints of the check_violations raised on purpose by the functions and triggers of the base. */
-const RULE_HINTS = new Set(['needs_a_space', 'capture_filed', 'capture_not_filed']);
+const RULE_HINTS = new Set([
+  'needs_a_space',
+  'capture_filed',
+  'capture_not_filed',
+  'proposal_decided',
+  'entry_changed',
+]);
 
 /**
  * The code of a database error: its SQLSTATE, or the hint of a check_violation raised on purpose
@@ -392,6 +404,87 @@ export function createSupabaseRepo(supabase: Client): Repo {
 
     async undoDecisions(captureId) {
       ok(await supabase.rpc('undo_decisions', { p_capture_id: captureId }));
+    },
+
+    async getAiProfileNotes() {
+      const rows = data(await supabase.from('ai_profile').select('notes').limit(1));
+      return rows[0]?.notes ?? '';
+    },
+
+    async saveAiProfileNotes(notes) {
+      ok(await supabase.rpc('set_ai_profile_notes', { p_notes: notes }));
+    },
+
+    async getAiSettings() {
+      const [row] = data(await supabase.from('user_settings').select('validation, ai').limit(1));
+      if (!row) throw new RepoError('not_found', 'user settings');
+      return {
+        validation: validationPolicySchema.parse(row.validation),
+        ai: aiPreferencesSchema.parse(row.ai),
+      };
+    },
+
+    async saveAiSettings({ validation, ai }) {
+      ok(
+        await supabase.rpc('save_ai_settings', {
+          ...(validation ? { p_validation: toJson(validation) } : {}),
+          ...(ai ? { p_ai: toJson(ai) } : {}),
+        }),
+      );
+    },
+
+    async getAiUsageToday() {
+      return aiUsageTodaySchema.parse(data(await supabase.rpc('ai_usage_today')));
+    },
+
+    async listProposalsById(ids) {
+      if (ids.length === 0) return [];
+      const rows = data(
+        await supabase
+          .from('ai_proposals')
+          .select(PROPOSAL_COLUMNS)
+          .in('id', ids)
+          .order('position'),
+      );
+      return rows.map((row) => aiProposalSchema.parse(row));
+    },
+
+    async listEntryProposals(entryId) {
+      const rows = data(
+        await supabase
+          .from('ai_proposals')
+          .select(PROPOSAL_COLUMNS)
+          .eq('subject_entry_id', entryId)
+          .eq('status', 'pending')
+          .order('position'),
+        { '22P02': 'not_found' },
+      );
+      return rows.map((row) => aiProposalSchema.parse(row));
+    },
+
+    async decideEntryProposals(ids, accepted, edits: Record<string, ProposalEdit>) {
+      ok(
+        await supabase.rpc('decide_entry_proposals', {
+          p_ids: ids,
+          p_accepted: accepted,
+          p_edits: toJson(edits),
+        }),
+      );
+    },
+
+    async undoEntryProposals(ids) {
+      ok(await supabase.rpc('undo_entry_proposals', { p_ids: ids }));
+    },
+
+    async listEntryLinks(entryId) {
+      const rows = data(await supabase.rpc('entry_links', { p_entry_id: entryId }), {
+        '22P02': 'not_found',
+      });
+      return rows.map((row): EntryLink => ({ ...row, fields: readFields(row.fields) }));
+    },
+
+    async removeLink(relationId) {
+      found(data(await supabase.from('relations').delete().eq('id', relationId).select('id')));
     },
   };
 }

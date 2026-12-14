@@ -1,5 +1,7 @@
 import type {
   AiProposal,
+  AiSettings,
+  AiUsageToday,
   Capture,
   EntryType,
   FieldDef,
@@ -83,6 +85,49 @@ export interface Repo {
   ): Promise<void>;
   /** Undoes what the accepted proposals did: they all wait again, and so does the capture. */
   undoDecisions(captureId: string): Promise<void>;
+
+  /** The free notes of the AI profile (spec 8.7). */
+  getAiProfileNotes(): Promise<string>;
+  saveAiProfileNotes(notes: string): Promise<void>;
+  /** The validation policy and the other AI settings (spec 8.4). */
+  getAiSettings(): Promise<AiSettings>;
+  /** Changes the parts given, and only them. */
+  saveAiSettings(patch: Partial<AiSettings>): Promise<void>;
+  /** Calls to the AI since the free quotas started again, per feature. */
+  getAiUsageToday(): Promise<AiUsageToday>;
+  /** The given proposals, in their order (an entry's, after Étoffer or a rewrite). */
+  listProposalsById(ids: string[]): Promise<AiProposal[]>;
+  /** What the AI proposed for an entry and still waits, in its order. */
+  listEntryProposals(entryId: string): Promise<AiProposal[]>;
+  /**
+   * Applies the accepted proposals about an entry and refuses the others. Fails with
+   * `proposal_decided` if one is no longer waiting, `entry_changed` if a rewrite no longer fits.
+   */
+  decideEntryProposals(
+    ids: string[],
+    accepted: string[],
+    edits: Record<string, ProposalEdit>,
+  ): Promise<void>;
+  /** Undoes what the given proposals about an entry did: they all wait again. */
+  undoEntryProposals(ids: string[]): Promise<void>;
+  /** The links of an entry, both ways, oldest first. Entries in the trash are left out. */
+  listEntryLinks(entryId: string): Promise<EntryLink[]>;
+  removeLink(relationId: string): Promise<void>;
+}
+
+/** A link of an entry, with what the screen shows of the other end. */
+export interface EntryLink {
+  relation_id: string;
+  kind: string;
+  /** True when the entry is the start of the link. */
+  outgoing: boolean;
+  entry_id: string;
+  title: string;
+  type_id: string;
+  fields: Record<string, unknown>;
+  /** The beginning of its text. */
+  excerpt: string;
+  created_at: string;
 }
 
 export interface FileCaptureInput {
@@ -172,6 +217,8 @@ export type RepoErrorCode =
   | 'space_not_empty'
   | 'type_in_use'
   | 'capture_filed'
+  | 'proposal_decided'
+  | 'entry_changed'
   | 'invalid'
   | 'unknown';
 

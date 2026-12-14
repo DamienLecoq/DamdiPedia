@@ -115,9 +115,10 @@ export function CaptureFlow({
         ...told,
         mode: 'ai',
         session_entry_id: result.session_id,
-        status: result.proposals > 0 ? 'proposed' : 'done',
+        status: result.pending > 0 ? 'proposed' : 'done',
       };
-      if (result.proposals > 0) go({ name: 'review', capture: filed });
+      // What the settings let the AI do alone is done already (spec 8.4): the rest is reviewed.
+      if (result.pending > 0) go({ name: 'review', capture: filed });
       else go({ name: 'filed', capture: filed });
     } catch (error) {
       // The capture stays in "À ranger", as typed.

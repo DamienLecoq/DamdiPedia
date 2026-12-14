@@ -91,6 +91,7 @@ describe('librarian schemas', () => {
           quote: 'J’ai enfin Wonderwall en entier',
         },
       ],
+      new_fields: [],
     });
     expect(answer.operations[0]?.fields).toEqual([{ key: 'statut', value: 'Appris' }]);
   });

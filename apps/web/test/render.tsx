@@ -72,7 +72,16 @@ export function fakeLibrarian(
         session,
         proposals,
       });
-      return { session_id: sessionId, space_id: session.space_id, proposals: proposals.length };
+      // The settings may have let the AI apply some at once.
+      const pending = (await repo.listProposals(captureId)).filter(
+        (proposal) => proposal.status === 'pending',
+      ).length;
+      return {
+        session_id: sessionId,
+        space_id: session.space_id,
+        proposals: proposals.length,
+        pending,
+      };
     },
   };
 }

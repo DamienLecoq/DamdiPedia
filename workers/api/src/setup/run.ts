@@ -9,6 +9,7 @@ import {
   type SetupQuestionsResponse,
 } from '@damdipedia/shared';
 import type { LibrarianStore } from '../librarian/store';
+import { profileSection } from '../profile';
 import { logUsage } from '../usage';
 import { checkProposal, checkQuestions } from './check';
 import { buildProposalPrompt, buildQuestionsPrompt, type SetupPrompt } from './prompt';
@@ -30,7 +31,7 @@ export class SetupError extends Error {
 
 export interface SetupDeps {
   ai: AiProvider;
-  store: Pick<LibrarianStore, 'listSpaces' | 'listTypes' | 'logUsage'>;
+  store: Pick<LibrarianStore, 'listSpaces' | 'listTypes' | 'logUsage' | 'getProfile'>;
   /** The configured model, logged when the call fails before answering. */
   model: string;
 }
@@ -42,11 +43,12 @@ async function ask<T>(
   prompt: SetupPrompt,
   read: (data: unknown) => T,
 ): Promise<T> {
+  const profile = await deps.store.getProfile();
   let result: GenerateStructuredResult;
   try {
     result = await deps.ai.generateStructured({
       system: prompt.system,
-      prompt: prompt.prompt,
+      prompt: [...profileSection(profile), prompt.prompt].join('\n\n'),
       schema: prompt.schema,
     });
   } catch (error) {

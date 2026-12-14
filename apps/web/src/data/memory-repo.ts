@@ -1,9 +1,14 @@
 import {
+  aiPreferencesSchema,
   docToText,
   entryTypeSchema,
   textToDoc,
+  validationPolicySchema,
   type AiProposal,
+  type AiSettings,
+  type AiUsageToday,
   type Capture,
+  type EntryAiResponse,
   type EntryType,
   type FieldDef,
   type ProposalEdit,
@@ -17,6 +22,7 @@ import {
   RepoError,
   sessionSummary,
   type EntryDetail,
+  type EntryLink,
   type EntrySummary,
   type Repo,
   type SpaceInput,
@@ -36,9 +42,19 @@ export interface AiFilingInput {
   proposals: ProposalInput[];
 }
 
-/** The in-memory repo, plus the filing the Worker does in the app: the tests play its part. */
+/** What the `api` Worker gives `store_entry_proposals` after Étoffer or a rewrite. */
+export interface EntryProposalsInput {
+  entryId: string;
+  kind: 'enrich' | 'rewrite';
+  proposals: ProposalInput[];
+}
+
+/** The in-memory repo, plus what the Worker does in the app: the tests play its part. */
 export interface MemoryRepo extends Repo {
   fileCaptureWithAi(input: AiFilingInput): Promise<string>;
+  storeEntryProposals(input: EntryProposalsInput): Promise<EntryAiResponse>;
+  /** A call to the AI, as the Worker logs it. */
+  logAiUse(feature: string, use?: { ok?: boolean; input?: number; output?: number }): void;
 }
 
 interface StoredRelation {
@@ -46,6 +62,7 @@ interface StoredRelation {
   from_id: string;
   to_id: string;
   kind: string;
+  created_at: string;
 }
 
 interface StoredVersion {
@@ -55,10 +72,30 @@ interface StoredVersion {
   reason: string;
 }
 
-/** Order of application: new entries first, then changes, then links (which may need both). */
-const OP_ORDER: Record<string, number> = { create_entry: 0, update_entry: 1, link: 2 };
-/** Order of undoing: the other way round. */
-const UNDO_ORDER: Record<string, number> = { link: 0, update_entry: 1, create_entry: 2 };
+/**
+ * Order of application, like private.op_rank: new entries and fields first, then changes, then
+ * links (which may need both). Undoing goes the other way round.
+ */
+const OP_RANK: Record<string, number> = {
+  create_entry: 0,
+  add_field: 1,
+  update_entry: 2,
+  rewrite_entry: 3,
+  link: 4,
+};
+
+function byRank(a: AiProposal, b: AiProposal): number {
+  return (OP_RANK[a.op] ?? 9) - (OP_RANK[b.op] ?? 9) || a.position - b.position;
+}
+
+/** Like jsonb equality, for the values of fields. */
+function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function isEmptyValue(value: unknown): boolean {
+  return value === undefined || value === null || value === '' || sameValue(value, []);
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -92,7 +129,7 @@ const PENDING: readonly Capture['status'][] = ['new', 'proposed'];
  */
 export function createMemoryRepo(options: { systemTypes?: boolean } = {}): MemoryRepo {
   const spaces = new Map<string, Space>();
-  const types = new Map<string, EntryType>();
+  let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
   let captures = new Map<string, Capture>();
@@ -100,6 +137,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let versions = new Map<string, StoredVersion>();
   let relations = new Map<string, StoredRelation>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
+  let profileNotes = '';
+  let settings: AiSettings = {
+    validation: validationPolicySchema.parse({}),
+    ai: aiPreferencesSchema.parse({}),
+  };
+  const usage: { feature: string; ok: boolean; input: number; output: number }[] = [];
 
   /** One tick, like a request: screens see the same order of events as with the database. */
   function settle(): Promise<void> {
@@ -188,6 +231,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   /** All or nothing, like a database function: on an error, nothing has changed. */
   function transaction<T>(work: () => T): T {
     const saved = structuredClone({
+      types,
       typeSpaces,
       entries,
       captures,
@@ -198,16 +242,19 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     try {
       return work();
     } catch (error) {
-      ({ typeSpaces, entries, captures, proposals, versions, relations } = saved);
+      ({ types, typeSpaces, entries, captures, proposals, versions, relations } = saved);
       throw error;
     }
   }
 
-  /** Deleting an entry removes its links, as the foreign keys do. */
+  /** Deleting an entry removes its links and the proposals about it, as the foreign keys do. */
   function deleteEntry(id: string): void {
     entries.delete(id);
     for (const [key, relation] of relations) {
       if (relation.from_id === id || relation.to_id === id) relations.delete(key);
+    }
+    for (const [key, proposal] of proposals) {
+      if (proposal.subject_entry_id === id) proposals.delete(key);
     }
   }
 
@@ -227,9 +274,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return id;
   }
 
-  function resolveRef(ref: unknown, capture: Capture): string | null {
+  function resolveRef(ref: unknown, capture: Capture | null): string | null {
     if (!isObject(ref)) return null;
-    if ('session' in ref) return capture.session_entry_id;
+    if ('session' in ref) return capture?.session_entry_id ?? null;
     if (typeof ref.entry_id === 'string') {
       const entry = entries.get(ref.entry_id);
       return entry && entry.deleted_at === null ? entry.id : null;
@@ -242,7 +289,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return null;
   }
 
-  function applyProposal(proposal: AiProposal, capture: Capture, edit: ProposalEdit = {}): void {
+  function captureOf(proposal: AiProposal): Capture | null {
+    return proposal.capture_id ? (captures.get(proposal.capture_id) ?? null) : null;
+  }
+
+  function applyProposal(proposal: AiProposal, edit: ProposalEdit = {}): void {
+    if (proposal.status !== 'pending') throw new RepoError('proposal_decided');
+    const capture = captureOf(proposal);
     const payload = clone(proposal.payload);
     if (edit.title !== undefined) payload.title = edit.title;
     if (edit.fields) {
@@ -279,15 +332,66 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         Object.assign(proposal, decided, { result: { entry_id: entry.id } });
         return;
       }
-      case 'update_entry': {
+      case 'update_entry':
+      case 'rewrite_entry': {
         const entry = entries.get(proposal.target_entry_id ?? '');
         if (!entry || entry.deleted_at !== null) throw new RepoError('not_found');
-        const versionId = keepVersion(entry, 'librarian');
-        Object.assign(entry, {
-          fields: withoutNulls({ ...entry.fields, ...clone(fields) }),
-          updated_at: now(),
-        });
-        Object.assign(proposal, decided, { result: { version_id: versionId } });
+        const rewrite = proposal.op === 'rewrite_entry';
+        // A rewrite is made from a text: if the text changed since, it would drop the new words.
+        if (
+          rewrite &&
+          entry.content_text !==
+            (typeof payload.before_text === 'string' ? payload.before_text : '')
+        ) {
+          throw new RepoError('entry_changed');
+        }
+        const versionId = keepVersion(
+          entry,
+          rewrite ? 'rewrite' : proposal.capture_id === null ? 'enrich' : 'librarian',
+        );
+        let result: Record<string, unknown> = { version_id: versionId };
+        if (rewrite) {
+          Object.assign(entry, {
+            content: clone(payload.content),
+            content_text: typeof payload.content_text === 'string' ? payload.content_text : '',
+            raw_text: entry.raw_text ?? entry.content_text,
+          });
+        } else if (payload.only_empty === true) {
+          // Étoffer fills empty fields only: a value given meanwhile is kept.
+          const filled = Object.fromEntries(
+            Object.entries(clone(fields)).filter(
+              ([key, value]) => value !== null && isEmptyValue(entry.fields[key]),
+            ),
+          );
+          entry.fields = { ...entry.fields, ...filled };
+          result = { ...result, filled };
+        } else {
+          entry.fields = withoutNulls({ ...entry.fields, ...clone(fields) });
+        }
+        entry.updated_at = now();
+        Object.assign(proposal, decided, { result });
+        return;
+      }
+      case 'add_field': {
+        const type = types.get(String(payload.type_id));
+        if (!type || type.system_kind !== null) throw new RepoError('not_found');
+        const field = isObject(payload.field) ? payload.field : null;
+        const key = typeof field?.key === 'string' ? field.key : '';
+        const label = typeof field?.label === 'string' ? field.label.trim() : '';
+        if (!field || key === '' || label === '') throw new RepoError('invalid', 'field');
+        if (
+          type.fields.some(
+            (existing) =>
+              existing.key === key || existing.label.trim().toLowerCase() === label.toLowerCase(),
+          )
+        ) {
+          // Added meanwhile: there is nothing left to do.
+          proposal.status = 'rejected';
+          return;
+        }
+        type.fields = [...type.fields, clone(field) as unknown as FieldDef];
+        type.updated_at = now();
+        Object.assign(proposal, { status: 'applied', result: { type_id: type.id, key } });
         return;
       }
       case 'link': {
@@ -305,7 +409,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         let relationId: string | null = null;
         if (!exists) {
           relationId = crypto.randomUUID();
-          relations.set(relationId, { id: relationId, from_id: from, to_id: to, kind });
+          relations.set(relationId, {
+            id: relationId,
+            from_id: from,
+            to_id: to,
+            kind,
+            created_at: now(),
+          });
         }
         Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
         return;
@@ -320,14 +430,41 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       case 'create_entry':
         if (typeof result.entry_id === 'string') deleteEntry(result.entry_id);
         break;
-      case 'update_entry': {
-        const version = versions.get(String(result.version_id));
+      case 'update_entry':
+      case 'rewrite_entry': {
         const entry = entries.get(proposal.target_entry_id ?? '');
-        if (version && entry) {
+        if (!entry) break;
+        if (isObject(result.filled)) {
+          // A field filled by Étoffer empties again, unless its value changed since.
+          const filled = result.filled;
+          entry.fields = Object.fromEntries(
+            Object.entries(entry.fields).filter(
+              ([key, value]) => !(key in filled) || !sameValue(value, filled[key]),
+            ),
+          );
+          entry.updated_at = now();
+          break;
+        }
+        const version = versions.get(String(result.version_id));
+        if (version) {
           // The state being undone is kept too: nothing is lost.
           keepVersion(entry, 'undo');
-          Object.assign(entry, clone(version.snapshot), { updated_at: now() });
+          const { content, content_text, raw_text } = clone(version.snapshot);
+          // After a rewrite, only the text comes back: the title and the fields may have changed.
+          Object.assign(
+            entry,
+            proposal.op === 'rewrite_entry'
+              ? { content, content_text, raw_text }
+              : clone(version.snapshot),
+            { updated_at: now() },
+          );
         }
+        break;
+      }
+      case 'add_field': {
+        // Values given meanwhile stay in the entries, out of sight, and come back with the field.
+        const type = types.get(String(result.type_id));
+        if (type) type.fields = type.fields.filter((field) => field.key !== result.key);
         break;
       }
       case 'link':
@@ -344,11 +481,94 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   }
 
   /** Undoes what was applied, latest first. */
-  function revertApplied(captureId: string): void {
-    proposalsOf(captureId)
+  function revertAll(list: AiProposal[]): void {
+    list
       .filter((proposal) => proposal.status === 'applied')
-      .sort((a, b) => (UNDO_ORDER[a.op] ?? 9) - (UNDO_ORDER[b.op] ?? 9) || b.position - a.position)
+      .sort((a, b) => byRank(b, a))
       .forEach(revertProposal);
+  }
+
+  function revertApplied(captureId: string): void {
+    revertAll(proposalsOf(captureId));
+  }
+
+  function typeOfProposal(proposal: AiProposal): string | null {
+    if (proposal.op === 'create_entry') {
+      return typeof proposal.payload.type_id === 'string' ? proposal.payload.type_id : null;
+    }
+    return entries.get(proposal.target_entry_id ?? '')?.type_id ?? null;
+  }
+
+  /** Like private.is_automatic: what the user lets the AI apply alone (spec 8.4). */
+  function isAutomatic(proposal: AiProposal): boolean {
+    const policy = settings.validation;
+    switch (proposal.op) {
+      case 'create_entry':
+      case 'update_entry':
+      case 'link':
+        return policy[proposal.op] === 'auto';
+      case 'rewrite_entry':
+        return policy.rewrite_entry[typeOfProposal(proposal) ?? ''] === 'auto';
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Like private.apply_automatic. Returns how many were applied. Proposals are read again each
+   * time: a failed step puts copies back in the maps.
+   */
+  function applyAutomatic(ids: string[]): number {
+    let applied = 0;
+    const order = ids
+      .map((id) => proposals.get(id))
+      .filter((proposal) => proposal !== undefined)
+      .sort(byRank)
+      .map((proposal) => proposal.id);
+    for (const id of order) {
+      const proposal = proposals.get(id);
+      if (proposal?.status !== 'pending' || !isAutomatic(proposal)) continue;
+      if (proposal.op === 'link') {
+        const capture = captureOf(proposal);
+        if (
+          !resolveRef(proposal.payload.from, capture) ||
+          !resolveRef(proposal.payload.to, capture)
+        )
+          continue;
+      }
+      try {
+        // A savepoint, like the database: a change that no longer fits leaves nothing behind.
+        transaction(() => applyProposal(proposal));
+        applied += 1;
+      } catch (error) {
+        if (!(error instanceof RepoError)) throw error;
+      }
+    }
+    return applied;
+  }
+
+  /** Proposals as stored by the database, from the Worker's input. */
+  function storeProposals(
+    input: ProposalInput[],
+    owner: { capture_id: string | null; subject_entry_id: string | null },
+  ): AiProposal[] {
+    return input.map((proposal, index) => {
+      const stored: AiProposal = {
+        id: proposal.id,
+        ...owner,
+        op: proposal.op,
+        target_entry_id: proposal.target_entry_id,
+        payload: clone(proposal.payload),
+        preview: clone(proposal.preview),
+        reason: proposal.reason,
+        quote: proposal.quote,
+        position: index + 1,
+        status: 'pending',
+        result: null,
+      };
+      proposals.set(stored.id, stored);
+      return stored;
+    });
   }
 
   /** Read through the same schema as the database rows. */
@@ -656,9 +876,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         if (capture.status !== 'proposed') throw new RepoError('capture_filed');
         const pending = proposalsOf(captureId)
           .filter((proposal) => proposal.status === 'pending')
-          .sort((a, b) => (OP_ORDER[a.op] ?? 9) - (OP_ORDER[b.op] ?? 9) || a.position - b.position);
+          .sort(byRank);
         for (const proposal of pending) {
-          if (accepted.includes(proposal.id)) applyProposal(proposal, capture, edits[proposal.id]);
+          if (accepted.includes(proposal.id)) applyProposal(proposal, edits[proposal.id]);
           else proposal.status = 'rejected';
         }
         Object.assign(capture, { status: 'done', updated_at: now() });
@@ -708,29 +928,183 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           space_ids: new Set([session.space_id]),
         };
         entries.set(entry.id, entry);
-        filed.forEach((proposal, index) => {
-          proposals.set(proposal.id, {
-            id: proposal.id,
-            capture_id: captureId,
-            op: proposal.op,
-            target_entry_id: proposal.target_entry_id,
-            payload: clone(proposal.payload),
-            preview: clone(proposal.preview),
-            reason: proposal.reason,
-            quote: proposal.quote,
-            position: index + 1,
-            status: 'pending',
-            result: null,
-          });
-        });
-        Object.assign(capture, {
-          status: filed.length > 0 ? 'proposed' : 'done',
-          mode: 'ai',
-          session_entry_id: entry.id,
-          updated_at: at,
-        });
+        const stored = storeProposals(filed, { capture_id: captureId, subject_entry_id: null });
+        // The session exists before the proposals are applied: links start from it.
+        Object.assign(capture, { mode: 'ai', session_entry_id: entry.id, updated_at: at });
+        // What the user lets the AI do alone is applied at once (spec 8.4); the rest waits.
+        const ids = stored.map((proposal) => proposal.id);
+        applyAutomatic(ids);
+        const pending = ids.some((id) => proposals.get(id)?.status === 'pending');
+        capture.status = pending ? 'proposed' : 'done';
         return entry.id;
       });
+    },
+
+    async storeEntryProposals({ entryId, kind, proposals: input }) {
+      await settle();
+      return transaction(() => {
+        const entry = entries.get(entryId);
+        if (!entry || entry.deleted_at !== null) throw new RepoError('not_found');
+        const allowed = input.every((proposal) => {
+          const payload = proposal.payload as Record<string, unknown>;
+          if (kind === 'rewrite') {
+            return proposal.op === 'rewrite_entry' && proposal.target_entry_id === entryId;
+          }
+          if (proposal.op === 'update_entry') {
+            return proposal.target_entry_id === entryId && payload.only_empty === true;
+          }
+          const from = isObject(payload.from) ? payload.from.entry_id : undefined;
+          return proposal.op === 'link' && from === entryId && payload.kind === 'related_to';
+        });
+        if (!allowed) throw new RepoError('invalid', 'unsupported operation');
+        for (const [id, proposal] of proposals) {
+          if (
+            proposal.subject_entry_id === entryId &&
+            proposal.status === 'pending' &&
+            (proposal.op === 'rewrite_entry') === (kind === 'rewrite')
+          ) {
+            proposals.delete(id);
+          }
+        }
+        const ids = storeProposals(input, { capture_id: null, subject_entry_id: entryId }).map(
+          (proposal) => proposal.id,
+        );
+        const applied = applyAutomatic(ids);
+        const pending = ids.filter((id) => proposals.get(id)?.status === 'pending').length;
+        return { ids, applied, pending };
+      });
+    },
+
+    logAiUse(feature, { ok = true, input = 100, output = 50 } = {}) {
+      usage.push({ feature, ok, input, output });
+    },
+
+    async getAiProfileNotes() {
+      await settle();
+      return profileNotes;
+    },
+
+    async saveAiProfileNotes(notes) {
+      await settle();
+      if (notes.length > 1000) throw new RepoError('invalid', 'too long');
+      profileNotes = notes;
+    },
+
+    async getAiSettings() {
+      await settle();
+      return clone(settings);
+    },
+
+    async saveAiSettings(patch) {
+      await settle();
+      settings = clone({ ...settings, ...patch });
+    },
+
+    async getAiUsageToday(): Promise<AiUsageToday> {
+      await settle();
+      const features = new Map<string, AiUsageToday['features'][number]>();
+      for (const use of usage) {
+        const line = features.get(use.feature) ?? {
+          feature: use.feature,
+          calls: 0,
+          failed: 0,
+          input_tokens: 0,
+          output_tokens: 0,
+        };
+        line.calls += 1;
+        if (!use.ok) line.failed += 1;
+        line.input_tokens += use.input;
+        line.output_tokens += use.output;
+        features.set(use.feature, line);
+      }
+      return {
+        since: '2026-12-13T08:00:00+00:00',
+        resets_at: '2026-12-14T08:00:00+00:00',
+        features: [...features.values()].sort(
+          (a, b) => b.calls - a.calls || a.feature.localeCompare(b.feature),
+        ),
+      };
+    },
+
+    async listProposalsById(ids) {
+      await settle();
+      return clone(
+        [...proposals.values()]
+          .filter((proposal) => ids.includes(proposal.id))
+          .sort((a, b) => a.position - b.position),
+      );
+    },
+
+    async listEntryProposals(entryId) {
+      await settle();
+      return clone(
+        [...proposals.values()]
+          .filter(
+            (proposal) => proposal.subject_entry_id === entryId && proposal.status === 'pending',
+          )
+          .sort((a, b) => a.position - b.position),
+      );
+    },
+
+    async decideEntryProposals(ids, accepted, edits) {
+      await settle();
+      transaction(() => {
+        const chosen = [...new Set(ids)].map((id) => proposals.get(id));
+        if (
+          chosen.some((proposal) => proposal?.capture_id !== null || proposal.status !== 'pending')
+        ) {
+          throw new RepoError('proposal_decided');
+        }
+        for (const proposal of (chosen as AiProposal[]).sort(byRank)) {
+          if (accepted.includes(proposal.id)) applyProposal(proposal, edits[proposal.id]);
+          else proposal.status = 'rejected';
+        }
+      });
+    },
+
+    async undoEntryProposals(ids) {
+      await settle();
+      transaction(() => {
+        const chosen = [...proposals.values()].filter(
+          (proposal) => ids.includes(proposal.id) && proposal.capture_id === null,
+        );
+        revertAll(chosen);
+        for (const proposal of chosen) {
+          if (proposal.status === 'rejected') Object.assign(proposal, { status: 'pending' });
+        }
+      });
+    },
+
+    async listEntryLinks(entryId): Promise<EntryLink[]> {
+      await settle();
+      const links: EntryLink[] = [];
+      for (const relation of relations.values()) {
+        const outgoing = relation.from_id === entryId;
+        if (!outgoing && relation.to_id !== entryId) continue;
+        const other = entries.get(outgoing ? relation.to_id : relation.from_id);
+        if (!other || other.deleted_at !== null) continue;
+        links.push({
+          relation_id: relation.id,
+          kind: relation.kind,
+          outgoing,
+          entry_id: other.id,
+          title: other.title,
+          type_id: other.type_id,
+          fields: clone(other.fields),
+          excerpt: other.content_text.slice(0, 600),
+          created_at: relation.created_at,
+        });
+      }
+      return links.sort(
+        (a, b) =>
+          a.created_at.localeCompare(b.created_at) || a.relation_id.localeCompare(b.relation_id),
+      );
+    },
+
+    async removeLink(relationId) {
+      await settle();
+      found(relations.get(relationId));
+      relations.delete(relationId);
     },
   };
 }

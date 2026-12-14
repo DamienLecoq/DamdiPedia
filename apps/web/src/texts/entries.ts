@@ -77,3 +77,52 @@ export const editorText = {
   deleteColumn: 'Supprimer la colonne',
   deleteTable: 'Supprimer le tableau',
 } as const;
+
+/** The AI on an entry (spec 6.5): Étoffer, rewriting, and the links. */
+export const entryAiText = {
+  enrich: 'Étoffer',
+  enrichPill: '✨ Étoffer',
+  enrichPillHint: 'Compléter cette fiche avec tes notes et tes séances',
+  rewrite: 'Réécrire proprement',
+  panel: 'Proposition de l’IA',
+  enrichTitle: '✨ Étoffer la fiche',
+  rewriteTitle: '✨ Réécrire proprement',
+  enrichWorking: 'L’IA relit ta fiche, tes séances et tes autres fiches pour la compléter…',
+  rewriteWorking: 'L’IA remet ton texte au propre…',
+  failed: 'L’IA n’a pas abouti.',
+  retry: 'Réessayer',
+  close: 'Fermer',
+
+  enrichIntro: 'Tiré de ta fiche et de tes séances. Décoche ce que tu ne veux pas.',
+  fieldLine: (label: string, value: string) => `${label} : ${value}`,
+  linkLine: (title: string) => `Relier à « ${title} »`,
+  quote: (quote: string) => `Tu as écrit : « ${quote} »`,
+  validateAll: 'Tout valider',
+  validateSome: (count: number) => `Valider (${count})`,
+  ignoreAll: 'Tout ignorer',
+  ignore: 'Ignorer',
+  validating: 'Validation…',
+  alreadyDone: 'Déjà fait selon tes réglages :',
+  alreadyDoneParts: (parts: readonly string[]) => `${parts.join(', ')}.`,
+  nothing:
+    'Rien à ajouter : l’IA n’a rien trouvé dans ta fiche ni dans tes séances qui manque ici.',
+
+  rewriteIntro:
+    'Voici ton texte remis au propre. Si tu le prends, ton texte actuel reste sous « Texte d’origine ».',
+  replace: 'Remplacer le contenu',
+  replacing: 'Remplacement…',
+  keepMine: 'Garder le mien',
+  alreadyClean: 'Ton texte est déjà propre : rien à changer.',
+
+  filled: (count: number) => (count === 1 ? '1 champ rempli' : `${count} champs remplis`),
+  linked: (count: number) => (count === 1 ? '1 lien ajouté' : `${count} liens ajoutés`),
+  enrichDone: (parts: readonly string[]) => `Fiche étoffée : ${parts.join(', ')}.`,
+  rewriteDone: 'Contenu réécrit. Ton texte d’avant est sous « Texte d’origine ».',
+  undo: 'Annuler',
+  undoing: 'Annulation…',
+
+  links: (count: number) => `Liens (${count})`,
+  session: (day: string) => `Séance du ${day}`,
+  sessionUndated: 'Séance',
+  removeLink: (title: string) => `Retirer le lien avec « ${title} »`,
+} as const;

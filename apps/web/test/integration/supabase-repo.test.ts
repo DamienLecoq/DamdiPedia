@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { Database, Json } from '@damdipedia/shared';
+import { entryAiResponseSchema, type Database, type Json } from '@damdipedia/shared';
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createSupabaseRepo } from '../../src/data/supabase-repo';
@@ -44,6 +44,15 @@ async function newAccount(): Promise<TestAccount> {
       });
       if (filed.error) throw new Error(filed.error.message);
       return filed.data;
+    },
+    storeEntryProposals: async ({ entryId, kind, proposals }) => {
+      const stored = await client.rpc('store_entry_proposals', {
+        p_entry_id: entryId,
+        p_kind: kind,
+        p_proposals: proposals as unknown as Json,
+      });
+      if (stored.error) throw new Error(stored.error.message);
+      return entryAiResponseSchema.parse(stored.data);
     },
     cleanup: async () => {
       const deleted = await admin.auth.admin.deleteUser(userId);

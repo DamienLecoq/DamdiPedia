@@ -7,6 +7,8 @@ export const API_ROUTES = {
   librarianFile: '/librarian/file',
   setupQuestions: '/space-setup/questions',
   setupProposal: '/space-setup/proposal',
+  enrichEntry: '/entry/enrich',
+  rewriteEntry: '/entry/rewrite',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -23,6 +25,7 @@ export const API_ERROR_CODES = [
   'needs_a_space',
   'capture_filed',
   'capture_changed',
+  'not_rewritable',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

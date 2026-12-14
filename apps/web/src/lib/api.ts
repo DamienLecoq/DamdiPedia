@@ -2,10 +2,13 @@ import {
   aiTestResponseSchema,
   API_ROUTES,
   apiErrorBodySchema,
+  entryAiResponseSchema,
   librarianFileResponseSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
   type AiTestResponse,
+  type EntryAiRequest,
+  type EntryAiResponse,
   type LibrarianFileRequest,
   type LibrarianFileResponse,
   type SetupProposal,
@@ -39,6 +42,13 @@ export interface ApiClient {
   setupQuestions(request: SetupQuestionsRequest): Promise<SetupQuestionsResponse>;
   /** Guided space creation: the types proposed from the answers. Nothing is created. */
   setupProposal(request: SetupProposalRequest): Promise<SetupProposal>;
+  /**
+   * Étoffer (spec 6.5): the AI proposes values for the empty fields and links, from the base only.
+   * What the settings let it do alone is applied at once; the rest waits for the review.
+   */
+  enrichEntry(entryId: string): Promise<EntryAiResponse>;
+  /** Rewrites the content of an entry cleanly (spec 6.5), the original kept beside it. */
+  rewriteEntry(entryId: string): Promise<EntryAiResponse>;
 }
 
 /** Calls the `api` Worker with the user's Supabase access token. */
@@ -91,6 +101,16 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async setupProposal(request) {
       return setupProposalSchema.parse(await post(API_ROUTES.setupProposal, request));
+    },
+
+    async enrichEntry(entryId) {
+      const request: EntryAiRequest = { entry_id: entryId, now: localMoment() };
+      return entryAiResponseSchema.parse(await post(API_ROUTES.enrichEntry, request));
+    },
+
+    async rewriteEntry(entryId) {
+      const request: EntryAiRequest = { entry_id: entryId, now: localMoment() };
+      return entryAiResponseSchema.parse(await post(API_ROUTES.rewriteEntry, request));
     },
   };
 }

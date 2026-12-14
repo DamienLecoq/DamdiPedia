@@ -27,9 +27,11 @@ import { captureText, librarianErrors, librarianText } from '@/texts/capture';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import {
+  fieldDetail,
   formatFieldValue,
   lineDetail,
   linkedCreation,
+  proposedField,
   proposedTitle,
   proposedValues,
   reviewLines,
@@ -183,6 +185,53 @@ function Why({ proposal }: { proposal: AiProposal }) {
   );
 }
 
+/** What the AI did: the entries created and changed, the fields added, the links. */
+function AppliedList({ applied }: { applied: readonly AiProposal[] }) {
+  const linked = applied.filter((proposal) => proposal.op === 'link').length;
+  return (
+    <ul className="flex flex-col gap-1">
+      {applied.map((proposal) => {
+        if (proposal.op === 'create_entry') {
+          const entryId = createdEntryId(proposal);
+          const title = proposedTitle(proposal, undefined) || common.untitled;
+          return (
+            <li key={proposal.id}>
+              {librarianText.created}{' '}
+              {entryId ? (
+                <Link to={`/fiches/${entryId}`} className={linkClass}>
+                  {title}
+                </Link>
+              ) : (
+                title
+              )}
+            </li>
+          );
+        }
+        if (proposal.op === 'update_entry') {
+          return (
+            <li key={proposal.id}>
+              {librarianText.changed}{' '}
+              <Link to={`/fiches/${proposal.target_entry_id ?? ''}`} className={linkClass}>
+                {proposal.preview.title || common.untitled}
+              </Link>
+            </li>
+          );
+        }
+        const field = proposedField(proposal);
+        if (field) {
+          return (
+            <li key={proposal.id}>
+              {librarianText.fieldAdded(field.label, proposal.preview.type_name ?? '')}
+            </li>
+          );
+        }
+        return null;
+      })}
+      {linked > 0 && <li>{librarianText.linked(linked)}</li>}
+    </ul>
+  );
+}
+
 export function ReviewStep({
   heading,
   idPrefix,
@@ -219,6 +268,8 @@ export function ReviewStep({
   }
 
   const all = proposals.data;
+  // Applied at filing, as the settings allow (spec 8.4).
+  const automatic = all.filter((proposal) => proposal.status === 'applied');
   const byId = new Map(all.map((proposal) => [proposal.id, proposal]));
   const lines = reviewLines(all);
   const linkLine = lines.find((line) => line.kind === 'links');
@@ -316,6 +367,22 @@ export function ReviewStep({
     }
 
     const { proposal } = line;
+    if (line.kind === 'field') {
+      const field = proposedField(proposal);
+      return (
+        <LineItem
+          key={line.key}
+          {...shared}
+          label={librarianText.addField(
+            field?.label ?? common.untitled,
+            proposal.preview.type_name ?? '',
+          )}
+          detail={field ? fieldDetail(field) : undefined}
+        >
+          <Why proposal={proposal} />
+        </LineItem>
+      );
+    }
     const edit = edits[proposal.id];
     const values = proposedValues(proposal, edit);
     const fields = proposal.preview.fields.map((def) => (
@@ -381,6 +448,12 @@ export function ReviewStep({
         <p>{librarianText.session(place.space?.name ?? librarianText.someSpace, place.duration)}</p>
       </div>
       {visible.length > 0 && <ul className="flex flex-col gap-3">{visible.map(lineItem)}</ul>}
+      {automatic.length > 0 && (
+        <div className="flex flex-col gap-1 text-sidebar-foreground">
+          <p className="text-muted-foreground">{librarianText.alreadyDone}</p>
+          <AppliedList applied={automatic} />
+        </div>
+      )}
       {decide.isError && <Problem>{describeError(decide.error)}</Problem>}
       {unfile.isError && <Problem>{describeError(unfile.error)}</Problem>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -420,9 +493,6 @@ export function AiDoneStep({
   const unfile = useUnfileCapture();
   const all = proposals.data ?? [];
   const applied = all.filter((proposal) => proposal.status === 'applied');
-  const created = applied.filter((proposal) => proposal.op === 'create_entry');
-  const changed = applied.filter((proposal) => proposal.op === 'update_entry');
-  const linked = applied.filter((proposal) => proposal.op === 'link').length;
   const busy = undo.isPending || unfile.isPending;
 
   async function cancel() {
@@ -456,35 +526,7 @@ export function AiDoneStep({
             )}
             {librarianText.doneAfter}
           </p>
-          {applied.length > 0 && (
-            <ul className="flex flex-col gap-1">
-              {created.map((proposal) => {
-                const entryId = createdEntryId(proposal);
-                const title = proposedTitle(proposal, undefined) || common.untitled;
-                return (
-                  <li key={proposal.id}>
-                    {librarianText.created}{' '}
-                    {entryId ? (
-                      <Link to={`/fiches/${entryId}`} className={linkClass}>
-                        {title}
-                      </Link>
-                    ) : (
-                      title
-                    )}
-                  </li>
-                );
-              })}
-              {changed.map((proposal) => (
-                <li key={proposal.id}>
-                  {librarianText.changed}{' '}
-                  <Link to={`/fiches/${proposal.target_entry_id ?? ''}`} className={linkClass}>
-                    {proposal.preview.title || common.untitled}
-                  </Link>
-                </li>
-              ))}
-              {linked > 0 && <li>{librarianText.linked(linked)}</li>}
-            </ul>
-          )}
+          {applied.length > 0 && <AppliedList applied={applied} />}
         </div>
       </div>
       {proposals.isError && (

@@ -1,6 +1,9 @@
 import {
   docToText,
+  fieldDefSchema,
   fieldValueFromText,
+  keyFromLabel,
+  MAX_NEW_FIELDS,
   normalizeWords,
   readFieldValue,
   textToDoc,
@@ -12,7 +15,13 @@ import {
   type ProposalRef,
   type SessionInput,
 } from '@damdipedia/shared';
-import { fillableFields, localDate, type LibrarianContext, type PromptRefs } from './context';
+import {
+  fillableFields,
+  localDate,
+  NEW_FIELD_KINDS,
+  type LibrarianContext,
+  type PromptRefs,
+} from './context';
 import type { ContextEntry, ContextType } from './store';
 
 /**
@@ -35,6 +44,8 @@ export interface CheckInput {
    * already exist without having been in the context.
    */
   moreEntries?: ContextEntry[];
+  /** Fields the user refused to add before: they are not proposed again. */
+  refusedFields?: Array<{ type_id: string; label: string }>;
   newId: () => string;
 }
 
@@ -75,7 +86,7 @@ function quoteKey(text: string): string {
 }
 
 /** The quote, if the capture really says it: the AI cannot make up the words it cites. */
-function checkedQuote(quote: string, rawText: string): string | null {
+export function checkedQuote(quote: string, rawText: string): string | null {
   const trimmed = quote.trim().replace(/^["«“\s]+|["»”\s]+$/g, '');
   const key = quoteKey(trimmed);
   if (key === '' || !quoteKey(rawText).includes(key)) return null;
@@ -126,6 +137,7 @@ export function checkAnswer({
   context,
   refs,
   moreEntries = [],
+  refusedFields = [],
   newId,
 }: CheckInput): CheckedFiling {
   const typesById = new Map(context.types.map((type) => [type.id, type]));
@@ -331,5 +343,97 @@ export function checkAnswer({
     }
   }
 
-  return { session, proposals: [...proposals, ...links] };
+  const newFields = checkNewFields(answer.new_fields, {
+    types: context.types,
+    refs,
+    rawText: context.rawText,
+    refused: refusedFields,
+    newId,
+  });
+  return { session, proposals: [...proposals, ...newFields, ...links] };
+}
+
+const MAX_OPTIONS = 12;
+
+/**
+ * Fields the Librarian proposes to add to a type (spec 6.2, point 5): a known kind, a label no
+ * field of the type has, never one the user refused, and only if the capture gives the
+ * information. Always to validate.
+ */
+function checkNewFields(
+  written: LibrarianAnswer['new_fields'],
+  input: {
+    types: ContextType[];
+    refs: PromptRefs;
+    rawText: string;
+    refused: Array<{ type_id: string; label: string }>;
+    newId: () => string;
+  },
+): ProposalInput[] {
+  const proposals: ProposalInput[] = [];
+  const kinds: ReadonlySet<string> = new Set(NEW_FIELD_KINDS);
+  for (const field of written) {
+    if (proposals.length >= MAX_NEW_FIELDS) break;
+    const typeId = input.refs.types.get(field.type.trim());
+    const type = input.types.find((candidate) => candidate.id === typeId);
+    const label = shortText(field.label, 40);
+    const quote = checkedQuote(field.quote, input.rawText);
+    if (!type || label === '' || !kinds.has(field.kind) || quote === null) continue;
+    const wanted = normalizeWords(label);
+    const taken =
+      type.fields.some((def) => normalizeWords(def.label) === wanted) ||
+      input.refused.some(
+        (refused) => refused.type_id === type.id && normalizeWords(refused.label) === wanted,
+      ) ||
+      proposals.some(
+        (proposal) =>
+          proposal.op === 'add_field' &&
+          proposal.payload.type_id === type.id &&
+          normalizeWords(proposal.payload.field.label) === wanted,
+      );
+    if (taken) continue;
+
+    const options = [
+      ...new Set(field.options.map((option) => shortText(option, 40)).filter(Boolean)),
+    ].slice(0, MAX_OPTIONS);
+    const withOptions = field.kind === 'select' || field.kind === 'status';
+    if (withOptions && options.length < 2) continue;
+    const unit = field.kind === 'number' ? shortText(field.unit, 20) : '';
+    const optionKeys: string[] = [];
+    const parsed = fieldDefSchema.safeParse({
+      key: keyFromLabel(
+        label,
+        type.fields.map((def) => def.key),
+      ),
+      label,
+      kind: field.kind,
+      ...(withOptions
+        ? {
+            options: options.map((option) => {
+              const value = keyFromLabel(option, optionKeys, 'choix');
+              optionKeys.push(value);
+              return { value, label: option };
+            }),
+          }
+        : {}),
+      ...(unit ? { unit } : {}),
+    });
+    if (!parsed.success) continue;
+    proposals.push({
+      id: input.newId(),
+      op: 'add_field',
+      target_entry_id: null,
+      payload: { type_id: type.id, field: parsed.data },
+      preview: {
+        title: type.name,
+        type_name: type.name,
+        fields: [parsed.data],
+        before: {},
+        note: null,
+      },
+      reason: shortText(field.reason, 300),
+      quote,
+    });
+  }
+  return proposals;
 }

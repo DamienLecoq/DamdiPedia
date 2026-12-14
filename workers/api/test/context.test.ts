@@ -10,6 +10,7 @@ function context(overrides: Partial<LibrarianContext> = {}): LibrarianContext {
     types: TYPES,
     entries: [WONDERWALL, KANA],
     spaceHint: null,
+    profile: '',
     ...overrides,
   };
 }
@@ -92,6 +93,28 @@ describe('buildLibrarianPrompt', () => {
     const other = buildLibrarianPrompt(context({ spaces: [SPACES[0]!] })).schema;
     expect(other).toMatchObject({
       properties: { session: { properties: { space: { enum: ['s1'] } } } },
+    });
+  });
+});
+
+describe('the AI profile and new fields', () => {
+  it('puts the profile first, as data', () => {
+    const { prompt } = buildLibrarianPrompt(context({ profile: 'Guitare depuis deux ans.' }));
+    expect(prompt.startsWith('Ce que la personne dit d')).toBe(true);
+    expect(prompt).toContain('<<<\nGuitare depuis deux ans.\n>>>');
+    expect(buildLibrarianPrompt(context()).prompt).not.toContain('Ce que la personne dit');
+  });
+
+  it('restricts the kinds of new fields to those the app knows', () => {
+    const { schema } = buildLibrarianPrompt(context());
+    expect(schema).toMatchObject({
+      properties: {
+        new_fields: {
+          items: {
+            properties: { kind: { enum: expect.arrayContaining(['number', 'status']) as unknown } },
+          },
+        },
+      },
     });
   });
 });
