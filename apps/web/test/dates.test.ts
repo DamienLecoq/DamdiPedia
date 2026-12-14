@@ -4,10 +4,12 @@ import {
   formatCalendarDay,
   formatDay,
   formatLongDay,
+  formatOnDay,
   formatToday,
   localDay,
   localMoment,
 } from '@/lib/dates';
+import { trashDaysLeft } from '@/data/repo';
 
 const now = new Date(2026, 11, 13, 18, 30);
 
@@ -41,5 +43,23 @@ describe('dates', () => {
   it('writes a day of the calendar in full', () => {
     expect(formatCalendarDay('2026-12-01')).toBe('1er décembre 2026');
     expect(formatCalendarDay('2026-12-13')).toBe('13 décembre 2026');
+  });
+});
+
+describe('formatOnDay', () => {
+  const noon = new Date(2026, 11, 14, 12, 0);
+  it('puts "le" before a date, not before today or yesterday', () => {
+    expect(formatOnDay(new Date(2026, 11, 14, 9, 0).toISOString(), noon)).toBe('aujourd’hui');
+    expect(formatOnDay(new Date(2026, 11, 13, 9, 0).toISOString(), noon)).toBe('hier');
+    expect(formatOnDay(new Date(2027, 0, 13, 9, 0).toISOString(), noon)).toBe('le 13 janv. 2027');
+  });
+});
+
+describe('trashDaysLeft', () => {
+  it('counts the whole days left before the purge', () => {
+    const deleted = '2026-12-14T10:00:00Z';
+    expect(trashDaysLeft(deleted, new Date('2026-12-14T11:00:00Z'))).toBe(30);
+    expect(trashDaysLeft(deleted, new Date('2026-12-15T10:00:00Z'))).toBe(29);
+    expect(trashDaysLeft(deleted, new Date('2027-01-13T10:00:00Z'))).toBe(0);
   });
 });

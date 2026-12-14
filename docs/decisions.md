@@ -304,3 +304,27 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **La recherche reste dans l’adresse** (`/chercher?q=…&espace=…&type=…`) : en revenant d’une fiche, les résultats sont là. Filtres par espace et par type (les séances comprises). 50 résultats au plus.
 - **Sur téléphone**, pas de Ctrl+K : « Chercher » est dans le menu.
 
+## 2026-12-14 — Étape 1, lot 6 : historique des versions et corbeille
+
+### Quand une version est gardée
+
+- **Pas à chaque enregistrement** : l’app enregistre une fiche à peu près chaque seconde pendant la frappe, l’historique en serait noyé. La spec (12) dit « chaque modification » : on garde plutôt l’état d’avant chaque séance de modification.
+- **Une version garde l’état qu’avait la fiche avant un changement** (déclencheur `keep_entry_version`, acteur `user`, raison `edit`) :
+  - fait après une pause d’au moins 10 minutes ;
+  - fait juste après un changement de l’IA, une restauration ou une annulation : ce qu’ils ont écrit est gardé aussi.
+- **L’IA, une restauration et une annulation gardent leur propre version** (avec leur acteur et leur raison) dans la même transaction que leur changement : le déclencheur n’en ajoute pas.
+- **Une modification par le Worker (rôle de service) reste au compte de la personne** : la version prend le propriétaire de la fiche, pas `auth.uid()`.
+- Mettre à la corbeille ou en sortir ne garde pas de version.
+
+### L’historique d’une fiche
+
+- **« Historique des versions » dans le menu « Plus »** : les états gardés, du plus récent au plus ancien (100 au plus), avec leur date et ce qui a suivi (« Avant tes modifications », « Avant « Étoffer » »…).
+- **Une version s’ouvre sur ce qu’elle contenait** : titre, champs, texte. « Restaurer cette version » la remet en un clic (`restore_entry_version`). L’état d’avant reste dans l’historique : une restauration s’annule en restaurant celui-là. Pas de confirmation, donc.
+- **Le texte s’affiche en clair, sans mise en forme**, et sans comparaison avec l’état actuel : à revoir si l’usage le demande.
+
+### La corbeille
+
+- **Un lien « Corbeille » dans la barre latérale**, sous « Chercher ». Elle liste fiches et séances, les dernières mises d’abord, avec le nombre de jours restants. « Restaurer » les remet telles quelles ; la poubelle les supprime définitivement après confirmation, avec leur historique et leurs liens.
+- **Une fiche à la corbeille reste lisible par son adresse** et se restaure de là (« Restaurer la fiche »).
+- **Purge après 30 jours chaque nuit** (pg_cron, 3 h 17 UTC, `private.purge_trash`), pour tous les comptes. Une séance supprimée laisse son récit d’origine (la capture garde son texte, sans lien vers la séance).
+

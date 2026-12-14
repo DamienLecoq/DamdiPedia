@@ -209,7 +209,11 @@ describe('entries', () => {
     expect((await repo.getEntry(id))?.deleted_at).not.toBeNull();
 
     await router.navigate(`/fiches/${id}`);
-    expect(await screen.findByText('Cette fiche est dans la corbeille.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /^Cette fiche est dans la corbeille\. Mise à la corbeille .*, elle sera supprimée définitivement le /,
+      ),
+    ).toBeTruthy();
   });
 
   it('says when a save fails, and saves again', async () => {

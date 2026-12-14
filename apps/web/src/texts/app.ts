@@ -8,6 +8,7 @@ export const navText = {
   newSpace: 'Nouvel espace',
   search: 'Chercher',
   searchShortcut: 'Ctrl K',
+  trash: 'Corbeille',
   settings: 'Réglages',
 } as const;
 
@@ -41,6 +42,30 @@ export const searchText = {
     `Rien trouvé pour « ${query} » avec ces filtres. Essaie « Tous les espaces » et « Tous les types ».`,
   capped: (count: number) =>
     `Les ${count} meilleurs résultats sont affichés : ajoute un mot pour préciser.`,
+} as const;
+
+export const trashText = {
+  title: 'Corbeille',
+  intro:
+    'Les fiches et les séances mises à la corbeille. Chacune y reste 30 jours, puis elle est supprimée définitivement, avec son historique.',
+  empty: 'La corbeille est vide.',
+  list: 'Dans la corbeille',
+  since: (day: string) => `Mise à la corbeille ${day}`,
+  left: (days: number) =>
+    days <= 0
+      ? 'supprimée cette nuit'
+      : days === 1
+        ? 'supprimée dans 1 jour'
+        : `supprimée dans ${days} jours`,
+  restore: 'Restaurer',
+  restoreNamed: (title: string) => `Restaurer « ${title} »`,
+  restored: (title: string) => `« ${title} » est de retour.`,
+  open: 'Ouvrir',
+  delete: (title: string) => `Supprimer définitivement « ${title} »`,
+  deleteTitle: 'Supprimer définitivement ?',
+  deleteBody: (title: string) =>
+    `« ${title} » sera effacée avec son historique et ses liens. Ce ne pourra pas être annulé.`,
+  deleteConfirm: 'Supprimer définitivement',
 } as const;
 
 export const paletteText = {

@@ -44,7 +44,22 @@ export const queryKeys = {
   search: (query: string, options: SearchOptions) =>
     ['search', query, options.spaceId ?? '', options.typeId ?? '', options.limit ?? 0] as const,
   entryTitles: (ids: readonly string[]) => ['entry-titles', ...ids] as const,
+  trash: ['trash'] as const,
+  versions: (entryId: string) => ['versions', entryId] as const,
 };
+
+/** An entry came back, went for good or changed back: every list that shows entries follows. */
+function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.trash }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+  ]);
+}
 
 export function useSpaces() {
   const { repo } = useServices();
@@ -205,7 +220,64 @@ export function useTrashEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allSearch });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trash });
     },
+  });
+}
+
+export function useTrash() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.trash, queryFn: () => repo.listTrash(), staleTime: 0 });
+}
+
+export function useRestoreEntry() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => repo.restoreEntry(id),
+    onSuccess: (_result, id) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.entry(id) }),
+        refreshEntryLists(queryClient),
+      ]),
+  });
+}
+
+export function useDeleteEntryForever() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => repo.deleteEntryForever(id),
+    onSuccess: (_result, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.entry(id) });
+      queryClient.removeQueries({ queryKey: queryKeys.versions(id) });
+      return refreshEntryLists(queryClient);
+    },
+  });
+}
+
+/** The history of an entry, read afresh each time it is opened. */
+export function useVersions(entryId: string, enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.versions(entryId),
+    queryFn: () => repo.listVersions(entryId),
+    enabled,
+    staleTime: 0,
+  });
+}
+
+export function useRestoreVersion(entryId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (versionId: string) => repo.restoreVersion(versionId),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.versions(entryId) }),
+        refreshEntryLists(queryClient),
+      ]),
   });
 }
 

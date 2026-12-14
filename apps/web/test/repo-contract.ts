@@ -1159,6 +1159,84 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await ids('evenement')).toEqual([wonderwall]);
   });
 
+  it('keeps the states an entry had, and puts one back', async () => {
+    const {
+      ids: [blueprints, events],
+    } = await notions('Blueprints', 'Événements');
+    const [entry, other] = [defined(blueprints), defined(events)];
+    const reasons = async () =>
+      (await repo.listVersions(entry)).map(
+        (version) => `${version.actor}:${version.reason}:${version.snapshot.content_text}`,
+      );
+
+    // Typed right after it was made: one editing session, nothing kept yet.
+    await repo.updateEntry(entry, { content: textToDoc('des noeuds'), content_text: 'des noeuds' });
+    expect(await repo.listVersions(entry)).toEqual([]);
+
+    // The AI rewrites it: what it held before is kept.
+    const proposals = await storeEntryProposals({
+      entryId: entry,
+      kind: 'rewrite',
+      proposals: [
+        {
+          id: crypto.randomUUID(),
+          op: 'rewrite_entry',
+          target_entry_id: entry,
+          payload: {
+            content: textToDoc('Des nœuds reliés.'),
+            content_text: 'Des nœuds reliés.',
+            before_text: 'des noeuds',
+          },
+          preview: { title: 'Blueprints', type_name: 'Notion', fields: [], before: {}, note: null },
+          reason: '',
+          quote: null,
+        },
+      ],
+    });
+    await repo.decideEntryProposals(proposals.ids, proposals.ids, {});
+    expect(await reasons()).toEqual(['ai_app:rewrite:des noeuds']);
+
+    // Changed by hand right after: what the AI wrote is kept too, once.
+    await repo.updateEntry(entry, { title: 'Blueprints UE5' });
+    await repo.updateEntry(entry, { title: 'Blueprints (UE5)' });
+    expect(await reasons()).toEqual(['user:edit:Des nœuds reliés.', 'ai_app:rewrite:des noeuds']);
+
+    // Back to the state before the AI; the state it had joins the history.
+    const before = (await repo.listVersions(entry))[1];
+    await repo.restoreVersion(defined(before).id);
+    expect(await repo.getEntry(entry)).toMatchObject({
+      title: 'Blueprints',
+      content_text: 'des noeuds',
+      raw_text: null,
+    });
+    const [restored] = await repo.listVersions(entry);
+    expect(restored).toMatchObject({
+      actor: 'user',
+      reason: 'restore',
+      snapshot: { title: 'Blueprints (UE5)', content_text: 'Des nœuds reliés.' },
+    });
+    expect(await codeOf(repo.restoreVersion(MISSING))).toBe('not_found');
+
+    // In the trash, an entry is not changed: it is taken out first.
+    await repo.linkEntries(entry, other, 'related_to');
+    await repo.trashEntry(entry);
+    expect(await codeOf(repo.restoreVersion(defined(before).id))).toBe('not_found');
+    expect(await repo.listTrash()).toMatchObject([{ id: entry, title: 'Blueprints' }]);
+    await repo.restoreEntry(entry);
+    expect(await repo.listTrash()).toEqual([]);
+    expect(await repo.getEntry(entry)).toMatchObject({ deleted_at: null, title: 'Blueprints' });
+    expect(await codeOf(repo.restoreEntry(entry))).toBe('not_found');
+
+    // Deleted for good from the trash only, with its history and links.
+    expect(await codeOf(repo.deleteEntryForever(entry))).toBe('not_found');
+    await repo.trashEntry(entry);
+    await repo.deleteEntryForever(entry);
+    expect(await repo.getEntry(entry)).toBeNull();
+    expect(await repo.listVersions(entry)).toEqual([]);
+    expect(await repo.listEntryLinks(other)).toEqual([]);
+    expect(await repo.listTrash()).toEqual([]);
+  });
+
   it('keeps the links the Librarian made when the session text changes', async () => {
     const filed = await fileA1();
     await repo.decideProposals(filed.captureId, [filed.toWonderwall], {});

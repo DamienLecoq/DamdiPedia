@@ -19,9 +19,13 @@ export const entriesText = {
   trash: 'Mettre à la corbeille',
   trashConfirmTitle: 'Mettre cette fiche à la corbeille ?',
   trashConfirmBody:
-    'Elle quitte ses espaces. L’écran Corbeille, pour la restaurer, arrive avec une prochaine mise à jour.',
+    'Elle quitte ses espaces et reste 30 jours dans la corbeille, d’où tu peux la restaurer.',
   trashConfirm: 'Mettre à la corbeille',
   inTrash: 'Cette fiche est dans la corbeille.',
+  inTrashSince: (day: string, purge: string) =>
+    `Mise à la corbeille ${day}, elle sera supprimée définitivement ${purge}.`,
+  restore: 'Restaurer la fiche',
+  openTrash: 'Voir la corbeille',
   notFound: 'Cette fiche n’existe pas, ou plus.',
   fields: 'Champs',
   saving: 'Enregistrement…',
@@ -161,4 +165,29 @@ export const linksText = {
   results: 'Fiches trouvées',
   noResult: 'Aucune fiche ne correspond.',
   noEntries: 'Aucune autre fiche pour l’instant.',
+} as const;
+
+export const historyText = {
+  menu: 'Historique des versions',
+  title: 'Historique des versions',
+  intro:
+    'Les états que cette fiche a eus. Un état est gardé quand tu la modifies après une pause de 10 minutes, et avant chaque changement de l’IA.',
+  empty:
+    'Pas encore d’autre version. La première viendra à ta prochaine modification après une pause, ou au prochain changement de l’IA.',
+  list: 'Versions',
+  reasons: {
+    edit: 'Avant tes modifications',
+    librarian: 'Avant le rangement d’un récit par l’IA',
+    enrich: 'Avant « Étoffer »',
+    rewrite: 'Avant « Réécrire proprement »',
+    undo: 'Avant une annulation',
+    restore: 'Avant une restauration',
+  } as Record<string, string>,
+  other: 'Version',
+  viaClaude: ' (via Claude)',
+  preview: 'Ce que la fiche contenait',
+  noText: 'Pas de texte.',
+  restore: 'Restaurer cette version',
+  restoreNote: 'L’état actuel reste dans l’historique : tu pourras y revenir.',
+  back: 'Retour aux versions',
 } as const;

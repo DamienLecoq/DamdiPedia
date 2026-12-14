@@ -24,11 +24,13 @@ import {
   MARK_START,
   RepoError,
   sessionSummary,
+  VERSION_PAUSE_MS,
   type EntryDetail,
   type EntryLink,
   type EntrySummary,
   type Repo,
   type SearchResult,
+  type VersionActor,
   type SpaceInput,
   type TypeInput,
   type TypeSpace,
@@ -59,6 +61,8 @@ export interface MemoryRepo extends Repo {
   storeEntryProposals(input: EntryProposalsInput): Promise<EntryAiResponse>;
   /** A call to the AI, as the Worker logs it. */
   logAiUse(feature: string, use?: { ok?: boolean; input?: number; output?: number }): void;
+  /** Moves the clock on, as if the person had paused that long. */
+  passTime(ms: number): void;
 }
 
 interface StoredRelation {
@@ -73,7 +77,9 @@ interface StoredVersion {
   id: string;
   entry_id: string;
   snapshot: Pick<StoredEntry, 'title' | 'fields' | 'content' | 'content_text' | 'raw_text'>;
+  actor: VersionActor;
   reason: string;
+  created_at: string;
 }
 
 /**
@@ -140,6 +146,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let proposals = new Map<string, AiProposal>();
   let versions = new Map<string, StoredVersion>();
   let relations = new Map<string, StoredRelation>();
+  // Entries whose last change kept a version (the AI, a restore, an undo).
+  let lastChangeKept = new Set<string>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
   let profileNotes = '';
   let settings: AiSettings = {
@@ -242,11 +250,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       proposals,
       versions,
       relations,
+      lastChangeKept,
     });
     try {
       return work();
     } catch (error) {
-      ({ types, typeSpaces, entries, captures, proposals, versions, relations } = saved);
+      ({ types, typeSpaces, entries, captures, proposals, versions, relations, lastChangeKept } =
+        saved);
       throw error;
     }
   }
@@ -254,11 +264,20 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   /** Deleting an entry removes its links and the proposals about it, as the foreign keys do. */
   function deleteEntry(id: string): void {
     entries.delete(id);
+    lastChangeKept.delete(id);
+    for (const [key, version] of versions) {
+      if (version.entry_id === id) versions.delete(key);
+    }
+    for (const capture of captures.values()) {
+      if (capture.session_entry_id === id) capture.session_entry_id = null;
+    }
     for (const [key, relation] of relations) {
       if (relation.from_id === id || relation.to_id === id) relations.delete(key);
     }
     for (const [key, proposal] of proposals) {
-      if (proposal.subject_entry_id === id) proposals.delete(key);
+      if (proposal.subject_entry_id === id || proposal.target_entry_id === id) {
+        proposals.delete(key);
+      }
     }
   }
 
@@ -312,10 +331,33 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     });
   }
 
-  function keepVersion(entry: StoredEntry, reason: string): string {
+  /** Keeps the state of an entry before a change by the AI, a restore or an undo. */
+  function keepVersion(entry: StoredEntry, reason: string, actor: VersionActor = 'user'): string {
     const id = crypto.randomUUID();
-    versions.set(id, { id, entry_id: entry.id, snapshot: snapshot(entry), reason });
+    versions.set(id, {
+      id,
+      entry_id: entry.id,
+      snapshot: snapshot(entry),
+      actor,
+      reason,
+      created_at: now(),
+    });
+    if (reason !== 'edit') lastChangeKept.add(entry.id);
     return id;
+  }
+
+  /**
+   * A change by hand, as the database's trigger sees it: the state before is kept after a pause,
+   * or when the change before was the AI's, a restore or an undo.
+   */
+  function noteEdit(entry: StoredEntry, patch: Partial<StoredEntry>): void {
+    const changed = (['title', 'fields', 'content', 'raw_text'] as const).some(
+      (key) => key in patch && !sameValue(patch[key], entry[key]),
+    );
+    if (!changed) return;
+    const paused = clock - Date.parse(entry.updated_at) >= VERSION_PAUSE_MS;
+    if (paused || lastChangeKept.has(entry.id)) keepVersion(entry, 'edit');
+    lastChangeKept.delete(entry.id);
   }
 
   function resolveRef(ref: unknown, capture: Capture | null): string | null {
@@ -392,6 +434,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         const versionId = keepVersion(
           entry,
           rewrite ? 'rewrite' : proposal.capture_id === null ? 'enrich' : 'librarian',
+          'ai_app',
         );
         let result: Record<string, unknown> = { version_id: versionId };
         if (rewrite) {
@@ -790,6 +833,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async updateEntry(id, patch) {
       await settle();
       const entry = found(entries.get(id));
+      noteEdit(entry, patch);
       changeEntry(entry, { ...clone(patch), updated_at: now() });
     },
 
@@ -805,6 +849,52 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const entry = found(entries.get(id));
       entry.deleted_at = now();
       entry.updated_at = entry.deleted_at;
+      lastChangeKept.delete(id);
+    },
+
+    async listTrash() {
+      await settle();
+      return [...entries.values()]
+        .filter((entry) => entry.deleted_at !== null)
+        .sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? ''))
+        .map(({ id, type_id, title, fields, content_text, deleted_at }) =>
+          clone({ id, type_id, title, fields, content_text, deleted_at: deleted_at ?? '' }),
+        );
+    },
+
+    async restoreEntry(id) {
+      await settle();
+      const entry = found(entries.get(id));
+      if (entry.deleted_at === null) throw new RepoError('not_found');
+      entry.deleted_at = null;
+      entry.updated_at = now();
+      lastChangeKept.delete(id);
+    },
+
+    async deleteEntryForever(id) {
+      await settle();
+      if (found(entries.get(id)).deleted_at === null) throw new RepoError('not_found');
+      deleteEntry(id);
+    },
+
+    async listVersions(entryId) {
+      await settle();
+      return [...versions.values()]
+        .filter((version) => version.entry_id === entryId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 100)
+        .map(({ id, actor, reason, created_at, snapshot: kept }) =>
+          clone({ id, actor, reason, created_at, snapshot: kept }),
+        );
+    },
+
+    async restoreVersion(versionId) {
+      await settle();
+      const version = found(versions.get(versionId));
+      const entry = entries.get(version.entry_id);
+      if (!entry || entry.deleted_at !== null) throw new RepoError('not_found');
+      keepVersion(entry, 'restore');
+      changeEntry(entry, { ...clone(version.snapshot), updated_at: now() });
     },
 
     async listPendingCaptures() {
@@ -1021,6 +1111,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     logAiUse(feature, { ok = true, input = 100, output = 50 } = {}) {
       usage.push({ feature, ok, input, output });
+    },
+
+    passTime(ms) {
+      clock += ms;
     },
 
     async getAiProfileNotes() {

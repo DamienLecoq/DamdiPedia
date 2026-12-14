@@ -29,6 +29,7 @@ describe('screens', () => {
     ['/journal', 'Journal'],
     ['/a-ranger', 'Ce que tu as raconté'],
     ['/chercher', 'Cherche dans les titres'],
+    ['/corbeille', 'Les fiches et les séances mises à la corbeille'],
     ['/reglages', 'Tester l’IA'],
     ['/reglages/types', 'Nouveau type'],
     ['/espaces/1b9a3c2e-6f4d-4c1a-9e7b-2d5f8a0c3e11', 'Chargement…'],

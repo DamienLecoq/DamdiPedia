@@ -766,6 +766,7 @@ export type Database = {
         }[];
       };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
+      restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };
       search_all: {
         Args: { p_limit?: number; p_query: string; p_space_id?: string; p_type_id?: string };

@@ -40,6 +40,12 @@ export function formatDay(iso: string, now: Date = new Date()): string {
   return format(date.getFullYear() === now.getFullYear() ? dayMonth : dayMonthYear, date);
 }
 
+/** "aujourd’hui", "hier", "le 12 déc.": a day to follow a verb. */
+export function formatOnDay(iso: string, now: Date = new Date()): string {
+  const day = formatDay(iso, now);
+  return day === common.today || day === common.yesterday ? day : `le ${day}`;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

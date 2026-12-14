@@ -14,6 +14,8 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   bySessionDate,
+  readActor,
+  readSnapshot,
   RepoError,
   sessionSummary,
   type EntryDetail,
@@ -300,6 +302,73 @@ export function createSupabaseRepo(supabase: Client): Repo {
             .select('id'),
         ),
       );
+    },
+
+    async listTrash() {
+      const rows = data(
+        await supabase
+          .from('entries')
+          .select('id, type_id, title, fields, content_text, deleted_at')
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false }),
+      );
+      return rows.map(({ deleted_at, fields, ...row }) => ({
+        ...row,
+        fields: readFields(fields),
+        deleted_at: deleted_at ?? '',
+      }));
+    },
+
+    async restoreEntry(id) {
+      found(
+        data(
+          await supabase
+            .from('entries')
+            .update({ deleted_at: null })
+            .eq('id', id)
+            .not('deleted_at', 'is', null)
+            .select('id'),
+          { '22P02': 'not_found' },
+        ),
+      );
+    },
+
+    async deleteEntryForever(id) {
+      found(
+        data(
+          await supabase
+            .from('entries')
+            .delete()
+            .eq('id', id)
+            .not('deleted_at', 'is', null)
+            .select('id'),
+          { '22P02': 'not_found' },
+        ),
+      );
+    },
+
+    async listVersions(entryId) {
+      const rows = data(
+        await supabase
+          .from('entry_versions')
+          .select('id, actor, reason, created_at, snapshot')
+          .eq('entry_id', entryId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(100),
+        { '22P02': 'not_found' },
+      );
+      return rows.map((row) => ({
+        ...row,
+        actor: readActor(row.actor),
+        snapshot: readSnapshot(row.snapshot),
+      }));
+    },
+
+    async restoreVersion(versionId) {
+      ok(await supabase.rpc('restore_entry_version', { p_version_id: versionId }), {
+        '22P02': 'not_found',
+      });
     },
 
     async listPendingCaptures() {

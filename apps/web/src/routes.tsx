@@ -11,6 +11,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SpacePage } from './pages/SpacePage';
 import { SpaceSettingsPage } from './pages/SpaceSettingsPage';
 import { TodayPage } from './pages/TodayPage';
+import { TrashPage } from './pages/TrashPage';
 import { TypeEditorPage } from './pages/TypeEditorPage';
 import { TypesPage } from './pages/TypesPage';
 
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
           { path: 'espaces/:spaceId', element: <SpacePage /> },
           { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },
           { path: 'fiches/:entryId', element: <EntryPage /> },
+          { path: 'corbeille', element: <TrashPage /> },
           { path: 'reglages', element: <SettingsPage /> },
           { path: 'reglages/types', element: <TypesPage /> },
           { path: 'reglages/types/:typeId', element: <TypeEditorPage /> },

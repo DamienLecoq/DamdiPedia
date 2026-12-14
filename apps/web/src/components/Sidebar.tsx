@@ -1,4 +1,14 @@
-import { BookOpen, Menu, Plus, Search, Settings, Sun, XIcon, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen,
+  Menu,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  Trash2,
+  XIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
@@ -118,6 +128,7 @@ function NavPanel({ className }: { className?: string }) {
             {navText.searchShortcut}
           </kbd>
         </NavLink>
+        <NavItem to="/corbeille" icon={Trash2} label={navText.trash} />
         <NavItem to="/reglages" icon={Settings} label={navText.settings} />
       </div>
     </nav>

@@ -47,6 +47,20 @@ export interface Repo {
   updateEntry(id: string, patch: EntryPatch): Promise<void>;
   setEntrySpaces(id: string, spaceIds: string[]): Promise<void>;
   trashEntry(id: string): Promise<void>;
+  /** Entries in the trash, the latest put there first. They go for good TRASH_DAYS later. */
+  listTrash(): Promise<TrashedEntry[]>;
+  /** Takes an entry out of the trash, as it was. */
+  restoreEntry(id: string): Promise<void>;
+  /** Deletes an entry of the trash for good, with its history and its links. */
+  deleteEntryForever(id: string): Promise<void>;
+  /**
+   * The history of an entry (spec 12): the states it had, the latest first. A state is kept before
+   * a change made after a pause of VERSION_PAUSE_MS, before each change by the AI, a restore or an
+   * undo, and before the first change by hand after those.
+   */
+  listVersions(entryId: string): Promise<EntryVersion[]>;
+  /** Puts an entry back as a version holds it; the state it had joins the history. */
+  restoreVersion(versionId: string): Promise<void>;
 
   /**
    * Captures waiting in "À ranger" (spec 6.1), most recent first: not filed yet (`new`), or filed
@@ -250,6 +264,68 @@ export interface EntryDetail {
   created_at: string;
   updated_at: string;
   space_ids: string[];
+}
+
+/** How long an entry stays in the trash before it is deleted for good. */
+export const TRASH_DAYS = 30;
+
+/** Whole days left before the nightly purge takes an entry put in the trash at `deletedAt`. */
+export function trashDaysLeft(deletedAt: string, now: Date = new Date()): number {
+  return TRASH_DAYS - Math.floor((now.getTime() - Date.parse(deletedAt)) / 86_400_000);
+}
+
+/** Without a change for this long, the next change starts a new version. */
+export const VERSION_PAUSE_MS = 10 * 60_000;
+
+export interface TrashedEntry {
+  id: string;
+  type_id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  content_text: string;
+  deleted_at: string;
+}
+
+export const VERSION_ACTORS = ['user', 'ai_app', 'ai_mcp', 'import'] as const;
+export type VersionActor = (typeof VERSION_ACTORS)[number];
+
+/** What an entry held at a moment of its history. */
+export interface VersionSnapshot {
+  title: string;
+  fields: Record<string, unknown>;
+  content: unknown;
+  content_text: string;
+  raw_text: string | null;
+}
+
+export interface EntryVersion {
+  id: string;
+  /** Who made the change that followed: the person, the AI in the app or through Claude. */
+  actor: VersionActor;
+  /** What came next: edit, librarian, enrich, rewrite, undo, restore. */
+  reason: string | null;
+  created_at: string;
+  snapshot: VersionSnapshot;
+}
+
+/** A stored snapshot, read defensively: its shape is not checked by the database. */
+export function readSnapshot(raw: unknown): VersionSnapshot {
+  const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const fields = value.fields;
+  return {
+    title: typeof value.title === 'string' ? value.title : '',
+    fields:
+      typeof fields === 'object' && fields !== null && !Array.isArray(fields)
+        ? (fields as Record<string, unknown>)
+        : {},
+    content: value.content ?? null,
+    content_text: typeof value.content_text === 'string' ? value.content_text : '',
+    raw_text: typeof value.raw_text === 'string' ? value.raw_text : null,
+  };
+}
+
+export function readActor(raw: string): VersionActor {
+  return (VERSION_ACTORS as readonly string[]).includes(raw) ? (raw as VersionActor) : 'user';
 }
 
 export interface NewEntry {

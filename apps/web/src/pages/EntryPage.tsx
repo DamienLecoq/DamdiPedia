@@ -6,10 +6,10 @@ import {
   type Space,
 } from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link2, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { History, Link2, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Card, LoadError, Loading, TypeIcon } from '@/components/common';
+import { Card, LoadError, Loading, Problem, TypeIcon } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
@@ -21,12 +21,13 @@ import {
   useEntry,
   useEntryAi,
   useEntryProposals,
+  useRestoreEntry,
   useSpaces,
   useTrashEntry,
   useTypes,
   type EntryAiKind,
 } from '@/data/queries';
-import type { EntryDetail } from '@/data/repo';
+import { TRASH_DAYS, type EntryDetail } from '@/data/repo';
 import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { EntryLinks } from '@/entry/EntryLinks';
 import { EntrySpaces } from '@/entry/EntrySpaces';
@@ -34,8 +35,10 @@ import { FieldInput } from '@/entry/FieldInput';
 import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
+import { VersionsDialog } from '@/entry/VersionsDialog';
+import { formatOnDay } from '@/lib/dates';
 import { useServices } from '@/services';
-import { entriesText, entryAiText, linksText } from '@/texts/entries';
+import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
@@ -53,14 +56,7 @@ export function EntryPage() {
     return <LoadError error={spaces.error} onRetry={() => void spaces.refetch()} />;
   const detail = entry.data;
   if (!detail) return <EmptyCard>{entriesText.notFound}</EmptyCard>;
-  if (detail.deleted_at !== null) {
-    return (
-      <EmptyCard>
-        <p className="font-extrabold text-foreground">{detail.title || entriesText.untitled}</p>
-        <p>{entriesText.inTrash}</p>
-      </EmptyCard>
-    );
-  }
+  if (detail.deleted_at !== null) return <TrashedEntry entry={detail} />;
 
   const type = types.data.find((candidate) => candidate.id === detail.type_id);
   // Keyed by entry: the screen keeps its own copy of the text while it is being edited.
@@ -72,6 +68,35 @@ export function EntryPage() {
       types={types.data}
       spaces={spaces.data}
     />
+  );
+}
+
+/** An entry in the trash stays readable by its address: it says so, and comes back in a click. */
+function TrashedEntry({ entry }: { entry: EntryDetail }) {
+  const restore = useRestoreEntry();
+  const deletedAt = entry.deleted_at ?? entry.updated_at;
+  const purge = new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
+  return (
+    <EmptyCard>
+      <div className="flex flex-col gap-4">
+        <p className="text-lg font-extrabold break-words text-foreground">
+          {entry.title || entriesText.untitled}
+        </p>
+        <p>
+          {entriesText.inTrash}{' '}
+          {entriesText.inTrashSince(formatOnDay(deletedAt), formatOnDay(purge))}
+        </p>
+        {restore.isError && <Problem>{describeError(restore.error)}</Problem>}
+        <div className="flex flex-wrap items-center gap-4">
+          <Button disabled={restore.isPending} onClick={() => restore.mutate(entry.id)}>
+            {entriesText.restore}
+          </Button>
+          <Link to="/corbeille" className="font-bold text-info underline underline-offset-4">
+            {entriesText.openTrash}
+          </Link>
+        </div>
+      </div>
+    </EmptyCard>
   );
 }
 
@@ -133,6 +158,7 @@ function EntryEditor({
   const [confirmingTrash, setConfirmingTrash] = useState(false);
   const [linking, setLinking] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [ai, setAi] = useState<EntryAiState>({ name: 'idle' });
   const [offerEnrich, setOfferEnrich] = useState(false);
   const offerTimer = useRef<number | undefined>(undefined);
@@ -249,6 +275,10 @@ function EntryEditor({
             <Link2 aria-hidden="true" />
             {linksText.add}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+            <History aria-hidden="true" />
+            {historyText.menu}
+          </DropdownMenuItem>
           {type && (
             <DropdownMenuItem asChild>
               <Link to={`/reglages/types/${type.id}`}>
@@ -364,6 +394,18 @@ function EntryEditor({
         onLinked={() => {
           setLinking(false);
           setLinksOpen(true);
+        }}
+      />
+
+      <VersionsDialog
+        entryId={entry.id}
+        type={type}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        prepare={flush}
+        onRestored={async () => {
+          setAi({ name: 'idle' });
+          await reload();
         }}
       />
 
