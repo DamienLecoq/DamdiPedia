@@ -67,7 +67,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 4. Tester la couche de données de l'app et le Worker `api` contre la base (facultatif, la CI le fait aussi) :
 
    ```powershell
-   npm run db:start:api      # la base, plus la connexion (Auth) et l'API REST : quelques minutes la première fois
+   npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
    npm run test:integration  # attendu : « 39 passed » (app), puis « 5 passed » (Worker api)
    npm run db:stop
    ```
