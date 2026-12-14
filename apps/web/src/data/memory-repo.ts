@@ -20,12 +20,15 @@ import {
 } from '@damdipedia/shared';
 import {
   bySessionDate,
+  MARK_END,
+  MARK_START,
   RepoError,
   sessionSummary,
   type EntryDetail,
   type EntryLink,
   type EntrySummary,
   type Repo,
+  type SearchResult,
   type SpaceInput,
   type TypeInput,
   type TypeSpace,
@@ -1211,6 +1214,62 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return addRelation(fromId, toId, kind);
     },
 
+    async searchAll(query, { spaceId, typeId, limit = 20 } = {}) {
+      await settle();
+      const typed = foldText(query).replace(/\s+/g, ' ').trim();
+      const words = (typed.match(WORD) ?? []).filter((word) => !STOP_WORDS.has(word));
+      if (typed === '') return [];
+      const matches = (text: string) => {
+        const tokens = new Set(foldText(text).match(WORD) ?? []);
+        return (
+          words.length > 0 &&
+          words.every((word) => [...tokens].some((token) => wordMatches(word, token)))
+        );
+      };
+      const results: SearchResult[] = [];
+      for (const entry of entries.values()) {
+        if (entry.deleted_at !== null) continue;
+        if (typeId !== undefined && entry.type_id !== typeId) continue;
+        if (spaceId !== undefined && !entry.space_ids.has(spaceId)) continue;
+        const fieldsText = Object.entries(entry.fields)
+          .filter(([key, value]) => key !== '_sources' && typeof value === 'string')
+          .map(([, value]) => value as string)
+          .join(' ');
+        const byTitle = foldText(entry.title).includes(typed);
+        const all = `${entry.title} ${fieldsText} ${entry.content_text}`;
+        const byText = matches(all);
+        if (!byTitle && !byText) continue;
+        // Close to ts_rank's order: the title weighs most, then the fields, then the content.
+        const textRank = byText
+          ? 0.1 * Number(matches(entry.title)) +
+            0.04 * Number(matches(fieldsText)) +
+            0.02 * Number(matches(entry.content_text)) +
+            0.01
+          : 0;
+        results.push({
+          entry_id: entry.id,
+          type_id: entry.type_id,
+          title: entry.title,
+          fields: clone(entry.fields),
+          space_ids: [...entry.space_ids],
+          excerpt:
+            byText && entry.content_text !== '' && matches(entry.content_text)
+              ? excerptOf(entry.content_text, words)
+              : entry.content_text.slice(0, 160),
+          rank: textRank + Number(byTitle),
+          updated_at: entry.updated_at,
+        });
+      }
+      return results
+        .sort(
+          (a, b) =>
+            b.rank - a.rank ||
+            b.updated_at.localeCompare(a.updated_at) ||
+            a.entry_id.localeCompare(b.entry_id),
+        )
+        .slice(0, Math.min(Math.max(limit, 1), 50));
+    },
+
     async getEntryTitles(ids) {
       await settle();
       return ids.flatMap((id) => {
@@ -1221,4 +1280,55 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       });
     },
   };
+}
+
+/** Letters and digits: the words of a text, as the database splits them. */
+const WORD = /[\p{L}\p{N}]+/gu;
+
+/** Common French words the database search leaves out (folded). */
+const STOP_WORDS = new Set(
+  'a au aux avec ce ces d dans de des du elle en et eux il je l la le les leur lui m ma mais me meme mes moi mon n ne nos notre nous on ou par pas pour qu que qui s sa se ses son sur t ta te tes toi ton tu un une vos votre vous y'.split(
+    ' ',
+  ),
+);
+
+function foldText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+/** A rough French stem: the plural mark dropped. */
+function stemOf(word: string): string {
+  return word.length > 3 ? word.replace(/[sx]$/, '') : word;
+}
+
+/** A word typed matches the start of a word, or the same word in another form. */
+function wordMatches(word: string, token: string): boolean {
+  return token.startsWith(word) || stemOf(token) === stemOf(word);
+}
+
+/** Up to 22 words around the first word found, the words found between the excerpt marks. */
+function excerptOf(text: string, words: string[]): string {
+  const tokens = [...text.matchAll(WORD)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    found: words.some((word) => wordMatches(word, foldText(match[0]))),
+  }));
+  const first = Math.max(
+    tokens.findIndex((token) => token.found),
+    0,
+  );
+  const from = Math.max(first - 8, 0);
+  const shown = tokens.slice(from, from + 22);
+  let excerpt = '';
+  let at = shown[0]?.start ?? 0;
+  for (const token of shown) {
+    excerpt += text.slice(at, token.start);
+    const word = text.slice(token.start, token.end);
+    excerpt += token.found ? MARK_START + word + MARK_END : word;
+    at = token.end;
+  }
+  return excerpt;
 }

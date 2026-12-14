@@ -282,3 +282,25 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Le Worker abandonne un appel au bout de 90 s**, lecture de la réponse comprise. Un appel prend d’habitude de 5 à 30 s, jusqu’à 50 s quand Gemini est chargé (constaté en CI le même jour). L’abandon compte comme une erreur passagère (504), sans nouvel essai : la personne a assez attendu. L’écran affiche « L’IA n’a pas répondu » et propose de réessayer, et le récit reste dans « À ranger ».
 - **L’app cesse d’attendre le Worker au bout de 3 minutes**, au cas où le Worker lui-même ne répondrait pas.
 - **Les évaluations sur le vrai Gemini ne tournent plus à chaque push**, seulement quand il change le Worker `api`, les évaluations ou le code partagé que l’IA lit (types de champs, schémas des réponses). Elles utilisent la même clé, donc le même quota gratuit, que l’app. Le 2026-12-14, trois pushes l’ont épuisé, et « Ranger avec l’IA » a répondu « quota atteint » alors que la carte de consommation n’affichait que 5 appels (elle ne compte que ceux de l’app). Un lancement à la main (« Run workflow ») les fait toujours tourner.
+
+## 2026-12-14 — Étape 1, lot 4 : recherche plein texte et palette Ctrl+K
+
+### La recherche (`search_all`)
+
+- **Tous les mots tapés doivent se trouver**, dans le titre, les champs texte ou le contenu (la colonne `search` de 10.5, poids A, B, C). Chaque mot compte comme le début d’un mot (« wonderw » trouve « Wonderwall » pendant la frappe) ou comme le mot entier sous une autre forme (« événement » trouve « événements »). Le début d’un mot ne cherche pas sa racine : « cali » trouve « California », pas « calme ». Accents et majuscules ne comptent pas ; les mots vides (« le », « de ») sont ignorés.
+- **Un titre qui contient ce qui est tapé passe devant**, puis l’ordre de `ts_rank`, puis les plus récents.
+- **Les séances sont trouvées aussi** : elles gardent ce qui a été fait. Elles s’affichent « Séance du 13 décembre 2026 ». Les fiches à la corbeille ne le sont pas.
+- **Chaque résultat donne un extrait** autour des mots trouvés (`ts_headline`, une vingtaine de mots), les mots marqués par deux caractères de la zone privée d’Unicode (U+E000 et U+E001) que l’app surligne : aucun HTML ne passe de la base à l’écran. Sans mot trouvé dans le contenu, le début du texte.
+- **Les fichiers et les transcriptions** rejoindront les résultats quand ils existeront (lot 5). `search_entries`, celle du Bibliothécaire, reste telle quelle : elle ne cherche que des mots entiers.
+
+### La palette Ctrl+K
+
+- **Ctrl+K (Cmd+K sur Mac) l’ouvre depuis n’importe quel écran**, même pendant la frappe dans l’éditeur, et la referme. Elle ne s’ouvre pas par-dessus une autre fenêtre.
+- **Sans rien taper, les fiches modifiées en dernier** ; puis les 8 meilleurs résultats, avec leur extrait, et « Voir tous les résultats » en dernier. Flèches, Entrée, Échap. Si Entrée arrive avant les résultats de ce qui vient d’être tapé, elle mène à l’écran « Chercher ».
+- **Faite à la main plutôt qu’avec cmdk** (cité en 11) : une liste et un champ suffisent, sur la fenêtre déjà utilisée ailleurs, sans dépendance de plus. cmdk ferait aussi son propre tri, alors que l’ordre vient de la base.
+
+### L’écran « Chercher »
+
+- **La recherche reste dans l’adresse** (`/chercher?q=…&espace=…&type=…`) : en revenant d’une fiche, les résultats sont là. Filtres par espace et par type (les séances comprises). 50 résultats au plus.
+- **Sur téléphone**, pas de Ctrl+K : « Chercher » est dans le menu.
+

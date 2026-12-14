@@ -1,5 +1,5 @@
 import type { EntryType } from '@damdipedia/shared';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Problem, TypeIcon } from '@/components/common';
 import {
   Dialog,
@@ -12,6 +12,7 @@ import { NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { useFindEntries, useLinkEntries } from '@/data/queries';
 import type { EntrySummary, LinkKind } from '@/data/repo';
+import { useSettled } from '@/lib/useSettled';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
@@ -26,18 +27,6 @@ const CHOICES: Record<Choice, { kind: LinkKind; reversed: boolean }> = {
   prerequisite_of: { kind: 'prerequisite_of', reversed: false },
   requires: { kind: 'prerequisite_of', reversed: true },
 };
-
-const SEARCH_DELAY_MS = 150;
-
-/** What has been typed, once typing pauses: one search per pause, not per key. */
-function useSettled(value: string): string {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [value]);
-  return settled;
-}
 
 /**
  * Links an entry to another by hand (spec 5): the kind of link, then the entry, found by its

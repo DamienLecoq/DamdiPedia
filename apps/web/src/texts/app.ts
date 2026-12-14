@@ -26,7 +26,33 @@ export const journalText = {
 
 export const searchText = {
   title: 'Chercher',
-  empty: 'La recherche et la palette Ctrl+K arrivent avec tes premières fiches.',
+  label: 'Ce que tu cherches',
+  placeholder: 'Un mot, un titre, un bout de phrase…',
+  hint: 'Cherche dans les titres, les champs, les textes de tes fiches et tes séances. Ctrl K ouvre la recherche depuis n’importe quel écran.',
+  space: 'Espace',
+  allSpaces: 'Tous les espaces',
+  type: 'Type',
+  allTypes: 'Tous les types',
+  results: 'Résultats',
+  count: (count: number) => (count === 1 ? '1 résultat' : `${count} résultats`),
+  searching: 'Recherche…',
+  noResult: (query: string) => `Rien trouvé pour « ${query} ».`,
+  noResultFiltered: (query: string) =>
+    `Rien trouvé pour « ${query} » avec ces filtres. Essaie « Tous les espaces » et « Tous les types ».`,
+  capped: (count: number) =>
+    `Les ${count} meilleurs résultats sont affichés : ajoute un mot pour préciser.`,
+} as const;
+
+export const paletteText = {
+  title: 'Recherche rapide',
+  label: 'Chercher une fiche ou une séance',
+  placeholder: 'Chercher une fiche, une séance…',
+  recent: 'Modifiées récemment',
+  results: 'Résultats',
+  seeAll: (query: string) => `Voir tous les résultats pour « ${query} »`,
+  noResult: 'Rien trouvé pour l’instant.',
+  noEntries: 'Pas encore de fiche.',
+  keys: '↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer',
 } as const;
 
 export const notFoundText = {

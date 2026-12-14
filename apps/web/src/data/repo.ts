@@ -129,6 +129,33 @@ export interface Repo {
   linkEntries(fromId: string, toId: string, kind: LinkKind): Promise<string>;
   /** The current title of the given entries, for the @ mentions of a content. */
   getEntryTitles(ids: string[]): Promise<EntryTitle[]>;
+  /**
+   * Full-text search (spec 10.5): entries and sessions whose title, text fields or content hold
+   * every word typed, a word being typed included, best first. Entries in the trash are left out.
+   */
+  searchAll(query: string, options?: SearchOptions): Promise<SearchResult[]>;
+}
+
+export interface SearchOptions {
+  spaceId?: string;
+  typeId?: string;
+  limit?: number;
+}
+
+/** Around the words found in an excerpt (Unicode private use area: never typed). */
+export const MARK_START = '\uE000';
+export const MARK_END = '\uE001';
+
+export interface SearchResult {
+  entry_id: string;
+  type_id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  space_ids: string[];
+  /** A piece of the text around the words found, between MARK_START and MARK_END. */
+  excerpt: string;
+  rank: number;
+  updated_at: string;
 }
 
 /** The links a person makes by hand (spec 5). The system also makes `mentions` and `evidence_for`. */

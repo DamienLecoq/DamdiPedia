@@ -7,7 +7,7 @@ import {
 } from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AiFilingInput, EntryProposalsInput } from '../src/data/memory-repo';
-import { repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
+import { MARK_END, MARK_START, repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
 
 export interface TestAccount {
   repo: Repo;
@@ -1098,6 +1098,65 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         expect.objectContaining({ id: b, title: 'Événements', deleted: true }),
       ]),
     );
+  });
+
+  it('searches titles, text fields, contents and sessions, words being typed included', async () => {
+    const ue5 = await space('UE5');
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [{ key: 'tuning', label: 'Accordage', kind: 'text' }]);
+    const notion = await type('Notion');
+    const text = 'Intro en mi mineur avec capo 2. Les événements du refrain sont plus forts.';
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    await repo.updateEntry(wonderwall, { content: textToDoc(text), content_text: text });
+    const hotel = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Hotel California',
+    });
+    await repo.updateEntry(hotel, {
+      fields: { tuning: 'standard' },
+      content: textToDoc('Capo 7, arpèges.'),
+      content_text: 'Capo 7, arpèges.',
+    });
+    const events = await repo.createEntry({
+      typeId: notion.id,
+      spaceIds: [ue5.id],
+      title: 'Événements',
+    });
+    await repo.fileCaptureAsSession(
+      (await repo.createCapture('Travaillé le capo sur Wonderwall, 30 min.')).id,
+      { spaceId: guitar.id, date: '2026-12-14' },
+    );
+
+    const ids = async (query: string, options?: { spaceId?: string; typeId?: string }) =>
+      (await repo.searchAll(query, options)).map((result) => result.entry_id);
+    const [first, session] = await repo.searchAll('wonderw');
+    expect(first?.entry_id).toBe(wonderwall);
+    expect(session?.title).toBe('');
+    expect(session?.fields).toMatchObject({ date: '2026-12-14' });
+    expect(await ids('cali')).toEqual([hotel]);
+    expect(await ids('evenement')).toEqual([events, wonderwall]);
+    expect(await ids('capo refrain')).toEqual([wonderwall]);
+    expect(await ids('standard')).toEqual([hotel]);
+    expect(await ids('le de')).toEqual([]);
+    expect(await ids('')).toEqual([]);
+    expect((await ids('capo', { spaceId: guitar.id, typeId: song.id })).sort()).toEqual(
+      [wonderwall, hotel].sort(),
+    );
+
+    const [found] = await repo.searchAll('refrain');
+    expect(found?.excerpt).toContain(`${MARK_START}refrain${MARK_END}`);
+    expect(found?.space_ids).toEqual([guitar.id]);
+    const [hotelResult] = await repo.searchAll('hotel');
+    // Found by its title only: the beginning of its text.
+    expect(hotelResult?.excerpt).toBe('Capo 7, arpèges.');
+
+    await repo.trashEntry(events);
+    expect(await ids('evenement')).toEqual([wonderwall]);
   });
 
   it('keeps the links the Librarian made when the session text changes', async () => {

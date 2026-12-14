@@ -507,6 +507,19 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
+    async searchAll(query, { spaceId, typeId, limit } = {}) {
+      const rows = data(
+        await supabase.rpc('search_all', {
+          p_query: query,
+          ...(spaceId !== undefined && { p_space_id: spaceId }),
+          ...(typeId !== undefined && { p_type_id: typeId }),
+          ...(limit !== undefined && { p_limit: limit }),
+        }),
+        { '22P02': 'not_found' },
+      );
+      return rows.map((row) => ({ ...row, fields: readFields(row.fields) }));
+    },
+
     async getEntryTitles(ids) {
       if (ids.length === 0) return [];
       const rows = data(

@@ -13,6 +13,7 @@ import {
   type NewEntry,
   type NewSpaceWithTypes,
   type Repo,
+  type SearchOptions,
   type SpaceInput,
   type SpacePatch,
   type TypeInput,
@@ -39,6 +40,9 @@ export const queryKeys = {
   allFoundEntries: ['find-entries'] as const,
   foundEntries: (query: string, exclude: string) => ['find-entries', query, exclude] as const,
   allEntryTitles: ['entry-titles'] as const,
+  allSearch: ['search'] as const,
+  search: (query: string, options: SearchOptions) =>
+    ['search', query, options.spaceId ?? '', options.typeId ?? '', options.limit ?? 0] as const,
   entryTitles: (ids: readonly string[]) => ['entry-titles', ...ids] as const,
 };
 
@@ -169,6 +173,7 @@ export function useCreateEntry() {
         queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
         queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
       ]),
   });
 }
@@ -182,6 +187,7 @@ export function useSetEntrySpaces(entryId: string) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.entry(entryId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
       ]),
   });
 }
@@ -198,6 +204,7 @@ export function useTrashEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allSearch });
     },
   });
 }
@@ -277,6 +284,7 @@ function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryProposals }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
   ]);
 }
 
@@ -436,7 +444,8 @@ export function useFindEntries(query: string, exclude: string, enabled = true) {
   const { repo } = useServices();
   return useQuery({
     queryKey: queryKeys.foundEntries(query, exclude),
-    queryFn: () => repo.findEntries(query, { exclude, limit: 8 }),
+    // No entry to leave out: none sent, an empty id is not one.
+    queryFn: () => repo.findEntries(query, { ...(exclude !== '' && { exclude }), limit: 8 }),
     enabled,
     // The previous results stay while the next ones load: the list does not flicker.
     placeholderData: keepPreviousData,
@@ -450,6 +459,17 @@ export function useLinkEntries() {
     mutationFn: ({ fromId, toId, kind }: { fromId: string; toId: string; kind: LinkKind }) =>
       repo.linkEntries(fromId, toId, kind),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+  });
+}
+
+/** Entries and sessions holding every word typed (spec 10.5): nothing typed, nothing searched. */
+export function useSearch(query: string, options: SearchOptions, enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.search(query, options),
+    queryFn: () => repo.searchAll(query, options),
+    enabled: enabled && query !== '',
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
+import { SearchPalette } from '@/search/SearchPalette';
 import { Sidebar, TopBar } from './Sidebar';
 
 export function AppLayout() {
@@ -13,6 +14,7 @@ export function AppLayout() {
         </div>
       </main>
       <CaptureShortcut />
+      <SearchPalette />
     </div>
   );
 }
