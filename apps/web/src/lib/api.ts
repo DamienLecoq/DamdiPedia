@@ -52,7 +52,7 @@ export interface ApiClient {
 }
 
 /**
- * How long the screen waits for the Worker. The Worker gives up on the AI before that (50 s a
+ * How long the screen waits for the Worker. The Worker gives up on the AI before that (90 s a
  * call): this only guards against a Worker that never answers, so the screen never spins forever.
  */
 const TIMEOUT_MS = 180_000;

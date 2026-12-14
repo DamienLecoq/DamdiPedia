@@ -279,5 +279,5 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 ## 2026-12-14 — Une limite de temps pour l’IA
 
 - **Gemini garde parfois un appel ouvert sans jamais répondre**, au lieu de renvoyer une erreur 503 (des cas sont signalés en décembre 2026). L’app tournait alors sans fin, et les évaluations de la CI dépassaient leurs 120 s.
-- **Le Worker abandonne un appel au bout de 50 s**, lecture de la réponse comprise. Un appel prend d’habitude de 5 à 30 s. L’abandon compte comme une erreur passagère (504), sans nouvel essai : la personne a assez attendu. L’écran affiche « L’IA n’a pas répondu » et propose de réessayer, et le récit reste dans « À ranger ».
+- **Le Worker abandonne un appel au bout de 90 s**, lecture de la réponse comprise. Un appel prend d’habitude de 5 à 30 s, jusqu’à 50 s quand Gemini est chargé (constaté en CI le même jour). L’abandon compte comme une erreur passagère (504), sans nouvel essai : la personne a assez attendu. L’écran affiche « L’IA n’a pas répondu » et propose de réessayer, et le récit reste dans « À ranger ».
 - **L’app cesse d’attendre le Worker au bout de 3 minutes**, au cas où le Worker lui-même ne répondrait pas.

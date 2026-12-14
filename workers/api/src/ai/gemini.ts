@@ -51,10 +51,10 @@ const RETRY_DELAYS: readonly number[] = [1000, 3000];
 
 /**
  * Gemini sometimes keeps a call open without ever answering, instead of a 503. A call usually
- * takes 5 to 30 seconds: past 50, the answer is not coming. It counts as a timeout (504), not
- * tried again: the person has waited long enough.
+ * takes 5 to 30 seconds, up to 50 when Gemini is busy: past 90, the answer is not coming. It
+ * counts as a timeout (504), not tried again: the person has waited long enough.
  */
-const TIMEOUT_MS = 50_000;
+const TIMEOUT_MS = 90_000;
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
