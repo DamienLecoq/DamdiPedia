@@ -111,6 +111,28 @@ describe('createGeminiProvider', () => {
     expect(overloaded).toHaveBeenCalledTimes(3);
   });
 
+  it('gives up a call Gemini keeps open without answering, without trying it again', async () => {
+    const hanging = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+        }),
+    );
+    const error = await createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: hanging,
+      retryDelays: [0, 0],
+      timeoutMs: 20,
+    })
+      .generateText({ prompt: 'Bonjour' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AiProviderError);
+    expect((error as AiProviderError).status).toBe(504);
+    expect(isTransientAiError(error)).toBe(true);
+    expect(hanging).toHaveBeenCalledTimes(1);
+  });
+
   it('does not try a refused call again', async () => {
     const refused = fakeFetch(400, { error: { message: 'Invalid JSON payload' } });
     const error = await createGeminiProvider({

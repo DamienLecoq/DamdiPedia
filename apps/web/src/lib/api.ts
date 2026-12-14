@@ -51,6 +51,12 @@ export interface ApiClient {
   rewriteEntry(entryId: string): Promise<EntryAiResponse>;
 }
 
+/**
+ * How long the screen waits for the Worker. The Worker gives up on the AI before that (50 s a
+ * call): this only guards against a Worker that never answers, so the screen never spins forever.
+ */
+const TIMEOUT_MS = 180_000;
+
 /** Calls the `api` Worker with the user's Supabase access token. */
 export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiClient {
   async function post(path: string, body?: unknown): Promise<unknown> {
@@ -58,7 +64,9 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     const token = data.session?.access_token;
     if (!token) throw new ApiError('unauthorized', apiErrorsText.signInRequired);
 
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
     let response: Response;
+    let answer: unknown;
     try {
       response = await fetch(`${env.VITE_API_URL}${path}`, {
         method: 'POST',
@@ -67,12 +75,17 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal,
+      });
+      answer = await response.json().catch(() => {
+        if (signal.aborted) throw signal.reason;
+        return null;
       });
     } catch {
+      if (signal.aborted) throw new ApiError('ai_error', apiErrorsText.timeout);
       throw new ApiError('network', apiErrorsText.network);
     }
 
-    const answer: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       const parsed = apiErrorBodySchema.safeParse(answer);
       if (parsed.success) throw new ApiError(parsed.data.error.code, parsed.data.error.message);

@@ -42,10 +42,23 @@ export interface GeminiOptions {
   fetch?: typeof fetch;
   /** The waits, in ms, before each new attempt after a passing failure (503…). */
   retryDelays?: readonly number[];
+  /** How long one attempt may take, answer included, before it is given up. */
+  timeoutMs?: number;
 }
 
 /** Two more attempts, 1 then 3 seconds later: Gemini's overloads are usually short. */
 const RETRY_DELAYS: readonly number[] = [1000, 3000];
+
+/**
+ * Gemini sometimes keeps a call open without ever answering, instead of a 503. A call usually
+ * takes 5 to 30 seconds: past 50, the answer is not coming. It counts as a timeout (504), not
+ * tried again: the person has waited long enough.
+ */
+const TIMEOUT_MS = 50_000;
+
+function isAbort(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+}
 
 const geminiErrorSchema = z.object({ error: z.object({ message: z.string() }) });
 
@@ -120,24 +133,40 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
       body: JSON.stringify(body),
     };
-    let response = await doFetch(url, init);
-    for (const delay of options.retryDelays ?? RETRY_DELAYS) {
-      if (!TRANSIENT_STATUSES.has(response.status)) break;
-      await response.body?.cancel();
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      response = await doFetch(url, init);
+    const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+    // Each attempt has its own deadline, reading the answer included.
+    let signal: AbortSignal | undefined;
+    const attempt = async () => {
+      signal = AbortSignal.timeout(timeoutMs);
+      return doFetch(url, { ...init, signal });
+    };
+    const late = () => new AiProviderError('Gemini n’a pas répondu à temps', 504);
+
+    let response: Response;
+    let payload: unknown;
+    try {
+      response = await attempt();
+      for (const delay of options.retryDelays ?? RETRY_DELAYS) {
+        if (!TRANSIENT_STATUSES.has(response.status)) break;
+        await response.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        response = await attempt();
+      }
+      if (response.status === 429) throw new AiQuotaError();
+      if (!response.ok) {
+        const detail = await errorDetail(response, options.apiKey);
+        throw new AiProviderError(
+          `Gemini a répondu ${response.status}${detail ? ` : ${detail}` : ''}`,
+          response.status,
+        );
+      }
+      payload = await response.json();
+    } catch (error) {
+      if (isAbort(error) || signal?.aborted) throw late();
+      throw error;
     }
 
-    if (response.status === 429) throw new AiQuotaError();
-    if (!response.ok) {
-      const detail = await errorDetail(response, options.apiKey);
-      throw new AiProviderError(
-        `Gemini a répondu ${response.status}${detail ? ` : ${detail}` : ''}`,
-        response.status,
-      );
-    }
-
-    const parsed = geminiResponseSchema.safeParse(await response.json());
+    const parsed = geminiResponseSchema.safeParse(payload);
     if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
     const data = parsed.data;
     const candidate = data.candidates?.[0];

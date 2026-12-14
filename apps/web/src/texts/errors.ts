@@ -26,6 +26,7 @@ export function describeError(error: unknown): string {
 export const apiErrorsText = {
   signInRequired: 'Connexion requise.',
   network: 'Le serveur ne répond pas. Vérifie ta connexion.',
+  timeout: 'L’IA ne répond pas en ce moment. Réessaie plus tard.',
   unexpected: (status: number) => `Erreur inattendue (${status}).`,
   unknown: 'Erreur inattendue.',
 } as const;
