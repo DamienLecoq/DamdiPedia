@@ -3,6 +3,7 @@ export * from './api';
 export * from './config';
 export * from './content';
 export * from './entry-ai';
+export * from './export';
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types';
 export * from './fields';
 export * from './files';

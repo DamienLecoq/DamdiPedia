@@ -117,6 +117,17 @@ describe.skipIf(!configured)('supabase repo, two accounts', () => {
         { id: capture.id, raw_text: 'Séance de 45 min.', status: 'new' },
       ]);
 
+      // The export of the other account holds its own rows only.
+      const exported = await repo.exportTables();
+      expect(exported.spaces).toEqual([]);
+      expect(exported.entries).toEqual([]);
+      expect(exported.captures.map((row) => row.id)).toEqual([own.id]);
+      expect(exported.profiles).toHaveLength(1);
+      const owners = Object.values(exported)
+        .flat()
+        .map((row) => row.owner_id ?? row.id);
+      expect(new Set(owners).size).toBe(1);
+
       expect(await owner.repo.getEntry(id)).toMatchObject({ title: '', space_ids: [space.id] });
       expect(await owner.repo.listTypeSpaces()).toEqual([{ type_id: type.id, space_id: space.id }]);
     } finally {

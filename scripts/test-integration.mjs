@@ -1,4 +1,4 @@
-// Runs the integration tests of the web app and of the api Worker against the local Supabase
+// Runs the integration tests of the web app, of the api Worker and of the backup against the local Supabase
 // (`npx supabase start`). Its address and keys come from `supabase status`: they are never written
 // to a file.
 import { spawnSync } from 'node:child_process';
@@ -23,7 +23,7 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-for (const workspace of ['../apps/web/', '../workers/api/']) {
+for (const workspace of ['../apps/web/', '../workers/api/', '../tools/backup/']) {
   const run = spawnSync('npx vitest run test/integration', {
     shell: true,
     stdio: 'inherit',

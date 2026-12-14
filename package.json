@@ -5,7 +5,8 @@
   "workspaces": [
     "apps/*",
     "workers/*",
-    "packages/*"
+    "packages/*",
+    "tools/*"
   ],
   "engines": {
     "node": ">=22.22"
@@ -27,7 +28,8 @@
     "db:start:api": "supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor",
     "db:test": "supabase test db",
     "db:types": "supabase gen types --lang typescript --schema public > packages/shared/src/database.types.ts && prettier --write --log-level warn packages/shared/src/database.types.ts",
-    "db:stop": "supabase stop"
+    "db:stop": "supabase stop",
+    "backup": "npm run backup --workspace @damdipedia/backup --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

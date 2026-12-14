@@ -1,0 +1,111 @@
+# Weekly backup of DamdiPedia (spec 13). This file lives in the private backup repository; its
+# source is tools/backup/repo in the app's repository. The backup's code comes from the app's
+# public repository, so changing it never needs a change here.
+#
+# Secrets of this repository: SUPABASE_DB_URL (session pooler connection string, with the
+# password) and SUPABASE_SECRET_KEY (a secret API key of the project). Variable: SUPABASE_URL.
+name: Sauvegarde hebdomadaire
+
+on:
+  schedule:
+    # Every Monday at 04:23 UTC (05:23 in Paris in winter): a quiet hour, off the round hours
+    # when GitHub delays scheduled runs the most.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sauvegarde
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Sauvegarder DamdiPedia
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Secrets are given only to the steps that use them, never to npm ci and its install scripts.
+    steps:
+      - name: Get this repository
+        uses: actions/checkout@v5
+        with:
+          path: sauvegarde
+
+      - name: Get the code of the app
+        uses: actions/checkout@v5
+        with:
+          repository: DamienLecoq/DamdiPedia
+          path: app
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: app/.nvmrc
+          check-latest: true
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Check the settings
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL (secret)"
+          [ -n "$SUPABASE_SECRET_KEY" ] || missing="$missing SUPABASE_SECRET_KEY (secret)"
+          [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL (variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Réglages manquants :$missing"
+            exit 1
+          fi
+
+      - name: Dump the database (roles, schema, data)
+        working-directory: app
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        # Left out of the data: what the platform or the migrations create (buckets, scheduled
+        # jobs), the stored files (copied by the next step), and the sign-in sessions, which a
+        # restore does not need and which nobody should be able to reuse.
+        run: |
+          base="$GITHUB_WORKSPACE/sauvegarde/base"
+          mkdir -p "$base"
+          npx supabase db dump --remote="$SUPABASE_DB_URL" --role-only -f "$base/roles.sql"
+          npx supabase db dump --remote="$SUPABASE_DB_URL" -f "$base/schema.sql"
+          npx supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy \
+            -x auth.sessions -x auth.refresh_tokens -x auth.mfa_amr_claims \
+            -x auth.mfa_challenges -x auth.one_time_tokens -x auth.flow_state \
+            -x auth.audit_log_entries \
+            -x storage.buckets -x storage.objects -x storage.buckets_vectors \
+            -x storage.vector_indexes \
+            -x cron.job -x cron.job_run_details \
+            -f "$base/data.sql"
+          psql "$SUPABASE_DB_URL" -tAc \
+            "select version || ' ' || name from supabase_migrations.schema_migrations order by version" \
+            > "$base/migrations.txt"
+          git -C "$GITHUB_WORKSPACE/app" rev-parse HEAD > "$base/version-app.txt"
+
+      - name: Export the entries and copy the stored files
+        working-directory: app
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: npm run backup -- "$GITHUB_WORKSPACE/sauvegarde"
+
+      - name: Keep this week in the history
+        working-directory: sauvegarde
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Rien n'a changé depuis la dernière sauvegarde."
+            exit 0
+          fi
+          git commit --quiet -m "Sauvegarde du $(date -u +%Y-%m-%d)"
+          git push
+          echo "::notice::Sauvegarde enregistrée : $(git diff --stat HEAD~1 HEAD | tail -1)"

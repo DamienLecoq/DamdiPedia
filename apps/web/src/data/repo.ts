@@ -5,6 +5,7 @@ import type {
   AiUsageToday,
   Capture,
   EntryType,
+  ExportTables,
   ExtractStatus,
   FieldDef,
   GithubPreview,
@@ -174,8 +175,8 @@ export interface Repo {
    * for a kind the app does not take (see addedFileType) or a file over MAX_FILE_BYTES.
    */
   addFile(entryId: string, file: File): Promise<EntryFile>;
-  /** The content of a file, to read its text. */
-  readFile(file: EntryFile): Promise<Blob>;
+  /** The content of a file, to read its text or to export it. */
+  readFile(file: Pick<EntryFile, 'path'>): Promise<Blob>;
   /** Saves the text of each page of a file, replacing what was saved, and marks it `done`. */
   saveFilePages(fileId: string, pages: string[]): Promise<void>;
   /** The text of a file could not be read. */
@@ -196,6 +197,9 @@ export interface Repo {
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
   /** Keeps what YouTube or GitHub said about a link, replacing what was kept. */
   saveLinkPreview(preview: LinkPreviewInput): Promise<LinkPreview>;
+
+  /** Every row of the account, table by table, for « Tout exporter » (spec 13). */
+  exportTables(): Promise<ExportTables>;
 }
 
 export type LinkPreviewInput =

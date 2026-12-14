@@ -1,0 +1,21 @@
+{
+  "name": "@damdipedia/backup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "backup": "jiti src/backup.ts",
+    "restore-files": "jiti src/restore-files.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@damdipedia/shared": "*",
+    "@supabase/supabase-js": "^2.120.0",
+    "jiti": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "vitest": "^5.1.2"
+  }
+}

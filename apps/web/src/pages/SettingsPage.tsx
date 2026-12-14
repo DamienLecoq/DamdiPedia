@@ -7,6 +7,7 @@ import { buttonVariants } from '../components/ui/button-variants';
 import { useSpaces } from '../data/queries';
 import { useServices } from '../services';
 import { AiSettingsCards } from '../settings/AiSettingsCards';
+import { ExportCard } from '../settings/ExportCard';
 import { settingsText } from '../texts/app';
 
 export function SettingsPage() {
@@ -45,6 +46,7 @@ export function SettingsPage() {
       </Card>
 
       <AiSettingsCards />
+      <ExportCard />
       <ArchivedSpaces />
     </>
   );

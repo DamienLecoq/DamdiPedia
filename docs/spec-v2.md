@@ -580,8 +580,8 @@ Utiliser les versions stables actuelles au moment de l'installation.
 |---|---|
 | Historique | Chaque modification d'une fiche crée une version (déclencheur SQL), restaurable en un clic. Corbeille de 30 jours. |
 | Export à la demande | Bouton « Tout exporter » : un ZIP avec `data.json` (tout), `fiches/<espace>/<titre>.md` (Markdown, champs dans l'en-tête YAML) et les fichiers joints. |
-| Sauvegarde hebdomadaire | Un workflow GitHub Actions planifié, dans un dépôt privé dédié : `supabase db dump` (schéma et données), export Markdown, copie des fichiers Storage (absents d'un dump de base), puis commit. L'historique Git garde chaque semaine. Secrets : la chaîne de connexion de la base et la clé de service. **À vérifier** : passer par le pooler de connexions si l'IPv6 manque sur les runners. |
-| Restauration | Procédure écrite dans `docs/` et testée une fois. |
+| Sauvegarde hebdomadaire | Un workflow GitHub Actions planifié, dans un dépôt privé dédié : `supabase db dump` (schéma et données), export Markdown, copie des fichiers Storage (absents d'un dump de base), puis commit. L'historique Git garde chaque semaine. Secrets : la chaîne de connexion de la base (pooler de sessions : les runners n'ont pas d'IPv6) et une clé secrète. Détails dans `decisions.md` (lot 7 de l'étape 1). |
+| Restauration | Procédure écrite dans `docs/restauration.md` et testée une fois (2026-12-14). |
 
 ## 14. Feuille de route
 

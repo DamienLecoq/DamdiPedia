@@ -22,8 +22,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 8 | Étape 1, lot 4 : recherche plein texte, palette Ctrl+K | Fait |
 | 9 | Étape 1, lot 6 : historique des versions, corbeille | Fait |
 | 10 | Étape 1, lot 3 : vues tableau et galerie, champ « Lien vers une fiche » | Fait |
-| 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Déployé, en test |
-| 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | À faire |
+| 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Fait |
+| 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Déployé, en test |
 | 13 | Étape 1, lot 8 : PWA installable | À faire : l'étape 1 sera finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | À faire |
 | 15 | Étape 3 : compétences | À découper en lots au début de l'étape |

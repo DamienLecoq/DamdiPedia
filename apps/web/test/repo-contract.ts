@@ -1,5 +1,6 @@
 import {
   createdEntryId,
+  planExport,
   textToDoc,
   type EntryAiResponse,
   type FieldDef,
@@ -1440,6 +1441,51 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     await repo.deleteEntryForever(entry);
     expect(await codeOf(repo.readFile(picture))).not.toBe('none');
     expect(await repo.cleanUpFiles()).toBe(0);
+  });
+
+  it('exports every row of the account, ready to be written as Markdown', async () => {
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [STATUS, CAPO]);
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    await repo.updateEntry(wonderwall, { fields: { statut: 'appris', capo: 2 } });
+    const oasis = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Oasis',
+    });
+    await repo.linkEntries(wonderwall, oasis, 'part_of');
+    const tab = await repo.addFile(
+      wonderwall,
+      new File(['%PDF-1.7 tab'], 'Tab.pdf', { type: 'application/pdf' }),
+    );
+    await repo.saveFilePages(tab.id, ['Intro', 'Refrain']);
+    await repo.createCapture('Joué Wonderwall');
+
+    const tables = await repo.exportTables();
+    expect(tables.spaces.map((row) => row.name)).toEqual(['Guitare']);
+    expect(tables.entries.map((row) => row.title).sort()).toEqual(['Oasis', 'Wonderwall']);
+    expect(tables.entries.every((row) => !('search' in row))).toBe(true);
+    expect(tables.entry_spaces).toHaveLength(2);
+    expect(tables.relations).toMatchObject([
+      { from_id: wonderwall, to_id: oasis, kind: 'part_of' },
+    ]);
+    expect(tables.files).toMatchObject([{ id: tab.id, name: 'Tab.pdf', bucket: 'files' }]);
+    expect(tables.file_pages.map((row) => row.text)).toEqual(['Intro', 'Refrain']);
+    expect(tables.captures.map((row) => row.raw_text)).toEqual(['Joué Wonderwall']);
+
+    const plan = planExport(tables, '2026-12-14T10:00:00.000Z');
+    expect(plan.files.map((file) => file.path)).toEqual(['fiches/Guitare/Wonderwall/Tab.pdf']);
+    const [file] = plan.files;
+    expect(await (await repo.readFile({ path: defined(file).storagePath })).text()).toBe(
+      '%PDF-1.7 tab',
+    );
+    const markdown = plan.texts.find((item) => item.path === 'fiches/Guitare/Wonderwall.md');
+    expect(markdown?.text).toContain('Statut: "Appris"\nCapo: 2\n');
+    expect(markdown?.text).toContain('- Fait partie de : [Oasis](Oasis.md)');
   });
 
   it('keeps what YouTube and GitHub said about a link, the latest only', async () => {

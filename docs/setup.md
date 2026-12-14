@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 182 passed | 39 skipped » (app : les 39 tests d'intégration attendent la base locale, voir 0.3), « 99 passed | 5 skipped » (API : 5 tests d'intégration, de même) puis « 55 passed » (code partagé), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 186 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 99 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 71 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 39 passed » (app), puis « 5 passed » (Worker api)
+   npm run test:integration  # attendu : « 40 passed » (app), « 5 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -297,7 +297,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 115 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 21 pour l'app, 4 pour le Worker `api` |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 278 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 40 pour l'app, 5 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; cinq appels, sur le quota gratuit partagé avec l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota du jour épuisé ou Gemini surchargé : le test est sauté, avec un avertissement |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
@@ -403,3 +403,45 @@ Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run b
 Base locale, Docker Desktop lancé : `npm run db:start`, puis `npm run db:test`, puis `npm run db:stop`. Pour les tests d'intégration : `npm run db:start:api`, puis `npm run test:integration`.
 
 Après un changement de schéma (nouvelle migration) : `npm run db:types`, base locale lancée, pour régénérer `packages/shared/src/database.types.ts`. La CI échoue si ce fichier n'est pas à jour.
+
+## 8. Sauvegarde hebdomadaire
+
+Le dépôt privé `damdipedia-sauvegarde` reçoit chaque lundi une sauvegarde complète : la base, les fichiers joints et l'export Markdown de chaque compte. Son workflow, « Sauvegarde hebdomadaire », a besoin de deux secrets que seul le propriétaire du projet Supabase peut lire. La source du workflow est dans `tools/backup/repo`, la restauration dans `docs/restauration.md`.
+
+### 8.1 L'adresse de la base
+
+1. Supabase, projet DamdiPedia → bouton **Connect** (en haut) → onglet **Connection String** → méthode **Session pooler**. Ne pas prendre « Direct connection » : les machines de GitHub n'ont pas d'IPv6, et l'adresse directe n'a que de l'IPv6.
+2. Copier l'adresse : `postgresql://postgres.<référence>:[YOUR-PASSWORD]@aws-….pooler.supabase.com:5432/postgres`.
+3. Remplacer `[YOUR-PASSWORD]` (crochets compris) par le mot de passe de la base, noté en 1.1.
+   - Mot de passe perdu : Project Settings → **Database** → **Reset database password**. Sans risque pour l'app et la CI, qui ne s'en servent pas.
+   - S'il contient des caractères spéciaux (`@`, `:`, `/`, `#`, `?`), en générer un nouveau fait seulement de lettres et de chiffres : sinon l'adresse se lit mal.
+
+### 8.2 La clé secrète
+
+Project Settings → **API Keys** → partie **Secret keys** → **Add new secret key** → nom `sauvegarde` → copier la clé (`sb_secret_…`). Une clé à part se révoque seule, sans toucher au reste.
+
+### 8.3 Les mettre dans le dépôt de sauvegarde
+
+Dans un terminal (VS Code ou PowerShell), deux commandes. Chacune demande la valeur : la coller, puis Entrée. Rien ne s'affiche pendant le collage, c'est normal.
+
+```powershell
+gh secret set SUPABASE_DB_URL --repo DamienLecoq/damdipedia-sauvegarde
+gh secret set SUPABASE_SECRET_KEY --repo DamienLecoq/damdipedia-sauvegarde
+```
+
+Si `gh` n'est pas reconnu : `& "C:\Program Files\GitHub CLI\gh.exe"` à la place de `gh`. Sans terminal : sur GitHub, dépôt `damdipedia-sauvegarde` → Settings → Secrets and variables → Actions → **New repository secret**, avec les mêmes noms.
+
+La variable `SUPABASE_URL` (publique) est déjà en place.
+
+### 8.4 Vérifier
+
+Dépôt `damdipedia-sauvegarde` → Actions → « Sauvegarde hebdomadaire » → **Run workflow**. En deux à cinq minutes, un commit « Sauvegarde du … » apparaît, avec `base/`, `stockage/` et `export/`.
+
+| Message de l'étape en échec | Cause |
+|---|---|
+| « Réglages manquants : … » | un secret manque ou est mal nommé (8.3) |
+| `password authentication failed` | mot de passe faux dans l'adresse (8.1) |
+| `network is unreachable` ou `no route to host` | adresse directe au lieu du pooler de sessions (8.1) |
+| `Invalid API key` ou `signature verification failed` | clé secrète fausse ou révoquée (8.2) |
+
+GitHub envoie un e-mail si une sauvegarde planifiée échoue.

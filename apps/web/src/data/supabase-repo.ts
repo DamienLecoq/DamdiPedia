@@ -17,6 +17,11 @@ import {
   MAX_FILE_BYTES,
   EMPTY_VIEW_CONFIG,
   viewSchema,
+  emptyExportTables,
+  exportRow,
+  EXPORT_PAGE_SIZE,
+  EXPORT_TABLE_KEYS,
+  EXPORT_TABLES,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -813,6 +818,24 @@ export function createSupabaseRepo(supabase: Client): Repo {
       const [added] = updated;
       if (!added) throw new RepoError('not_found');
       return readFile(added);
+    },
+
+    async exportTables() {
+      // Row level security keeps every table to the account's own rows.
+      const untyped = supabase as unknown as SupabaseClient;
+      const tables = emptyExportTables();
+      for (const table of EXPORT_TABLES) {
+        for (let from = 0; ; from += EXPORT_PAGE_SIZE) {
+          let query = untyped.from(table).select('*');
+          for (const column of EXPORT_TABLE_KEYS[table].order) query = query.order(column);
+          const rows = data<Record<string, unknown>[]>(
+            await query.range(from, from + EXPORT_PAGE_SIZE - 1),
+          );
+          tables[table].push(...rows.map(exportRow));
+          if (rows.length < EXPORT_PAGE_SIZE) break;
+        }
+      }
+      return tables;
     },
 
     async readFile(file) {

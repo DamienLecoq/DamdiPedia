@@ -23,6 +23,7 @@ import {
   type View,
   addedFileType,
   MAX_FILE_BYTES,
+  emptyExportTables,
   type LinkPreview,
 } from '@damdipedia/shared';
 import {
@@ -1622,6 +1623,38 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     storedFileCount() {
       return storedFiles.size;
+    },
+
+    async exportTables() {
+      await settle();
+      const rows = <T extends object>(values: Iterable<T>) =>
+        [...values].map((value) => clone(value) as unknown as Record<string, unknown>);
+      const tables = emptyExportTables();
+      tables.spaces = rows(spaces.values());
+      tables.entry_types = rows(types.values());
+      tables.type_spaces = rows(typeSpaces.values());
+      tables.entries = [...entries.values()].map(({ space_ids: _spaces, ...entry }) =>
+        clone(entry),
+      );
+      tables.entry_spaces = [...entries.values()].flatMap((entry) =>
+        [...entry.space_ids].map((space_id) => ({ entry_id: entry.id, space_id })),
+      );
+      tables.relations = rows(relations.values());
+      tables.entry_versions = rows(versions.values());
+      tables.files = [...files.values()].map(({ pages: _pages, ...file }) => ({
+        ...clone(file),
+        bucket: 'files',
+      }));
+      tables.file_pages = [...files.values()].flatMap((file) =>
+        file.pages.map((text, index) => ({ file_id: file.id, page: index + 1, text })),
+      );
+      tables.views = rows(views.values());
+      tables.captures = rows(captures.values());
+      tables.ai_proposals = rows(proposals.values());
+      tables.link_previews = rows(previews.values());
+      tables.ai_profile = profileNotes ? [{ notes: profileNotes }] : [];
+      tables.user_settings = [{ ...clone(settings) }];
+      return tables;
     },
 
     async getEntryTitles(ids) {
