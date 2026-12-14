@@ -1,6 +1,6 @@
 import type { EntryType } from '@damdipedia/shared';
-import { useState, type KeyboardEvent } from 'react';
-import { Problem, TypeIcon } from '@/components/common';
+import { useState } from 'react';
+import { Problem } from '@/components/common';
 import {
   Dialog,
   DialogContent,
@@ -9,13 +9,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { NativeSelect } from '@/components/ui/form-controls';
-import { Input } from '@/components/ui/input';
-import { useFindEntries, useLinkEntries } from '@/data/queries';
+import { useLinkEntries } from '@/data/queries';
 import type { EntrySummary, LinkKind } from '@/data/repo';
-import { useSettled } from '@/lib/useSettled';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
+import { EntrySearch } from './EntrySearch';
 
 type Choice = keyof typeof linksText.choices;
 
@@ -65,11 +64,7 @@ function LinkPicker({
   onLinked: () => void;
 }) {
   const [choice, setChoice] = useState<Choice>('related_to');
-  const [query, setQuery] = useState('');
-  const settled = useSettled(query.trim());
-  const found = useFindEntries(settled, entry.id);
   const link = useLinkEntries();
-  const results = found.data ?? [];
 
   async function pick(other: EntrySummary) {
     const { kind, reversed } = CHOICES[choice];
@@ -82,15 +77,6 @@ function LinkPicker({
       onLinked();
     } catch {
       // Shown below from the mutation state.
-    }
-  }
-
-  function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
-    // Enter takes the first entry found, once the list matches what is typed.
-    const first = results[0];
-    if (event.key === 'Enter' && first && settled === query.trim() && !found.isPlaceholderData) {
-      event.preventDefault();
-      void pick(first);
     }
   }
 
@@ -118,52 +104,12 @@ function LinkPicker({
         </NativeSelect>
       </label>
 
-      <label className="flex flex-col gap-2">
-        <span className="font-extrabold">{linksText.search}</span>
-        <Input
-          type="search"
-          autoFocus
-          autoComplete="off"
-          placeholder={linksText.searchPlaceholder}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={onSearchKey}
-          disabled={link.isPending}
-        />
-      </label>
-
-      {found.isError ? (
-        <Problem onRetry={() => void found.refetch()}>{describeError(found.error)}</Problem>
-      ) : found.isSuccess && results.length === 0 ? (
-        <p className="text-muted-foreground">
-          {settled === '' ? linksText.noEntries : linksText.noResult}
-        </p>
-      ) : (
-        <ul aria-label={linksText.results} className="flex flex-col gap-1">
-          {results.map((other) => {
-            const type = types.find((candidate) => candidate.id === other.type_id);
-            return (
-              <li key={other.id}>
-                <button
-                  type="button"
-                  disabled={link.isPending}
-                  onClick={() => void pick(other)}
-                  className="flex min-h-12 w-full items-center gap-3 rounded-xl border-2 border-border-strong px-4 py-2 text-left hover:border-primary hover:bg-accent disabled:opacity-60"
-                >
-                  <TypeIcon
-                    icon={type?.icon ?? null}
-                    className="size-5 shrink-0 text-sidebar-foreground"
-                  />
-                  <span className="min-w-0 flex-1 font-extrabold break-words">
-                    {other.title || common.untitled}
-                  </span>
-                  {type && <span className="text-sm text-muted-foreground">{type.name}</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <EntrySearch
+        types={types}
+        exclude={entry.id}
+        disabled={link.isPending}
+        onPick={(other) => void pick(other)}
+      />
 
       {link.isError && <Problem>{describeError(link.error)}</Problem>}
     </div>

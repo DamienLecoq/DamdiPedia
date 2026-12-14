@@ -79,7 +79,7 @@ function BlockEditor({
       editorText.placeholder,
       mentionExtension((query) =>
         queryClient.fetchQuery({
-          queryKey: queryKeys.foundEntries(query.trim(), entryId),
+          queryKey: queryKeys.foundEntries(query.trim(), entryId, ''),
           queryFn: () => repo.findEntries(query.trim(), { exclude: entryId, limit: 8 }),
           staleTime: FOUND_STALE_MS,
         }),

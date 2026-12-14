@@ -43,8 +43,9 @@ export function useAutosave(entryId: string) {
         );
         void queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries });
         void queryClient.invalidateQueries({ queryKey: queryKeys.allSearch });
-        // Its @ mentions follow the content; its title shows in the links and mentions of others.
-        if ('content' in patch || 'title' in patch) {
+        // Its links follow its @ mentions and its link fields; its title shows in the links and
+        // mentions of others.
+        if ('content' in patch || 'fields' in patch || 'title' in patch) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
         }
         if ('title' in patch) {

@@ -107,6 +107,8 @@ export function formatFieldValue(def: FieldDef, raw: unknown): string | null {
     return def.unit ? `${formatDecimal(value)} ${def.unit}` : formatDecimal(value);
   }
   if (def.kind === 'select' || def.kind === 'status') return label(value);
+  // An id says nothing: the screens that can show the title do so themselves.
+  if (def.kind === 'entry_ref') return librarianText.linkedEntry;
   if (def.kind === 'date') return formatCalendarDay(value);
   return shorten(value, 80);
 }

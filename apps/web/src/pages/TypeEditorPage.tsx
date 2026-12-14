@@ -1,6 +1,6 @@
 import {
-  EDITABLE_FIELD_KINDS,
   kindHasOptions,
+  TYPE_EDITOR_FIELD_KINDS,
   type EntryType,
   type FieldDef,
   type FieldKind,
@@ -52,10 +52,10 @@ export function TypeEditorPage() {
   if (types.isError) return <LoadError error={types.error} onRetry={() => void types.refetch()} />;
   const type = types.data.find((candidate) => candidate.id === typeId);
   if (!type) return <EmptyCard>{typesText.notFound}</EmptyCard>;
-  return <TypeEditor key={type.id} type={type} />;
+  return <TypeEditor key={type.id} type={type} types={types.data} />;
 }
 
-function TypeEditor({ type }: { type: EntryType }) {
+function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
   const navigate = useNavigate();
   const updateType = useUpdateType();
   const deleteType = useDeleteType();
@@ -159,6 +159,7 @@ function TypeEditor({ type }: { type: EntryType }) {
                 first={index === 0}
                 last={index === draft.fields.length - 1}
                 problems={problems.fields.get(def.key) ?? []}
+                types={types}
                 onChange={(next) =>
                   setFields((fields) =>
                     fields.map((field) => (field.key === def.key ? next : field)),
@@ -226,6 +227,7 @@ function FieldCard({
   first,
   last,
   problems,
+  types,
   onChange,
   onMove,
   onRemove,
@@ -234,6 +236,8 @@ function FieldCard({
   first: boolean;
   last: boolean;
   problems: string[];
+  /** The types a link field can point to. */
+  types: EntryType[];
   onChange: (def: FieldDef) => void;
   onMove: (offset: -1 | 1) => void;
   onRemove: () => void;
@@ -270,6 +274,28 @@ function FieldCard({
 
       {def.kind === 'number' && <NumberSettings id={id} def={def} onChange={onChange} />}
       {kindHasOptions(def.kind) && <OptionsEditor id={id} def={def} onChange={onChange} />}
+      {def.kind === 'entry_ref' && (
+        <FormField label={typesText.refType} htmlFor={`${id}-ref`} className="max-w-80">
+          <NativeSelect
+            id={`${id}-ref`}
+            value={def.ref_type_id ?? ''}
+            onChange={(event) => {
+              const next: FieldDef = { ...def, ref_type_id: event.target.value };
+              if (!next.ref_type_id) delete next.ref_type_id;
+              onChange(next);
+            }}
+          >
+            <option value="">{typesText.refAnyType}</option>
+            {types
+              .filter((candidate) => candidate.system_kind === null)
+              .map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {typesText.refOfType(candidate.name)}
+                </option>
+              ))}
+          </NativeSelect>
+        </FormField>
+      )}
 
       {problems.map((problem) => (
         <p key={problem} className="text-sm font-bold text-destructive">
@@ -388,7 +414,7 @@ function AddField({ onAdd }: { onAdd: (label: string, kind: FieldKind) => void }
             value={kind}
             onChange={(event) => setKind(event.target.value as FieldKind)}
           >
-            {EDITABLE_FIELD_KINDS.map((option) => (
+            {TYPE_EDITOR_FIELD_KINDS.map((option) => (
               <option key={option} value={option}>
                 {fieldKindLabels[option]}
               </option>

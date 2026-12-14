@@ -10,6 +10,8 @@ import {
   type ProposalEdit,
   type TablesUpdate,
   validationPolicySchema,
+  EMPTY_VIEW_CONFIG,
+  viewSchema,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -34,6 +36,8 @@ const SPACE_COLUMNS =
 const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
+const VIEW_COLUMNS =
+  'id, space_id, type_id, name, layout, config, position, created_at, updated_at';
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
 const PROPOSAL_COLUMNS =
   'id, capture_id, subject_entry_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
@@ -240,14 +244,21 @@ export function createSupabaseRepo(supabase: Client): Repo {
         await supabase
           .from('entries')
           .select(
-            'id, type_id, title, updated_at, entry_spaces!inner(space_id), entry_types!inner(system_kind)',
+            'id, type_id, title, fields, created_at, updated_at, entry_spaces!inner(space_id), entry_types!inner(system_kind)',
           )
           .eq('entry_spaces.space_id', spaceId)
           .is('entry_types.system_kind', null)
           .is('deleted_at', null)
           .order('updated_at', { ascending: false }),
       );
-      return rows.map(({ id, type_id, title, updated_at }) => ({ id, type_id, title, updated_at }));
+      return rows.map(({ id, type_id, title, fields, created_at, updated_at }) => ({
+        id,
+        type_id,
+        title,
+        fields: readFields(fields),
+        created_at,
+        updated_at,
+      }));
     },
 
     async getEntry(id) {
@@ -558,12 +569,13 @@ export function createSupabaseRepo(supabase: Client): Repo {
       found(data(await supabase.from('relations').delete().eq('id', relationId).select('id')));
     },
 
-    async findEntries(query, { exclude, limit } = {}) {
+    async findEntries(query, { exclude, typeId, limit } = {}) {
       return data(
         await supabase.rpc('find_entries', {
           p_query: query,
           ...(limit !== undefined && { p_limit: limit }),
           ...(exclude !== undefined && { p_exclude: exclude }),
+          ...(typeId !== undefined && { p_type_id: typeId }),
         }),
         { '22P02': 'not_found' },
       );
@@ -587,6 +599,70 @@ export function createSupabaseRepo(supabase: Client): Repo {
         { '22P02': 'not_found' },
       );
       return rows.map((row) => ({ ...row, fields: readFields(row.fields) }));
+    },
+
+    async listViews(spaceId) {
+      const rows = data(
+        await supabase
+          .from('views')
+          .select(VIEW_COLUMNS)
+          .eq('space_id', spaceId)
+          .order('position')
+          .order('created_at'),
+        { '22P02': 'not_found' },
+      );
+      return rows.map((row) => viewSchema.parse(row));
+    },
+
+    async createView({ spaceId, typeId, name, layout, config = EMPTY_VIEW_CONFIG }) {
+      const last = data(
+        await supabase
+          .from('views')
+          .select('position')
+          .eq('space_id', spaceId)
+          .order('position', { ascending: false })
+          .limit(1),
+        { '22P02': 'invalid' },
+      );
+      const row = data(
+        await supabase
+          .from('views')
+          .insert({
+            space_id: spaceId,
+            type_id: typeId,
+            name: name.trim(),
+            layout,
+            config: toJson(config),
+            position: (last[0]?.position ?? 0) + 1,
+          })
+          .select(VIEW_COLUMNS)
+          .single(),
+      );
+      return viewSchema.parse(row);
+    },
+
+    async updateView(id, { name, config }) {
+      const rows = data(
+        await supabase
+          .from('views')
+          .update({
+            ...(name !== undefined && { name: name.trim() }),
+            ...(config !== undefined && { config: toJson(config) }),
+          })
+          .eq('id', id)
+          .select(VIEW_COLUMNS),
+        { '22P02': 'not_found' },
+      );
+      found(rows);
+      return viewSchema.parse(rows[0]);
+    },
+
+    async deleteView(id) {
+      found(
+        data(await supabase.from('views').delete().eq('id', id).select('id'), {
+          '22P02': 'not_found',
+        }),
+      );
     },
 
     async getEntryTitles(ids) {

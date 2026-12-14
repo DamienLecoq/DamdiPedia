@@ -3,7 +3,10 @@ import {
   docToText,
   entryTypeSchema,
   mentionedIds,
+  referencedIds,
   textToDoc,
+  viewSchema,
+  EMPTY_VIEW_CONFIG,
   validationPolicySchema,
   type AiProposal,
   type AiSettings,
@@ -17,6 +20,7 @@ import {
   type SessionInput,
   type Space,
   type SystemKind,
+  type View,
 } from '@damdipedia/shared';
 import {
   bySessionDate,
@@ -27,8 +31,8 @@ import {
   VERSION_PAUSE_MS,
   type EntryDetail,
   type EntryLink,
-  type EntrySummary,
   type Repo,
+  type SpaceEntry,
   type SearchResult,
   type VersionActor,
   type SpaceInput,
@@ -139,6 +143,7 @@ const PENDING: readonly Capture['status'][] = ['new', 'proposed'];
  */
 export function createMemoryRepo(options: { systemTypes?: boolean } = {}): MemoryRepo {
   const spaces = new Map<string, Space>();
+  const views = new Map<string, View>();
   let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
@@ -292,13 +297,18 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return id;
   }
 
+  /** The entries an entry points to: its @ mentions and its entry_ref fields. */
+  function pointedIds(entry: StoredEntry): string[] {
+    const defs = types.get(entry.type_id)?.fields ?? [];
+    return [...new Set([...mentionedIds(entry.content), ...referencedIds(defs, entry.fields)])];
+  }
+
   /**
-   * Like the trigger sync_content_mentions: the @ mentions removed from the content lose their
-   * link, the new ones get one. Other links stay.
+   * Like the trigger sync_mentions: the entries no longer mentioned nor pointed to by a field lose
+   * their link, the new ones get one. Other links stay.
    */
-  function syncMentions(entry: StoredEntry, before: unknown): void {
-    const was = mentionedIds(before);
-    const is = mentionedIds(entry.content);
+  function syncMentions(entry: StoredEntry, was: string[]): void {
+    const is = pointedIds(entry);
     for (const [key, relation] of relations) {
       if (
         relation.from_id === entry.id &&
@@ -314,11 +324,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     }
   }
 
-  /** Changes what an entry holds; its @ mentions follow its content. */
+  /** Changes what an entry holds; its links follow its @ mentions and its entry_ref fields. */
   function changeEntry(entry: StoredEntry, patch: Partial<StoredEntry>): void {
-    const before = entry.content;
+    const was = pointedIds(entry);
     Object.assign(entry, patch);
-    if ('content' in patch) syncMentions(entry, before);
+    if ('content' in patch || 'fields' in patch) syncMentions(entry, was);
   }
 
   function snapshot(entry: StoredEntry): StoredVersion['snapshot'] {
@@ -714,6 +724,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
       }
       spaces.delete(id);
+      for (const [key, view] of views) if (view.space_id === id) views.delete(key);
       for (const entry of entries.values()) entry.space_ids.delete(id);
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
     },
@@ -766,6 +777,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         if (entry.type_id === id) throw new RepoError('type_in_use');
       }
       types.delete(id);
+      for (const [key, view] of views) if (view.type_id === id) views.delete(key);
       for (const [key, link] of typeSpaces) if (link.type_id === id) typeSpaces.delete(key);
     },
 
@@ -790,13 +802,15 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     async listSpaceEntries(spaceId) {
       await settle();
-      const list: EntrySummary[] = [...entries.values()]
+      const list: SpaceEntry[] = [...entries.values()]
         .filter(
           (entry) =>
             entry.deleted_at === null && entry.space_ids.has(spaceId) && !isSystemEntry(entry),
         )
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-        .map(({ id, type_id, title, updated_at }) => ({ id, type_id, title, updated_at }));
+        .map(({ id, type_id, title, fields, created_at, updated_at }) =>
+          clone({ id, type_id, title, fields, created_at, updated_at }),
+        );
       return list;
     },
 
@@ -1061,7 +1075,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           space_ids: new Set([session.space_id]),
         };
         entries.set(entry.id, entry);
-        syncMentions(entry, null);
+        syncMentions(entry, []);
         const stored = storeProposals(filed, { capture_id: captureId, subject_entry_id: null });
         // The session exists before the proposals are applied: links start from it.
         Object.assign(capture, { mode: 'ai', session_entry_id: entry.id, updated_at: at });
@@ -1245,7 +1259,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       relations.delete(relationId);
     },
 
-    async findEntries(query, { exclude, limit = 8 } = {}) {
+    async findEntries(query, { exclude, typeId, limit = 8 } = {}) {
       await settle();
       const fold = (text: string) =>
         text
@@ -1262,6 +1276,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             entry.deleted_at === null &&
             !isSystemEntry(entry) &&
             entry.id !== exclude &&
+            (typeId === undefined || entry.type_id === typeId) &&
             fold(entry.title).includes(words),
         )
         .sort(
@@ -1362,6 +1377,61 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             a.entry_id.localeCompare(b.entry_id),
         )
         .slice(0, Math.min(Math.max(limit, 1), 50));
+    },
+
+    async listViews(spaceId) {
+      await settle();
+      return [...views.values()]
+        .filter((view) => view.space_id === spaceId)
+        .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
+        .map(clone);
+    },
+
+    async createView({ spaceId, typeId, name, layout, config = EMPTY_VIEW_CONFIG }) {
+      await settle();
+      requireName(name);
+      // Like the foreign keys: a known space, and a known type when there is one.
+      if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
+      if (typeId !== null && !types.has(typeId)) throw new RepoError('invalid', 'unknown type');
+      const position =
+        Math.max(
+          0,
+          ...[...views.values()].filter((view) => view.space_id === spaceId).map((v) => v.position),
+        ) + 1;
+      const at = now();
+      const view = viewSchema.parse({
+        id: crypto.randomUUID(),
+        space_id: spaceId,
+        type_id: typeId,
+        name: name.trim(),
+        layout,
+        config: clone(config),
+        position,
+        created_at: at,
+        updated_at: at,
+      });
+      views.set(view.id, view);
+      return clone(view);
+    },
+
+    async updateView(id, { name, config }) {
+      await settle();
+      requireName(name);
+      const view = found(views.get(id));
+      const next = viewSchema.parse({
+        ...view,
+        ...(name !== undefined && { name: name.trim() }),
+        ...(config !== undefined && { config: clone(config) }),
+        updated_at: now(),
+      });
+      views.set(id, next);
+      return clone(next);
+    },
+
+    async deleteView(id) {
+      await settle();
+      found(views.get(id));
+      views.delete(id);
     },
 
     async getEntryTitles(ids) {

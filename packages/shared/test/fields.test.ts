@@ -8,6 +8,7 @@ import {
   parseDuration,
   parseFieldDefs,
   readFieldValue,
+  referencedIds,
   type FieldDef,
 } from '../src/fields';
 
@@ -160,5 +161,35 @@ describe('durations', () => {
     expect(formatDuration(45)).toBe('45 min');
     expect(formatDuration(60)).toBe('1 h');
     expect(formatDuration(65)).toBe('1 h 05');
+  });
+});
+
+describe('links to an entry', () => {
+  const chapter: FieldDef = {
+    key: 'chapitre',
+    label: 'Chapitre',
+    kind: 'entry_ref',
+    ref_type_id: '0b6f2a5e-4c1d-4e8a-9f3b-2d7c6e1a9b40',
+  };
+  const id = '5c0e9d1a-8b7f-4a2e-9c3d-1e6f2a7b8c90';
+
+  it('keeps the type of the entries it links to', () => {
+    expect(fieldDefSchema.parse(chapter)).toEqual(chapter);
+    expect(fieldDefSchema.safeParse({ ...chapter, ref_type_id: 'chapitre' }).success).toBe(false);
+  });
+
+  it('reads an entry id, and nothing else', () => {
+    expect(readFieldValue(chapter, id)).toBe(id);
+    expect(readFieldValue(chapter, 'Les kana')).toBeUndefined();
+    expect(readFieldValue(chapter, 12)).toBeUndefined();
+  });
+
+  it('lists the entries the fields point to, once each', () => {
+    const other: FieldDef = { key: 'voir', label: 'Voir', kind: 'entry_ref' };
+    const note: FieldDef = { key: 'note', label: 'Note', kind: 'text' };
+    expect(
+      referencedIds([chapter, other, note], { chapitre: id, voir: id.toUpperCase(), note: id }),
+    ).toEqual([id]);
+    expect(referencedIds([chapter], { chapitre: 'pas un identifiant' })).toEqual([]);
   });
 });

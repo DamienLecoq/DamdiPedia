@@ -7,6 +7,9 @@ import type {
   FieldDef,
   ProposalEdit,
   Space,
+  View,
+  ViewConfig,
+  ViewLayout,
 } from '@damdipedia/shared';
 
 /**
@@ -40,7 +43,7 @@ export interface Repo {
    * Entries of a space, outside the trash, most recently changed first. Entries of a system type
    * (sessions…) have their own screens and are left out.
    */
-  listSpaceEntries(spaceId: string): Promise<EntrySummary[]>;
+  listSpaceEntries(spaceId: string): Promise<SpaceEntry[]>;
   getEntry(id: string): Promise<EntryDetail | null>;
   /** Also proposes the type in the entry's spaces. Returns the new entry's id. */
   createEntry(input: NewEntry): Promise<string>;
@@ -134,7 +137,7 @@ export interface Repo {
    */
   findEntries(
     query: string,
-    options?: { exclude?: string; limit?: number },
+    options?: { exclude?: string; typeId?: string; limit?: number },
   ): Promise<EntrySummary[]>;
   /**
    * Links two entries by hand and returns the link: the existing one when they already are.
@@ -148,6 +151,28 @@ export interface Repo {
    * every word typed, a word being typed included, best first. Entries in the trash are left out.
    */
   searchAll(query: string, options?: SearchOptions): Promise<SearchResult[]>;
+
+  /** The saved views of a space (spec 3), in their order. */
+  listViews(spaceId: string): Promise<View[]>;
+  /** Adds a view after the others of its space. */
+  createView(input: NewView): Promise<View>;
+  /** Renames a view or changes its settings; the type and the layout stay. */
+  updateView(id: string, patch: ViewPatch): Promise<View>;
+  deleteView(id: string): Promise<void>;
+}
+
+export interface NewView {
+  spaceId: string;
+  /** The type of the entries shown; null for every type of the space. */
+  typeId: string | null;
+  name: string;
+  layout: ViewLayout;
+  config?: ViewConfig;
+}
+
+export interface ViewPatch {
+  name?: string;
+  config?: ViewConfig;
 }
 
 export interface SearchOptions {
@@ -249,6 +274,12 @@ export interface EntrySummary {
   type_id: string;
   title: string;
   updated_at: string;
+}
+
+/** An entry as the views of a space show it (spec 3): with its fields. */
+export interface SpaceEntry extends EntrySummary {
+  fields: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface EntryDetail {

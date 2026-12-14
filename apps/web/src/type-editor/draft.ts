@@ -35,6 +35,7 @@ function cleanField(def: FieldDef): FieldDef {
   if (def.max !== undefined) clean.max = def.max;
   if (def.required) clean.required = true;
   if (def.web_fillable) clean.web_fillable = true;
+  if (def.ref_type_id) clean.ref_type_id = def.ref_type_id;
   return clean;
 }
 

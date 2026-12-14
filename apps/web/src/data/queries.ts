@@ -1,5 +1,6 @@
 import type {
   AiSettings,
+  View,
   ProposalEdit,
   SetupProposalRequest,
   SetupQuestionsRequest,
@@ -12,11 +13,13 @@ import {
   type LinkKind,
   type NewEntry,
   type NewSpaceWithTypes,
+  type NewView,
   type Repo,
   type SearchOptions,
   type SpaceInput,
   type SpacePatch,
   type TypeInput,
+  type ViewPatch,
 } from './repo';
 
 export const queryKeys = {
@@ -38,7 +41,8 @@ export const queryKeys = {
   entryProposals: (entryId: string) => ['entry-proposals', 'pending', entryId] as const,
   proposalsById: (ids: readonly string[]) => ['entry-proposals', 'ids', ...ids] as const,
   allFoundEntries: ['find-entries'] as const,
-  foundEntries: (query: string, exclude: string) => ['find-entries', query, exclude] as const,
+  foundEntries: (query: string, exclude: string, typeId: string) =>
+    ['find-entries', query, exclude, typeId] as const,
   allEntryTitles: ['entry-titles'] as const,
   allSearch: ['search'] as const,
   search: (query: string, options: SearchOptions) =>
@@ -46,6 +50,8 @@ export const queryKeys = {
   entryTitles: (ids: readonly string[]) => ['entry-titles', ...ids] as const,
   trash: ['trash'] as const,
   versions: (entryId: string) => ['versions', entryId] as const,
+  allViews: ['views'] as const,
+  views: (spaceId: string) => ['views', spaceId] as const,
 };
 
 /** An entry came back, went for good or changed back: every list that shows entries follows. */
@@ -164,6 +170,8 @@ export function useDeleteType() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.types });
       void queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces });
+      // Its views went with it.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allViews });
     },
   });
 }
@@ -511,13 +519,21 @@ export function useRemoveLink() {
   });
 }
 
-/** Entries to link to or mention, by their title (spec 5 and 10.4). */
-export function useFindEntries(query: string, exclude: string, enabled = true) {
+/**
+ * Entries to link to or mention, by their title (spec 5 and 10.4), of one type when `typeId` is
+ * given (a link field).
+ */
+export function useFindEntries(query: string, exclude: string, enabled = true, typeId = '') {
   const { repo } = useServices();
   return useQuery({
-    queryKey: queryKeys.foundEntries(query, exclude),
-    // No entry to leave out: none sent, an empty id is not one.
-    queryFn: () => repo.findEntries(query, { ...(exclude !== '' && { exclude }), limit: 8 }),
+    queryKey: queryKeys.foundEntries(query, exclude, typeId),
+    // No entry to leave out, no type: none sent, an empty id is not one.
+    queryFn: () =>
+      repo.findEntries(query, {
+        ...(exclude !== '' && { exclude }),
+        ...(typeId !== '' && { typeId }),
+        limit: 8,
+      }),
     enabled,
     // The previous results stay while the next ones load: the list does not flicker.
     placeholderData: keepPreviousData,
@@ -615,5 +631,72 @@ export function useUndoEntryProposals() {
   return useMutation({
     mutationFn: (ids: string[]) => repo.undoEntryProposals(ids),
     onSettled: () => refreshEntries(queryClient),
+  });
+}
+
+export function useViews(spaceId: string) {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.views(spaceId), queryFn: () => repo.listViews(spaceId) });
+}
+
+export function useCreateView() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewView) => repo.createView(input),
+    onSuccess: (view, input) => {
+      // The new tab shows at once, without waiting for the list.
+      queryClient.setQueryData<View[]>(queryKeys.views(input.spaceId), (old) =>
+        old ? [...old, view] : old,
+      );
+      return queryClient.invalidateQueries({ queryKey: queryKeys.views(input.spaceId) });
+    },
+  });
+}
+
+/**
+ * Changes a view of a space. The view shows the change at once (a click on a column header sorts
+ * it straight away), and goes back if the change fails.
+ */
+export function useUpdateView(spaceId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const key = queryKeys.views(spaceId);
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: ViewPatch }) => repo.updateView(id, patch),
+    onMutate: async ({ id, patch }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<View[]>(key);
+      queryClient.setQueryData<View[]>(key, (old) =>
+        old?.map((view) =>
+          view.id === id
+            ? {
+                ...view,
+                ...(patch.name !== undefined && { name: patch.name.trim() }),
+                ...(patch.config !== undefined && { config: patch.config }),
+              }
+            : view,
+        ),
+      );
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      if (saved?.before) queryClient.setQueryData(key, saved.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+export function useDeleteView(spaceId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => repo.deleteView(id),
+    onSuccess: (_result, id) => {
+      queryClient.setQueryData<View[]>(queryKeys.views(spaceId), (old) =>
+        old?.filter((view) => view.id !== id),
+      );
+      return queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) });
+    },
   });
 }

@@ -1,5 +1,6 @@
 import {
   mentionedIds,
+  readFieldValue,
   rewriteBlocker,
   type EntryType,
   type FieldValue,
@@ -171,6 +172,15 @@ function EntryEditor({
   const enrichOffered = enrichable && !(settings.data?.ai.enrich_off.includes(type.id) ?? false);
   const rewritable = rewriteBlocker(doc) === null;
   const mentioned = useMemo(() => mentionedIds(doc), [doc]);
+  // The entries its link fields point to, with the field's label.
+  const fieldLinks = useMemo(() => {
+    const links = new Map<string, string>();
+    for (const def of type?.fields ?? []) {
+      const value = readFieldValue(def, fields[def.key]);
+      if (def.kind === 'entry_ref' && typeof value === 'string') links.set(value, def.label);
+    }
+    return links;
+  }, [type, fields]);
 
   // What the AI proposed and still waits opens again (spec 6.5): nothing is lost on leaving.
   const resumed = waiting.data?.length ? waiting.data : null;
@@ -359,6 +369,7 @@ function EntryEditor({
               key={def.key}
               def={def}
               raw={fields[def.key]}
+              entryId={entry.id}
               onChange={(value) => changeField(def.key, value)}
             />
           ))}
@@ -382,6 +393,7 @@ function EntryEditor({
         entryId={entry.id}
         types={types}
         mentioned={mentioned}
+        fieldLinks={fieldLinks}
         open={linksOpen}
         onOpenChange={setLinksOpen}
         onAdd={() => setLinking(true)}

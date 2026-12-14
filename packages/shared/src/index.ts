@@ -8,3 +8,4 @@ export * from './fields';
 export * from './model';
 export * from './librarian';
 export * from './setup';
+export * from './views';

@@ -1248,4 +1248,143 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       { kind: 'mentions', outgoing: true, entry_id: filed.wonderwall },
     ]);
   });
+  // Views and links to an entry (step 1, lot 3) --------------------------------------------------
+
+  it('lists the entries of a space with their fields, for its views', async () => {
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [STATUS, CAPO]);
+    const id = await repo.createEntry({ typeId: song.id, spaceIds: [guitar.id], title: 'Creep' });
+    await repo.updateEntry(id, { fields: { statut: 'en_cours', capo: 3 } });
+    const [entry] = await repo.listSpaceEntries(guitar.id);
+    expect(entry).toMatchObject({
+      id,
+      type_id: song.id,
+      title: 'Creep',
+      fields: { statut: 'en_cours', capo: 3 },
+    });
+    expect(Date.parse(defined(entry).created_at)).toBeLessThanOrEqual(
+      Date.parse(defined(entry).updated_at),
+    );
+  });
+
+  it('keeps the views of a space, in their order, with their settings', async () => {
+    const games = await space('Jeux');
+    const other = await space('Guitare');
+    const game = await type('Jeu', [STATUS]);
+    expect(await repo.listViews(games.id)).toEqual([]);
+
+    const all = await repo.createView({
+      spaceId: games.id,
+      typeId: null,
+      name: ' Tout ',
+      layout: 'table',
+    });
+    expect(all).toMatchObject({
+      space_id: games.id,
+      type_id: null,
+      name: 'Tout',
+      layout: 'table',
+      config: { sort: null, filters: [], group_by: null, hidden: [], cover: null },
+    });
+    const config = {
+      sort: { key: '$title', dir: 'asc' as const },
+      filters: [{ key: 'statut', op: 'is' as const, value: ['en_cours'] }],
+      group_by: 'statut',
+      hidden: ['$created'],
+      cover: null,
+    };
+    const covers = await repo.createView({
+      spaceId: games.id,
+      typeId: game.id,
+      name: 'Couvertures',
+      layout: 'gallery',
+      config,
+    });
+    expect(covers.config).toEqual(config);
+    await repo.createView({ spaceId: other.id, typeId: null, name: 'Morceaux', layout: 'table' });
+    expect((await repo.listViews(games.id)).map((view) => view.name)).toEqual([
+      'Tout',
+      'Couvertures',
+    ]);
+
+    const renamed = await repo.updateView(covers.id, {
+      name: 'En cours',
+      config: { ...config, group_by: null },
+    });
+    expect(renamed).toMatchObject({ name: 'En cours', type_id: game.id, layout: 'gallery' });
+    expect(renamed.config.group_by).toBeNull();
+    expect(await codeOf(repo.updateView(covers.id, { name: '  ' }))).toBe('invalid');
+    expect(await codeOf(repo.updateView(MISSING, { name: 'Autre' }))).toBe('not_found');
+    expect(
+      await codeOf(repo.createView({ spaceId: MISSING, typeId: null, name: 'X', layout: 'table' })),
+    ).toBe('invalid');
+
+    await repo.deleteView(all.id);
+    expect(await codeOf(repo.deleteView(all.id))).toBe('not_found');
+    expect((await repo.listViews(games.id)).map((view) => view.name)).toEqual(['En cours']);
+
+    // A view goes with its type, and with its space.
+    await repo.deleteType(game.id);
+    expect(await repo.listViews(games.id)).toEqual([]);
+    await repo.deleteSpace(other.id);
+    expect(await repo.listViews(other.id)).toEqual([]);
+  });
+
+  it('finds the entries of one type only, for a link field', async () => {
+    const japanese = await space('Japonais');
+    const chapter = await type('Chapitre');
+    const lesson = await type('Leçon');
+    await repo.createEntry({ typeId: chapter.id, spaceIds: [japanese.id], title: 'Les kana' });
+    await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Les kana, leçon 1',
+    });
+    expect(
+      (await repo.findEntries('les kana', { typeId: chapter.id })).map((e) => e.title),
+    ).toEqual(['Les kana']);
+    expect(await repo.findEntries('les kana')).toHaveLength(2);
+  });
+
+  it('links an entry to the one a field points to, and follows the field', async () => {
+    const japanese = await space('Japonais');
+    const chapter = await type('Chapitre');
+    const lesson = await type('Leçon', [
+      { key: 'chapitre', label: 'Chapitre', kind: 'entry_ref', ref_type_id: chapter.id },
+    ]);
+    const kana = await repo.createEntry({
+      typeId: chapter.id,
+      spaceIds: [japanese.id],
+      title: 'Kana',
+    });
+    const kanji = await repo.createEntry({
+      typeId: chapter.id,
+      spaceIds: [japanese.id],
+      title: 'Kanji',
+    });
+    const hiragana = await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Hiragana',
+    });
+    const pointed = async () =>
+      (await repo.listEntryLinks(hiragana))
+        .filter((link) => link.kind === 'mentions' && link.outgoing)
+        .map((link) => link.entry_id);
+
+    await repo.updateEntry(hiragana, { fields: { chapitre: kana } });
+    expect(await pointed()).toEqual([kana]);
+    expect(await repo.listEntryLinks(kana)).toMatchObject([
+      { kind: 'mentions', outgoing: false, entry_id: hiragana },
+    ]);
+    await repo.updateEntry(hiragana, { fields: { chapitre: kanji } });
+    expect(await pointed()).toEqual([kanji]);
+
+    // The text still mentions it: emptying the field keeps the link.
+    await repo.updateEntry(hiragana, { content: withMentions(mention(kanji, 'Kanji')) });
+    await repo.updateEntry(hiragana, { fields: {} });
+    expect(await pointed()).toEqual([kanji]);
+    await repo.updateEntry(hiragana, { content: null });
+    expect(await pointed()).toEqual([]);
+  });
 }

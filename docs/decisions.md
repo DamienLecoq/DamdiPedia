@@ -328,3 +328,25 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Une fiche à la corbeille reste lisible par son adresse** et se restaure de là (« Restaurer la fiche »).
 - **Purge après 30 jours chaque nuit** (pg_cron, 3 h 17 UTC, `private.purge_trash`), pour tous les comptes. Une séance supprimée laisse son récit d’origine (la capture garde son texte, sans lien vers la séance).
 
+
+## 2026-12-14 — Étape 1, lot 3 : vues tableau et galerie, champ « Lien vers une fiche »
+
+### Les vues d’un espace
+
+- **Sur la page de l’espace, sous « Nouvelle fiche »**, en onglets : « Toutes les fiches » d’abord, toujours là, puis les vues créées pour cet espace. La spec (7) range les vues dans le menu « Plus » ; tant que le chemin de compétences (étape 3) n’occupe pas la page, les fiches y restent visibles directement.
+- **Une vue = une disposition (tableau ou galerie) et un type, ou tous les types**. Avec un seul type, ses champs deviennent des colonnes, des filtres et des groupes ; avec tous, on a le titre, le type et les dates. Le type et la disposition ne changent plus après la création (comme le genre d’un champ).
+- **Réglages d’une vue dans une seule fenêtre « Modifier la vue »** (nom, tri, filtres, regroupement, champs affichés, couverture), enregistrés ensemble, plutôt qu’une barre de boutons à la Notion. Une ligne sous les onglets résume ce que fait la vue (« 3 fiches · Triée par note, décroissant · 1 filtre · regroupée par statut »).
+- **Un clic sur un en-tête de colonne trie** : croissant, décroissant, puis retour à l’ordre par défaut (modifiées en dernier d’abord). Sur une vue enregistrée, ce tri est gardé ; sur « Toutes les fiches », il dure le temps de la visite.
+- **Tri sur une seule clé**, les valeurs vides toujours à la fin. Un statut ou un choix se trie dans l’ordre de ses choix.
+- **Filtres : toutes les conditions doivent être remplies** (8 au plus). Conditions selon le genre : contient (texte), est (choix, statut, type), contient l’un de (choix multiples), est cochée ou non, au moins / au plus (nombres, notes, durées), à partir du / jusqu’au (dates), est vide / est rempli. Un filtre pas encore rempli, ou sur un champ supprimé, ne filtre rien.
+- **Regroupement par choix unique, statut, case à cocher, lien vers une fiche ou type** : groupes dans l’ordre des choix, « Non renseigné » à la fin, seuls les groupes non vides s’affichent. Pas par choix multiples (une fiche serait dans plusieurs groupes).
+- **Galerie** : la couverture vient d’un champ « Lien » vers une image ou d’un champ « Vidéo YouTube » (miniature de YouTube) ; sans image, l’icône du type. Les images en fichier arrivent avec le lot 5.
+- **Tout est calculé dans l’app** à partir des fiches de l’espace (avec leurs champs) : un espace en compte quelques centaines au plus. La table `views` (depuis l’étape 0) garde les réglages dans `config` ; la base refuse désormais un `config` qui n’est pas un objet.
+- Les vues proposées par l’IA à la création d’un espace (spec 6.2) viendront plus tard : la création guidée ne propose encore que des types.
+
+### Le champ « Lien vers une fiche » (`entry_ref`)
+
+- **Ajouté à l’éditeur de types**, avec le type des fiches proposées (ou n’importe quel type) dans `ref_type_id`. L’IA ne le propose ni ne le remplit : choisir une fiche reste à la personne. Il n’entre donc pas dans `EDITABLE_FIELD_KINDS` (les genres de l’IA), mais dans `TYPE_EDITOR_FIELD_KINDS`.
+- **Sur une fiche** : la fiche choisie (lien), « Changer » et une croix pour la retirer. Le choix se fait dans une recherche par titre limitée au type demandé (`find_entries` prend un `p_type_id`).
+- **Le lien est un lien « mentions »**, créé par la base (déclencheur `sync_mentions`, qui remplace `sync_content_mentions`) : les mentions @ du texte et les champs de lien sont suivis ensemble, si bien qu’un lien reste tant que le texte ou un champ pointe encore vers la fiche. Il s’affiche dans « Liens » avec « par le champ « … » » et ne se retire qu’en vidant le champ.
+- Si le type change (champ supprimé ou changé de genre), les liens déjà faits restent : ils ne viennent plus d’un champ et se retirent à la main dans « Liens ».

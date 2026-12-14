@@ -757,7 +757,7 @@ export type Database = {
         Returns: string;
       };
       find_entries: {
-        Args: { p_exclude?: string; p_limit?: number; p_query?: string };
+        Args: { p_exclude?: string; p_limit?: number; p_query?: string; p_type_id?: string };
         Returns: {
           id: string;
           title: string;

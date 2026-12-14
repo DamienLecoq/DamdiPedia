@@ -40,6 +40,17 @@ export const entriesText = {
   outOf20: '/ 20',
   minutes: 'min',
   unavailableKind: 'Ce genre de champ arrive avec une prochaine étape.',
+  refChoose: 'Choisir une fiche',
+  refChange: 'Changer',
+  refRemove: (title: string) => `Retirer « ${title} » de ce champ`,
+  refIntro: (typeName: string | null) =>
+    typeName ? `Une fiche de type « ${typeName} ».` : 'Une fiche de n’importe quel type.',
+  refNoEntries: (typeName: string | null) =>
+    typeName
+      ? `Aucune fiche de type « ${typeName} » pour l’instant.`
+      : 'Aucune autre fiche pour l’instant.',
+  refInTrash: '(à la corbeille)',
+  refGone: 'Fiche supprimée',
   problems: {
     required: 'À remplir.',
     below_min: (min: number) => `Au moins ${min}.`,
@@ -147,6 +158,7 @@ export const linksText = {
   session: (day: string) => `Séance du ${day}`,
   sessionUndated: 'Séance',
   inText: 'mentionnée dans ton texte',
+  inField: (label: string) => `par le champ « ${label} »`,
   removeLink: (title: string) => `Retirer le lien avec « ${title} »`,
   add: 'Relier à une fiche',
 

@@ -15,6 +15,7 @@ import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls'
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { entriesText } from '@/texts/entries';
+import { EntryRefInput } from './EntryRefInput';
 
 type Change = (value: FieldValue | undefined) => void;
 
@@ -44,12 +45,15 @@ export function FieldInput({
   raw,
   onChange,
   idPrefix = 'entry-field',
+  entryId,
 }: {
   def: FieldDef;
   raw: unknown;
   onChange: Change;
   /** Prefix of the ids, unique on the page: several entries' fields can be shown at once. */
   idPrefix?: string;
+  /** The entry holding the field, when it exists: a link field never offers it. */
+  entryId?: string;
 }) {
   const id = `${idPrefix}-${def.key}`;
   const value = readFieldValue(def, raw);
@@ -233,6 +237,18 @@ export function FieldInput({
       );
       break;
     }
+    case 'entry_ref':
+      control = (
+        <EntryRefInput
+          id={id}
+          def={def}
+          value={typeof value === 'string' ? value : undefined}
+          entryId={entryId}
+          describedBy={describedBy}
+          onChange={change}
+        />
+      );
+      break;
     default:
       control = <p className="text-sm text-muted-foreground">{entriesText.unavailableKind}</p>;
   }

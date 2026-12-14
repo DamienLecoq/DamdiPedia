@@ -72,6 +72,7 @@ export const librarianText = {
 
   yes: 'Oui',
   no: 'Non',
+  linkedEntry: 'Une fiche liée',
 } as const;
 
 /** What went wrong while filing with the AI, by code of the `api` Worker. */

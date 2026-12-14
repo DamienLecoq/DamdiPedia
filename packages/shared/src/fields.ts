@@ -24,8 +24,8 @@ export const FIELD_KINDS = [
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 /**
- * Kinds offered in the type editor at this point of the roadmap (spec 14). Links to entries,
- * files, chords and strum patterns arrive with their own features.
+ * Kinds the AI may propose and fill (space setup, Librarian) at this point of the roadmap (spec
+ * 14). Files, chords and strum patterns arrive with their own features.
  */
 export const EDITABLE_FIELD_KINDS = [
   'text',
@@ -42,6 +42,15 @@ export const EDITABLE_FIELD_KINDS = [
   'youtube',
   'github_repo',
   'notebook_link',
+] as const satisfies readonly FieldKind[];
+
+/**
+ * Kinds offered in the type editor: those of the AI, and links to an entry, which only a person
+ * sets (the AI does not choose entries for a field).
+ */
+export const TYPE_EDITOR_FIELD_KINDS = [
+  ...EDITABLE_FIELD_KINDS,
+  'entry_ref',
 ] as const satisfies readonly FieldKind[];
 
 const KINDS_WITH_OPTIONS: ReadonlySet<FieldKind> = new Set(['select', 'multi_select', 'status']);
@@ -84,6 +93,8 @@ export const fieldDefSchema = z
     max: z.number().optional(),
     required: z.boolean().optional(),
     web_fillable: z.boolean().optional(),
+    /** For `entry_ref`: the type of the entries it links to; none for any entry. */
+    ref_type_id: z.uuid().optional(),
   })
   .superRefine((def, context) => {
     if (def.options) {
@@ -145,6 +156,26 @@ export function keyFromLabel(label: string, taken: Iterable<string>, fallback = 
 
 export type FieldValue = string | number | boolean | string[];
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An entry's id, as an entry_ref field holds it. */
+export function isEntryId(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+/** The entries the entry_ref fields point to, like the base's `private.referenced_ids`. */
+export function referencedIds(
+  defs: readonly FieldDef[],
+  fields: Record<string, unknown>,
+): string[] {
+  const ids = new Set<string>();
+  for (const def of defs) {
+    const value = fields[def.key];
+    if (def.kind === 'entry_ref' && isEntryId(value)) ids.add(value.toLowerCase());
+  }
+  return [...ids];
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function hasOption(def: FieldDef, value: unknown): value is string {
@@ -173,6 +204,8 @@ export function readFieldValue(def: FieldDef, raw: unknown): FieldValue | undefi
       const values = raw.filter((value) => hasOption(def, value));
       return values.length > 0 ? values : undefined;
     }
+    case 'entry_ref':
+      return isEntryId(raw) ? raw : undefined;
     default:
       return typeof raw === 'string' && raw.trim() !== '' ? raw : undefined;
   }

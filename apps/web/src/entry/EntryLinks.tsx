@@ -65,12 +65,14 @@ function describe(link: EntryLink, type: EntryType | undefined) {
 /**
  * The links of an entry, both ways (spec 5 and 7), folded and grouped by kind: what it is part
  * of, what it contains, its prerequisites, the entries it mentions, the sessions about it... A
- * link can be removed, the entries stay; a link made by an @ mention goes with the mention.
+ * link can be removed, the entries stay; a link made by an @ mention goes with the mention, one
+ * made by a link field with the field's value.
  */
 export function EntryLinks({
   entryId,
   types,
   mentioned,
+  fieldLinks = new Map(),
   open,
   onOpenChange,
   onAdd,
@@ -79,6 +81,8 @@ export function EntryLinks({
   types: EntryType[];
   /** The entries the content mentions now. */
   mentioned: readonly string[];
+  /** The entries its link fields point to now, with the label of the field. */
+  fieldLinks?: ReadonlyMap<string, string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAdd: () => void;
@@ -122,11 +126,19 @@ export function EntryLinks({
               {grouped.get(group)?.map((link) => {
                 const type = typeOf(link);
                 const { title, detail } = describe(link, type);
-                const inText =
-                  link.kind === 'mentions' && link.outgoing && mentioned.includes(link.entry_id);
-                const note = [detail, inText ? linksText.inText : ''].filter(Boolean).join(' · ');
-                // A mention goes with the text that holds it: this one, or the other entry's.
-                const removable = !inText && group !== 'mentioned_in';
+                const pointed = link.kind === 'mentions' && link.outgoing;
+                const inText = pointed && mentioned.includes(link.entry_id);
+                const field = pointed ? fieldLinks.get(link.entry_id) : undefined;
+                const note = [
+                  detail,
+                  inText ? linksText.inText : '',
+                  field ? linksText.inField(field) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                // A mention goes with the text that holds it, this one or the other entry's; a
+                // field's link with the field's value.
+                const removable = !inText && !field && group !== 'mentioned_in';
                 return (
                   <li key={link.relation_id} className="flex items-start gap-2">
                     <Link
