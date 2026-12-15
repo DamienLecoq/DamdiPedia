@@ -172,11 +172,11 @@ Tout se passe dans AI Studio, page **Projets** (aistudio.google.com/projects). E
 2. **Copier la clé.** Sur la ligne Damdipedia, cliquer sur **1 clé**, puis copier la clé et la ranger dans le gestionnaire de mots de passe. Elle ira dans le secret GitHub `GEMINI_API_KEY` (partie 4) et dans `workers/api/.dev.vars` (partie 7), nulle part ailleurs.
    - Depuis mai 2026, les nouvelles clés sont limitées d'office à l'API Gemini : il n'y a rien à régler.
    - Si la clé affiche quand même « Unrestricted » : survoler l'étiquette → **Add restrictions** → **Restrict to Gemini API only** → **Restrict key**. L'API refuse les clés sans restriction.
-3. **Le modèle est `gemini-4-hydrogen`** (Gemini 4 Hydrogen). C'est la valeur de la variable GitHub `GEMINI_MODEL`. C'est le seul modèle Gemini 4 de texte qui a un niveau gratuit, car Carbon et Neon n'en ont pas. En secours, `gemini-3.8-flash` est gratuit aussi.
+3. **Le modèle est `gemini-3.5-flash-lite`** (Gemini 3.5 Flash Lite) depuis le 2026-12-15. C'est la valeur de la variable GitHub `GEMINI_MODEL` ; la changer demande un redéploiement (relancer la CI). Avant, c'était `gemini-4-hydrogen`, le seul Gemini 4 de texte gratuit (Carbon et Neon ne le sont pas) ; `gemini-3.8-flash` est gratuit aussi.
 4. **Les quotas gratuits ne sont pas publiés** : ils sont visibles seulement dans AI Studio, sur aistudio.google.com/rate-limit.
    - Ils comptent par projet, pas par clé : l'ancien projet a les siens, séparés.
    - Les quotas du jour reviennent à minuit, heure du Pacifique, soit vers 9 h à Paris.
-   - Relevé le 2026-12-15 pour Gemini 4 Hydrogen : **5 requêtes par minute, 20 par jour**, 250 000 jetons d’entrée par minute. Les appels refusés ou coupés semblent compter aussi. Le projet des évaluations (`GEMINI_EVAL_API_KEY`) a les mêmes limites, à part : une série d’évaluations en prend 6.
+   - Relevé le 2026-12-15 : Gemini 3.5 Flash Lite, **15 requêtes par minute, 500 par jour** ; Gemini 4 Hydrogen et Gemini 3.8 Flash, **5 par minute, 20 par jour** ; 250 000 jetons d’entrée par minute pour les trois. Les appels refusés ou coupés semblent compter aussi. Le projet des évaluations (`GEMINI_EVAL_API_KEY`) a les mêmes limites, à part : une série d’évaluations en prend 6.
 5. **Supprimer l'ancienne clé, une fois le Worker `damdipedia-ai-proxy` supprimé (3.3).** Sur la ligne « Default Gemini Project », cliquer sur **1 clé**, puis supprimer la clé par son menu **⋮**. Ne pas le faire si tu utilises cette clé ailleurs. Le projet lui-même peut rester.
 
    Le proxy v1 laissait n'importe qui consommer le quota de cette clé. Sans restriction, elle est de toute façon refusée par l'API depuis mai 2026.
@@ -340,7 +340,7 @@ Une fois le déploiement réussi :
 2. **Adresse e-mail** : ton adresse Gmail → **Recevoir un code**.
 3. L'e-mail « Ton code DamdiPedia » arrive, envoyé par ton propre Gmail sous le nom DamdiPedia. S'il n'est pas là au bout d'une minute, regarder dans les spams, puis revoir le SMTP (1.2).
 4. Saisir les 6 chiffres → **Se connecter** → la page **Aujourd'hui** s'affiche.
-5. Barre latérale → **Réglages** → section IA → **Tester l'IA**. Attendu : une phrase en français, suivie de « Modèle : gemini-4-hydrogen ».
+5. Barre latérale → **Réglages** → section IA → **Tester l'IA**. Attendu : une phrase en français, suivie de « Modèle : gemini-3.5-flash-lite ».
 6. Fermer l'onglet et le rouvrir : on est toujours connecté.
 
 Messages possibles :
