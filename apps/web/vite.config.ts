@@ -1,11 +1,25 @@
 /// <reference types="vitest/config" />
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** The commit the app is built from, shown in the settings: which version a window runs. */
+function appVersion() {
+  try {
+    const [id = '', date = ''] = execSync('git log -1 --format=%h%n%cI', { encoding: 'utf8' })
+      .trim()
+      .split('\n');
+    return { id, date };
+  } catch {
+    return { id: 'locale', date: '' };
+  }
+}
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
     tailwindcss(),

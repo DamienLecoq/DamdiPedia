@@ -33,6 +33,7 @@ export function InstallCard() {
           )}
         </>
       )}
+      <p className="text-sm text-muted-foreground">{pwaText.version(__APP_VERSION__)}</p>
     </Card>
   );
 }

@@ -11,6 +11,10 @@ export const pwaText = {
     'Android (Chrome) : le menu ⋮, puis « Installer l’application ».',
     'iPhone ou iPad (Safari) : le bouton Partager, puis « Sur l’écran d’accueil ».',
   ],
+  version: ({ id, date }: { id: string; date: string }) =>
+    date
+      ? `Version ${id} du ${new Date(date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).replace(' ', ' à ')}`
+      : `Version ${id}`,
   updateReady: 'Une nouvelle version de DamdiPedia est prête.',
   update: 'Mettre à jour',
   offline: 'Pas de connexion : tes données s’afficheront dès son retour.',
