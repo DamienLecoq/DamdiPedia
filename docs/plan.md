@@ -24,13 +24,14 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 10 | Étape 1, lot 3 : vues tableau et galerie, champ « Lien vers une fiche » | Fait |
 | 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Fait |
 | 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Fait (première sauvegarde le 2026-12-15) |
-| 13 | Étape 1, lot 8 : PWA installable | À faire : l'étape 1 sera finie |
+| 13 | Étape 1, lot 8 : PWA installable | Déployé, en test : l'étape 1 sera finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | À faire |
-| 15 | Étape 3 : compétences | À découper en lots au début de l'étape |
-| 16 | Étape 4 : mémoire et connecteur | À découper |
-| 17 | Étape 5 : entraînement | À découper |
-| 18 | Étape 6 : vues et blocs spéciaux | À découper |
-| 19 | Étape 7 : actions perso et automatisations | À découper |
+| 15 | Importer une sauvegarde | À faire |
+| 16 | Étape 3 : compétences | À découper en lots au début de l'étape |
+| 17 | Étape 4 : mémoire et connecteur | À découper |
+| 18 | Étape 5 : entraînement | À découper |
+| 19 | Étape 6 : vues et blocs spéciaux | À découper |
+| 20 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Lots ajoutés en cours de route
 
@@ -43,6 +44,15 @@ Demandé par l'utilisateur le 2026-12-14, après le lot 3 de l'étape 1. Ce lot 
 - plus tard, l'IA peut proposer d'ajouter une vue (`create_view`), toujours soumis à validation (spec 8.4).
 
 Les évaluations sur le vrai Gemini consomment le quota gratuit, partagé avec l'app.
+
+### Importer une sauvegarde
+
+Demandé par l'utilisateur le 2026-12-15, après le lot 7 : la spec (13) prévoit l'export et la restauration manuelle, pas d'import dans l'app.
+- Dans Réglages, « Importer une sauvegarde », à côté de « Tout exporter ». L'import accepte un ZIP de l'app ou le dossier `export/<compte>/` du dépôt de sauvegarde (même format : `data.json` et fichiers joints).
+- Deux modes :
+  - « Remplacer tout » : le compte revient à l'état de la sauvegarde. Avant d'effacer quoi que ce soit, l'app fait un export automatique de l'état actuel ;
+  - « Ajouter ce qui manque » : seuls les espaces, types, fiches et fichiers absents reviennent, rien n'est écrasé. Utile pour une fiche sortie de la corbeille depuis plus de 30 jours.
+- Testé sur la vraie base locale dans les deux modes, et isolé par compte.
 
 ### Pièces jointes des captures
 

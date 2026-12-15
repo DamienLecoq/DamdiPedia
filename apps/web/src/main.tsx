@@ -7,6 +7,7 @@ import { ConfigErrorScreen } from './components/ConfigErrorScreen';
 import { createSupabaseRepo } from './data/supabase-repo';
 import { loadEnv } from './env';
 import { createApiClient } from './lib/api';
+import { startPwa } from './pwa/register';
 import { createSupabase } from './lib/supabase';
 import type { Services } from './services';
 
@@ -21,6 +22,7 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Élément #root introuvable');
 
 const envState = loadEnv();
+startPwa();
 
 createRoot(container).render(
   <StrictMode>

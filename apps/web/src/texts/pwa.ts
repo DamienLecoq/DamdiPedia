@@ -1,0 +1,17 @@
+/** The installable app (spec 14): its card in the settings and the update notice. */
+export const pwaText = {
+  title: 'Application',
+  intro:
+    'Installe DamdiPedia pour l’ouvrir dans sa propre fenêtre, comme une application : depuis le menu Démarrer, la barre des tâches ou l’écran d’accueil.',
+  install: 'Installer DamdiPedia',
+  installed: 'DamdiPedia est installée sur cet appareil : elle s’ouvre dans sa propre fenêtre.',
+  howTo: 'Pour l’installer :',
+  hints: [
+    'Chrome ou Edge sur ordinateur : l’icône d’installation, à droite de la barre d’adresse.',
+    'Android (Chrome) : le menu ⋮, puis « Installer l’application ».',
+    'iPhone ou iPad (Safari) : le bouton Partager, puis « Sur l’écran d’accueil ».',
+  ],
+  updateReady: 'Une nouvelle version de DamdiPedia est prête.',
+  update: 'Mettre à jour',
+  offline: 'Pas de connexion : tes données s’afficheront dès son retour.',
+} as const;

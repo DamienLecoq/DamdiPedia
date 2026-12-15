@@ -36,7 +36,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    ```
 
    `npm ci` supprime `node_modules`, puis réinstalle exactement les versions de `package-lock.json`, outil Supabase compris. Compter moins d'une minute.
-   - Attendu : « added 294 packages » et « found 0 vulnerabilities ».
+   - Attendu : « added … packages » et « 4 moderate severity vulnerabilities ». Ces quatre failles viennent d'un outil qui ne sert qu'au build de l'app installable (voir `docs/decisions.md`, lot 8) : sans risque.
    - Le seul avertissement restant, `npm warn deprecated node-domexception`, vient d'une dépendance de Wrangler : sans gravité.
    - Une erreur `EPERM` ou `EBUSY` veut dire qu'un programme garde un fichier ouvert dans `node_modules`. Arrêter les serveurs de dev, fermer les autres fenêtres VS Code, puis relancer.
 3. Vérifier que tout marche avec Node 26 :
@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 186 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 99 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 71 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 190 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 99 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 71 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
