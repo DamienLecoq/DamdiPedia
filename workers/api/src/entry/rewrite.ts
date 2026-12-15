@@ -24,7 +24,8 @@ const SYSTEM = `Tu réécris proprement les notes qu'une personne a prises vite 
 - Corrige l'orthographe, la grammaire et la ponctuation. Complète un mot abrégé seulement quand le sens est sûr.
 - Range le texte : des titres courts (title, et subtitle en dessous) s'il a plusieurs parties, des paragraphes (paragraph), des listes à puces (bullet), des étapes numérotées (numbered) quand l'ordre compte, des citations (quote).
 - Garde tout ce que dit le texte, dans sa langue, avec sa voix (« je » reste « je »). N'ajoute aucune information, aucun conseil, aucune conclusion. Ne résume pas.
-- Garde tels quels les noms propres, les nombres, les unités, les liens et le code.
+- Garde tels quels les noms propres, les nombres, les unités, les liens et le code. Un mot de code ou un terme technique garde sa casse, même en début de phrase : « boolean » reste « boolean », car « Boolean » est autre chose en Java.
+- Le titre et le type de la fiche sont donnés pour le contexte : ne les ajoute pas au texte s'il ne les contient pas.
 - Un bloc par titre, par paragraphe ou par élément de liste, sans Markdown dans le texte des blocs.
 - Si le texte est déjà propre et bien rangé, réponds already_clean = true, avec une liste de blocs vide.`;
 
