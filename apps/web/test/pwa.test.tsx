@@ -1,6 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listenForInstall, resetPwa, setUpdateReady } from '../src/pwa/state';
+import { listenForLaunch } from '../src/pwa/launch';
 import { renderApp } from './render';
 
 afterEach(() => {
@@ -72,5 +73,36 @@ describe('installable app', () => {
     });
     expect(screen.queryByText(/Pas de connexion/)).toBeNull();
     online.mockRestore();
+  });
+});
+
+describe('launch of the installed app', () => {
+  function launchQueue(pathname: string) {
+    let consumer: (params: { targetURL?: string }) => void = () => undefined;
+    const target = {
+      launchQueue: { setConsumer: (c: typeof consumer) => (consumer = c) },
+      location: new URL(`https://damdipedia.test${pathname}`) as unknown as Location,
+    };
+    return { target, launch: (targetURL?: string) => consumer({ targetURL }) };
+  }
+
+  it('takes the open window to the page of a shortcut', () => {
+    const { target, launch } = launchQueue('/fiches/42');
+    const navigate = vi.fn();
+    listenForLaunch(navigate, target);
+
+    launch('https://damdipedia.test/journal');
+    expect(navigate).toHaveBeenCalledWith('/journal');
+  });
+
+  it('stays put when the launch is for the page already open, or for another site', () => {
+    const { target, launch } = launchQueue('/journal');
+    const navigate = vi.fn();
+    listenForLaunch(navigate, target);
+
+    launch('https://damdipedia.test/journal');
+    launch('https://ailleurs.test/chercher');
+    launch(undefined);
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

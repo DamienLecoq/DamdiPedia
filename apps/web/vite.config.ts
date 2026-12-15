@@ -25,6 +25,8 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
+        // A shortcut brings the open window forward (pwa/launch.ts) instead of opening another.
+        launch_handler: { client_mode: ['focus-existing', 'auto'] },
         background_color: '#0f1419',
         theme_color: '#0f1419',
         icons: [
