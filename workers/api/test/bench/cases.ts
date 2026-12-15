@@ -23,7 +23,7 @@ import {
 
 // The cases of the model benchmark: each task of the app's AI, told to the real Gemini through the
 // app's own code (prompts, schemas, checks). A case gives what was produced, as text a person can
-// judge, and checks that say whether it is right. 14 calls per model: under the 20 a day of the
+// judge, and checks that say whether it is right. 16 calls per model: under the 20 a day of the
 // smallest free quotas.
 
 export type Task = 'librarian' | 'setup_questions' | 'setup_proposal' | 'enrich' | 'rewrite';
@@ -416,7 +416,103 @@ const LIBRARIAN: BenchCase[] = [
       };
     },
   },
+  animeCase(
+    'lib-anime-named',
+    'Un animé en cours, fini dans un second récit qui le nomme',
+    'Ce soir j’ai regardé les deux derniers épisodes de Frieren, j’ai terminé l’animé ! Une fin magnifique.',
+  ),
+  animeCase(
+    'lib-anime-unnamed',
+    'Un animé en cours, fini dans un second récit qui ne le nomme pas',
+    'Ce soir j’ai regardé les deux derniers épisodes, j’ai terminé l’animé ! Une fin magnifique.',
+  ),
 ];
+
+// An anime the Librarian created from a first capture ("j'ai commencé Frieren"), in progress; a
+// second capture says it is over. Reported on 2026-12-16: the status stayed "en cours".
+function animeCase(id: string, title: string, text: string): BenchCase {
+  const space = '00000000-0000-4000-8000-0000000000aa';
+  const type = '00000000-0000-4000-8000-0000000000ba';
+  const frieren = '00000000-0000-4000-8000-0000000000cb';
+  const entry: ContextEntry = {
+    id: frieren,
+    type_id: type,
+    title: 'Frieren',
+    fields: { statut: 'en_cours', plateforme: 'crunchyroll' },
+    updated_at: '2026-12-12T21:00:00Z',
+    space_ids: [space],
+  };
+  return {
+    id,
+    task: 'librarian',
+    title,
+    async run(deps, usage) {
+      const store = fakeStore({
+        capture: capture(text),
+        spaces: [{ id: space, name: 'Animés', description: 'Les animés que je regarde.' }],
+        types: [
+          {
+            id: type,
+            name: 'Animé',
+            fields: [
+              {
+                key: 'statut',
+                label: 'Statut',
+                kind: 'status',
+                options: [
+                  { value: 'a_voir', label: 'À voir' },
+                  { value: 'en_cours', label: 'En cours' },
+                  { value: 'termine', label: 'Terminé' },
+                  { value: 'abandonne', label: 'Abandonné' },
+                ],
+              },
+              {
+                key: 'plateforme',
+                label: 'Plateforme',
+                kind: 'select',
+                options: [
+                  { value: 'crunchyroll', label: 'Crunchyroll' },
+                  { value: 'netflix', label: 'Netflix' },
+                ],
+              },
+              { key: 'note', label: 'Note', kind: 'rating20' },
+              { key: 'date_de_fin', label: 'Date de fin', kind: 'date' },
+            ],
+            space_ids: [space],
+          },
+        ],
+        entries: [entry],
+      });
+      // The app gives the last entries changed, whatever the text says.
+      store.recentEntries.mockResolvedValue([
+        {
+          id: entry.id,
+          type_id: entry.type_id,
+          title: entry.title,
+          fields: entry.fields,
+          updated_at: entry.updated_at,
+        },
+      ]);
+      const filed = await librarian(deps, usage, store);
+      const update = only(filed.proposals, 'update_entry').find(
+        (proposal) => proposal.target_entry_id === frieren,
+      );
+      return {
+        display: showFiled(filed),
+        checks: [
+          check('Frieren : terminé', () => update?.payload.fields.statut === 'termine'),
+          check('Date de fin : ce soir', () => update?.payload.fields.date_de_fin === '2026-12-13'),
+          check('Aucune fiche créée', () => only(filed.proposals, 'create_entry').length === 0),
+          check('Séance reliée à Frieren', () =>
+            only(filed.proposals, 'link').some(
+              (link) => 'entry_id' in link.payload.to && link.payload.to.entry_id === frieren,
+            ),
+          ),
+        ],
+      };
+    },
+  };
+}
 
 // The guided space creation ---------------------------------------------------------------------
 
