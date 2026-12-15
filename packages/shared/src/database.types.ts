@@ -776,7 +776,7 @@ export type Database = {
         Returns: string;
       };
       create_space_with_types: {
-        Args: { p_space: Json; p_type_ids?: string[]; p_types?: Json };
+        Args: { p_space: Json; p_type_ids?: string[]; p_types?: Json; p_views?: Json };
         Returns: string;
       };
       decide_entry_proposals: {

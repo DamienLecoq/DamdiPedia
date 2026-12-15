@@ -21,6 +21,8 @@ const SEARCH_LIMIT = 12;
 const RECENT_LIMIT = 8;
 /** At most this many entries in the context, to keep it short (spec 8.1, "Économie de quota"). */
 const CONTEXT_LIMIT = 20;
+/** Plus the entries that a link to an entry (entry_ref) of the user's types may point to. */
+const TARGETS_LIMIT = 30;
 /** Titles of new entries looked up, to change an entry that exists instead of creating it twice. */
 const TITLE_LOOKUPS = 5;
 
@@ -73,9 +75,24 @@ export async function loadContext(
   if (spaces.length === 0) throw new LibrarianError('needs_a_space');
 
   const typeIds = new Set(types.map((type) => type.id));
-  const rows = unique([...found, ...recent])
+  const nearby = unique([...found, ...recent])
     .filter((row) => typeIds.has(row.type_id))
     .slice(0, CONTEXT_LIMIT);
+  // "Tears of the Kingdom" → its series: the entries a link may point to, even if the text does
+  // not name them.
+  const targetTypes = [
+    ...new Set(
+      types.flatMap((type) =>
+        type.fields.flatMap((def) =>
+          def.kind === 'entry_ref' && def.ref_type_id && typeIds.has(def.ref_type_id)
+            ? [def.ref_type_id]
+            : [],
+        ),
+      ),
+    ),
+  ];
+  const targets = await store.entriesOfTypes(targetTypes, TARGETS_LIMIT);
+  const rows = [...nearby, ...unique(targets, new Set(nearby.map((row) => row.id)))];
   const hint = request.space_hint ?? null;
   return {
     rawText: capture.raw_text,

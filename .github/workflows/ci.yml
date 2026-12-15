@@ -59,7 +59,7 @@ jobs:
 
   ai-eval:
     name: AI evaluations (real Gemini)
-    # Regression tests of the prompts (spec 8.5): five calls on the free quota, shared with the
+    # Regression tests of the prompts (spec 8.5): six calls on the free quota, shared with the
     # app (same key). They run only when a push changes what the AI is asked or how its answer is
     # read, or by hand (workflow_dispatch). They inform and never block the deployment; without the
     # key, or with the quota used up, the tests are skipped.

@@ -25,7 +25,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Fait |
 | 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Fait (première sauvegarde le 2026-12-15) |
 | 13 | Étape 1, lot 8 : PWA installable | Fait : l'étape 1 est finie |
-| 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | À faire |
+| 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | Déployé, en test |
 | 15 | Importer une sauvegarde | À faire |
 | 16 | Étape 3 : compétences | À découper en lots au début de l'étape |
 | 17 | Étape 4 : mémoire et connecteur | À découper |
@@ -41,7 +41,7 @@ Demandé par l'utilisateur le 2026-12-14, après le lot 3 de l'étape 1. Ce lot 
 - la création guidée propose aussi des vues (tableau, galerie) avec leurs réglages : tri, filtres, regroupement, champs affichés, couverture ;
 - elle peut proposer des champs « Lien vers une fiche », avec le type des fiches proposées ;
 - le Bibliothécaire remplit ces champs (« Tears of the Kingdom » → série « The Legend of Zelda ») quand la fiche visée existe, sans jamais l'inventer ;
-- plus tard, l'IA peut proposer d'ajouter une vue (`create_view`), toujours soumis à validation (spec 8.4).
+- plus tard, l'IA peut proposer d'ajouter une vue (`create_view`), toujours soumis à validation (spec 8.4) : pas dans ce lot (voir `decisions.md`).
 
 Les évaluations sur le vrai Gemini consomment le quota gratuit, partagé avec l'app.
 

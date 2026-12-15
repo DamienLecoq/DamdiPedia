@@ -267,7 +267,7 @@ function EnrichReview({ state, proposals, setState, reload }: StepProps) {
     const values = proposedValues(proposal, edits[proposal.id]);
     const def = proposal.preview.fields[0];
     if (!def) return null;
-    const value = formatFieldValue(def, values[def.key]) ?? '—';
+    const value = formatFieldValue(def, values[def.key], proposal.preview.titles) ?? '—';
     return (
       <LineItem key={proposal.id} {...shared} label={entryAiText.fieldLine(def.label, value)}>
         <Why proposal={proposal} />

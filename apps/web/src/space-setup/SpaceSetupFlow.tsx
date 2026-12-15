@@ -34,16 +34,23 @@ import {
   keptFields,
   lineCount,
   reviewOf,
+  targetLeftOut,
   typeProblems,
+  typeTargets,
+  viewAvailable,
+  viewProblem,
+  viewSummary,
   type FieldLine,
   type SetupReview,
   type TypeLine,
+  type TypeTarget,
+  type ViewLine,
 } from './review';
 
 /**
  * Guided creation of a space (spec 6.2): its name and a sentence of context, a few questions of
- * the AI answered one at a time, then the types of entries it proposes, reviewed before anything
- * is created. « Commencer vide » creates the space alone, at every step.
+ * the AI answered one at a time, then the types of entries and the views it proposes, reviewed
+ * before anything is created. « Commencer vide » creates the space alone, at every step.
  */
 
 type Step = 'start' | 'asking' | 'question' | 'proposing' | 'review';
@@ -316,6 +323,7 @@ export function SpaceSetupFlow({
   return (
     <ReviewStep
       spaceName={basics.name}
+      accountTypes={types.data ?? []}
       review={review}
       onChange={setReview}
       busy={creating}
@@ -428,15 +436,19 @@ function QuestionStep({
 function FieldRow({
   id,
   field,
+  targets,
   problems,
   onChange,
 }: {
   id: string;
   field: FieldLine;
+  /** The types a link to an entry may name. */
+  targets: ReadonlyMap<string, TypeTarget>;
   problems: string[];
   onChange: (field: FieldLine) => void;
 }) {
   const { def, kept } = field;
+  const leftOut = kept ? targetLeftOut(def, targets) : undefined;
   return (
     <li
       className={cn(
@@ -460,7 +472,8 @@ function FieldRow({
             value={def.label}
             onChange={(event) => onChange({ ...field, def: { ...def, label: event.target.value } })}
           />
-          <p className="text-sm text-muted-foreground">{fieldSummary(def)}</p>
+          <p className="text-sm text-muted-foreground">{fieldSummary(def, targets)}</p>
+          {leftOut && <p className="text-sm font-bold text-muted-foreground">{leftOut}</p>}
         </div>
       </div>
       {kept && kindHasOptions(def.kind) && (
@@ -479,6 +492,7 @@ function FieldRow({
 
 function ReviewStep({
   spaceName,
+  accountTypes,
   review,
   onChange,
   busy,
@@ -488,6 +502,7 @@ function ReviewStep({
   emptyLink,
 }: {
   spaceName: string;
+  accountTypes: readonly { id: string; name: string }[];
   review: SetupReview;
   onChange: (review: SetupReview) => void;
   busy: boolean;
@@ -500,6 +515,7 @@ function ReviewStep({
   const total = lineCount(review);
   const kept = keptCount(review);
   const blocked = hasProblems(review);
+  const targets = typeTargets(review, accountTypes);
 
   let validateLabel: string = spaceSetupText.validateSome(kept);
   if (kept === 0) validateLabel = spaceSetupText.empty;
@@ -550,6 +566,7 @@ function ReviewStep({
                   key={field.def.key}
                   id={`${id}-${field.def.key}`}
                   field={field}
+                  targets={targets}
                   problems={line.kept ? (problems.fields.get(field.def.key) ?? []) : []}
                   onChange={(next) =>
                     changeType(line.key, (current) => ({
@@ -564,6 +581,47 @@ function ReviewStep({
             </ul>
           </fieldset>
         )}
+      </LineItem>
+    );
+  }
+
+  function changeView(key: string, change: (line: ViewLine) => ViewLine) {
+    onChange({
+      ...review,
+      views: review.views.map((line) => (line.key === key ? change(line) : line)),
+    });
+  }
+
+  function viewItem(line: ViewLine) {
+    const id = `space-setup-${line.key}`;
+    const available = viewAvailable(review, line);
+    const typeName = targets.get(line.typeId)?.name ?? '';
+    const problem = line.kept && available ? viewProblem(line) : undefined;
+    return (
+      <LineItem
+        key={line.key}
+        id={id}
+        label={spaceSetupText.createView(line.name.trim() || common.untitled)}
+        detail={
+          available ? viewSummary(review, line, targets) : spaceSetupText.viewLeftOut(typeName)
+        }
+        checked={line.kept}
+        onCheckedChange={(on) => changeView(line.key, (current) => ({ ...current, kept: on }))}
+        open={open.has(line.key)}
+        onOpenChange={(on) => setOpen((set) => toggle(set, line.key, on))}
+      >
+        {line.reason && <p className="text-sm text-muted-foreground">{line.reason}</p>}
+        <FormField label={spaceSetupText.viewName} htmlFor={`${id}-name`}>
+          <Input
+            id={`${id}-name`}
+            maxLength={60}
+            value={line.name}
+            onChange={(event) =>
+              changeView(line.key, (current) => ({ ...current, name: event.target.value }))
+            }
+          />
+        </FormField>
+        {problem && <p className={problemClass}>{problem}</p>}
       </LineItem>
     );
   }
@@ -602,6 +660,7 @@ function ReviewStep({
               onOpenChange={() => undefined}
             />
           ))}
+          {review.views.map(viewItem)}
         </ul>
       )}
       {blocked && <Problem>{spaceSetupText.fixFirst}</Problem>}

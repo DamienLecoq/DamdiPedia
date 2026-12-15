@@ -16,7 +16,7 @@ import {
   type SessionInput,
 } from '@damdipedia/shared';
 import {
-  fillableFields,
+  librarianFields,
   localDate,
   NEW_FIELD_KINDS,
   type LibrarianContext,
@@ -104,19 +104,60 @@ function sameValue(a: FieldValue | undefined, b: FieldValue | undefined): boolea
   return a === b;
 }
 
+/** What a link to an entry may point to: the entries given, by their reference. */
+interface LinkTargets {
+  refs: PromptRefs;
+  entries: ReadonlyMap<string, ContextEntry>;
+  /** The entry changed, which cannot point to itself. */
+  self: string | null;
+}
+
+/**
+ * A link to an entry (entry_ref): the reference of an entry given, of the type the field asks for.
+ * A reference the AI made up, or to an entry of another type, is dropped (spec 8.5).
+ */
+function linkValue(def: FieldDef, text: string, targets: LinkTargets): string | undefined {
+  const id = targets.refs.entries.get(text.trim());
+  const entry = id ? targets.entries.get(id) : undefined;
+  if (!entry || entry.id === targets.self) return undefined;
+  if (def.ref_type_id && entry.type_id !== def.ref_type_id) return undefined;
+  return entry.id;
+}
+
 /** Field values the AI wrote, read against the type: unknown keys and misfits are dropped. */
 function readValues(
   type: ContextType,
   written: LibrarianAnswer['operations'][number]['fields'],
+  targets: LinkTargets,
 ): Map<string, { def: FieldDef; value: FieldValue }> {
-  const defs = new Map(fillableFields(type.fields).map((def) => [def.key, def]));
+  const defs = new Map(librarianFields(type.fields).map((def) => [def.key, def]));
   const values = new Map<string, { def: FieldDef; value: FieldValue }>();
   for (const { key, value } of written) {
     const def = defs.get(key.trim());
-    const read = def ? fieldValueFromText(def, value) : undefined;
-    if (def && read !== undefined) values.set(def.key, { def, value: read });
+    if (!def) continue;
+    const read =
+      def.kind === 'entry_ref' ? linkValue(def, value, targets) : fieldValueFromText(def, value);
+    if (read !== undefined) values.set(def.key, { def, value: read });
   }
   return values;
+}
+
+/** The titles of the entries the links of a proposal point to, for its review. */
+function linkTitles(
+  values: Iterable<{ def: FieldDef; value: FieldValue | undefined }>,
+  entries: ReadonlyMap<string, ContextEntry>,
+): Record<string, string> | undefined {
+  const titles: Record<string, string> = {};
+  for (const { def, value } of values) {
+    if (def.kind !== 'entry_ref' || typeof value !== 'string') continue;
+    const entry = entries.get(value);
+    if (entry) titles[value] = entry.title;
+  }
+  return Object.keys(titles).length > 0 ? titles : undefined;
+}
+
+function withTitles(titles: Record<string, string> | undefined): Pick<ProposalPreview, 'titles'> {
+  return titles ? { titles } : {};
 }
 
 function emptyPreview(title: string, typeName: string | null): ProposalPreview {
@@ -205,7 +246,8 @@ export function checkAnswer({
       const entry = entryId ? entriesById.get(entryId) : undefined;
       const type = entry ? typesById.get(entry.type_id) : undefined;
       if (!entry || !type) continue;
-      addUpdate(entry, readValues(type, operation.fields), reason, quote);
+      const targets = { refs, entries: entriesById, self: entry.id };
+      addUpdate(entry, readValues(type, operation.fields, targets), reason, quote);
       continue;
     }
 
@@ -213,11 +255,15 @@ export function checkAnswer({
     const type = typeId ? typesById.get(typeId) : undefined;
     const title = shortText(operation.title, 200);
     if (!type || title === '') continue;
-    const values = readValues(type, operation.fields);
     const newRef = operation.new_ref?.trim() ?? '';
 
     // An entry that already exists is changed, not created again.
     const existing = entryByTitle(type.id, title);
+    const values = readValues(type, operation.fields, {
+      refs,
+      entries: entriesById,
+      self: existing?.id ?? null,
+    });
     if (existing) {
       addUpdate(existing, values, reason, quote);
       if (newRef && !newRefs.has(newRef)) newRefs.set(newRef, { entry_id: existing.id });
@@ -252,6 +298,7 @@ export function checkAnswer({
         fields: [...values.values()].map(({ def }) => def),
         before: {},
         note: note || null,
+        ...withTitles(linkTitles(values.values(), entriesById)),
       },
       reason,
       quote,
@@ -274,9 +321,11 @@ export function checkAnswer({
     );
     if (changed.length === 0) continue;
     const before: Record<string, unknown> = {};
-    for (const [key, { def }] of changed) {
+    const shown: Array<{ def: FieldDef; value: FieldValue | undefined }> = [];
+    for (const [key, { def, value }] of changed) {
       const current = readFieldValue(def, update.entry.fields[key]);
       if (current !== undefined) before[key] = current;
+      shown.push({ def, value }, { def, value: current });
     }
     proposals.push({
       id: newId(),
@@ -289,6 +338,7 @@ export function checkAnswer({
         fields: changed.map(([, { def }]) => def),
         before,
         note: null,
+        ...withTitles(linkTitles(shown, entriesById)),
       },
       reason: update.reason,
       quote: update.quote,

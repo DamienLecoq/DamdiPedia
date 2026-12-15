@@ -21,6 +21,8 @@ import {
   type Space,
   type SystemKind,
   type View,
+  type ViewConfig,
+  type ViewLayout,
   addedFileType,
   MAX_FILE_BYTES,
   emptyExportTables,
@@ -251,6 +253,35 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     };
     types.set(type.id, type);
     return type;
+  }
+
+  /** A view of a space, last of its views. */
+  function addView(
+    spaceId: string,
+    typeId: string | null,
+    name: string,
+    layout: ViewLayout,
+    config: ViewConfig,
+  ): View {
+    const position =
+      Math.max(
+        0,
+        ...[...views.values()].filter((view) => view.space_id === spaceId).map((v) => v.position),
+      ) + 1;
+    const at = now();
+    const view = viewSchema.parse({
+      id: crypto.randomUUID(),
+      space_id: spaceId,
+      type_id: typeId,
+      name: name.trim(),
+      layout,
+      config: clone(config),
+      position,
+      created_at: at,
+      updated_at: at,
+    });
+    views.set(view.id, view);
+    return view;
   }
 
   function knownSpaces(spaceIds: string[]): string[] {
@@ -773,11 +804,19 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
     },
 
-    async createSpaceWithTypes({ space: input, types: newTypes, typeIds }) {
+    async createSpaceWithTypes({ space: input, types: newTypes, typeIds, views: newViews }) {
       await settle();
-      // All or nothing, like the database function: every name is checked before anything is made.
+      // All or nothing, like the database function: everything is checked before anything is made.
       requireName(input.name);
       for (const type of newTypes) requireName(type.name);
+      const proposed = new Set([
+        ...newTypes.map((type) => type.id),
+        ...typeIds.filter((id) => types.get(id)?.system_kind === null),
+      ]);
+      for (const view of newViews) {
+        requireName(view.name);
+        if (!proposed.has(view.typeId)) throw new RepoError('invalid', 'view of another type');
+      }
       const space = addSpace({
         name: input.name.trim(),
         color: input.color,
@@ -789,6 +828,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       for (const typeId of typeIds) {
         if (types.get(typeId)?.system_kind === null) propose(typeId, space.id);
       }
+      for (const view of newViews)
+        addView(space.id, view.typeId, view.name, view.layout, view.config);
       return clone(space);
     },
 
@@ -1485,25 +1526,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       // Like the foreign keys: a known space, and a known type when there is one.
       if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
       if (typeId !== null && !types.has(typeId)) throw new RepoError('invalid', 'unknown type');
-      const position =
-        Math.max(
-          0,
-          ...[...views.values()].filter((view) => view.space_id === spaceId).map((v) => v.position),
-        ) + 1;
-      const at = now();
-      const view = viewSchema.parse({
-        id: crypto.randomUUID(),
-        space_id: spaceId,
-        type_id: typeId,
-        name: name.trim(),
-        layout,
-        config: clone(config),
-        position,
-        created_at: at,
-        updated_at: at,
-      });
-      views.set(view.id, view);
-      return clone(view);
+      return clone(addView(spaceId, typeId, name, layout, config));
     },
 
     async updateView(id, { name, config }) {

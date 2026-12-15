@@ -1,6 +1,8 @@
 import {
-  EDITABLE_FIELD_KINDS,
+  FILTER_OPS,
+  TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
+  VIEW_LAYOUTS,
   type AiProvider,
   type GenerateStructuredInput,
   type GenerateStructuredResult,
@@ -19,6 +21,7 @@ import {
   SPACES,
   TYPES,
   writtenField,
+  writtenView,
 } from './fixtures';
 
 const BASICS = { name: 'Guitare', description: 'Folk, avec des tutos YouTube' };
@@ -39,12 +42,20 @@ function at(schema: JsonNode, path: string[]): JsonNode | undefined {
 const TYPE_PROPERTIES = ['properties', 'types', 'items', 'properties'];
 const REUSE_TYPE = ['properties', 'reuse', 'items', 'properties', 'type'];
 
+/** Ids of the new types, in order: 00000000-0000-4000-8000-000000000001… */
+function newIds() {
+  let count = 0;
+  return () => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`;
+}
+const NEW_1 = '00000000-0000-4000-8000-000000000001';
+const NEW_2 = '00000000-0000-4000-8000-000000000002';
+
 function checked(answer: SetupProposalAnswer) {
   const { refs } = buildProposalPrompt(
     { ...BASICS, answers: [] },
     { spaces: SPACES, types: TYPES },
   );
-  return checkProposal({ answer, types: TYPES, refs });
+  return checkProposal({ answer, types: TYPES, refs, newId: newIds() });
 }
 
 function fakeAi(result: Promise<GenerateStructuredResult>) {
@@ -96,9 +107,14 @@ describe('buildProposalPrompt', () => {
     );
     expect(at(schema, [...TYPE_PROPERTIES, 'icon'])?.enum).toEqual([...TYPE_ICON_NAMES]);
     expect(at(schema, [...TYPE_PROPERTIES, 'fields', 'items', 'properties', 'kind'])?.enum).toEqual(
-      [...EDITABLE_FIELD_KINDS],
+      [...TYPE_EDITOR_FIELD_KINDS],
     );
     expect(at(schema, REUSE_TYPE)?.enum).toEqual(['t1', 't2']);
+    const view = ['properties', 'views', 'items', 'properties'];
+    expect(at(schema, [...view, 'layout'])?.enum).toEqual([...VIEW_LAYOUTS]);
+    expect(at(schema, [...view, 'filters', 'items', 'properties', 'op'])?.enum).toEqual([
+      ...FILTER_OPS,
+    ]);
   });
 
   it('says when there is no answer and no type', () => {
@@ -163,6 +179,7 @@ describe('checkProposal', () => {
     expect(checked(setupProposalAnswer())).toEqual({
       types: [
         {
+          id: NEW_1,
           name: 'Exercice',
           icon: 'dumbbell',
           fields: [
@@ -183,6 +200,7 @@ describe('checkProposal', () => {
         },
       ],
       reuse: [{ type_id: IDS.morceau, reason: 'Tes morceaux ont déjà leur type.' }],
+      views: [],
     });
   });
 
@@ -254,6 +272,7 @@ describe('checkProposal', () => {
         { type_id: IDS.morceau, reason: 'Déjà là.' },
         { type_id: IDS.lecon, reason: 'Tes leçons.' },
       ],
+      views: [],
     });
   });
 
@@ -272,6 +291,177 @@ describe('checkProposal', () => {
       'Gamme',
       'Partition',
     ]);
+  });
+});
+
+describe('checkProposal: links to an entry', () => {
+  it('links to a type proposed, even after, or to one of the user’s', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        types: [
+          {
+            name: 'Jeu',
+            icon: 'gamepad-2',
+            fields: [
+              writtenField('Série', 'entry_ref', { target: ' série ' }),
+              writtenField('Morceau favori', 'entry_ref', { target: 't1' }),
+              writtenField('Leçon', 'entry_ref', { target: 'leçon' }),
+              writtenField('Studio', 'entry_ref', { target: 'Studio' }),
+              writtenField('Sans cible', 'entry_ref'),
+            ],
+            reason: '',
+          },
+          { name: 'Série', icon: 'library', fields: [], reason: '' },
+        ],
+        reuse: [],
+      }),
+    );
+    expect(proposal.types.map((type) => type.id)).toEqual([NEW_1, NEW_2]);
+    expect(proposal.types[0]?.fields).toEqual([
+      { key: 'serie', label: 'Série', kind: 'entry_ref', ref_type_id: NEW_2 },
+      {
+        key: 'morceau_favori',
+        label: 'Morceau favori',
+        kind: 'entry_ref',
+        ref_type_id: IDS.morceau,
+      },
+      { key: 'lecon', label: 'Leçon', kind: 'entry_ref', ref_type_id: IDS.lecon },
+    ]);
+  });
+
+  it('links to the user’s type when the AI proposes it again under its name', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        types: [
+          {
+            name: 'Album',
+            icon: 'music',
+            fields: [writtenField('Morceau', 'entry_ref', { target: 'Morceau' })],
+            reason: '',
+          },
+          { name: 'Morceau', icon: 'music', fields: [], reason: 'Tes morceaux.' },
+        ],
+        reuse: [],
+      }),
+    );
+    expect(proposal.types[0]?.fields[0]?.ref_type_id).toBe(IDS.morceau);
+    expect(proposal.reuse).toEqual([{ type_id: IDS.morceau, reason: 'Tes morceaux.' }]);
+  });
+});
+
+describe('checkProposal: views', () => {
+  it('reads the settings of a view by the names of the fields', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        views: [
+          writtenView('Par statut', 'Exercice', {
+            sort_field: 'tempo',
+            sort_dir: 'desc',
+            group_by: 'Statut',
+            filters: [
+              { field: 'Statut', op: 'is', value: 'À travailler, en cours, Inconnu' },
+              { field: 'Tempo', op: 'gte', value: '60 bpm' },
+              { field: 'Modifiée', op: 'gte', value: '2026-12-01' },
+              { field: 'Titre', op: 'contains', value: 'gamme' },
+              { field: 'Vidéo', op: 'not_empty', value: null },
+            ],
+            hidden: ['Vidéo', 'Titre', 'Inconnu'],
+            reason: 'Tu vois où tu en es.',
+          }),
+          writtenView('Morceaux appris', 't1', {
+            layout: 'gallery',
+            filters: [{ field: 'Statut', op: 'is', value: 'Appris' }],
+            cover: 'Image jointe',
+          }),
+          writtenView('Vidéos', 'Exercice', { layout: 'gallery', cover: null }),
+        ],
+      }),
+    );
+    expect(proposal.views).toEqual([
+      {
+        name: 'Par statut',
+        layout: 'table',
+        type_id: NEW_1,
+        config: {
+          sort: { key: 'tempo', dir: 'desc' },
+          group_by: 'statut',
+          filters: [
+            { key: 'statut', op: 'is', value: ['a_travailler', 'en_cours'] },
+            { key: 'tempo', op: 'gte', value: 60 },
+            { key: '$updated', op: 'gte', value: '2026-12-01' },
+            { key: '$title', op: 'contains', value: 'gamme' },
+            { key: 'video', op: 'not_empty' },
+          ],
+          hidden: ['$created', 'video'],
+          cover: null,
+        },
+        reason: 'Tu vois où tu en es.',
+      },
+      {
+        name: 'Morceaux appris',
+        layout: 'gallery',
+        type_id: IDS.morceau,
+        config: {
+          sort: null,
+          group_by: null,
+          filters: [{ key: 'statut', op: 'is', value: ['appris'] }],
+          hidden: ['$created'],
+          cover: '$picture',
+        },
+        reason: '',
+      },
+      {
+        name: 'Vidéos',
+        layout: 'gallery',
+        type_id: NEW_1,
+        // Without a cover named, the first picture link or video of the type.
+        config: { sort: null, group_by: null, filters: [], hidden: ['$created'], cover: 'video' },
+        reason: '',
+      },
+    ]);
+  });
+
+  it('drops a view of a type outside the space, and settings that do not fit', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        views: [
+          writtenView('Leçons', 't2'),
+          writtenView('Inconnue', 'Partition'),
+          writtenView(' ', 'Exercice'),
+          writtenView('Bizarre', 'Exercice', {
+            layout: 'board',
+            sort_field: 'Inconnu',
+            group_by: 'Tempo',
+            filters: [
+              { field: 'Statut', op: 'contains', value: 'en' },
+              { field: 'Tempo', op: 'gte', value: 'vite' },
+              { field: 'Statut', op: 'is', value: 'Jamais' },
+              { field: 'Inconnu', op: 'empty', value: null },
+            ],
+            cover: 'Vidéo',
+          }),
+          writtenView('bizarre', 'Exercice'),
+        ],
+      }),
+    );
+    expect(proposal.views).toEqual([
+      {
+        name: 'Bizarre',
+        layout: 'table',
+        type_id: NEW_1,
+        config: { sort: null, group_by: null, filters: [], hidden: ['$created'], cover: null },
+        reason: '',
+      },
+    ]);
+  });
+
+  it('keeps at most 6 views', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        views: Array.from({ length: 8 }, (_, index) => writtenView(`Vue ${index}`, 'Exercice')),
+      }),
+    );
+    expect(proposal.views).toHaveLength(6);
   });
 });
 

@@ -62,6 +62,15 @@ export function fillableFields(fields: readonly FieldDef[]): FieldDef[] {
   return fields.filter((def) => FILLABLE_KINDS.has(def.kind));
 }
 
+/**
+ * Fields the Librarian fills: those values written as text, and links to an entry (entry_ref),
+ * written as the reference of an entry given ("e3"). Étoffer, from the base only, does not choose
+ * entries for a link.
+ */
+export function librarianFields(fields: readonly FieldDef[]): FieldDef[] {
+  return fields.filter((def) => FILLABLE_KINDS.has(def.kind) || def.kind === 'entry_ref');
+}
+
 const SYSTEM = `Tu es le Bibliothécaire de DamdiPedia, le journal de bord personnel d'une seule personne. Elle vient d'écrire ce qu'elle a fait. Tu ranges son texte : une séance dans son journal, et des propositions de changements sur ses fiches. Elle verra chaque proposition et pourra la refuser.
 
 La séance (session)
@@ -78,6 +87,7 @@ Les opérations (operations)
 - Ne fais jamais comme si une fiche existait : ce qui n'est pas dans les fiches données se crée.
 - Ne crée pas de fiche pour ce qui ne se suit pas dans le temps, comme une difficulté du moment ou une impression : cela reste dans le résumé.
 - Champs : seulement les clés données pour le type de la fiche. Pour un choix, écris exactement une des options proposées. Pour un nombre, le nombre seul, sans unité. Pour une date, AAAA-MM-JJ. Pour une case à cocher, oui ou non.
+- Lien vers une fiche : écris la référence (e1, e2…) d'une fiche existante donnée, du type demandé, quand c'est clairement elle : le texte la nomme, ou la chose en fait partie de façon connue de tous (« Tears of the Kingdom » est un jeu de la série « The Legend of Zelda »). Si la fiche visée n'est pas parmi les fiches données, ou en cas de doute, ne remplis pas ce champ : n'invente jamais de référence, et ne crée pas de fiche pour cela.
 - quote : le passage du texte qui motive l'opération, recopié mot pour mot. reason : pourquoi, en quelques mots.
 - Mets null dans ce qui ne sert pas à l'opération : entry pour une création ; new_ref, type, title et note pour une modification.
 - Si rien d'autre que la séance n'est utile, operations est une liste vide.
@@ -88,7 +98,7 @@ Les champs manquants (new_fields)
 - Au plus un champ, et seulement pour une information qu'elle donnera sans doute à chaque fois. Jamais pour un détail ponctuel, ni pour ce qu'un champ du type garde déjà.
 - quote : le passage du texte qui donne l'information, recopié mot pour mot.
 
-Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte.`;
+Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte, sauf l'appartenance évidente d'une chose à une fiche donnée, pour un lien vers une fiche.`;
 
 const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MONTHS = [
@@ -239,10 +249,32 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     return `- s${index + 1} : ${space.name}${description ? ` (${shorten(description, 150)})` : ''}`;
   });
 
+  const typesById = new Map(context.types.map((type) => [type.id, type]));
+  // Every entry has its reference before any is described: a link may point to one given later.
+  const entryRef = new Map<string, string>();
+  for (const entry of context.entries) {
+    if (!typesById.has(entry.type_id) || entryRef.has(entry.id)) continue;
+    const ref = `e${entryRef.size + 1}`;
+    entryRef.set(entry.id, ref);
+    refs.entries.set(ref, entry.id);
+  }
+
+  const kindOf = (def: FieldDef): string => {
+    if (def.kind !== 'entry_ref') return describeKind(def);
+    const target = def.ref_type_id ? typesById.get(def.ref_type_id) : undefined;
+    return target
+      ? `lien vers une fiche de type ${target.name} (${typeRef.get(target.id) ?? ''}) : la référence d'une fiche donnée de ce type`
+      : "lien vers une fiche : la référence d'une fiche donnée";
+  };
+  const valueOf = (def: FieldDef, value: FieldValue): string | undefined => {
+    if (def.kind !== 'entry_ref') return describeValue(def, value);
+    return typeof value === 'string' ? entryRef.get(value) : undefined;
+  };
+
   const types = context.types.map((type, index) => {
     const where = spaceRefs(type.space_ids);
-    const fields = fillableFields(type.fields).map(
-      (def) => `  - ${def.key} (« ${def.label} ») : ${describeKind(def)}`,
+    const fields = librarianFields(type.fields).map(
+      (def) => `  - ${def.key} (« ${def.label} ») : ${kindOf(def)}`,
     );
     return [
       `- t${index + 1} : ${type.name}${where ? ` (espaces : ${where})` : ''}`,
@@ -250,16 +282,17 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     ].join('\n');
   });
 
-  const typesById = new Map(context.types.map((type) => [type.id, type]));
   const entries: string[] = [];
+  const described = new Set<string>();
   for (const entry of context.entries) {
     const type = typesById.get(entry.type_id);
-    if (!type) continue;
-    const ref = `e${refs.entries.size + 1}`;
-    refs.entries.set(ref, entry.id);
-    const values = fillableFields(type.fields).flatMap((def) => {
+    const ref = entryRef.get(entry.id);
+    if (!type || !ref || described.has(entry.id)) continue;
+    described.add(entry.id);
+    const values = librarianFields(type.fields).flatMap((def) => {
       const value = readFieldValue(def, entry.fields[def.key]);
-      return value === undefined ? [] : [`${def.key} : ${describeValue(def, value)}`];
+      const text = value === undefined ? undefined : valueOf(def, value);
+      return text === undefined ? [] : [`${def.key} : ${text}`];
     });
     const where = spaceRefs(entry.space_ids);
     entries.push(

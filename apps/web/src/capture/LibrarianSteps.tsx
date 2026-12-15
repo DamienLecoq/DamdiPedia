@@ -396,7 +396,11 @@ export function ReviewStep({
         {line.kind === 'update' && (
           <p className="text-sm text-muted-foreground sm:pl-[196px]">
             {(() => {
-              const before = formatFieldValue(def, proposal.preview.before[def.key]);
+              const before = formatFieldValue(
+                def,
+                proposal.preview.before[def.key],
+                proposal.preview.titles,
+              );
               return before === null ? librarianText.noValueBefore : librarianText.before(before);
             })()}
           </p>

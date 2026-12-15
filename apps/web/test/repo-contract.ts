@@ -1,9 +1,11 @@
 import {
   createdEntryId,
+  EMPTY_VIEW_CONFIG,
   planExport,
   textToDoc,
   type EntryAiResponse,
   type FieldDef,
+  type ViewConfig,
   type ProposalInput,
 } from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -216,13 +218,32 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       (await repo.listTypes()).find((item) => item.system_kind === 'session'),
     );
 
+    const exerciseId = crypto.randomUUID();
+    const chordId = crypto.randomUUID();
+    const pick = {
+      key: 'accord',
+      label: 'Accord',
+      kind: 'entry_ref',
+      ref_type_id: chordId,
+    } as const;
+    const byStatus = {
+      sort: null,
+      filters: [{ key: 'statut', op: 'is', value: ['appris'] }],
+      group_by: 'statut',
+      hidden: ['$created'],
+      cover: null,
+    } satisfies ViewConfig;
     const guitar = await repo.createSpaceWithTypes({
       space: { name: 'Guitare', color: 'blue', description: 'Folk' },
       types: [
-        { name: 'Exercice', icon: 'dumbbell', fields: [CAPO] },
-        { name: 'Accord', icon: null, fields: [] },
+        { id: exerciseId, name: 'Exercice', icon: 'dumbbell', fields: [CAPO, pick] },
+        { id: chordId, name: 'Accord', icon: null, fields: [] },
       ],
       typeIds: [song.id, session.id, MISSING],
+      views: [
+        { typeId: exerciseId, name: ' Exercices ', layout: 'table', config: EMPTY_VIEW_CONFIG },
+        { typeId: song.id, name: 'Appris', layout: 'gallery', config: byStatus },
+      ],
     });
     expect(guitar).toMatchObject({
       name: 'Guitare',
@@ -233,11 +254,29 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(guitar.position).toBeGreaterThan(japanese.position);
 
     const types = await repo.listTypes();
+    // The types take the ids the app chose: a field of one links to the other.
     expect(types.slice(-2)).toMatchObject([
-      { name: 'Exercice', icon: 'dumbbell', system_kind: null, fields: [CAPO] },
-      { name: 'Accord', icon: null, system_kind: null, fields: [] },
+      {
+        id: exerciseId,
+        name: 'Exercice',
+        icon: 'dumbbell',
+        system_kind: null,
+        fields: [CAPO, pick],
+      },
+      { id: chordId, name: 'Accord', icon: null, system_kind: null, fields: [] },
     ]);
-    const [exercise, chord] = types.slice(-2).map((item) => item.id);
+    const [exercise, chord] = [exerciseId, chordId];
+    expect(
+      (await repo.listViews(guitar.id)).map(({ name, layout, type_id, config }) => ({
+        name,
+        layout,
+        type_id,
+        config,
+      })),
+    ).toEqual([
+      { name: 'Exercices', layout: 'table', type_id: exerciseId, config: EMPTY_VIEW_CONFIG },
+      { name: 'Appris', layout: 'gallery', type_id: song.id, config: byStatus },
+    ]);
     // The session type keeps its own screens, and an unknown id is left out.
     expect(
       sortLinks((await repo.listTypeSpaces()).filter((link) => link.space_id === guitar.id)),
@@ -255,10 +294,24 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         repo.createSpaceWithTypes({
           space: { name: 'Jeux', color: null, description: null },
           types: [
-            { name: 'Jeu', icon: null, fields: [] },
-            { name: ' ', icon: null, fields: [] },
+            { id: crypto.randomUUID(), name: 'Jeu', icon: null, fields: [] },
+            { id: crypto.randomUUID(), name: ' ', icon: null, fields: [] },
           ],
           typeIds: [song.id],
+          views: [],
+        }),
+      ),
+    ).toBe('invalid');
+    // A view shows a type of its space only.
+    expect(
+      await codeOf(
+        repo.createSpaceWithTypes({
+          space: { name: 'Jeux', color: null, description: null },
+          types: [{ id: crypto.randomUUID(), name: 'Jeu', icon: null, fields: [] }],
+          typeIds: [],
+          views: [
+            { typeId: song.id, name: 'Morceaux', layout: 'table', config: EMPTY_VIEW_CONFIG },
+          ],
         }),
       ),
     ).toBe('invalid');

@@ -1,8 +1,10 @@
 import {
-  EDITABLE_FIELD_KINDS,
+  FILTER_OPS,
   setupProposalAnswerSchema,
   setupQuestionsAnswerSchema,
+  TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
+  VIEW_LAYOUTS,
   type FieldKind,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
@@ -12,7 +14,7 @@ import type { ContextSpace, ContextType } from '../librarian/store';
 
 /**
  * What the AI is asked when a space is created (spec 6.2): first a few questions, then types of
- * entries with their fields. It sees the user's own types, by short references ("t1"), to use one
+ * entries with their fields, and views of the space. It sees the user's own types, by short references ("t1"), to use one
  * again rather than propose a copy; never an id.
  */
 
@@ -37,7 +39,7 @@ Avant de lui proposer des types de fiches et leurs champs, tu lui poses quelques
 - examples : 2 à 4 réponses possibles, de quelques mots chacune, adaptées au thème. Elle pourra en choisir ou répondre avec ses mots.
 - Écris en français.`;
 
-const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs. Elle gardera, modifiera ou refusera chaque élément.
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, et des vues pour les voir. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
 - chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
@@ -64,10 +66,24 @@ Les champs (fields)
   - select : un choix parmi options ; multi_select : plusieurs choix parmi options ;
   - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
   - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
-  - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook.
+  - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook ;
+  - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
 - Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
 - options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
 - unit, min et max : pour number seulement, sinon null.
+- target : pour entry_ref seulement, le type des fiches liées : le nom d'un type que tu proposes ici, ou la référence d'un de ses types existants (t1, t2…). Sinon null. Un lien vers une fiche ne sert que si cette autre chose se suit elle-même comme une fiche, avec son propre type ; sinon un texte court ou un choix suffit.
+
+Les vues (views)
+- Une vue montre les fiches d'un type de l'espace : en tableau (table), ou en galerie de cartes (gallery) quand chaque fiche a une image (une couverture, une vidéo).
+- Propose de 1 à 3 vues, 6 au plus, chacune avec un intérêt tiré de ses réponses : un regroupement par statut, un tri par note, un filtre (« À apprendre »), une galerie de couvertures.
+- type : le nom d'un type que tu proposes ici, ou la référence d'un type existant que tu proposes dans reuse.
+- Les champs se nomment par leur nom exact (label). Toute fiche a aussi « Titre », « Modifiée » et « Créée ».
+- sort_field et sort_dir : le champ du tri et asc (croissant) ou desc (décroissant) ; sinon null et null.
+- group_by : un champ statut, choix, case à cocher ou lien vers une fiche ; sinon null.
+- filters : souvent aucun. op parmi : contains (contient le mot value), is (un statut ou un choix parmi value, plusieurs séparés par des virgules), has (des choix multiples, l'un parmi value), checked et unchecked (case cochée ou non), gte et lte (au moins ou au plus value : un nombre, ou une date AAAA-MM-JJ), empty et not_empty (vide ou rempli). value est null pour checked, unchecked, empty et not_empty.
+- hidden : les champs peu utiles dans cette vue, souvent aucun.
+- cover : pour une galerie, le champ lien (url) ou vidéo YouTube qui donne l'image de chaque carte, ou « Image jointe » pour la première image ajoutée à la fiche ; null pour un tableau.
+- reason : pourquoi cette vue, en une phrase courte.
 
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 
@@ -125,8 +141,8 @@ export function buildQuestionsPrompt(request: SetupQuestionsRequest): SetupPromp
 }
 
 /**
- * The JSON Schema of the proposal: icons and kinds limited to those the app knows, existing types
- * to the references given.
+ * The JSON Schema of the proposal: icons, kinds, layouts and filter conditions limited to those the
+ * app knows, existing types to the references given.
  */
 function answerSchema(typeRefs: string[]): JsonSchema {
   proposalSchema ??= z.toJSONSchema(setupProposalAnswerSchema) as JsonSchema;
@@ -135,7 +151,12 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   const icon = node(schema, [...type, 'icon']);
   if (icon) icon.enum = [...TYPE_ICON_NAMES];
   const kind = node(schema, [...type, 'fields', 'items', 'properties', 'kind']);
-  if (kind) kind.enum = [...EDITABLE_FIELD_KINDS];
+  if (kind) kind.enum = [...TYPE_EDITOR_FIELD_KINDS];
+  const view = ['properties', 'views', 'items', 'properties'];
+  const layout = node(schema, [...view, 'layout']);
+  if (layout) layout.enum = [...VIEW_LAYOUTS];
+  const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
+  if (op) op.enum = [...FILTER_OPS];
   const reused = node(schema, ['properties', 'reuse', 'items', 'properties', 'type']);
   if (reused && typeRefs.length > 0) reused.enum = typeRefs;
   return schema;

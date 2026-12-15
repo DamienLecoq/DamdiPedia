@@ -153,6 +153,8 @@ export const proposalPreviewSchema = z.object({
   before: fieldValuesSchema.default({}),
   /** create_entry: the sentence of context put in the new entry. */
   note: z.string().nullable().default(null),
+  /** The titles of the entries that links to an entry (entry_ref) point to, by id. */
+  titles: z.record(z.string(), z.string()).optional(),
 });
 export type ProposalPreview = z.infer<typeof proposalPreviewSchema>;
 

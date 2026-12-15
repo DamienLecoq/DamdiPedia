@@ -1,4 +1,8 @@
 import {
+  filterOpsOf,
+  isCoverKind,
+  isGroupKind,
+  PICTURE_COVER,
   readFieldValue,
   youtubeThumbnail,
   youtubeVideoId,
@@ -59,23 +63,9 @@ export function visibleColumns(columns: ViewColumn[], hidden: readonly string[])
   return columns.filter((column) => column.key === '$title' || !hidden.includes(column.key));
 }
 
-const TEXT_KINDS = new Set(['text', 'long_text', 'url', 'youtube', 'github_repo', 'notebook_link']);
-const ORDERED_KINDS = new Set(['number', 'rating20', 'duration', 'date']);
-
 /** The conditions a filter offers on a column, the most useful first. */
 export function filterOps(column: ViewColumn): FilterOp[] {
-  const { def } = column;
-  if (!def) {
-    if (column.key === '$title') return ['contains'];
-    if (column.key === '$type') return ['is'];
-    return ['gte', 'lte'];
-  }
-  if (TEXT_KINDS.has(def.kind)) return ['contains', 'empty', 'not_empty'];
-  if (ORDERED_KINDS.has(def.kind)) return ['gte', 'lte', 'empty', 'not_empty'];
-  if (def.kind === 'select' || def.kind === 'status') return ['is', 'empty', 'not_empty'];
-  if (def.kind === 'multi_select') return ['has', 'empty', 'not_empty'];
-  if (def.kind === 'checkbox') return ['checked', 'unchecked'];
-  return ['empty', 'not_empty'];
+  return filterOpsOf(column.key, column.def);
 }
 
 /** What a filter's value is made of, by its condition and its column. */
@@ -230,15 +220,11 @@ export interface ViewGroup {
 /** The columns a view can be grouped by: one value per entry, among a few. */
 export function groupableColumns(columns: readonly ViewColumn[]): ViewColumn[] {
   return columns.filter(
-    (column) =>
-      column.key === '$type' ||
-      (column.def !== null &&
-        ['select', 'status', 'checkbox', 'entry_ref'].includes(column.def.kind)),
+    (column) => column.key === '$type' || (column.def !== null && isGroupKind(column.def.kind)),
   );
 }
 
-/** The cover made of the first picture added to the entry (spec 8.8). */
-export const PICTURE_COVER = '$picture';
+export { PICTURE_COVER };
 
 /**
  * What a gallery card can be covered by: a picture link or a YouTube video of the type, or the
@@ -246,7 +232,7 @@ export const PICTURE_COVER = '$picture';
  */
 export function coverColumns(columns: readonly ViewColumn[]): ViewColumn[] {
   return [
-    ...columns.filter((column) => column.def?.kind === 'url' || column.def?.kind === 'youtube'),
+    ...columns.filter((column) => column.def !== null && isCoverKind(column.def.kind)),
     { key: PICTURE_COVER, label: viewsText.pictureCover, def: null },
   ];
 }

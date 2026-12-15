@@ -81,6 +81,7 @@ const DB_CODES: Record<string, RepoErrorCode> = {
   '23503': 'invalid',
   '23505': 'invalid',
   '22P02': 'invalid',
+  '22023': 'invalid',
   P0002: 'not_found',
   PGRST116: 'not_found',
 };
@@ -250,12 +251,20 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
-    async createSpaceWithTypes({ space, types, typeIds }) {
+    async createSpaceWithTypes({ space, types, typeIds, views }) {
       const id = data(
         await supabase.rpc('create_space_with_types', {
           p_space: toJson(space),
           p_types: toJson(types),
           p_type_ids: typeIds,
+          p_views: toJson(
+            views.map((view) => ({
+              name: view.name.trim(),
+              layout: view.layout,
+              type_id: view.typeId,
+              config: view.config,
+            })),
+          ),
         }),
       );
       const row = data(await supabase.from('spaces').select(SPACE_COLUMNS).eq('id', id).single());

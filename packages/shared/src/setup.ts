@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { fieldDefsSchema } from './fields';
+import { VIEW_LAYOUTS, viewConfigSchema } from './views';
 
 /**
  * Guided creation of a space (spec 6.2): the AI asks a few questions, one at a time, then proposes
- * types of entries with their fields, and existing types to use in the space too. Each element is
- * kept, changed or refused before anything is created. Shared by the `api` Worker and the app.
+ * types of entries with their fields (links to an entry of a given type included), existing types
+ * to use in the space too, and views of the space. Each element is kept, changed or refused before
+ * anything is created. Shared by the `api` Worker and the app.
  */
 
 /** Bounds of what the AI may ask and propose: the conversation and the review stay short. */
@@ -14,6 +16,7 @@ export const SETUP_LIMITS = {
   types: 5,
   fields: 12,
   options: 12,
+  views: 6,
 } as const;
 
 const spaceBasics = {
@@ -88,6 +91,12 @@ export const setupProposalAnswerSchema = z.object({
           unit: z.string().nullable().describe('number : l’unité (bpm, kg…), sinon null.'),
           min: z.number().nullable().describe('number : le minimum, sinon null.'),
           max: z.number().nullable().describe('number : le maximum, sinon null.'),
+          target: z
+            .string()
+            .nullable()
+            .describe(
+              'entry_ref : le type des fiches liées, le nom d’un type proposé ici ou la référence d’un type existant (t1…). Sinon null.',
+            ),
         }),
       ),
       reason: z.string().describe('Pourquoi ce type, en une phrase courte.'),
@@ -99,11 +108,50 @@ export const setupProposalAnswerSchema = z.object({
       reason: z.string().describe('Pourquoi il sert aussi ici, en une phrase courte.'),
     }),
   ),
+  views: z.array(
+    z.object({
+      name: z.string().describe('Nom court de la vue : Par statut, Couvertures…'),
+      type: z
+        .string()
+        .describe(
+          'Le type des fiches montrées : le nom d’un type proposé ici, ou la référence d’un type existant proposé dans reuse (t1…).',
+        ),
+      layout: z.string().describe('table : un tableau ; gallery : une galerie de cartes.'),
+      sort_field: z.string().nullable().describe('Le champ du tri, par son nom, ou null.'),
+      sort_dir: z.string().nullable().describe('asc ou desc, ou null sans tri.'),
+      group_by: z.string().nullable().describe('Le champ du regroupement, par son nom, ou null.'),
+      filters: z
+        .array(
+          z.object({
+            field: z.string().describe('Le champ filtré, par son nom.'),
+            op: z.string().describe('La condition, parmi celles permises.'),
+            value: z
+              .string()
+              .nullable()
+              .describe('La valeur : un choix, un nombre, une date AAAA-MM-JJ, un mot ; ou null.'),
+          }),
+        )
+        .describe('Les filtres, souvent aucun.'),
+      hidden: z.array(z.string()).describe('Les champs à ne pas montrer, par leur nom.'),
+      cover: z
+        .string()
+        .nullable()
+        .describe(
+          'gallery : le champ qui donne l’image des cartes, ou « Image jointe ». Sinon null.',
+        ),
+      reason: z.string().describe('Pourquoi cette vue, en une phrase courte.'),
+    }),
+  ),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
-/** A new type, as the app shows it: its fields are complete definitions, keys included. */
+/**
+ * A new type, as the app shows it: its fields are complete definitions, keys included. Its id holds
+ * for the proposal only: links to an entry of this type (ref_type_id) and its views name it by this
+ * id, and the app gives the type another one when it creates it.
+ */
 export const proposedTypeSchema = z.object({
+  id: z.uuid(),
   name: z.string().min(1),
   icon: z.string().nullable(),
   fields: fieldDefsSchema,
@@ -118,8 +166,22 @@ export const reusedTypeSchema = z.object({
 });
 export type ReusedType = z.infer<typeof reusedTypeSchema>;
 
+/**
+ * A view of the new space (spec 3), on a new type or on an existing one proposed. Its settings name
+ * the fields of that type by their keys, as any view does.
+ */
+export const proposedViewSchema = z.object({
+  name: z.string().min(1),
+  layout: z.enum(VIEW_LAYOUTS),
+  type_id: z.uuid(),
+  config: viewConfigSchema,
+  reason: z.string(),
+});
+export type ProposedView = z.infer<typeof proposedViewSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
+  views: z.array(proposedViewSchema).max(SETUP_LIMITS.views).default([]),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;

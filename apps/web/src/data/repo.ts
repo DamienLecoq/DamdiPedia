@@ -314,10 +314,15 @@ export interface SpaceInput {
 
 export interface NewSpaceWithTypes {
   space: SpaceInput;
-  /** New types, proposed in the new space. */
-  types: TypeInput[];
+  /**
+   * New types, proposed in the new space, with the ids the app chose: a field of one can link to
+   * another, and a view can show it.
+   */
+  types: Array<TypeInput & { id: string }>;
   /** Existing types to propose in the new space too. System types and unknown ids are left out. */
   typeIds: string[];
+  /** Views of the new space, each on one of its types: a new one, or an existing one proposed. */
+  views: Array<{ typeId: string; name: string; layout: ViewLayout; config: ViewConfig }>;
 }
 
 export interface SpacePatch extends Partial<SpaceInput> {

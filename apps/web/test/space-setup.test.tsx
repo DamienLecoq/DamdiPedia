@@ -1,8 +1,9 @@
-import type {
-  SetupProposal,
-  SetupProposalRequest,
-  SetupQuestionsRequest,
-  SetupQuestionsResponse,
+import {
+  EMPTY_VIEW_CONFIG,
+  type SetupProposal,
+  type SetupProposalRequest,
+  type SetupQuestionsRequest,
+  type SetupQuestionsResponse,
 } from '@damdipedia/shared';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,10 +21,14 @@ const QUESTIONS: SetupQuestionsResponse = {
   ],
 };
 
+/** The new type's id in the proposal: the creation gives it another one. */
+const EXERCISE = '5d1c2b3a-0000-4000-8000-000000000001';
+
 function proposal(songId: string): SetupProposal {
   return {
     types: [
       {
+        id: EXERCISE,
         name: 'Exercice',
         icon: 'dumbbell',
         reason: 'Tu travailles ta technique à part des morceaux.',
@@ -44,6 +49,20 @@ function proposal(songId: string): SetupProposal {
       },
     ],
     reuse: [{ type_id: songId, reason: 'Tes morceaux ont déjà leur type.' }],
+    views: [
+      {
+        name: 'Par statut',
+        layout: 'table',
+        type_id: EXERCISE,
+        config: {
+          ...EMPTY_VIEW_CONFIG,
+          filters: [{ key: 'statut', op: 'is', value: ['en_cours', 'acquis'] }],
+          group_by: 'statut',
+          hidden: ['$created', 'video'],
+        },
+        reason: 'Tu vois d’un coup d’œil où tu en es.',
+      },
+    ],
   };
 }
 
@@ -132,8 +151,13 @@ describe('guided space creation', () => {
       dialog().getByRole('checkbox', { name: 'Utiliser aussi ton type « Morceau »' }),
     ).toHaveProperty('checked', true);
 
+    expect(dialog().getByRole('checkbox', { name: 'Créer la vue « Par statut »' })).toBeTruthy();
+    expect(dialog().getByText('Tableau · Exercice · regroupée par statut · 1 filtre')).toBeTruthy();
+
     // The type renamed, a field renamed, another left out, a choice renamed.
-    await user.click(dialog().getByRole('button', { name: 'Détails' }));
+    const [typeDetails] = dialog().getAllByRole('button', { name: 'Détails' });
+    if (!typeDetails) throw new Error('No details');
+    await user.click(typeDetails);
     expect(dialog().getByText('Tu travailles ta technique à part des morceaux.')).toBeTruthy();
     const typeName = dialog().getByLabelText('Nom du type');
     await user.clear(typeName);
@@ -179,6 +203,25 @@ describe('guided space creation', () => {
       .filter((link) => link.space_id === space?.id)
       .map((link) => link.type_id);
     expect(proposed.sort()).toEqual([songId, exercise?.id].sort());
+    // The view follows the choice renamed and the field left out.
+    expect(
+      (await repo.listViews(space?.id ?? '')).map(({ name, type_id, config }) => ({
+        name,
+        type_id,
+        config,
+      })),
+    ).toEqual([
+      {
+        name: 'Par statut',
+        type_id: exercise?.id,
+        config: {
+          ...EMPTY_VIEW_CONFIG,
+          filters: [{ key: 'statut', op: 'is', value: ['en_cours', 'maitrise'] }],
+          group_by: 'statut',
+          hidden: ['$created'],
+        },
+      },
+    ]);
   });
 
   it('stops the questions on demand, and creates only what stays checked', async () => {
@@ -198,13 +241,16 @@ describe('guided space creation', () => {
     await user.click(
       dialog().getByRole('checkbox', { name: 'Utiliser aussi ton type « Morceau »' }),
     );
-    await user.click(dialog().getByRole('button', { name: 'Valider (1)' }));
+    await user.click(dialog().getByRole('button', { name: 'Valider (2)' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
 
     const [space] = await repo.listSpaces();
     const links = (await repo.listTypeSpaces()).filter((link) => link.space_id === space?.id);
     expect(links).toHaveLength(1);
     expect(links[0]?.type_id).not.toBe(songId);
+    expect((await repo.listViews(space?.id ?? '')).map((view) => view.type_id)).toEqual([
+      links[0]?.type_id,
+    ]);
   });
 
   it('blocks the validation while a kept type has no name', async () => {
@@ -213,7 +259,9 @@ describe('guided space creation', () => {
     await skipQuestions(user, 3);
     await screen.findByRole('dialog', { name: 'Vérifie avant de créer' });
 
-    await user.click(dialog().getByRole('button', { name: 'Détails' }));
+    const [typeDetails] = dialog().getAllByRole('button', { name: 'Détails' });
+    if (!typeDetails) throw new Error('No details');
+    await user.click(typeDetails);
     await user.clear(dialog().getByLabelText('Nom du type'));
     expect(dialog().getByText('Le type a besoin d’un nom.')).toBeTruthy();
     expect(dialog().getByRole('alert').textContent).toContain('Un nom manque');
@@ -261,7 +309,7 @@ describe('guided space creation', () => {
   });
 
   it('says when there is nothing to propose, and creates the space alone', async () => {
-    const { user, repo } = await setup(() => Promise.resolve({ types: [], reuse: [] }));
+    const { user, repo } = await setup(() => Promise.resolve({ types: [], reuse: [], views: [] }));
     await startWithAi(user);
     await skipQuestions(user, 3);
 

@@ -1,10 +1,10 @@
--- Guided creation of a space (spec 6.2): create_space_with_types creates the space, the types kept
--- and their place in the space in one transaction, with the caller's rights. It never reaches
--- another account's types, and leaves nothing behind when it fails.
+-- Guided creation of a space (spec 6.2): create_space_with_types creates the space, the types kept,
+-- their place in the space and the views kept in one transaction, with the caller's rights. It
+-- never reaches another account's types, and leaves nothing behind when it fails.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(14);
+select plan(21);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.test'),
@@ -84,6 +84,64 @@ select is(
 select lives_ok(
   $$ select public.create_space_with_types('{"name": "Japonais", "color": null, "description": null}') $$,
   'Un espace peut commencer vide');
+
+-- Types with the ids the app gives, a link from one new type to another, and views (lot 5).
+do $$
+begin
+  perform set_config('test.games', public.create_space_with_types(
+    '{"name": "Jeux vidéo"}',
+    '[{"id": "aaaaaaaa-0000-4000-8000-0000000000a1", "name": "Jeu", "icon": null, "fields": [
+        {"key": "serie", "label": "Série", "kind": "entry_ref",
+         "ref_type_id": "aaaaaaaa-0000-4000-8000-0000000000a2"}]},
+      {"id": "aaaaaaaa-0000-4000-8000-0000000000a2", "name": "Série", "icon": null, "fields": []}]',
+    array['aaaaaaaa-0000-4000-8000-000000000002']::uuid[],
+    '[{"name": "Par série", "layout": "table", "type_id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+       "config": {"sort": null, "filters": [], "group_by": "serie", "hidden": [], "cover": null}},
+      {"name": "Notes", "layout": "gallery", "type_id": "aaaaaaaa-0000-4000-8000-000000000002",
+       "config": {"sort": null, "filters": [], "group_by": null, "hidden": [], "cover": "$picture"}}]'
+  )::text, true);
+end
+$$;
+select is(
+  (select fields -> 0 ->> 'ref_type_id' from public.entry_types
+   where id = 'aaaaaaaa-0000-4000-8000-0000000000a1'),
+  'aaaaaaaa-0000-4000-8000-0000000000a2',
+  'Les types prennent l''id donné par l''app : un champ peut lier un autre nouveau type');
+select results_eq(
+  $$ select name, layout, type_id, config ->> 'group_by', position from public.views
+     where space_id = current_setting('test.games')::uuid order by position $$,
+  $$ values ('Par série'::text, 'table'::text, 'aaaaaaaa-0000-4000-8000-0000000000a1'::uuid,
+             'serie'::text, 1::double precision),
+            ('Notes', 'gallery', 'aaaaaaaa-0000-4000-8000-000000000002'::uuid, null, 2) $$,
+  'Les vues sont créées dans l''ordre, sur un nouveau type ou un type existant gardé');
+
+select throws_ok(
+  $$ select public.create_space_with_types('{"name": "Lecture"}', '[]', '{}',
+       '[{"name": "Notes", "layout": "table", "type_id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "config": {}}]') $$,
+  '22023', null,
+  'Une vue ne montre qu''un type proposé dans son espace');
+select throws_ok(
+  $$ select public.create_space_with_types('{"name": "Lecture"}', '[]',
+       array['bbbbbbbb-0000-4000-8000-000000000001']::uuid[],
+       '[{"name": "Jeux", "layout": "table", "type_id": "bbbbbbbb-0000-4000-8000-000000000001",
+          "config": {}}]') $$,
+  '22023', null,
+  'Une vue ne montre jamais le type d''un autre compte');
+select throws_ok(
+  $$ select public.create_space_with_types('{"name": "Lecture"}',
+       '[{"id": "aaaaaaaa-0000-4000-8000-0000000000b1", "name": "Livre", "fields": []}]', '{}',
+       '[{"name": "Livres", "layout": "kanban", "type_id": "aaaaaaaa-0000-4000-8000-0000000000b1",
+          "config": {}}]') $$,
+  '23514', null,
+  'Une disposition inconnue est refusée');
+select throws_ok(
+  $$ select public.create_space_with_types('{"name": "Lecture"}', '[]', '{}', '{}') $$,
+  '22023', null,
+  'Des vues qui ne sont pas une liste sont refusées');
+select is(
+  (select count(*)::int from public.spaces where name = 'Lecture'), 0,
+  'Une vue refusée ne laisse ni l''espace ni ses types');
 
 -- Seen by the database itself, past RLS: B's type is proposed nowhere.
 reset role;

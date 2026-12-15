@@ -43,7 +43,7 @@ export const spaceSetupText = {
   withAi: 'Continuer avec l’IA',
   empty: 'Commencer vide',
   startHint:
-    'L’IA te pose quelques questions, puis propose les types de fiches de cet espace. Rien n’est créé avant que tu valides.',
+    'L’IA te pose quelques questions, puis propose les types de fiches de cet espace et des vues pour les voir. Rien n’est créé avant que tu valides.',
 
   askingTitle: 'Questions en préparation…',
   asking: 'L’IA prépare quelques questions sur ton espace. Cela prend quelques secondes.',
@@ -58,13 +58,13 @@ export const spaceSetupText = {
 
   proposingTitle: 'Proposition en préparation…',
   proposing:
-    'L’IA choisit les types de fiches et leurs champs d’après tes réponses. Cela prend quelques secondes.',
+    'L’IA choisit les types de fiches, leurs champs et des vues d’après tes réponses. Cela prend quelques secondes.',
   failedTitle: 'L’IA n’a pas abouti',
   retry: 'Réessayer',
 
   reviewTitle: 'Vérifie avant de créer',
   reviewIntro:
-    'Décoche ce que tu ne veux pas. Tu pourras tout changer plus tard dans « Types de fiches ».',
+    'Décoche ce que tu ne veux pas. Tu pourras tout changer plus tard : les types dans « Types de fiches », les vues dans l’espace.',
   space: (name: string) => `L’espace « ${name} » sera créé.`,
   nothing:
     'L’IA n’a rien trouvé à proposer. Commence vide : tu ajouteras tes types de fiches plus tard.',
@@ -72,6 +72,14 @@ export const spaceSetupText = {
   reuseType: (name: string) => `Utiliser aussi ton type « ${name} »`,
   noField: 'Sans champ : le titre et le contenu seulement.',
   typeName: 'Nom du type',
+  unnamedType: 'Type sans nom',
+  targetLeftOut: (name: string) =>
+    `Le type « ${name} » n’est pas gardé : ce champ ne sera pas créé.`,
+  createView: (name: string) => `Créer la vue « ${name} »`,
+  viewName: 'Nom de la vue',
+  viewLeftOut: (name: string) =>
+    `Le type « ${name} » n’est pas gardé : cette vue ne sera pas créée.`,
+  coverBy: (label: string) => `couverture : ${label.toLowerCase()}`,
   fields: 'Champs',
   keepField: (label: string) => `Garder le champ « ${label} »`,
   fieldLabel: 'Nom du champ',

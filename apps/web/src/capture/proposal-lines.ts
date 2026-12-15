@@ -93,8 +93,15 @@ function shorten(text: string, length: number): string {
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
 
-/** A field value as a short text: an option by its label, a box as Oui or Non. */
-export function formatFieldValue(def: FieldDef, raw: unknown): string | null {
+/**
+ * A field value as a short text: an option by its label, a box as Oui or Non, a link to an entry
+ * by its title when `titles` gives it.
+ */
+export function formatFieldValue(
+  def: FieldDef,
+  raw: unknown,
+  titles?: Readonly<Record<string, string>>,
+): string | null {
   const value = readFieldValue(def, raw);
   if (value === undefined) return null;
   const label = (option: string) =>
@@ -107,8 +114,8 @@ export function formatFieldValue(def: FieldDef, raw: unknown): string | null {
     return def.unit ? `${formatDecimal(value)} ${def.unit}` : formatDecimal(value);
   }
   if (def.kind === 'select' || def.kind === 'status') return label(value);
-  // An id says nothing: the screens that can show the title do so themselves.
-  if (def.kind === 'entry_ref') return librarianText.linkedEntry;
+  // An id says nothing: the title when it is known, else the screens that can show it do so.
+  if (def.kind === 'entry_ref') return titles?.[value] ?? librarianText.linkedEntry;
   if (def.kind === 'date') return formatCalendarDay(value);
   return shorten(value, 80);
 }
@@ -118,11 +125,12 @@ export function lineDetail(proposal: AiProposal, edit: ProposalEdit | undefined)
   const values = proposedValues(proposal, edit);
   const parts = proposal.preview.fields.flatMap((def) => {
     // Left empty, a field is not set: in a change, it keeps its value.
-    const after = formatFieldValue(def, values[def.key]);
+    const { titles } = proposal.preview;
+    const after = formatFieldValue(def, values[def.key], titles);
     if (after === null) return [];
     const before =
       proposal.op === 'update_entry'
-        ? formatFieldValue(def, proposal.preview.before[def.key])
+        ? formatFieldValue(def, proposal.preview.before[def.key], titles)
         : null;
     if (before === after) return [];
     return [before === null ? `${def.label} : ${after}` : `${def.label} : ${before} → ${after}`];

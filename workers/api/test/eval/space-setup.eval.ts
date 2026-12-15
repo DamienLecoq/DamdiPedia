@@ -6,7 +6,8 @@ import { askSetupQuestions, proposeSetup, type SetupDeps } from '../../src/setup
 import { fakeStore } from '../fixtures';
 
 // Regression test of the guided space creation's prompts (spec 6.2): a games space, answered as
-// the reference type Jeu of the spec would be (annex A4), told to the real Gemini. Run by
+// the reference type Jeu of the spec would be (annex A4), with its views and a series each game
+// links to (step 2, lot 5), told to the real Gemini. Run by
 // `npm run eval:setup` with GEMINI_API_KEY and GEMINI_MODEL set; skipped without them. Each run
 // is two calls on the free quota.
 const apiKey = import.meta.env.GEMINI_API_KEY ?? '';
@@ -32,7 +33,11 @@ const ANSWERS: SetupProposalRequest['answers'] = [
     answer: 'La date de fin, et si je l’ai fait à 100 %.',
   },
   { question: 'Sur quoi joues-tu ?', answer: 'Switch 2 ou PC.' },
-  { question: 'Veux-tu suivre ton temps de jeu ?', answer: null },
+  {
+    question: 'Comment veux-tu voir tes jeux ?',
+    answer:
+      'En galerie avec leur jaquette, et une fiche par série (Zelda, Mario…) avec ses jeux reliés.',
+  },
 ];
 
 function setupDeps(): SetupDeps {
@@ -93,6 +98,19 @@ describe.skipIf(apiKey === '' || model === '')('Guided space creation, real Gemi
     expect(status?.options?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(status?.options?.map((option) => normalizeWords(option.label))).toEqual(
       expect.arrayContaining([expect.stringMatching(/fini/), expect.stringMatching(/abandon/)]),
+    );
+
+    // A series of its own, that each game links to.
+    const series = proposal.types.find((type) => normalizeWords(type.name).includes('serie'));
+    expect(series).toBeDefined();
+    const link = game.fields.find((field) => field.kind === 'entry_ref');
+    expect(link?.ref_type_id).toBe(series?.id);
+
+    // Views of the space: a gallery of the games among them.
+    expect(proposal.views.length).toBeGreaterThanOrEqual(1);
+    expect(proposal.views.length).toBeLessThanOrEqual(6);
+    expect(proposal.views).toEqual(
+      expect.arrayContaining([expect.objectContaining({ layout: 'gallery', type_id: game.id })]),
     );
   });
 });

@@ -1,20 +1,33 @@
-import { keyFromLabel, type FieldDef, type SetupProposal } from '@damdipedia/shared';
-import type { TypeInput } from '@/data/repo';
+import {
+  isBuiltInKey,
+  keyFromLabel,
+  PICTURE_COVER,
+  type FieldDef,
+  type SetupProposal,
+  type ViewConfig,
+  type ViewFilter,
+  type ViewLayout,
+} from '@damdipedia/shared';
+import type { NewSpaceWithTypes, TypeInput } from '@/data/repo';
 import { spaceSetupText } from '@/texts/spaces';
 import { fieldKindLabels } from '@/texts/types';
+import { viewsText } from '@/texts/views';
 import { draftProblems, type DraftProblems } from '@/type-editor/draft';
 
 /**
- * The AI's proposal for a new space, as the person reviews it (spec 6.2): every type, every field
- * and every existing type is kept by default, and can be renamed or left out.
+ * The AI's proposal for a new space, as the person reviews it (spec 6.2): every type, every field,
+ * every existing type and every view is kept by default, and can be renamed or left out.
  */
 export interface SetupReview {
   types: TypeLine[];
   reuse: ReuseLine[];
+  views: ViewLine[];
 }
 
 export interface TypeLine {
   key: string;
+  /** The type's id in the proposal: links to an entry of this type and views name it by it. */
+  id: string;
   kept: boolean;
   name: string;
   icon: string | null;
@@ -34,45 +47,117 @@ export interface ReuseLine {
   typeId: string;
   name: string;
   reason: string;
+  /** The type's fields, as the views of the proposal name them. */
+  fields: FieldDef[];
 }
 
-/** `types`: the account's types, to name the old ones proposed. One gone meanwhile is left out. */
-export function reviewOf(
-  proposal: SetupProposal,
-  types: readonly { id: string; name: string }[],
-): SetupReview {
-  const names = new Map(types.map((type) => [type.id, type.name]));
+export interface ViewLine {
+  key: string;
+  kept: boolean;
+  name: string;
+  layout: ViewLayout;
+  /** A new type's id in the proposal, or an existing type's. */
+  typeId: string;
+  config: ViewConfig;
+  reason: string;
+}
+
+/** The account's types, as the review names them. */
+export type AccountType = { id: string; name: string; fields: FieldDef[] };
+
+/**
+ * `types`: the account's types, to name the old ones proposed and the types fields link to. One
+ * gone meanwhile is left out, with the views of it.
+ */
+export function reviewOf(proposal: SetupProposal, types: readonly AccountType[]): SetupReview {
+  const accountTypes = new Map(types.map((type) => [type.id, type]));
+  const reuse = proposal.reuse.flatMap((reused): ReuseLine[] => {
+    const type = accountTypes.get(reused.type_id);
+    if (type === undefined) return [];
+    return [
+      {
+        key: `reuse-${reused.type_id}`,
+        kept: true,
+        typeId: reused.type_id,
+        name: type.name,
+        reason: reused.reason,
+        fields: type.fields,
+      },
+    ];
+  });
+  const shown = new Set([
+    ...proposal.types.map((type) => type.id),
+    ...reuse.map((line) => line.typeId),
+  ]);
   return {
     types: proposal.types.map((type, index) => ({
       key: `type-${index}`,
+      id: type.id,
       kept: true,
       name: type.name,
       icon: type.icon,
       reason: type.reason,
       fields: type.fields.map((def) => ({ kept: true, def })),
     })),
-    reuse: proposal.reuse.flatMap((reused) => {
-      const name = names.get(reused.type_id);
-      if (name === undefined) return [];
-      return [
-        {
-          key: `reuse-${reused.type_id}`,
-          kept: true,
-          typeId: reused.type_id,
-          name,
-          reason: reused.reason,
-        },
-      ];
-    }),
+    reuse,
+    views: proposal.views.flatMap((view, index): ViewLine[] =>
+      shown.has(view.type_id)
+        ? [
+            {
+              key: `view-${index}`,
+              kept: true,
+              name: view.name,
+              layout: view.layout,
+              typeId: view.type_id,
+              config: view.config,
+              reason: view.reason,
+            },
+          ]
+        : [],
+    ),
   };
 }
 
+/** The type a new type's field links to, or a view shows: its name, and whether it will exist. */
+export interface TypeTarget {
+  name: string;
+  kept: boolean;
+}
+
+/**
+ * The types a field or a view may name: the new types (kept or not), the existing types proposed
+ * (kept or not), and every other type of the account, which stays whatever is chosen.
+ */
+export function typeTargets(
+  review: SetupReview,
+  types: readonly { id: string; name: string }[],
+): Map<string, TypeTarget> {
+  const targets = new Map<string, TypeTarget>(
+    types.map((type) => [type.id, { name: type.name, kept: true }]),
+  );
+  for (const line of review.types) {
+    targets.set(line.id, { name: line.name.trim() || spaceSetupText.unnamedType, kept: line.kept });
+  }
+  return targets;
+}
+
+/** A view is created when it is kept and its type is part of the space. */
+export function viewAvailable(review: SetupReview, line: ViewLine): boolean {
+  const type =
+    review.types.find((candidate) => candidate.id === line.typeId) ??
+    review.reuse.find((candidate) => candidate.typeId === line.typeId);
+  return type?.kept ?? false;
+}
+
 export function lineCount(review: SetupReview): number {
-  return review.types.length + review.reuse.length;
+  return review.types.length + review.reuse.length + review.views.length;
 }
 
 export function keptCount(review: SetupReview): number {
-  return [...review.types, ...review.reuse].filter((line) => line.kept).length;
+  return (
+    [...review.types, ...review.reuse].filter((line) => line.kept).length +
+    review.views.filter((line) => line.kept && viewAvailable(review, line)).length
+  );
 }
 
 export function keptFields(line: TypeLine): FieldDef[] {
@@ -84,21 +169,37 @@ export function typeProblems(line: TypeLine): DraftProblems {
   return draftProblems({ name: line.name, icon: '', fields: keptFields(line) });
 }
 
+export function viewProblem(line: ViewLine): string | undefined {
+  return line.name.trim() === '' ? viewsText.problems.name : undefined;
+}
+
 export function hasProblems(review: SetupReview): boolean {
-  return review.types.some((line) => {
-    if (!line.kept) return false;
-    const problems = typeProblems(line);
-    return problems.name !== undefined || problems.fields.size > 0;
-  });
+  return (
+    review.types.some((line) => {
+      if (!line.kept) return false;
+      const problems = typeProblems(line);
+      return problems.name !== undefined || problems.fields.size > 0;
+    }) ||
+    review.views.some(
+      (line) => line.kept && viewAvailable(review, line) && viewProblem(line) !== undefined,
+    )
+  );
 }
 
 function number(value: number): string {
   return value.toLocaleString('fr-FR');
 }
 
-/** « Nombre · bpm · de 40 à 240 »: what a field holds, as its kind cannot change later. */
-export function fieldSummary(def: FieldDef): string {
+/**
+ * « Nombre · bpm · de 40 à 240 », « Lien vers une fiche · Série »: what a field holds, as its kind
+ * cannot change later. `targets`: the types a link to an entry may name.
+ */
+export function fieldSummary(def: FieldDef, targets?: ReadonlyMap<string, TypeTarget>): string {
   const parts: string[] = [fieldKindLabels[def.kind]];
+  if (def.kind === 'entry_ref' && def.ref_type_id) {
+    const target = targets?.get(def.ref_type_id);
+    if (target) parts.push(target.name);
+  }
   if (def.unit) parts.push(def.unit);
   if (def.min !== undefined && def.max !== undefined) {
     parts.push(spaceSetupText.between(number(def.min), number(def.max)));
@@ -110,34 +211,147 @@ export function fieldSummary(def: FieldDef): string {
   return parts.join(' · ');
 }
 
+/** A link to an entry of a new type left out: the field is not created. */
+export function targetLeftOut(
+  def: FieldDef,
+  targets: ReadonlyMap<string, TypeTarget>,
+): string | undefined {
+  if (def.kind !== 'entry_ref' || !def.ref_type_id) return undefined;
+  const target = targets.get(def.ref_type_id);
+  return target && !target.kept ? spaceSetupText.targetLeftOut(target.name) : undefined;
+}
+
+/** The fields of the type a view shows, as they read now in the review. */
+function viewFields(review: SetupReview, line: ViewLine): FieldDef[] {
+  const created = review.types.find((candidate) => candidate.id === line.typeId);
+  if (created) return keptFields(created);
+  return review.reuse.find((candidate) => candidate.typeId === line.typeId)?.fields ?? [];
+}
+
+/** « Tableau · Exercice · regroupée par statut · triée par tempo, décroissant · 1 filtre ». */
+export function viewSummary(
+  review: SetupReview,
+  line: ViewLine,
+  targets: ReadonlyMap<string, TypeTarget>,
+): string {
+  const fields = viewFields(review, line);
+  const label = (key: string): string | undefined => {
+    if (key === PICTURE_COVER) return viewsText.pictureCover;
+    if (isBuiltInKey(key)) return viewsText.columns[key];
+    const def = fields.find((candidate) => candidate.key === key);
+    return def ? def.label.trim() || fieldKindLabels[def.kind] : undefined;
+  };
+  const { config } = line;
+  const parts: string[] = [viewsText.layouts[line.layout]];
+  const typeName = targets.get(line.typeId)?.name;
+  if (typeName) parts.push(typeName);
+  const group = config.group_by ? label(config.group_by) : undefined;
+  if (group) parts.push(viewsText.groupedBy(group));
+  const sort = config.sort ? label(config.sort.key) : undefined;
+  if (sort && config.sort) {
+    const sorted = viewsText.sortedBy(sort, config.sort.dir === 'desc');
+    parts.push(sorted.charAt(0).toLowerCase() + sorted.slice(1));
+  }
+  const filters = config.filters.filter((filter) => label(filter.key) !== undefined).length;
+  if (filters > 0) parts.push(viewsText.filterCount(filters));
+  const cover = config.cover ? label(config.cover) : undefined;
+  if (line.layout === 'gallery' && cover) parts.push(spaceSetupText.coverBy(cover));
+  return parts.join(' · ');
+}
+
 /** The field as created: names trimmed, keys and choice values made from the final names. */
-function finalField(def: FieldDef, key: string): FieldDef {
+function finalField(def: FieldDef, key: string): { field: FieldDef; values: Map<string, string> } {
   const field: FieldDef = { ...def, key, label: def.label.trim() };
+  const values = new Map<string, string>();
   if (def.options) {
-    const values: string[] = [];
+    const taken: string[] = [];
     field.options = def.options.map((option) => {
-      const value = keyFromLabel(option.label, values, 'choix');
-      values.push(value);
+      const value = keyFromLabel(option.label, taken, 'choix');
+      taken.push(value);
+      values.set(option.value, value);
       return { value, label: option.label.trim() };
     });
   }
-  return field;
+  return { field, values };
 }
 
-/** What the validation creates: the kept types with their kept fields, and the kept old types. */
-export function creationOf(review: SetupReview): { types: TypeInput[]; typeIds: string[] } {
+/** How the keys and choices of a new type change at its creation; null for a field left out. */
+interface Renames {
+  keys: Map<string, string>;
+  values: Map<string, Map<string, string>>;
+}
+
+/** A view's settings with the final keys and choices of its type; what is left out goes. */
+function renamedConfig(config: ViewConfig, renames: Renames | undefined): ViewConfig {
+  if (!renames) return config;
+  const key = (old: string): string | undefined =>
+    isBuiltInKey(old) || old === PICTURE_COVER ? old : renames.keys.get(old);
+  const sortKey = config.sort ? key(config.sort.key) : undefined;
+  const filters = config.filters.flatMap((filter): ViewFilter[] => {
+    const next = key(filter.key);
+    if (next === undefined) return [];
+    if (!Array.isArray(filter.value)) return [{ ...filter, key: next }];
+    const values = renames.values.get(filter.key);
+    const value = filter.value.flatMap((old) => {
+      const renamed = values?.get(old);
+      return renamed === undefined ? [] : [renamed];
+    });
+    return value.length > 0 ? [{ ...filter, key: next, value }] : [];
+  });
+  const hidden = config.hidden.flatMap((old) => {
+    const next = key(old);
+    return next === undefined ? [] : [next];
+  });
   return {
-    types: review.types
-      .filter((line) => line.kept)
-      .map((line) => {
-        const keys: string[] = [];
-        const fields = keptFields(line).map((def) => {
-          const key = keyFromLabel(def.label, keys);
-          keys.push(key);
-          return finalField(def, key);
-        });
-        return { name: line.name.trim(), icon: line.icon, fields };
-      }),
+    sort: config.sort && sortKey ? { ...config.sort, key: sortKey } : null,
+    filters,
+    group_by: config.group_by ? (key(config.group_by) ?? null) : null,
+    hidden,
+    cover: config.cover ? (key(config.cover) ?? PICTURE_COVER) : null,
+  };
+}
+
+/**
+ * What the validation creates: the kept types with their kept fields, under new ids, the kept old
+ * types, and the kept views of kept types. A link to a new type left out is not created, and the
+ * views follow the fields renamed or left out.
+ */
+export function creationOf(
+  review: SetupReview,
+  newId: () => string = () => crypto.randomUUID(),
+): Omit<NewSpaceWithTypes, 'space'> {
+  const kept = review.types.filter((line) => line.kept);
+  const ids = new Map(kept.map((line) => [line.id, newId()]));
+  const left = new Set(review.types.filter((line) => !line.kept).map((line) => line.id));
+  const renames = new Map<string, Renames>();
+
+  const types = kept.map((line): TypeInput & { id: string } => {
+    const keys: string[] = [];
+    const rename: Renames = { keys: new Map(), values: new Map() };
+    const fields = keptFields(line).flatMap((def) => {
+      if (def.kind === 'entry_ref' && def.ref_type_id && left.has(def.ref_type_id)) return [];
+      const key = keyFromLabel(def.label, keys);
+      keys.push(key);
+      const { field, values } = finalField(def, key);
+      if (field.ref_type_id) field.ref_type_id = ids.get(field.ref_type_id) ?? field.ref_type_id;
+      rename.keys.set(def.key, key);
+      rename.values.set(def.key, values);
+      return [field];
+    });
+    renames.set(line.id, rename);
+    return { id: ids.get(line.id) ?? line.id, name: line.name.trim(), icon: line.icon, fields };
+  });
+
+  return {
+    types,
     typeIds: review.reuse.filter((line) => line.kept).map((line) => line.typeId),
+    views: review.views
+      .filter((line) => line.kept && viewAvailable(review, line))
+      .map((line) => ({
+        typeId: ids.get(line.typeId) ?? line.typeId,
+        name: line.name.trim(),
+        layout: line.layout,
+        config: renamedConfig(line.config, renames.get(line.typeId)),
+      })),
   };
 }

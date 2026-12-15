@@ -1,4 +1,4 @@
-import type { FieldDef, SetupProposal } from '@damdipedia/shared';
+import { EMPTY_VIEW_CONFIG, type FieldDef, type SetupProposal } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { withExample } from '../src/space-setup/answer';
 import {
@@ -8,11 +8,19 @@ import {
   keptCount,
   lineCount,
   reviewOf,
+  targetLeftOut,
+  typeTargets,
+  viewSummary,
   type SetupReview,
 } from '../src/space-setup/review';
 
 const SONG = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a01';
 const GONE = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a02';
+/** The ids of the new types in the proposal, and those the creation gives them. */
+const EXERCISE = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a03';
+const CHORD = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a04';
+const NEW_EXERCISE = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a05';
+const NEW_CHORD = '0c8f6a8e-3b1e-4a55-9f3e-2f6c1d1e9a06';
 
 const STATUS: FieldDef = {
   key: 'statut',
@@ -27,17 +35,32 @@ const TEMPO: FieldDef = { key: 'tempo', label: 'Tempo', kind: 'number', unit: 'b
 
 const PROPOSAL: SetupProposal = {
   types: [
-    { name: 'Exercice', icon: 'dumbbell', reason: 'La technique.', fields: [STATUS, TEMPO] },
-    { name: 'Accord', icon: null, reason: '', fields: [] },
+    {
+      id: EXERCISE,
+      name: 'Exercice',
+      icon: 'dumbbell',
+      reason: 'La technique.',
+      fields: [STATUS, TEMPO],
+    },
+    { id: CHORD, name: 'Accord', icon: null, reason: '', fields: [] },
   ],
   reuse: [
     { type_id: SONG, reason: 'Tes morceaux ont déjà leur type.' },
     { type_id: GONE, reason: 'Supprimé depuis.' },
   ],
+  views: [],
 };
 
-function review(): SetupReview {
-  return reviewOf(PROPOSAL, [{ id: SONG, name: 'Morceau' }]);
+const SONG_TYPE = { id: SONG, name: 'Morceau', fields: [STATUS] };
+
+function review(proposal: SetupProposal = PROPOSAL): SetupReview {
+  return reviewOf(proposal, [SONG_TYPE]);
+}
+
+/** The ids the creation gives, in order. */
+function newIds() {
+  const ids = [NEW_EXERCISE, NEW_CHORD];
+  return () => ids.shift() ?? crypto.randomUUID();
 }
 
 describe('review of a proposed space', () => {
@@ -55,6 +78,7 @@ describe('review of a proposed space', () => {
         typeId: SONG,
         name: 'Morceau',
         reason: 'Tes morceaux ont déjà leur type.',
+        fields: [STATUS],
       },
     ]);
     expect([lineCount(lines), keptCount(lines)]).toEqual([3, 3]);
@@ -75,9 +99,10 @@ describe('review of a proposed space', () => {
     chord.kept = false;
 
     expect(keptCount(lines)).toBe(2);
-    expect(creationOf(lines)).toEqual({
+    expect(creationOf(lines, newIds())).toEqual({
       types: [
         {
+          id: NEW_EXERCISE,
           name: 'Exercice technique',
           icon: 'dumbbell',
           fields: [
@@ -87,14 +112,16 @@ describe('review of a proposed space', () => {
         },
       ],
       typeIds: [SONG],
+      views: [],
     });
 
     exercise.fields = exercise.fields.map((field) => ({ ...field, kept: false }));
     const [reused] = lines.reuse;
     if (reused) reused.kept = false;
-    expect(creationOf(lines)).toEqual({
-      types: [{ name: 'Exercice technique', icon: 'dumbbell', fields: [] }],
+    expect(creationOf(lines, newIds())).toEqual({
+      types: [{ id: NEW_EXERCISE, name: 'Exercice technique', icon: 'dumbbell', fields: [] }],
       typeIds: [],
+      views: [],
     });
   });
 
@@ -140,6 +167,146 @@ describe('review of a proposed space', () => {
       'Nombre · 7,5 au plus',
     );
     expect(fieldSummary({ key: 'note', label: 'Note', kind: 'rating20' })).toBe('Note sur 20');
+  });
+});
+
+describe('links and views of a proposed space', () => {
+  const PICK: FieldDef = { key: 'accord', label: 'Accord', kind: 'entry_ref', ref_type_id: CHORD };
+  const FAVORITE: FieldDef = {
+    key: 'morceau',
+    label: 'Morceau',
+    kind: 'entry_ref',
+    ref_type_id: SONG,
+  };
+  const WITH_VIEWS: SetupProposal = {
+    ...PROPOSAL,
+    types: [{ ...PROPOSAL.types[0]!, fields: [STATUS, TEMPO, PICK, FAVORITE] }, PROPOSAL.types[1]!],
+    views: [
+      {
+        name: 'Par statut',
+        layout: 'table',
+        type_id: EXERCISE,
+        config: {
+          sort: { key: 'tempo', dir: 'desc' },
+          filters: [
+            { key: 'statut', op: 'is', value: ['a_travailler', 'acquis'] },
+            { key: 'tempo', op: 'gte', value: 60 },
+            { key: '$title', op: 'contains', value: 'gamme' },
+          ],
+          group_by: 'statut',
+          hidden: ['$created', 'tempo'],
+          cover: null,
+        },
+        reason: 'Où tu en es.',
+      },
+      {
+        name: 'Morceaux',
+        layout: 'gallery',
+        type_id: SONG,
+        config: { ...EMPTY_VIEW_CONFIG, group_by: 'statut', cover: '$picture' },
+        reason: '',
+      },
+      { name: 'Disparue', layout: 'table', type_id: GONE, config: EMPTY_VIEW_CONFIG, reason: '' },
+    ],
+  };
+
+  it('names the types the links and views show, and sums the views up', () => {
+    const lines = review(WITH_VIEWS);
+    expect(lines.views.map((line) => line.name)).toEqual(['Par statut', 'Morceaux']);
+    expect([lineCount(lines), keptCount(lines)]).toEqual([5, 5]);
+    const targets = typeTargets(lines, [SONG_TYPE]);
+    expect(fieldSummary(PICK, targets)).toBe('Lien vers une fiche · Accord');
+    expect(fieldSummary(FAVORITE, targets)).toBe('Lien vers une fiche · Morceau');
+    const [byStatus, songs] = lines.views;
+    expect(viewSummary(lines, byStatus!, targets)).toBe(
+      'Tableau · Exercice · regroupée par statut · triée par tempo, décroissant · 3 filtres',
+    );
+    expect(viewSummary(lines, songs!, targets)).toBe(
+      'Galerie · Morceau · regroupée par statut · couverture : image jointe à la fiche',
+    );
+  });
+
+  it('creates the links and the views with the final ids, keys and choices', () => {
+    const lines = review(WITH_VIEWS);
+    const [exercise] = lines.types;
+    exercise!.fields = [
+      {
+        kept: true,
+        def: {
+          ...STATUS,
+          label: 'Niveau',
+          options: [
+            { value: 'a_travailler', label: 'À revoir' },
+            { value: 'acquis', label: 'Acquis' },
+          ],
+        },
+      },
+      { kept: false, def: TEMPO },
+      { kept: true, def: PICK },
+      { kept: true, def: FAVORITE },
+    ];
+    const creation = creationOf(lines, newIds());
+    expect(creation.types.map((type) => [type.id, type.fields.map((def) => def.key)])).toEqual([
+      [NEW_EXERCISE, ['niveau', 'accord', 'morceau']],
+      [NEW_CHORD, []],
+    ]);
+    expect(creation.types[0]?.fields.slice(1)).toEqual([
+      { ...PICK, ref_type_id: NEW_CHORD },
+      FAVORITE,
+    ]);
+    expect(creation.views).toEqual([
+      {
+        typeId: NEW_EXERCISE,
+        name: 'Par statut',
+        layout: 'table',
+        config: {
+          // The tempo is left out: its sort, filter and column go with it.
+          sort: null,
+          filters: [
+            { key: 'niveau', op: 'is', value: ['a_revoir', 'acquis'] },
+            { key: '$title', op: 'contains', value: 'gamme' },
+          ],
+          group_by: 'niveau',
+          hidden: ['$created'],
+          cover: null,
+        },
+      },
+      {
+        typeId: SONG,
+        name: 'Morceaux',
+        layout: 'gallery',
+        config: { ...EMPTY_VIEW_CONFIG, group_by: 'statut', cover: '$picture' },
+      },
+    ]);
+  });
+
+  it('leaves out a link to a type left out, and the views of a type left out', () => {
+    const lines = review(WITH_VIEWS);
+    const [exercise, chord] = lines.types;
+    chord!.kept = false;
+    const targets = typeTargets(lines, [SONG_TYPE]);
+    expect(targetLeftOut(PICK, targets)).toBe(
+      'Le type « Accord » n’est pas gardé : ce champ ne sera pas créé.',
+    );
+    expect(targetLeftOut(FAVORITE, targets)).toBeUndefined();
+    expect(creationOf(lines, newIds()).types[0]?.fields.map((def) => def.key)).toEqual([
+      'statut',
+      'tempo',
+      'morceau',
+    ]);
+
+    exercise!.kept = false;
+    lines.reuse[0]!.kept = false;
+    expect(keptCount(lines)).toBe(0);
+    expect(creationOf(lines, newIds()).views).toEqual([]);
+  });
+
+  it('asks for a name for each view kept', () => {
+    const lines = review(WITH_VIEWS);
+    lines.views[0]!.name = ' ';
+    expect(hasProblems(lines)).toBe(true);
+    lines.views[0]!.kept = false;
+    expect(hasProblems(lines)).toBe(false);
   });
 });
 

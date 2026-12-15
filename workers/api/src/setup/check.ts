@@ -1,29 +1,42 @@
 import {
-  EDITABLE_FIELD_KINDS,
+  BUILT_IN_KEYS,
+  FILTER_OPS,
+  filterOpsOf,
+  isCoverKind,
+  isGroupKind,
   isTypeIconName,
   keyFromLabel,
   kindHasOptions,
+  MAX_VIEW_FILTERS,
   normalizeWords,
+  PICTURE_COVER,
   SETUP_LIMITS,
   setupProposalSchema,
+  TYPE_EDITOR_FIELD_KINDS,
+  VIEW_LAYOUTS,
+  type BuiltInKey,
   type FieldDef,
   type FieldKind,
   type FieldOption,
   type ProposedType,
+  type ProposedView,
   type ReusedType,
   type SetupProposal,
   type SetupProposalAnswer,
   type SetupQuestion,
   type SetupQuestionsAnswer,
   type SetupQuestionsResponse,
+  type ViewFilter,
+  type ViewSort,
 } from '@damdipedia/shared';
 import type { ContextType } from '../librarian/store';
 
 /**
  * Checks what the AI answers when a space is created (spec 6.2). What does not hold is dropped: a
  * kind or an icon the app does not know, a choice without choices, a field every entry already
- * has (its title, its content), a repeat. Keys are made as the type editor makes them, and a type
- * the user already has is used again instead of being created twice.
+ * has (its title, its content), a link to an entry of a type that does not exist, a view setting
+ * on a field its type does not have, a repeat. Keys are made as the type editor makes them, and a
+ * type the user already has is used again instead of being created twice.
  */
 
 const MAX_LENGTH = {
@@ -84,9 +97,10 @@ export function checkQuestions(answer: SetupQuestionsAnswer): SetupQuestionsResp
   return { questions };
 }
 
-function editableKind(kind: string): FieldKind | undefined {
+/** The kinds of the type editor: those the AI fills, and links to an entry of a given type. */
+function setupKind(kind: string): FieldKind | undefined {
   const wanted = kind.trim();
-  return EDITABLE_FIELD_KINDS.find((candidate) => candidate === wanted);
+  return TYPE_EDITOR_FIELD_KINDS.find((candidate) => candidate === wanted);
 }
 
 function finite(value: number | null): number | undefined {
@@ -106,15 +120,21 @@ function checkOptions(labels: readonly string[]): FieldOption[] {
   return options;
 }
 
-type WrittenField = SetupProposalAnswer['types'][number]['fields'][number];
+type WrittenType = SetupProposalAnswer['types'][number];
+type WrittenField = WrittenType['fields'][number];
+type WrittenView = SetupProposalAnswer['views'][number];
 
-function checkFields(written: readonly WrittenField[]): FieldDef[] {
+/** `target`: the type an entry_ref field links to, read from what the AI wrote; else undefined. */
+function checkFields(
+  written: readonly WrittenField[],
+  target: (text: string | null) => string | undefined,
+): FieldDef[] {
   const defs: FieldDef[] = [];
   const labels = new Set<string>();
   for (const item of written) {
     const label = shortText(item.label, MAX_LENGTH.label);
     const labelKey = normalizeWords(label);
-    const kind = editableKind(item.kind);
+    const kind = setupKind(item.kind);
     if (!kind || labelKey === '' || labels.has(labelKey) || BUILT_IN_LABELS.has(labelKey)) {
       continue;
     }
@@ -141,6 +161,11 @@ function checkFields(written: readonly WrittenField[]): FieldDef[] {
         if (min !== undefined) def.min = min;
         if (max !== undefined) def.max = max;
       }
+    } else if (kind === 'entry_ref') {
+      // A link to a type that is neither proposed nor the user's would link to nothing.
+      const typeId = target(item.target);
+      if (!typeId) continue;
+      def.ref_type_id = typeId;
     }
     labels.add(labelKey);
     defs.push(def);
@@ -149,21 +174,179 @@ function checkFields(written: readonly WrittenField[]): FieldDef[] {
   return defs;
 }
 
+// Views -------------------------------------------------------------------------------------------
+
+/** What every entry has, by the names the AI may give it (spec 3: title and dates). */
+const BUILT_IN_NAMES: ReadonlyMap<string, BuiltInKey> = new Map([
+  ['titre', '$title'],
+  ['title', '$title'],
+  ['nom', '$title'],
+  ['modifiee', '$updated'],
+  ['modifiee le', '$updated'],
+  ['derniere modification', '$updated'],
+  ['creee', '$created'],
+  ['creee le', '$created'],
+  ['date de creation', '$created'],
+]);
+
+const PICTURE_NAMES: ReadonlySet<string> = new Set([
+  'image jointe',
+  'image',
+  'photo',
+  PICTURE_COVER,
+]);
+
+const DATE_KEYS: ReadonlySet<string> = new Set(['$updated', '$created']);
+
+interface Column {
+  key: string;
+  def: FieldDef | null;
+}
+
+/** A field of the view's type, or what every entry has, by its name or its key. */
+function columnOf(fields: readonly FieldDef[], text: string | null): Column | undefined {
+  const wanted = normalizeWords(text ?? '');
+  if (wanted === '') return undefined;
+  const def = fields.find(
+    (candidate) => normalizeWords(candidate.label) === wanted || candidate.key === wanted,
+  );
+  if (def) return { key: def.key, def };
+  const builtIn = BUILT_IN_NAMES.get(wanted) ?? BUILT_IN_KEYS.find((key) => key === wanted);
+  return builtIn && builtIn !== '$type' ? { key: builtIn, def: null } : undefined;
+}
+
+function optionValues(def: FieldDef | null, text: string): string[] {
+  const values = text
+    .split(/[,;/]/)
+    .map((part) => normalizeWords(part))
+    .flatMap((wanted) => {
+      const option = def?.options?.find(
+        (candidate) =>
+          normalizeWords(candidate.label) === wanted || normalizeWords(candidate.value) === wanted,
+      );
+      return option ? [option.value] : [];
+    });
+  return [...new Set(values)];
+}
+
+function numberOf(text: string): number | undefined {
+  const match = /^[-+]?\d+(?:[.,]\d+)?/.exec(text.trim());
+  const value = match ? Number(match[0].replace(',', '.')) : Number.NaN;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** A filter as the view engine reads it, or undefined when it does not fit its column. */
+function checkFilter(
+  fields: readonly FieldDef[],
+  written: WrittenView['filters'][number],
+): ViewFilter | undefined {
+  const column = columnOf(fields, written.field);
+  const op = FILTER_OPS.find((candidate) => candidate === written.op.trim());
+  if (!column || !op || !filterOpsOf(column.key, column.def).includes(op)) return undefined;
+  const value = (written.value ?? '').trim();
+  switch (op) {
+    case 'contains': {
+      const text = shortText(value, MAX_LENGTH.option);
+      return text ? { key: column.key, op, value: text } : undefined;
+    }
+    case 'is':
+    case 'has': {
+      const values = optionValues(column.def, value);
+      return values.length > 0 ? { key: column.key, op, value: values } : undefined;
+    }
+    case 'gte':
+    case 'lte': {
+      const isDate = column.def ? column.def.kind === 'date' : DATE_KEYS.has(column.key);
+      if (isDate) {
+        return /^\d{4}-\d{2}-\d{2}$/.test(value) ? { key: column.key, op, value } : undefined;
+      }
+      const number = numberOf(value);
+      return number === undefined ? undefined : { key: column.key, op, value: number };
+    }
+    default:
+      return { key: column.key, op };
+  }
+}
+
+/** What the view shows, of a type proposed or used again: its fields name the columns. */
+interface ViewType {
+  id: string;
+  fields: readonly FieldDef[];
+}
+
+function checkView(written: WrittenView, type: ViewType): Omit<ProposedView, 'name' | 'reason'> {
+  const layout = VIEW_LAYOUTS.find((candidate) => candidate === written.layout.trim()) ?? 'table';
+  const column = (text: string | null) => columnOf(type.fields, text);
+
+  const sortColumn = column(written.sort_field);
+  const sort: ViewSort | null = sortColumn
+    ? { key: sortColumn.key, dir: written.sort_dir?.trim() === 'desc' ? 'desc' : 'asc' }
+    : null;
+
+  const groupColumn = column(written.group_by);
+  const groupBy = groupColumn?.def && isGroupKind(groupColumn.def.kind) ? groupColumn.key : null;
+
+  const filters: ViewFilter[] = [];
+  for (const item of written.filters) {
+    const filter = checkFilter(type.fields, item);
+    if (filter && !filters.some((other) => other.key === filter.key && other.op === filter.op)) {
+      filters.push(filter);
+    }
+    if (filters.length >= MAX_VIEW_FILTERS) break;
+  }
+
+  // The title always shows; the creation date is hidden, as in a view made by hand.
+  const hidden = new Set<string>(['$created']);
+  for (const name of written.hidden) {
+    const hiddenColumn = column(name);
+    if (hiddenColumn && hiddenColumn.key !== '$title') hidden.add(hiddenColumn.key);
+  }
+
+  let cover: string | null = null;
+  if (layout === 'gallery') {
+    const coverColumns = type.fields.filter((def) => isCoverKind(def.kind));
+    const wanted = normalizeWords(written.cover ?? '');
+    const chosen = coverColumns.find(
+      (def) => normalizeWords(def.label) === wanted || def.key === wanted,
+    );
+    cover = chosen
+      ? chosen.key
+      : PICTURE_NAMES.has(wanted)
+        ? PICTURE_COVER
+        : (coverColumns[0]?.key ?? PICTURE_COVER);
+  }
+
+  return {
+    layout,
+    type_id: type.id,
+    config: { sort, filters, group_by: groupBy, hidden: [...hidden], cover },
+  };
+}
+
+// The proposal ------------------------------------------------------------------------------------
+
 export interface CheckProposalInput {
   answer: SetupProposalAnswer;
   /** The user's own types, as the AI read them. */
   types: ContextType[];
   /** The references the AI read them by ("t1"), and their ids. */
   refs: ReadonlyMap<string, string>;
+  /** Ids of the new types, for this proposal only. */
+  newId?: () => string;
 }
 
-export function checkProposal({ answer, types, refs }: CheckProposalInput): SetupProposal {
+export function checkProposal({
+  answer,
+  types,
+  refs,
+  newId = () => crypto.randomUUID(),
+}: CheckProposalInput): SetupProposal {
   const typeByName = new Map(types.map((type) => [normalizeWords(type.name), type]));
-  const known = new Set(types.map((type) => type.id));
+  const typesById = new Map(types.map((type) => [type.id, type]));
 
   const reuse: ReusedType[] = [];
   const addReuse = (typeId: string, reason: string) => {
-    if (!known.has(typeId) || reuse.some((item) => item.type_id === typeId)) return;
+    if (!typesById.has(typeId) || reuse.some((item) => item.type_id === typeId)) return;
     if (reuse.length >= SETUP_LIMITS.types) return;
     reuse.push({ type_id: typeId, reason: shortText(reason, MAX_LENGTH.reason) });
   };
@@ -172,8 +355,8 @@ export function checkProposal({ answer, types, refs }: CheckProposalInput): Setu
     if (typeId) addReuse(typeId, item.reason);
   }
 
-  const created: ProposedType[] = [];
-  const names = new Set<string>();
+  // The new types first, by name: a field may link to one proposed after it.
+  const kept: Array<{ id: string; name: string; item: WrittenType }> = [];
   for (const item of answer.types) {
     const name = shortText(item.name, MAX_LENGTH.name);
     const key = normalizeWords(name);
@@ -184,17 +367,55 @@ export function checkProposal({ answer, types, refs }: CheckProposalInput): Setu
       addReuse(existing.id, item.reason);
       continue;
     }
-    if (names.has(key) || created.length >= SETUP_LIMITS.types) continue;
-    names.add(key);
+    if (kept.some((type) => normalizeWords(type.name) === key)) continue;
+    if (kept.length >= SETUP_LIMITS.types) continue;
+    kept.push({ id: newId(), name, item });
+  }
+
+  /** A type named by the AI: one proposed here, or one of the user's, by reference or name. */
+  const typeNamed = (text: string | null): string | undefined => {
+    const wanted = (text ?? '').trim();
+    if (wanted === '') return undefined;
+    const byRef = refs.get(wanted);
+    if (byRef && typesById.has(byRef)) return byRef;
+    const key = normalizeWords(wanted);
+    return kept.find((type) => normalizeWords(type.name) === key)?.id ?? typeByName.get(key)?.id;
+  };
+
+  const created: ProposedType[] = kept.map(({ id, name, item }) => {
     const icon = item.icon.trim();
-    created.push({
+    return {
+      id,
       name,
       icon: isTypeIconName(icon) ? icon : null,
-      fields: checkFields(item.fields),
+      fields: checkFields(item.fields, typeNamed),
+      reason: shortText(item.reason, MAX_LENGTH.reason),
+    };
+  });
+
+  // Views show a type of the new space: one created, or one used again.
+  const viewTypes = new Map<string, ViewType>([
+    ...created.map((type): [string, ViewType] => [type.id, type]),
+    ...reuse.flatMap((item): Array<[string, ViewType]> => {
+      const type = typesById.get(item.type_id);
+      return type ? [[type.id, type]] : [];
+    }),
+  ]);
+  const views: ProposedView[] = [];
+  for (const item of answer.views) {
+    if (views.length >= SETUP_LIMITS.views) break;
+    const name = shortText(item.name, MAX_LENGTH.name);
+    const typeId = typeNamed(item.type);
+    const type = typeId ? viewTypes.get(typeId) : undefined;
+    if (name === '' || !type) continue;
+    if (views.some((view) => normalizeWords(view.name) === normalizeWords(name))) continue;
+    views.push({
+      name,
+      ...checkView(item, type),
       reason: shortText(item.reason, MAX_LENGTH.reason),
     });
   }
 
-  // The same rules as any type the app saves: valid definitions, keys used once.
-  return setupProposalSchema.parse({ types: created, reuse });
+  // The same rules as any type and view the app saves: valid definitions, keys used once.
+  return setupProposalSchema.parse({ types: created, reuse, views });
 }

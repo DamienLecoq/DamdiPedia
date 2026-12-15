@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FieldDef, FieldKind } from './fields';
 
 /**
  * Layouts of a view the app shows now (spec 3, step 1). The base accepts the others of the spec
@@ -61,6 +62,58 @@ export interface ViewConfig {
   hidden: string[];
   /** Gallery: the field whose picture covers each card. */
   cover: string | null;
+}
+
+/** The settings of a view as the app saves them. */
+export const viewConfigSchema = z.object({
+  sort: viewSortSchema.nullable(),
+  filters: z.array(viewFilterSchema).max(MAX_VIEW_FILTERS),
+  group_by: z.string().min(1).nullable(),
+  hidden: z.array(z.string().min(1)),
+  cover: z.string().min(1).nullable(),
+}) satisfies z.ZodType<ViewConfig>;
+
+/** A gallery card covered by the first picture added to the entry (spec 8.8). */
+export const PICTURE_COVER = '$picture';
+
+const TEXT_KINDS: ReadonlySet<FieldKind> = new Set([
+  'text',
+  'long_text',
+  'url',
+  'youtube',
+  'github_repo',
+  'notebook_link',
+]);
+const ORDERED_KINDS: ReadonlySet<FieldKind> = new Set(['number', 'rating20', 'duration', 'date']);
+const GROUP_KINDS: ReadonlySet<FieldKind> = new Set(['select', 'status', 'checkbox', 'entry_ref']);
+const COVER_KINDS: ReadonlySet<FieldKind> = new Set(['url', 'youtube']);
+
+/**
+ * The conditions a filter offers on a column, the most useful first. `def`: the field, or null for
+ * what every entry has (title, type, dates).
+ */
+export function filterOpsOf(key: string, def: Pick<FieldDef, 'kind'> | null): FilterOp[] {
+  if (!def) {
+    if (key === '$title') return ['contains'];
+    if (key === '$type') return ['is'];
+    return ['gte', 'lte'];
+  }
+  if (TEXT_KINDS.has(def.kind)) return ['contains', 'empty', 'not_empty'];
+  if (ORDERED_KINDS.has(def.kind)) return ['gte', 'lte', 'empty', 'not_empty'];
+  if (def.kind === 'select' || def.kind === 'status') return ['is', 'empty', 'not_empty'];
+  if (def.kind === 'multi_select') return ['has', 'empty', 'not_empty'];
+  if (def.kind === 'checkbox') return ['checked', 'unchecked'];
+  return ['empty', 'not_empty'];
+}
+
+/** A view can be grouped by a field holding one value among a few. */
+export function isGroupKind(kind: FieldKind): boolean {
+  return GROUP_KINDS.has(kind);
+}
+
+/** A gallery card can be covered by a picture link or a YouTube video. */
+export function isCoverKind(kind: FieldKind): boolean {
+  return COVER_KINDS.has(kind);
 }
 
 export const EMPTY_VIEW_CONFIG: ViewConfig = {

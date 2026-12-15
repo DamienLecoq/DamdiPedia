@@ -156,12 +156,32 @@ export function setupQuestionsAnswer(): SetupQuestionsAnswer {
   };
 }
 
+export function writtenView(
+  name: string,
+  type: string,
+  more: Partial<SetupProposalAnswer['views'][number]> = {},
+): SetupProposalAnswer['views'][number] {
+  return {
+    name,
+    type,
+    layout: 'table',
+    sort_field: null,
+    sort_dir: null,
+    group_by: null,
+    filters: [],
+    hidden: [],
+    cover: null,
+    reason: '',
+    ...more,
+  };
+}
+
 export function writtenField(
   label: string,
   kind: string,
   more: Partial<SetupProposalAnswer['types'][number]['fields'][number]> = {},
 ): SetupProposalAnswer['types'][number]['fields'][number] {
-  return { label, kind, options: [], unit: null, min: null, max: null, ...more };
+  return { label, kind, options: [], unit: null, min: null, max: null, target: null, ...more };
 }
 
 /**
@@ -185,6 +205,7 @@ export function setupProposalAnswer(
       },
     ],
     reuse: [{ type: 't1', reason: 'Tes morceaux ont déjà leur type.' }],
+    views: [],
     ...overrides,
   };
 }
@@ -238,6 +259,14 @@ export function fakeStore(options: FakeStoreOptions = {}) {
       );
     }),
     recentEntries: vi.fn((_limit: number) => Promise.resolve<EntryRow[]>([])),
+    entriesOfTypes: vi.fn((typeIds: string[], limit: number) =>
+      Promise.resolve(
+        entries
+          .filter((entry) => typeIds.includes(entry.type_id))
+          .slice(0, limit)
+          .map(toRow),
+      ),
+    ),
     entrySpaces: vi.fn((ids: string[]) =>
       Promise.resolve(
         new Map(

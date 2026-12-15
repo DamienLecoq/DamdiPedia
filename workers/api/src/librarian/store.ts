@@ -104,6 +104,8 @@ export interface LibrarianStore {
   listTypes(): Promise<ContextType[]>;
   searchEntries(query: string, options: { limit: number; any: boolean }): Promise<EntryRow[]>;
   recentEntries(limit: number): Promise<EntryRow[]>;
+  /** Entries of the given types, the most recently changed first: what a link may point to. */
+  entriesOfTypes(typeIds: string[], limit: number): Promise<EntryRow[]>;
   entrySpaces(entryIds: string[]): Promise<Map<string, string[]>>;
   /**
    * Files the capture: its session at once, the proposals the settings let the AI apply, and the
@@ -253,6 +255,21 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           .select('id, type_id, title, fields, updated_at, entry_types!inner(system_kind)')
           .is('entry_types.system_kind', null)
           .is('deleted_at', null)
+          .order('updated_at', { ascending: false })
+          .limit(limit),
+      );
+      return rows.map(toEntryRow);
+    },
+
+    async entriesOfTypes(typeIds, limit) {
+      if (typeIds.length === 0) return [];
+      const rows = data(
+        await supabase
+          .from('entries')
+          .select('id, type_id, title, fields, updated_at, entry_types!inner(system_kind)')
+          .is('entry_types.system_kind', null)
+          .is('deleted_at', null)
+          .in('type_id', typeIds)
           .order('updated_at', { ascending: false })
           .limit(limit),
       );
