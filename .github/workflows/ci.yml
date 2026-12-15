@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      eval_model:
+        description: Gemini model for the AI evaluations only (empty = GEMINI_MODEL)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -107,7 +112,7 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:librarian
       - name: Guided space creation, games space
@@ -115,14 +120,14 @@ jobs:
         if: steps.scope.outputs.run == 'true' && (success() || failure())
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:setup
       - name: Étoffer and rewriting, Wonderwall
         if: steps.scope.outputs.run == 'true' && (success() || failure())
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:entry
 
