@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-14.
+**Dernière mise à jour** : 2026-12-15.
 
 ## Ordre de travail
 
@@ -23,7 +23,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 9 | Étape 1, lot 6 : historique des versions, corbeille | Fait |
 | 10 | Étape 1, lot 3 : vues tableau et galerie, champ « Lien vers une fiche » | Fait |
 | 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Fait |
-| 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Déployé, en test |
+| 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Déployé. Première sauvegarde réussie le 2026-12-15 ; export « Tout exporter » en test |
 | 13 | Étape 1, lot 8 : PWA installable | À faire : l'étape 1 sera finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | À faire |
 | 15 | Étape 3 : compétences | À découper en lots au début de l'étape |
