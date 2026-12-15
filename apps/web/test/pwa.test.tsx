@@ -23,7 +23,9 @@ describe('installable app', () => {
     expect(within(card).getByText(/Partager, puis « Sur l’écran d’accueil »/)).toBeTruthy();
     expect(within(card).queryByRole('button')).toBeNull();
     // The commit this build comes from: which version a window runs.
-    expect(within(card).getByText(/^Version [0-9a-f]{7,} du \d{2}\/\d{2}\/\d{4} à \d{2}:\d{2}$/)).toBeTruthy();
+    expect(
+      within(card).getByText(/^Version [0-9a-f]{7,} du \d{2}\/\d{2}\/\d{4} à \d{2}:\d{2}$/),
+    ).toBeTruthy();
   });
 
   it('opens the browser’s install dialog, then says the app is installed', async () => {
