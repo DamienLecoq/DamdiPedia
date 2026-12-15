@@ -45,6 +45,16 @@ describe('fieldValueFromText', () => {
     expect(fieldValueFromText({ key: 'duree', label: 'Durée', kind: 'duration' }, '1h30')).toBe(90);
   });
 
+  it('brings a rating given on another scale back to 20', () => {
+    const note: FieldDef = { key: 'note', label: 'Note', kind: 'rating20' };
+    expect(fieldValueFromText(note, '10/10')).toBe(20);
+    expect(fieldValueFromText(note, '4 sur 5')).toBe(16);
+    expect(fieldValueFromText(note, '7,5/10')).toBe(15);
+    expect(fieldValueFromText(note, '14/20')).toBe(14);
+    expect(fieldValueFromText(note, '14')).toBe(14);
+    expect(fieldValueFromText(note, '12/10')).toBeUndefined();
+  });
+
   it('reads dates, checkboxes and links, and leaves out what does not fit', () => {
     const date: FieldDef = { key: 'vu', label: 'Vu le', kind: 'date' };
     expect(fieldValueFromText(date, '2026-12-13')).toBe('2026-12-13');

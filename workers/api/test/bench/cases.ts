@@ -419,7 +419,7 @@ const LIBRARIAN: BenchCase[] = [
   animeCase(
     'lib-anime-named',
     'Un animé en cours, fini dans un second récit qui le nomme',
-    'Ce soir j’ai regardé les deux derniers épisodes de Frieren, j’ai terminé l’animé ! Une fin magnifique.',
+    'Ce soir j’ai regardé les deux derniers épisodes de Frieren, j’ai terminé l’animé ! Une fin magnifique, 9/10.',
   ),
   animeCase(
     'lib-anime-unnamed',
@@ -501,6 +501,9 @@ function animeCase(id: string, title: string, text: string): BenchCase {
         display: showFiled(filed),
         checks: [
           check('Frieren : terminé', () => update?.payload.fields.statut === 'termine'),
+          ...(text.includes('9/10')
+            ? [check('Note : 9/10 devient 18/20', () => update?.payload.fields.note === 18)]
+            : []),
           check('Date de fin : ce soir', () => update?.payload.fields.date_de_fin === '2026-12-13'),
           check('Aucune fiche créée', () => only(filed.proposals, 'create_entry').length === 0),
           check('Séance reliée à Frieren', () =>

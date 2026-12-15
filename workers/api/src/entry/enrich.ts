@@ -75,7 +75,7 @@ const SYSTEM = `Tu es le Bibliothécaire de DamdiPedia, le journal de bord perso
 Les champs vides (fields)
 - Pour chaque champ vide de la fiche, cherche sa valeur dans la base donnée : le titre et les notes de la fiche, les séances qui en parlent. Si la base la donne clairement, propose-la. Sinon, ne propose rien pour ce champ.
 - N'utilise jamais ta propre connaissance : une valeur que la base ne donne pas ne se propose pas, même si tu la connais.
-- Pour un choix, écris exactement une des options proposées. Pour un nombre, le nombre seul, sans unité. Pour une date, AAAA-MM-JJ. Pour une case à cocher, oui ou non.
+- Pour un choix, écris exactement une des options proposées. Pour un nombre, le nombre seul, sans unité. Pour une note sur 20 donnée sur une autre échelle, recopie-la avec son échelle (« 10/10 », « 4 sur 5 ») : l'app la ramène sur 20. Pour une date, AAAA-MM-JJ. Pour une case à cocher, oui ou non.
 - quote : le passage de la base qui donne la valeur, recopié mot pour mot. reason : pourquoi, en quelques mots.
 
 Les liens (links)

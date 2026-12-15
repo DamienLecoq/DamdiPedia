@@ -273,6 +273,20 @@ function numberFromText(text: string): number | undefined {
   return Number.isFinite(value) ? value : undefined;
 }
 
+/**
+ * A rating out of 20 from what the AI wrote: "15", "15/20", or a rating on another scale, brought
+ * back to 20 ("10/10" → 20, "4 sur 5" → 16). Without a scale, the number is read as out of 20.
+ */
+function ratingFromText(text: string): number | undefined {
+  const scaled = /^([-+]?\d+(?:[.,]\d+)?)\s*(?:\/|sur)\s*(\d+(?:[.,]\d+)?)\b/i.exec(text.trim());
+  if (scaled?.[1] && scaled[2]) {
+    const value = Number(scaled[1].replace(',', '.'));
+    const scale = Number(scaled[2].replace(',', '.'));
+    return scale > 0 && value <= scale ? (value * RATING20.max) / scale : undefined;
+  }
+  return numberFromText(text);
+}
+
 function withinBounds(value: number, min: number | undefined, max: number | undefined): boolean {
   return (min === undefined || value >= min) && (max === undefined || value <= max);
 }
@@ -298,7 +312,7 @@ export function fieldValueFromText(def: FieldDef, text: string): FieldValue | un
       return value !== undefined && withinBounds(value, def.min, def.max) ? value : undefined;
     }
     case 'rating20': {
-      const value = numberFromText(raw);
+      const value = ratingFromText(raw);
       if (value === undefined || !withinBounds(value, RATING20.min, RATING20.max)) return undefined;
       return Math.round(value * 2) / 2;
     }
