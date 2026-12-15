@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 198 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 117 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 71 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 198 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 118 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 71 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -351,6 +351,7 @@ Messages possibles :
 | « Le serveur ne répond pas. Vérifie ta connexion. » | l'API est injoignable : revoir le job Deploy |
 | « Quota IA du jour atteint (retour vers 9 h). … » | quota gratuit du jour épuisé : réessayer après 9 h |
 | « Trop de demandes à l'IA en ce moment. Réessaie dans une minute. … » | quota gratuit de la minute atteint : attendre une minute |
+| « L’IA est surchargée ou trop lente en ce moment. … » | Gemini a répondu 500, 503 ou 504, ou rien en 90 s : réessayer quelques minutes plus tard |
 | « L'IA n'a pas répondu. Réessaie plus tard. » | Gemini a refusé l'appel : revoir `GEMINI_API_KEY` et `GEMINI_MODEL`. Le détail est dans les journaux du Worker : Cloudflare → Workers & Pages → `damdipedia-api` → journaux (Logs ou Observability) |
 | « Origine non autorisée. » | l'app n'est pas à l'adresse attendue par l'API |
 

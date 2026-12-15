@@ -12,7 +12,7 @@ import {
   type ApiConfig,
   type ApiErrorCode,
 } from '@damdipedia/shared';
-import { AiQuotaError } from './ai/errors';
+import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
 import { EntryAiError } from './entry/ask';
 import { enrichEntry } from './entry/enrich';
@@ -73,6 +73,20 @@ function quotaReply(reply: Reply, error: AiQuotaError, then: string): Response {
   }
   return reply(429, errorBody('ai_quota', `${QUOTA} ${then}`));
 }
+/**
+ * Any other failure of the AI: busy or too slow (503, 504, no answer within 90 s), which passes
+ * with time, or a refused call (to look up in the logs). `then` says what to do next.
+ */
+function aiFailureReply(reply: Reply, error: unknown, then: string): Response {
+  if (isTransientAiError(error)) {
+    return reply(
+      503,
+      errorBody('ai_busy', `L’IA est surchargée ou trop lente en ce moment. ${then}`),
+    );
+  }
+  return reply(502, errorBody('ai_error', `L’IA n’a pas répondu. ${then}`));
+}
+
 const KEPT = 'Ta capture est gardée dans « À ranger ».';
 
 const LIBRARIAN_ERRORS: Record<
@@ -195,7 +209,7 @@ async function aiTest({ config, deps, store, reply }: RouteContext): Promise<Res
     });
     if (error instanceof AiQuotaError) return quotaReply(reply, error, 'Réessaie plus tard.');
     console.error('AI test call failed', error instanceof Error ? error.message : error);
-    return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie plus tard.'));
+    return aiFailureReply(reply, error, 'Réessaie plus tard.');
   }
 }
 
@@ -223,7 +237,7 @@ async function fileWithAi({
       return reply(known.status, errorBody(known.code, known.message));
     }
     console.error('Librarian call failed', error instanceof Error ? error.message : error);
-    return reply(502, errorBody('ai_error', `L’IA n’a pas répondu. Réessaie plus tard. ${KEPT}`));
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${KEPT}`);
   }
 }
 
@@ -267,7 +281,7 @@ async function spaceSetup(
       );
     }
     console.error('Space setup call failed', error instanceof Error ? error.message : error);
-    return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie, ou commence vide.'));
+    return aiFailureReply(reply, error, 'Réessaie, ou commence vide.');
   }
 }
 
@@ -332,9 +346,6 @@ async function entryAi(
       );
     }
     console.error('Entry AI call failed', error instanceof Error ? error.message : error);
-    return reply(
-      502,
-      errorBody('ai_error', `L’IA n’a pas répondu. Réessaie plus tard. ${UNCHANGED}`),
-    );
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${UNCHANGED}`);
   }
 }

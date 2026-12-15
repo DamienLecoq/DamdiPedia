@@ -237,7 +237,7 @@ describe('handleRequest', () => {
       aiTestRequest({ Authorization: 'Bearer valid-token' }),
       makeEnv(),
       makeDeps({
-        generateText: () => Promise.reject(new AiProviderError('Gemini a répondu 500', 500)),
+        generateText: () => Promise.reject(new AiProviderError('Gemini a répondu 400', 400)),
       }),
     );
     expect(response.status).toBe(502);
@@ -368,7 +368,7 @@ describe('POST /librarian/file', () => {
       fileRequest(FILE_BODY),
       makeEnv(),
       makeDeps({
-        generateStructured: () => Promise.reject(new AiProviderError('Gemini a répondu 500', 500)),
+        generateStructured: () => Promise.reject(new AiProviderError('Gemini a répondu 400', 400)),
       }),
     );
     expect(provider.status).toBe(502);
@@ -498,6 +498,24 @@ describe('POST /space-setup/*', () => {
     expect(body.error.message).toContain('une minute');
   });
 
+  it('tells a busy or slow AI from a refused call', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const status of [500, 503, 504]) {
+      const response = await handleRequest(
+        setupRequest('proposal', { ...BASICS, answers: [] }),
+        makeEnv(),
+        makeDeps({
+          generateStructured: () =>
+            Promise.reject(new AiProviderError('Gemini n’a pas répondu à temps', status)),
+        }),
+      );
+      expect(response.status).toBe(503);
+      const body = await response.json<{ error: { code: string; message: string } }>();
+      expect(body.error.code).toBe('ai_busy');
+      expect(body.error.message).toContain('surchargée ou trop lente');
+    }
+  });
+
   it('hides failures behind messages that offer to retry or start empty', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const wrongShape = await handleRequest(
@@ -517,13 +535,13 @@ describe('POST /space-setup/*', () => {
       setupRequest('questions', BASICS),
       makeEnv(),
       makeDeps({
-        generateStructured: () => Promise.reject(new AiProviderError('Gemini a répondu 500', 500)),
+        generateStructured: () => Promise.reject(new AiProviderError('Gemini a répondu 400', 400)),
       }),
     );
     expect(provider.status).toBe(502);
     const body = await provider.json<{ error: { code: string; message: string } }>();
     expect(body.error.code).toBe('ai_error');
-    expect(body.error.message).not.toContain('500');
+    expect(body.error.message).not.toContain('400');
 
     const store = fakeStore();
     store.listTypes.mockRejectedValue(new StoreError('unknown', 'connection reset'));

@@ -288,14 +288,14 @@ describe('guided space creation', () => {
     expect(await repo.listTypeSpaces()).toEqual([]);
   });
 
-  it('tries the proposal again after an AI error', async () => {
+  it('tries the proposal again when the AI was busy', async () => {
     const { user, api } = await setup();
-    api.setupProposal.mockRejectedValueOnce(new ApiError('ai_error', 'Erreur'));
+    api.setupProposal.mockRejectedValueOnce(new ApiError('ai_busy', 'Erreur'));
     await startWithAi(user);
     await skipQuestions(user, 3);
 
     await screen.findByRole('dialog', { name: 'L’IA n’a pas abouti' });
-    expect(dialog().getByRole('alert').textContent).toContain('L’IA a mal répondu');
+    expect(dialog().getByRole('alert').textContent).toContain('surchargée ou trop lente');
     await user.click(dialog().getByRole('button', { name: 'Réessayer' }));
 
     await screen.findByRole('dialog', { name: 'Vérifie avant de créer' });

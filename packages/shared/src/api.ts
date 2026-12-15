@@ -20,6 +20,7 @@ export const API_ERROR_CODES = [
   'rate_limited',
   'ai_quota',
   'ai_error',
+  'ai_busy',
   'config_missing',
   'server_error',
   'needs_a_space',

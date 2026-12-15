@@ -98,6 +98,8 @@ export const spaceSetupErrors = {
   ai_quota:
     'Quota IA du jour atteint (retour vers 9 h). Commence vide : tu ajouteras tes types de fiches plus tard.',
   rate_limited: 'Trop de demandes à la suite. Réessaie dans une minute, ou commence vide.',
+  ai_busy:
+    'L’IA est surchargée ou trop lente en ce moment. Réessaie dans quelques minutes, ou commence vide.',
   ai_error: 'L’IA a mal répondu. Réessaie, ou commence vide.',
   network: 'Le serveur ne répond pas. Vérifie ta connexion, puis réessaie, ou commence vide.',
   other: 'L’IA n’a pas pu t’aider cette fois. Réessaie, ou commence vide.',

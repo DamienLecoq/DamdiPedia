@@ -80,6 +80,8 @@ export const librarianErrors = {
   ai_quota:
     'Quota IA du jour atteint (retour vers 9 h). Ton récit est gardé dans « À ranger » : range-le toi-même, ou réessaie plus tard.',
   rate_limited: 'Trop de demandes à la suite. Réessaie dans une minute.',
+  ai_busy:
+    'L’IA est surchargée ou trop lente en ce moment. Réessaie dans quelques minutes, ou range ton récit toi-même : il reste dans « À ranger ».',
   ai_error:
     'L’IA n’a pas su ranger ton récit. Réessaie, ou range-le toi-même : il reste dans « À ranger ».',
   network:

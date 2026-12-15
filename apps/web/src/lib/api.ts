@@ -82,7 +82,7 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
         return null;
       });
     } catch {
-      if (signal.aborted) throw new ApiError('ai_error', apiErrorsText.timeout);
+      if (signal.aborted) throw new ApiError('ai_busy', apiErrorsText.timeout);
       throw new ApiError('network', apiErrorsText.network);
     }
 
