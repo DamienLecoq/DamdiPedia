@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     include: ['test/eval/**/*.eval.ts'],
     testTimeout: 120_000,
+    // One file after the other: once the quota of the day is used up, the next ones skip their calls.
+    fileParallelism: false,
   },
 });

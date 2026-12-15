@@ -206,6 +206,19 @@ describe('handleRequest', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'rate_limited' } });
   });
 
+  it('asks to wait a minute when only the quota of the minute is spent', async () => {
+    const deps = makeDeps({ generateText: () => Promise.reject(new AiQuotaError('minute')) });
+    const response = await handleRequest(
+      aiTestRequest({ Authorization: 'Bearer valid-token' }),
+      makeEnv(),
+      deps,
+    );
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'rate_limited', message: expect.stringContaining('une minute') as unknown },
+    });
+  });
+
   it('explains an exhausted AI quota', async () => {
     const deps = makeDeps({ generateText: () => Promise.reject(new AiQuotaError()) });
     const response = await handleRequest(
@@ -472,6 +485,17 @@ describe('POST /space-setup/*', () => {
     const body = await response.json<{ error: { code: string; message: string } }>();
     expect(body.error.code).toBe('ai_quota');
     expect(body.error.message).toContain('Commence vide');
+  });
+
+  it('offers to retry soon when only the quota of the minute is spent', async () => {
+    const deps = makeDeps({
+      generateStructured: () => Promise.reject(new AiQuotaError('minute')),
+    });
+    const response = await handleRequest(setupRequest('questions', BASICS), makeEnv(), deps);
+    expect(response.status).toBe(429);
+    const body = await response.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe('rate_limited');
+    expect(body.error.message).toContain('une minute');
   });
 
   it('hides failures behind messages that offer to retry or start empty', async () => {

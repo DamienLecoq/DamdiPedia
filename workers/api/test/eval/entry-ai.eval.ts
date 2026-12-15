@@ -1,6 +1,5 @@
 import { docToText, type ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
-import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { enrichEntry } from '../../src/entry/enrich';
 import { rewriteEntry } from '../../src/entry/rewrite';
@@ -13,12 +12,11 @@ import {
   WONDERWALL_ENTRY,
   WONDERWALL_SESSION,
 } from '../fixtures';
+import { apiKey, model, noGemini, real } from './real';
 
 // Regression tests of Étoffer (spec 6.5) and of "Réécrire proprement" (spec P6) on the real
 // Gemini. Run by `npm run eval:entry` with GEMINI_API_KEY and GEMINI_MODEL set; skipped without
 // them. Two calls on the free quota.
-const apiKey = import.meta.env.GEMINI_API_KEY ?? '';
-const model = import.meta.env.GEMINI_MODEL ?? '';
 
 const OTHER_SONG = {
   ...KANA,
@@ -29,23 +27,7 @@ const OTHER_SONG = {
   space_ids: [IDS.guitare],
 };
 
-async function run<T>(call: () => Promise<T>, skip: () => never, what: string): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof AiQuotaError) {
-      console.warn(`::notice::Quota Gemini atteint : évaluation ${what} sautée.`);
-      skip();
-    }
-    if (isTransientAiError(error)) {
-      console.warn(`::notice::Gemini surchargé : évaluation ${what} sautée.`);
-      skip();
-    }
-    throw error;
-  }
-}
-
-describe.skipIf(apiKey === '' || model === '')('Étoffer and rewriting, real Gemini', () => {
+describe.skipIf(noGemini)('Étoffer and rewriting, real Gemini', () => {
   it('fills the empty fields the base gives, and nothing else', async ({ skip }) => {
     const store = fakeStore({
       entry: WONDERWALL_ENTRY,
@@ -53,7 +35,7 @@ describe.skipIf(apiKey === '' || model === '')('Étoffer and rewriting, real Gem
       entries: [WONDERWALL, OTHER_SONG],
     });
     const ai = createGeminiProvider({ apiKey, model });
-    await run(
+    await real(
       () =>
         enrichEntry(
           { ai, store, model, newId: () => crypto.randomUUID() },
@@ -98,7 +80,7 @@ describe.skipIf(apiKey === '' || model === '')('Étoffer and rewriting, real Gem
       },
     });
     const ai = createGeminiProvider({ apiKey, model });
-    await run(
+    await real(
       () =>
         rewriteEntry(
           { ai, store, model, newId: () => crypto.randomUUID() },

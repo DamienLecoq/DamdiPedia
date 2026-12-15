@@ -1,18 +1,16 @@
 import { normalizeWords, type ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
-import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { fileCaptureWithAi } from '../../src/librarian/file';
 import type { ContextEntry, ContextType } from '../../src/librarian/store';
 import { fakeStore, IDS, NOW } from '../fixtures';
+import { apiKey, model, noGemini, real } from './real';
 
 // Regression test of the Librarian's links to an entry (step 2, lot 5): a games space whose type
 // Jeu links to a Série. Two new games told to the real Gemini: "Tears of the Kingdom" links to the
 // series "The Legend of Zelda", which exists, while "Hollow Knight" links to nothing, as its series
 // is not in the base. Run by `npm run eval:librarian` with GEMINI_API_KEY and GEMINI_MODEL set;
 // skipped without them. Each run is one call on the free quota.
-const apiKey = import.meta.env.GEMINI_API_KEY ?? '';
-const model = import.meta.env.GEMINI_MODEL ?? '';
 
 const GAMES = '00000000-0000-4000-8000-0000000000a9';
 const GAME = '00000000-0000-4000-8000-0000000000b8';
@@ -73,7 +71,7 @@ function only<Op extends ProposalInput['op']>(proposals: ProposalInput[], op: Op
   );
 }
 
-describe.skipIf(apiKey === '' || model === '')('Librarian, links to an entry, real Gemini', () => {
+describe.skipIf(noGemini)('Librarian, links to an entry, real Gemini', () => {
   it('links a game to its series when the series exists, and only then', async ({ skip }) => {
     const store = fakeStore({
       capture: { id: IDS.capture, raw_text: TEXT, status: 'new' },
@@ -84,22 +82,15 @@ describe.skipIf(apiKey === '' || model === '')('Librarian, links to an entry, re
       searchable: [],
     });
     const ai = createGeminiProvider({ apiKey, model });
-    try {
-      await fileCaptureWithAi(
-        { ai, store, model, newId: () => crypto.randomUUID() },
-        { capture_id: IDS.capture, now: NOW, space_hint: null },
-      );
-    } catch (error) {
-      if (error instanceof AiQuotaError) {
-        console.warn('::notice::Quota Gemini atteint : évaluation des liens sautée.');
-        skip();
-      }
-      if (isTransientAiError(error)) {
-        console.warn('::notice::Gemini surchargé : évaluation des liens sautée.');
-        skip();
-      }
-      throw error;
-    }
+    await real(
+      () =>
+        fileCaptureWithAi(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          { capture_id: IDS.capture, now: NOW, space_hint: null },
+        ),
+      skip,
+      'des liens',
+    );
 
     const filed = store.fileWithAi.mock.calls[0]?.[0];
     expect(filed).toBeDefined();

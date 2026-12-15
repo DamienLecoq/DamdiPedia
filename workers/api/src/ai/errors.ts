@@ -1,8 +1,17 @@
+/**
+ * Which limit of the free quota refused the call: the calls of the day (back the next morning) or
+ * those of the minute (back a minute later).
+ */
+export type QuotaPeriod = 'day' | 'minute';
+
 /** The provider refused the call because the free quota is used up. */
 export class AiQuotaError extends Error {
-  constructor() {
-    super('Quota IA atteint');
+  readonly period: QuotaPeriod;
+
+  constructor(period: QuotaPeriod = 'day') {
+    super(period === 'minute' ? 'Quota IA de la minute atteint' : 'Quota IA atteint');
     this.name = 'AiQuotaError';
+    this.period = period;
   }
 }
 

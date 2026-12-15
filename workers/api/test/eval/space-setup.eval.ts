@@ -1,17 +1,17 @@
 import { normalizeWords, type SetupProposalRequest } from '@damdipedia/shared';
-import { describe, expect, it, type TestContext } from 'vitest';
-import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
+import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { askSetupQuestions, proposeSetup, type SetupDeps } from '../../src/setup/run';
 import { fakeStore } from '../fixtures';
+import { apiKey, model, noGemini, real } from './real';
 
 // Regression test of the guided space creation's prompts (spec 6.2): a games space, answered as
 // the reference type Jeu of the spec would be (annex A4), with its views and a series each game
 // links to (step 2, lot 5), told to the real Gemini. Run by
 // `npm run eval:setup` with GEMINI_API_KEY and GEMINI_MODEL set; skipped without them. Each run
 // is two calls on the free quota.
-const apiKey = import.meta.env.GEMINI_API_KEY ?? '';
-const model = import.meta.env.GEMINI_MODEL ?? '';
+
+const WHAT = 'de la création guidée';
 
 const BASICS = {
   name: 'Jeux vidéo',
@@ -44,26 +44,9 @@ function setupDeps(): SetupDeps {
   return { ai: createGeminiProvider({ apiKey, model }), store: fakeStore(), model };
 }
 
-/** Runs one real call; a used-up quota or a busy Gemini says nothing of the prompts. */
-async function real<T>(call: () => Promise<T>, skip: TestContext['skip']): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof AiQuotaError) {
-      console.warn('::notice::Quota Gemini atteint : évaluation de la création guidée sautée.');
-      skip();
-    }
-    if (isTransientAiError(error)) {
-      console.warn('::notice::Gemini surchargé : évaluation de la création guidée sautée.');
-      skip();
-    }
-    throw error;
-  }
-}
-
-describe.skipIf(apiKey === '' || model === '')('Guided space creation, real Gemini', () => {
+describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
   it('asks a few short questions about the space', async ({ skip }) => {
-    const { questions } = await real(() => askSetupQuestions(setupDeps(), BASICS), skip);
+    const { questions } = await real(() => askSetupQuestions(setupDeps(), BASICS), skip, WHAT);
     console.log(JSON.stringify(questions, null, 2));
 
     expect(questions.length).toBeGreaterThanOrEqual(3);
@@ -79,6 +62,7 @@ describe.skipIf(apiKey === '' || model === '')('Guided space creation, real Gemi
     const proposal = await real(
       () => proposeSetup(setupDeps(), { ...BASICS, answers: ANSWERS }),
       skip,
+      WHAT,
     );
     console.log(JSON.stringify(proposal, null, 2));
 

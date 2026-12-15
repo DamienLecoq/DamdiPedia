@@ -1,16 +1,14 @@
 import { normalizeWords, type ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
-import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { fileCaptureWithAi } from '../../src/librarian/file';
 import { fakeStore, IDS, NOW } from '../fixtures';
+import { apiKey, model, noGemini, real } from './real';
 
 // Regression test of the Librarian's prompt (spec 8.5, step 5): the reference capture A1, told to
 // the real Gemini, must give the expected proposals. Run by `npm run eval:librarian` with
 // GEMINI_API_KEY and GEMINI_MODEL set; skipped without them. Each run is one call on the free
 // quota.
-const apiKey = import.meta.env.GEMINI_API_KEY ?? '';
-const model = import.meta.env.GEMINI_MODEL ?? '';
 
 function only<Op extends ProposalInput['op']>(proposals: ProposalInput[], op: Op) {
   return proposals.filter(
@@ -18,27 +16,19 @@ function only<Op extends ProposalInput['op']>(proposals: ProposalInput[], op: Op
   );
 }
 
-describe.skipIf(apiKey === '' || model === '')('Librarian, capture A1, real Gemini', () => {
+describe.skipIf(noGemini)('Librarian, capture A1, real Gemini', () => {
   it('files the session and proposes the expected changes', async ({ skip }) => {
     const store = fakeStore();
     const ai = createGeminiProvider({ apiKey, model });
-    try {
-      await fileCaptureWithAi(
-        { ai, store, model, newId: () => crypto.randomUUID() },
-        { capture_id: IDS.capture, now: NOW, space_hint: null },
-      );
-    } catch (error) {
-      if (error instanceof AiQuotaError) {
-        console.warn('::notice::Quota Gemini atteint : évaluation du Bibliothécaire sautée.');
-        skip();
-      }
-      // Busy even after the provider's new attempts: this says nothing of the prompt.
-      if (isTransientAiError(error)) {
-        console.warn('::notice::Gemini surchargé : évaluation du Bibliothécaire sautée.');
-        skip();
-      }
-      throw error;
-    }
+    await real(
+      () =>
+        fileCaptureWithAi(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          { capture_id: IDS.capture, now: NOW, space_hint: null },
+        ),
+      skip,
+      'du Bibliothécaire',
+    );
 
     const filed = store.fileWithAi.mock.calls[0]?.[0];
     expect(filed).toBeDefined();

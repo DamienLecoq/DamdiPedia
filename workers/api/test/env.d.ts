@@ -4,9 +4,11 @@ interface ImportMetaEnv {
   readonly SUPABASE_TEST_URL?: string;
   readonly SUPABASE_TEST_PUBLISHABLE_KEY?: string;
   readonly SUPABASE_TEST_SECRET_KEY?: string;
-  /** Real Gemini, for the evaluations only (`npm run eval:librarian`, `npm run eval:setup`). */
+  /** Real Gemini, for the evaluations only (`npm run eval:librarian`, `eval:setup`, `eval:entry`). */
   readonly GEMINI_API_KEY?: string;
   readonly GEMINI_MODEL?: string;
+  /** File that marks the quota of the day as used up, for the evaluations of one CI job. */
+  readonly GEMINI_QUOTA_FLAG?: string;
 }
 
 interface ImportMeta {

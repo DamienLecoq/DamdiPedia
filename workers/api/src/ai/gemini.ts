@@ -7,7 +7,7 @@ import type {
   GenerateTextResult,
 } from '@damdipedia/shared';
 import { z } from 'zod';
-import { AiProviderError, AiQuotaError, TRANSIENT_STATUSES } from './errors';
+import { AiProviderError, AiQuotaError, TRANSIENT_STATUSES, type QuotaPeriod } from './errors';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -61,6 +61,38 @@ function isAbort(error: unknown): boolean {
 }
 
 const geminiErrorSchema = z.object({ error: z.object({ message: z.string() }) });
+
+/** What Google says of a refused call (google.rpc): the quotas hit, and when to try again. */
+const quotaErrorSchema = z.object({
+  error: z.object({
+    details: z
+      .array(
+        z.looseObject({
+          '@type': z.string().optional(),
+          violations: z.array(z.looseObject({ quotaId: z.string().optional() })).optional(),
+        }),
+      )
+      .optional(),
+  }),
+});
+
+/**
+ * Which limit refused a call (429): a quota of the day ("…PerDay…") waits for the next morning, one
+ * of the minute ("…PerMinute…", or only a delay to wait) a minute. Without details, the day: the
+ * app then offers to go on by hand.
+ */
+export function quotaPeriod(body: unknown): QuotaPeriod {
+  const parsed = quotaErrorSchema.safeParse(body);
+  if (!parsed.success) return 'day';
+  const details = parsed.data.error.details ?? [];
+  const ids = details.flatMap((detail) =>
+    (detail.violations ?? []).map((violation) => violation.quotaId ?? ''),
+  );
+  if (ids.some((id) => /PerDay/i.test(id))) return 'day';
+  if (ids.some((id) => /PerMinute/i.test(id))) return 'minute';
+  const retry = details.some((detail) => detail['@type']?.endsWith('google.rpc.RetryInfo'));
+  return retry ? 'minute' : 'day';
+}
 
 /** The reason Gemini gives for a refused call, for the logs: short, and never with the key. */
 async function errorDetail(response: Response, apiKey: string): Promise<string> {
@@ -152,7 +184,9 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
         await new Promise((resolve) => setTimeout(resolve, delay));
         response = await attempt();
       }
-      if (response.status === 429) throw new AiQuotaError();
+      if (response.status === 429) {
+        throw new AiQuotaError(quotaPeriod(await response.json().catch(() => null)));
+      }
       if (!response.ok) {
         const detail = await errorDetail(response, options.apiKey);
         throw new AiProviderError(

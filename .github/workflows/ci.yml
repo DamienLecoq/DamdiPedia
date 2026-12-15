@@ -62,7 +62,8 @@ jobs:
     # Regression tests of the prompts (spec 8.5): six calls on the free quota, shared with the
     # app (same key). They run only when a push changes what the AI is asked or how its answer is
     # read, or by hand (workflow_dispatch). They inform and never block the deployment; without the
-    # key, or with the quota used up, the tests are skipped.
+    # key, or with the quota used up, the tests are skipped. Once Gemini says the quota of the day
+    # is used up, the file GEMINI_QUOTA_FLAG marks it and the later evaluations skip without calling.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -107,6 +108,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:librarian
       - name: Guided space creation, games space
         # Runs even when the Librarian's evaluation failed: the two say different things.
@@ -114,12 +116,14 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:setup
       - name: Étoffer and rewriting, Wonderwall
         if: steps.scope.outputs.run == 'true' && (success() || failure())
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:entry
 
   deploy:

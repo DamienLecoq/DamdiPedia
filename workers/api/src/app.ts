@@ -56,6 +56,23 @@ const AI_TEST_PROMPT =
   'Réponds en une phrase courte, en français : bonjour, est-ce que tu me reçois ?';
 
 const QUOTA = 'Quota IA du jour atteint (retour vers 9 h).';
+
+/**
+ * The quota of the day waits for the next morning; the quota of the minute is only "too many
+ * calls": the app then offers to try again (code rate_limited, like the Worker's own limit).
+ */
+function quotaReply(reply: Reply, error: AiQuotaError, then: string): Response {
+  if (error.period === 'minute') {
+    return reply(
+      429,
+      errorBody(
+        'rate_limited',
+        `Trop de demandes à l’IA en ce moment. Réessaie dans une minute. ${then}`,
+      ),
+    );
+  }
+  return reply(429, errorBody('ai_quota', `${QUOTA} ${then}`));
+}
 const KEPT = 'Ta capture est gardée dans « À ranger ».';
 
 const LIBRARIAN_ERRORS: Record<
@@ -176,9 +193,7 @@ async function aiTest({ config, deps, store, reply }: RouteContext): Promise<Res
       outputTokens: 0,
       ok: false,
     });
-    if (error instanceof AiQuotaError) {
-      return reply(429, errorBody('ai_quota', `${QUOTA} Réessaie plus tard.`));
-    }
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, 'Réessaie plus tard.');
     console.error('AI test call failed', error instanceof Error ? error.message : error);
     return reply(502, errorBody('ai_error', 'L’IA n’a pas répondu. Réessaie plus tard.'));
   }
@@ -201,9 +216,7 @@ async function fileWithAi({
     );
     return reply(200, body);
   } catch (error) {
-    if (error instanceof AiQuotaError) {
-      return reply(429, errorBody('ai_quota', `${QUOTA} ${KEPT}`));
-    }
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, KEPT);
     if (error instanceof LibrarianError || error instanceof StoreError) {
       const known = LIBRARIAN_ERRORS[error.code];
       if (known.status >= 500) console.error('Librarian failed', error.code, error.message);
@@ -232,9 +245,12 @@ async function spaceSetup(
     return reply(200, await proposeSetup(setup, input.data));
   } catch (error) {
     if (error instanceof AiQuotaError) {
-      return reply(
-        429,
-        errorBody('ai_quota', `${QUOTA} Commence vide : tu ajouteras tes types plus tard.`),
+      return quotaReply(
+        reply,
+        error,
+        error.period === 'minute'
+          ? 'Ou commence vide.'
+          : 'Commence vide : tu ajouteras tes types plus tard.',
       );
     }
     if (error instanceof SetupError) {
@@ -300,9 +316,7 @@ async function entryAi(
         : await rewriteEntry(entryDeps, input.data);
     return reply(200, body);
   } catch (error) {
-    if (error instanceof AiQuotaError) {
-      return reply(429, errorBody('ai_quota', `${QUOTA} ${UNCHANGED}`));
-    }
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, UNCHANGED);
     if (error instanceof EntryAiError) {
       const known = ENTRY_AI_ERRORS[error.code];
       return reply(known.status, errorBody(known.code, known.message));

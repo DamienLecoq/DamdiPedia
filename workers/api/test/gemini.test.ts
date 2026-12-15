@@ -2,7 +2,7 @@ import { librarianAnswerSchema } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AiProviderError, AiQuotaError, isTransientAiError } from '../src/ai/errors';
-import { createGeminiProvider, toGeminiSchema } from '../src/ai/gemini';
+import { createGeminiProvider, quotaPeriod, toGeminiSchema } from '../src/ai/gemini';
 
 const API_KEY = 'gemini-secret-key-value';
 
@@ -16,6 +16,23 @@ function jsonResponse(status: number, body: unknown) {
 function fakeFetch(status: number, body: unknown) {
   return vi.fn<typeof fetch>(() => Promise.resolve(jsonResponse(status, body)));
 }
+
+const QUOTA_FAILURE = 'type.googleapis.com/google.rpc.QuotaFailure';
+const RETRY_INFO = 'type.googleapis.com/google.rpc.RetryInfo';
+
+function quotaBody(quotaIds: string[], retry = true) {
+  return {
+    error: {
+      code: 429,
+      details: [
+        { '@type': QUOTA_FAILURE, violations: quotaIds.map((quotaId) => ({ quotaId })) },
+        ...(retry ? [{ '@type': RETRY_INFO, retryDelay: '34s' }] : []),
+      ],
+    },
+  };
+}
+
+const minuteQuota = quotaBody(['GenerateRequestsPerMinutePerProjectPerModel-FreeTier']);
 
 describe('createGeminiProvider', () => {
   it('sends the prompt with the key in a header and reads the answer', async () => {
@@ -66,6 +83,17 @@ describe('createGeminiProvider', () => {
       fetch: fakeFetch(429, { error: { message: 'Resource exhausted' } }),
     });
     await expect(provider.generateText({ prompt: 'Bonjour' })).rejects.toBeInstanceOf(AiQuotaError);
+  });
+
+  it('tells the quota of the minute from the quota of the day', async () => {
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(429, minuteQuota),
+    });
+    const error = await provider.generateText({ prompt: 'Bonjour' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AiQuotaError);
+    expect((error as AiQuotaError).period).toBe('minute');
   });
 
   it('reports other failures without the key', async () => {
@@ -246,5 +274,38 @@ describe('toGeminiSchema', () => {
     expect(
       toGeminiSchema({ anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }] }),
     ).toEqual({ anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }] });
+  });
+});
+
+describe('quotaPeriod', () => {
+  it('reads the quota of the day', () => {
+    expect(quotaPeriod(quotaBody(['GenerateRequestsPerDayPerProjectPerModel-FreeTier']))).toBe(
+      'day',
+    );
+  });
+
+  it('reads the quota of the minute', () => {
+    expect(quotaPeriod(minuteQuota)).toBe('minute');
+    expect(
+      quotaPeriod(quotaBody(['GenerateContentInputTokensPerModelPerMinute-FreeTier'], false)),
+    ).toBe('minute');
+  });
+
+  it('puts the day first when both are spent', () => {
+    const ids = [
+      'GenerateRequestsPerMinutePerProjectPerModel-FreeTier',
+      'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
+    ];
+    expect(quotaPeriod(quotaBody(ids))).toBe('day');
+  });
+
+  it('takes a retry delay alone for the minute', () => {
+    expect(quotaPeriod(quotaBody([]))).toBe('minute');
+  });
+
+  it('assumes the day when it cannot tell', () => {
+    expect(quotaPeriod({ error: { message: 'Resource exhausted' } })).toBe('day');
+    expect(quotaPeriod(null)).toBe('day');
+    expect(quotaPeriod('not json')).toBe('day');
   });
 });
