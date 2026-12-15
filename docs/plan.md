@@ -24,7 +24,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 10 | Étape 1, lot 3 : vues tableau et galerie, champ « Lien vers une fiche » | Fait |
 | 11 | Étape 1, lot 5 : fichiers (PDF, TXT, images) et liens YouTube et GitHub | Fait |
 | 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Fait (première sauvegarde le 2026-12-15) |
-| 13 | Étape 1, lot 8 : PWA installable | Déployé, en test : l'étape 1 sera finie |
+| 13 | Étape 1, lot 8 : PWA installable | Fait : l'étape 1 est finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | À faire |
 | 15 | Importer une sauvegarde | À faire |
 | 16 | Étape 3 : compétences | À découper en lots au début de l'étape |
