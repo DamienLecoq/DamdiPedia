@@ -9,6 +9,12 @@ interface ImportMetaEnv {
   readonly GEMINI_MODEL?: string;
   /** File that marks the quota of the day as used up, for the evaluations of one CI job. */
   readonly GEMINI_QUOTA_FLAG?: string;
+  /** The model benchmark (`npm run bench`): models and cases to run, and where to write the results. */
+  readonly BENCH_MODELS?: string;
+  readonly BENCH_CASES?: string;
+  readonly BENCH_REPEATS?: string;
+  readonly BENCH_SPACING_MS?: string;
+  readonly BENCH_OUT?: string;
 }
 
 interface ImportMeta {

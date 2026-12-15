@@ -1,0 +1,73 @@
+name: Model benchmark
+
+# Compares Gemini models on the tasks of the app's AI (workers/api/test/bench), by hand only. On the
+# key of the evaluations (GEMINI_EVAL_API_KEY, another Google project): the app's quota is never
+# touched. 14 calls per model, spaced out for the free quotas of the minute. A model whose quota of
+# the day runs out is skipped; a later run with only that model fills in what is missing, and
+# `npm run bench:report` merges the result files of the runs into one page.
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Gemini models, separated by commas
+        required: true
+        default: gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash
+      cases:
+        description: Only these cases, separated by commas (empty = all)
+        required: false
+        default: ''
+      repeats:
+        description: Times each case runs on each model
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: Benchmark (real Gemini)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - name: Models the key can call
+        # Listing the models is free: it uses no quota.
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+        run: |
+          {
+            echo "### Modèles de texte que la clé peut appeler"
+            curl -sf -H "x-goog-api-key: $GEMINI_API_KEY" \
+              "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200" \
+              | jq -r '.models[] | select(.supportedGenerationMethods | index("generateContent"))
+                  | "- `\(.name | sub("^models/"; ""))` : \(.displayName)"'
+          } >> "$GITHUB_STEP_SUMMARY" || echo "::warning::Liste des modèles indisponible."
+      - name: Run the cases
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+          BENCH_MODELS: ${{ inputs.models }}
+          BENCH_CASES: ${{ inputs.cases }}
+          BENCH_REPEATS: ${{ inputs.repeats }}
+          BENCH_OUT: ${{ runner.temp }}/bench-results.json
+        run: npm run bench --workspace @damdipedia/api
+      - name: Make the page
+        if: success() || failure()
+        run: >-
+          node workers/api/test/bench/report.mjs "$RUNNER_TEMP/bench-results.json"
+          --out "$RUNNER_TEMP/bench-report.html"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: bench-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/bench-results.json
+            ${{ runner.temp }}/bench-report.html
+          if-no-files-found: warn
