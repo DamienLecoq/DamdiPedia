@@ -176,6 +176,7 @@ Tout se passe dans AI Studio, page **Projets** (aistudio.google.com/projects). E
 4. **Les quotas gratuits ne sont pas publiés** : ils sont visibles seulement dans AI Studio, sur aistudio.google.com/rate-limit.
    - Ils comptent par projet, pas par clé : l'ancien projet a les siens, séparés.
    - Les quotas du jour reviennent à minuit, heure du Pacifique, soit vers 9 h à Paris.
+   - Relevé le 2026-12-15 pour Gemini 4 Hydrogen : **5 requêtes par minute, 20 par jour**, 250 000 jetons d’entrée par minute. Les appels refusés ou coupés semblent compter aussi. Le projet des évaluations (`GEMINI_EVAL_API_KEY`) a les mêmes limites, à part : une série d’évaluations en prend 6.
 5. **Supprimer l'ancienne clé, une fois le Worker `damdipedia-ai-proxy` supprimé (3.3).** Sur la ligne « Default Gemini Project », cliquer sur **1 clé**, puis supprimer la clé par son menu **⋮**. Ne pas le faire si tu utilises cette clé ailleurs. Le projet lui-même peut rester.
 
    Le proxy v1 laissait n'importe qui consommer le quota de cette clé. Sans restriction, elle est de toute façon refusée par l'API depuis mai 2026.
