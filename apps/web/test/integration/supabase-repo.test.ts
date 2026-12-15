@@ -136,3 +136,45 @@ describe.skipIf(!configured)('supabase repo, two accounts', () => {
     }
   });
 });
+
+describe.skipIf(!configured)('supabase repo, importing a backup', () => {
+  it('takes back only the backup of the same account, and touches no other', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const space = await owner.repo.createSpace({
+        name: 'Guitare',
+        color: null,
+        description: null,
+      });
+      const type = await owner.repo.createType({ name: 'Morceau', icon: null, fields: [] });
+      const id = await owner.repo.createEntry({
+        typeId: type.id,
+        spaceIds: [space.id],
+        title: 'Wonderwall',
+      });
+      const backup = await owner.repo.exportTables();
+
+      // Another account cannot import it, in either mode, and nothing is written.
+      expect(await codeOf(other.repo.importBackup('add', backup))).toBe('other_account');
+      expect(await codeOf(other.repo.importBackup('replace', backup))).toBe('other_account');
+      expect(await other.repo.listSpaces()).toEqual([]);
+
+      // A backup of the other account, replaced into it, leaves the owner's rows alone.
+      await other.repo.createSpace({ name: 'Japonais', color: null, description: null });
+      const theirs = await other.repo.exportTables();
+      await other.repo.importBackup('replace', theirs);
+      expect((await other.repo.listSpaces()).map((row) => row.name)).toEqual(['Japonais']);
+      expect((await owner.repo.getEntry(id))?.title).toBe('Wonderwall');
+
+      // A row of another account slipped into a backup stops the whole import.
+      const mixed = await owner.repo.exportTables();
+      mixed.spaces.push({ ...theirs.spaces[0] });
+      expect(await codeOf(owner.repo.importBackup('replace', mixed))).toBe('other_account');
+      expect((await owner.repo.getEntry(id))?.title).toBe('Wonderwall');
+    } finally {
+      await owner.cleanup?.();
+      await other.cleanup?.();
+    }
+  });
+});

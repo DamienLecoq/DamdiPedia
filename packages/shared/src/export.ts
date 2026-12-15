@@ -772,3 +772,78 @@ export const EXPORT_README = 'LISEZMOI.md';
 export function exportName(exportedAt: string): string {
   return `damdipedia-${day(exportedAt)}`;
 }
+
+// Import ------------------------------------------------------------------------------------------
+
+/**
+ * « Importer une sauvegarde »: 'add' brings back only what the account no longer has, 'replace'
+ * puts the account back as it was in the backup.
+ */
+export const IMPORT_MODES = ['add', 'replace'] as const;
+export type ImportMode = (typeof IMPORT_MODES)[number];
+
+/** What `data.json` holds, read back. */
+export interface ExportData {
+  exportedAt: string;
+  /** Path of each file in the export, by file id. */
+  files: Record<string, string>;
+  tables: ExportTables;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The content of a `data.json` written by the app or the backup, or null when it is not one, or
+ * one of a later format than this app reads. A table missing from an older export is empty.
+ */
+export function readExportData(value: unknown): ExportData | null {
+  if (!isRecord(value) || value.format !== 'damdipedia-export') return null;
+  if (typeof value.version !== 'number' || value.version > EXPORT_FORMAT_VERSION) return null;
+  if (!isRecord(value.tables)) return null;
+  const tables = emptyExportTables();
+  for (const table of EXPORT_TABLES) {
+    const rows = value.tables[table];
+    if (rows === undefined) continue;
+    if (!Array.isArray(rows) || !rows.every(isRecord)) return null;
+    tables[table] = rows;
+  }
+  const files: Record<string, string> = {};
+  if (isRecord(value.files)) {
+    for (const [id, path] of Object.entries(value.files)) {
+      if (typeof path === 'string') files[id] = path;
+    }
+  }
+  return {
+    exportedAt: typeof value.exported_at === 'string' ? value.exported_at : '',
+    files,
+    tables,
+  };
+}
+
+/** What a backup holds, as the import shows it before asking. */
+export interface ExportSummary {
+  spaces: number;
+  /** Entries of the user's own types, trash included. */
+  entries: number;
+  sessions: number;
+  files: number;
+}
+
+export function exportSummary(tables: ExportTables): ExportSummary {
+  const sessionTypes = new Set(
+    tables.entry_types.filter((row) => row.system_kind === 'session').map((row) => text(row.id)),
+  );
+  const systemTypes = new Set(
+    tables.entry_types
+      .filter((row) => row.system_kind !== null && row.system_kind !== undefined)
+      .map((row) => text(row.id)),
+  );
+  return {
+    spaces: tables.spaces.length,
+    entries: tables.entries.filter((row) => !systemTypes.has(text(row.type_id))).length,
+    sessions: tables.entries.filter((row) => sessionTypes.has(text(row.type_id))).length,
+    files: tables.files.length,
+  };
+}

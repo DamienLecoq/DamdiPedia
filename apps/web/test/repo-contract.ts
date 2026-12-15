@@ -1541,6 +1541,69 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(markdown?.text).toContain('- Fait partie de : [Oasis](Oasis.md)');
   });
 
+  it('imports a backup: what is missing comes back, or everything as it was', async () => {
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [STATUS, CAPO]);
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    await repo.updateEntry(wonderwall, { fields: { statut: 'appris', capo: 2 } });
+    const oasis = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Oasis',
+    });
+    await repo.linkEntries(wonderwall, oasis, 'part_of');
+    const tab = await repo.addFile(
+      wonderwall,
+      new File(['%PDF-1.7 tab'], 'Tab.pdf', { type: 'application/pdf' }),
+    );
+    await repo.saveFilePages(tab.id, ['Intro', 'Refrain']);
+    const backup = await repo.exportTables();
+
+    // Nothing is missing: nothing comes back, nothing changes.
+    await repo.updateEntry(wonderwall, { title: 'Wonderwall (live)' });
+    const nothing = await repo.importBackup('add', backup);
+    expect(nothing.entries).toBe(0);
+    expect((await repo.getEntry(wonderwall))?.title).toBe('Wonderwall (live)');
+
+    // An entry deleted for good comes back, with its link; its file, without content yet.
+    await repo.trashEntry(wonderwall);
+    await repo.deleteEntryForever(wonderwall);
+    const added = await repo.importBackup('add', backup);
+    expect(added).toMatchObject({ entries: 1, relations: 1, files: 1, spaces: 0 });
+    expect(await repo.getEntry(wonderwall)).toMatchObject({
+      title: 'Wonderwall',
+      fields: { statut: 'appris', capo: 2 },
+      space_ids: [guitar.id],
+    });
+    expect(await repo.listEntryFiles(wonderwall)).toMatchObject([{ id: tab.id, name: 'Tab.pdf' }]);
+    expect(await codeOf(repo.readFile(tab))).toBe('not_found');
+    expect(await repo.restoreFile(tab.path, new Blob(['%PDF-1.7 tab']), 'application/pdf')).toBe(
+      'stored',
+    );
+    expect(await repo.restoreFile(tab.path, new Blob(['autre']), 'application/pdf')).toBe('exists');
+    expect(await (await repo.readFile(tab)).text()).toBe('%PDF-1.7 tab');
+
+    // Replace: what was added since goes, what the backup had is back as it was.
+    const later = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Live Forever',
+    });
+    await repo.updateEntry(oasis, { title: 'Oasis (groupe)' });
+    const replaced = await repo.importBackup('replace', backup);
+    expect(replaced).toMatchObject({ entries: 2, spaces: 1, files: 1 });
+    expect(await repo.getEntry(later)).toBeNull();
+    expect((await repo.getEntry(oasis))?.title).toBe('Oasis');
+    expect((await repo.listSpaces()).map((row) => row.name)).toEqual(['Guitare']);
+    // The file came back with its row: its content is not cleaned up.
+    expect(await repo.cleanUpFiles()).toBe(0);
+    expect(await (await repo.readFile(tab)).text()).toBe('%PDF-1.7 tab');
+  });
+
   it('keeps what YouTube and GitHub said about a link, the latest only', async () => {
     expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ'])).toEqual([]);
     await repo.saveLinkPreview({

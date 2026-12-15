@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 198 passed | 40 skipped » (app : les 40 tests d'intégration attendent la base locale, voir 0.3), « 125 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 72 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 206 passed | 42 skipped » (app : les 42 tests d'intégration attendent la base locale, voir 0.3), « 125 passed | 5 skipped » (API : 5 tests d'intégration, de même), « 76 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 

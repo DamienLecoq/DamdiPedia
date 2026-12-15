@@ -6,6 +6,7 @@ import {
   entryTypeSchema,
   spaceSchema,
   type Database,
+  type ExportTable,
   type Json,
   type ProposalEdit,
   type TablesUpdate,
@@ -34,6 +35,7 @@ import {
   type EntryFile,
   type EntryLink,
   type EntryPatch,
+  type ImportCounts,
   type Repo,
   type RepoErrorCode,
   type SpacePatch,
@@ -76,6 +78,7 @@ const DB_CODES: Record<string, RepoErrorCode> = {
   proposal_decided: 'proposal_decided',
   entry_changed: 'entry_changed',
   link_loop: 'link_loop',
+  other_account: 'other_account',
   capture_not_filed: 'invalid',
   '23514': 'invalid',
   '23503': 'invalid',
@@ -94,6 +97,7 @@ const RULE_HINTS = new Set([
   'proposal_decided',
   'entry_changed',
   'link_loop',
+  'other_account',
 ]);
 
 /**
@@ -845,6 +849,36 @@ export function createSupabaseRepo(supabase: Client): Repo {
         }
       }
       return tables;
+    },
+
+    async importBackup(mode, tables) {
+      const result = data(
+        await supabase.rpc('import_backup', {
+          p_mode: mode,
+          p_tables: tables as unknown as Json,
+        }),
+      );
+      const counts: ImportCounts = {};
+      if (result && typeof result === 'object' && !Array.isArray(result)) {
+        for (const [table, count] of Object.entries(result)) {
+          if (typeof count === 'number') counts[table as ExportTable] = count;
+        }
+      }
+      return counts;
+    },
+
+    async restoreFile(path, content, contentType) {
+      // The Blob of a ZIP has no type: the storage takes it from the file's row.
+      const typed = contentType ? new Blob([content], { type: contentType }) : content;
+      const uploaded = await supabase.storage.from(FILE_BUCKET).upload(path, typed, {
+        upsert: false,
+        ...(contentType ? { contentType } : {}),
+      });
+      if (!uploaded.error) return 'stored';
+      const error = uploaded.error as { message: string; statusCode?: string; status?: number };
+      const status = Number(error.statusCode ?? error.status ?? 0);
+      if (status === 409 || /exists|duplicate/i.test(error.message)) return 'exists';
+      throw storageError(error);
     },
 
     async readFile(file) {

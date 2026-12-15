@@ -824,6 +824,7 @@ export type Database = {
           updated_at: string;
         }[];
       };
+      import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };

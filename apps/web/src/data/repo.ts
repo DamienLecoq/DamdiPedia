@@ -5,10 +5,12 @@ import type {
   AiUsageToday,
   Capture,
   EntryType,
+  ExportTable,
   ExportTables,
   ExtractStatus,
   FieldDef,
   GithubPreview,
+  ImportMode,
   LinkPreview,
   PreviewKind,
   ProposalEdit,
@@ -200,7 +202,26 @@ export interface Repo {
 
   /** Every row of the account, table by table, for « Tout exporter » (spec 13). */
   exportTables(): Promise<ExportTables>;
+  /**
+   * « Importer une sauvegarde »: the rows of a backup come back into the account, in one go. 'add'
+   * brings back only the rows the account no longer has, 'replace' deletes the account's rows
+   * first. Fails with `other_account` when the backup holds rows of another account. Returns how
+   * many rows came back, by table.
+   */
+  importBackup(mode: ImportMode, tables: ExportTables): Promise<ImportCounts>;
+  /**
+   * Puts back the stored content of a file the import brought back, at its path: 'exists' when
+   * the storage still has it.
+   */
+  restoreFile(
+    path: string,
+    content: Blob,
+    contentType: string | null,
+  ): Promise<'stored' | 'exists'>;
 }
+
+/** Rows brought back by an import, by table. */
+export type ImportCounts = Partial<Record<ExportTable, number>>;
 
 export type LinkPreviewInput =
   | { kind: 'youtube'; ref: string; data: YoutubePreview }
@@ -454,6 +475,7 @@ export type RepoErrorCode =
   | 'entry_changed'
   | 'link_loop'
   | 'file_refused'
+  | 'other_account'
   | 'invalid'
   | 'unknown';
 

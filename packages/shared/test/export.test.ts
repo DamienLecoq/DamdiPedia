@@ -4,7 +4,9 @@ import {
   emptyExportTables,
   exportName,
   exportReadme,
+  exportSummary,
   planExport,
+  readExportData,
   relativeLink,
   safeName,
   type ExportTables,
@@ -449,5 +451,40 @@ describe('planExport', () => {
 
   it('names things the same way from one export to the next', () => {
     expect(planExport(sampleTables(), '2026-12-21T09:30:00.000Z').files).toEqual(plan.files);
+  });
+});
+
+describe('readExportData', () => {
+  const plan = planExport(sampleTables(), '2026-12-14T09:30:00.000Z');
+  const json = JSON.parse(
+    plan.texts.find((item) => item.path === 'data.json')?.text ?? '',
+  ) as unknown;
+
+  it('reads back the data.json of an export, files and tables', () => {
+    const data = readExportData(json);
+    expect(data?.exportedAt).toBe('2026-12-14T09:30:00.000Z');
+    expect(data?.files['file-1']).toBe('fiches/Guitare/Wonderwall/Tab final.pdf');
+    expect(data?.tables.entries).toHaveLength(sampleTables().entries.length);
+  });
+
+  it('refuses what is not an export, or a later format', () => {
+    expect(readExportData(null)).toBeNull();
+    expect(readExportData({ format: 'autre', version: 1, tables: {} })).toBeNull();
+    expect(readExportData({ format: 'damdipedia-export', version: 99, tables: {} })).toBeNull();
+    expect(
+      readExportData({ format: 'damdipedia-export', version: 1, tables: { entries: [1] } }),
+    ).toBeNull();
+  });
+
+  it('reads a table missing from an older export as empty', () => {
+    const data = readExportData({ format: 'damdipedia-export', version: 1, tables: {} });
+    expect(data?.tables.link_previews).toEqual([]);
+  });
+
+  it('counts spaces, entries, sessions and files', () => {
+    const summary = exportSummary(sampleTables());
+    expect(summary.files).toBe(sampleTables().files.length);
+    expect(summary.sessions).toBeGreaterThan(0);
+    expect(summary.entries + summary.sessions).toBeLessThanOrEqual(sampleTables().entries.length);
   });
 });

@@ -1,12 +1,14 @@
-import { Download } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Card, CardTitle, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { buildExportZip, type ExportProgress } from '@/export/build-zip';
+import { download } from '@/export/download';
 import { formatBytes } from '@/lib/numbers';
 import { useServices } from '@/services';
 import { describeError } from '@/texts/errors';
-import { exportText } from '@/texts/export';
+import { exportText, importText } from '@/texts/export';
+import { ImportDialog } from './ImportDialog';
 
 type ExportState =
   | { step: 'idle' }
@@ -14,22 +16,11 @@ type ExportState =
   | { step: 'done'; name: string; size: number; missing: number }
   | { step: 'failed'; error: unknown };
 
-/** Hands a file to the browser, which saves it in the downloads. */
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /** « Tout exporter » (spec 13, P10): the account's data, readable without the app. */
 export function ExportCard() {
   const { repo } = useServices();
   const [state, setState] = useState<ExportState>({ step: 'idle' });
+  const [importing, setImporting] = useState(false);
   const running = state.step === 'running';
 
   async function run() {
@@ -59,6 +50,11 @@ export function ExportCard() {
         <Download aria-hidden="true" />
         {exportText.action}
       </Button>
+      <Button variant="outline" className="self-start" onClick={() => setImporting(true)}>
+        <Upload aria-hidden="true" />
+        {importText.open}
+      </Button>
+      <ImportDialog open={importing} onOpenChange={setImporting} />
       <div role="status" className="text-muted-foreground empty:hidden">
         {state.step === 'running' &&
           (state.progress

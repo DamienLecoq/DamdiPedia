@@ -10,6 +10,7 @@ Compter une heure. Elle a été testée le 2026-12-14, voir la dernière partie.
 |---|---|
 | Une fiche abîmée ou supprimée il y a moins de 30 jours | Pas de restauration : l'historique des versions de la fiche, ou la corbeille. |
 | Retrouver un texte ou un fichier précis | Pas de restauration : ouvrir `export/<ton adresse>/` dans le dépôt de sauvegarde. Les fiches y sont en Markdown, leurs fichiers à côté. Pour une semaine passée, choisir le commit dans l'historique du dépôt sur GitHub. |
+| Une fiche supprimée pour de bon, ou tout le compte à remettre comme à une date donnée, la base étant intacte | Pas de restauration : dans l'app, Réglages → Tes données → **Importer une sauvegarde**, avec le dossier `export/<ton adresse>/` (ou un ZIP de « Tout exporter »). « Ajouter ce qui manque » ne ramène que ce qui n'existe plus ; « Remplacer tout » remet le compte dans l'état de la sauvegarde, après avoir téléchargé un export de l'état actuel. |
 | La base est perdue ou abîmée dans son ensemble | La procédure ci-dessous. |
 
 Il faut Docker Desktop (lancé) et Node, comme pour le développement (`docs/setup.md`, partie 0).

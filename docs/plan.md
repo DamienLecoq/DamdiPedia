@@ -26,7 +26,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Fait (première sauvegarde le 2026-12-15) |
 | 13 | Étape 1, lot 8 : PWA installable | Fait : l'étape 1 est finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | Fait (validé le 2026-12-15) |
-| 15 | Importer une sauvegarde | En cours |
+| 15 | Importer une sauvegarde | Déployé, en test |
 | 16 | Étape 3 : compétences | À découper en lots au début de l'étape |
 | 17 | Étape 4 : mémoire et connecteur | À découper |
 | 18 | Étape 5 : entraînement | À découper |

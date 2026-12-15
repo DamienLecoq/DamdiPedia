@@ -26,6 +26,8 @@ import {
   addedFileType,
   MAX_FILE_BYTES,
   emptyExportTables,
+  type ExportRow,
+  type ExportTable,
   type LinkPreview,
 } from '@damdipedia/shared';
 import {
@@ -38,6 +40,7 @@ import {
   type EntryDetail,
   type EntryFile,
   type EntryLink,
+  type ImportCounts,
   type Repo,
   type SpaceEntry,
   type SearchResult,
@@ -1678,6 +1681,97 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.ai_profile = profileNotes ? [{ notes: profileNotes }] : [];
       tables.user_settings = [{ ...clone(settings) }];
       return tables;
+    },
+
+    async importBackup(mode, tables) {
+      await settle();
+      // Same rule as the base: the rows the account still has stay, the others come back.
+      if (mode === 'replace') {
+        spaces.clear();
+        views.clear();
+        types = new Map();
+        typeSpaces = new Map();
+        for (const id of [...files.keys()]) dropFile(id);
+        entries = new Map();
+        relations = new Map();
+        versions = new Map();
+        captures = new Map();
+        proposals = new Map();
+        previews.clear();
+      }
+      const counts: ImportCounts = {};
+      const add = <T>(
+        table: ExportTable,
+        store: Map<string, T>,
+        rows: ExportRow[],
+        key: (row: ExportRow) => string,
+      ) => {
+        let count = 0;
+        for (const row of rows) {
+          const id = key(row);
+          if (store.has(id)) continue;
+          store.set(id, clone(row) as unknown as T);
+          count += 1;
+        }
+        counts[table] = count;
+      };
+      const id = (row: ExportRow) => String(row.id);
+      add('spaces', spaces, tables.spaces, id);
+      add('entry_types', types, tables.entry_types, id);
+      add(
+        'type_spaces',
+        typeSpaces,
+        tables.type_spaces,
+        (row) => `${String(row.type_id)}:${String(row.space_id)}`,
+      );
+      const spacesOf = new Map<string, string[]>();
+      for (const row of tables.entry_spaces) {
+        const entryId = String(row.entry_id);
+        spacesOf.set(entryId, [...(spacesOf.get(entryId) ?? []), String(row.space_id)]);
+      }
+      let entryCount = 0;
+      for (const row of tables.entries) {
+        if (entries.has(id(row))) continue;
+        entries.set(id(row), {
+          ...(clone(row) as unknown as Omit<StoredEntry, 'space_ids'>),
+          space_ids: new Set(spacesOf.get(id(row)) ?? []),
+        });
+        entryCount += 1;
+      }
+      counts.entries = entryCount;
+      add('relations', relations, tables.relations, id);
+      add('entry_versions', versions, tables.entry_versions, id);
+      let fileCount = 0;
+      for (const row of tables.files) {
+        if (files.has(id(row))) continue;
+        const file = clone(row);
+        delete file.bucket;
+        const pages = tables.file_pages
+          .filter((page) => page.file_id === row.id)
+          .sort((one, two) => Number(one.page) - Number(two.page))
+          .map((page) => String(page.text));
+        files.set(id(row), { ...(file as unknown as EntryFile), pages });
+        cleanup = cleanup.filter((path) => path !== row.path);
+        fileCount += 1;
+      }
+      counts.files = fileCount;
+      add('views', views, tables.views, id);
+      add('captures', captures, tables.captures, id);
+      add('ai_proposals', proposals, tables.ai_proposals, id);
+      add(
+        'link_previews',
+        previews,
+        tables.link_previews,
+        (row) => `${String(row.kind)}:${String(row.ref)}`,
+      );
+      return counts;
+    },
+
+    async restoreFile(path, content) {
+      await settle();
+      if (storedFiles.has(path)) return 'exists';
+      storedFiles.set(path, content);
+      return 'stored';
     },
 
     async getEntryTitles(ids) {

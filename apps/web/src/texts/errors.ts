@@ -15,6 +15,8 @@ const repoErrors: Record<RepoErrorCode, string> = {
   link_loop:
     'Ce lien tournerait en rond : l’autre fiche dépend déjà de celle-ci, ou c’est la même fiche.',
   file_refused: 'Ce fichier n’est pas accepté : PDF, texte (.txt, .md) ou image, jusqu’à 50 Mo.',
+  other_account:
+    'Cette sauvegarde vient d’un autre compte : elle ne peut revenir que dans le compte qui l’a faite.',
   invalid: 'Ces informations ne sont pas valides.',
   unknown: 'Une erreur inattendue est survenue. Réessaie dans un instant.',
 };
