@@ -34,7 +34,7 @@ async function run(id: string, data: unknown) {
 
 describe('Model benchmark cases', () => {
   it('stays under the 20 calls a day of the smallest free quotas', () => {
-    expect(CASES.length).toBeLessThanOrEqual(16);
+    expect(CASES.length).toBeLessThanOrEqual(18);
     expect(new Set(CASES.map((item) => item.id)).size).toBe(CASES.length);
   });
 

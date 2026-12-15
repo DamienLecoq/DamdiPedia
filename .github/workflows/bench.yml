@@ -2,7 +2,7 @@ name: Model benchmark
 
 # Compares Gemini models on the tasks of the app's AI (workers/api/test/bench), by hand only. On the
 # key of the evaluations (GEMINI_EVAL_API_KEY, another Google project): the app's quota is never
-# touched. 16 calls per model, spaced out for the free quotas of the minute. A model whose quota of
+# touched. 17 calls per model, spaced out for the free quotas of the minute. A model whose quota of
 # the day runs out is skipped; a later run with only that model fills in what is missing, and
 # `npm run bench:report` merges the result files of the runs into one page.
 

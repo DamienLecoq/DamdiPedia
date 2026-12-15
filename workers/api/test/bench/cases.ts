@@ -23,7 +23,7 @@ import {
 
 // The cases of the model benchmark: each task of the app's AI, told to the real Gemini through the
 // app's own code (prompts, schemas, checks). A case gives what was produced, as text a person can
-// judge, and checks that say whether it is right. 16 calls per model: under the 20 a day of the
+// judge, and checks that say whether it is right. 17 calls per model: under the 20 a day of the
 // smallest free quotas.
 
 export type Task = 'librarian' | 'setup_questions' | 'setup_proposal' | 'enrich' | 'rewrite';
@@ -426,7 +426,83 @@ const LIBRARIAN: BenchCase[] = [
     'Un animé en cours, fini dans un second récit qui ne le nomme pas',
     'Ce soir j’ai regardé les deux derniers épisodes, j’ai terminé l’animé ! Une fin magnifique.',
   ),
+  {
+    id: 'lib-anime-nickname',
+    task: 'librarian',
+    title: 'Un animé nommé par son abréviation, avec un récit familier',
+    async run(deps, usage) {
+      const space = '00000000-0000-4000-8000-0000000000aa';
+      const type = '00000000-0000-4000-8000-0000000000ba';
+      const store = fakeStore({
+        capture: capture('J’ai regardé SNK, meilleur animé du monde mamaaaa un 10/10'),
+        spaces: [{ id: space, name: 'Animés', description: 'Les animés que je regarde.' }],
+        types: animeTypes(space, type),
+        entries: [],
+      });
+      const filed = await librarian(deps, usage, store);
+      const created = only(filed.proposals, 'create_entry');
+      const anime = created[0];
+      return {
+        display:
+          showFiled(filed) +
+          created
+            .map((create) => `\nPhrase de contexte : ${create.preview.note ?? '(aucune)'}`)
+            .join(''),
+        checks: [
+          check(
+            'Une seule fiche créée, de type Animé',
+            () => created.length === 1 && anime?.payload.type_id === type,
+          ),
+          check('Titre officiel (L’Attaque des Titans)', () =>
+            /attaque des titans|shingeki no kyojin|attack on titan/.test(
+              normalizeWords(anime?.payload.title ?? ''),
+            ),
+          ),
+          check('10/10 devient 20/20', () => anime?.payload.fields.note === 20),
+          check('Phrase de contexte propre (sans « mamaaaa »)', () => {
+            const note = anime?.preview.note ?? '';
+            return note !== '' && !/(.)\1\1/i.test(note);
+          }),
+        ],
+      };
+    },
+  },
 ];
+
+/** An anime space's type, as the guided creation would make it. */
+function animeTypes(space: string, type: string): ContextType[] {
+  return [
+    {
+      id: type,
+      name: 'Animé',
+      fields: [
+        {
+          key: 'statut',
+          label: 'Statut',
+          kind: 'status',
+          options: [
+            { value: 'a_voir', label: 'À voir' },
+            { value: 'en_cours', label: 'En cours' },
+            { value: 'termine', label: 'Terminé' },
+            { value: 'abandonne', label: 'Abandonné' },
+          ],
+        },
+        {
+          key: 'plateforme',
+          label: 'Plateforme',
+          kind: 'select',
+          options: [
+            { value: 'crunchyroll', label: 'Crunchyroll' },
+            { value: 'netflix', label: 'Netflix' },
+          ],
+        },
+        { key: 'note', label: 'Note', kind: 'rating20' },
+        { key: 'date_de_fin', label: 'Date de fin', kind: 'date' },
+      ],
+      space_ids: [space],
+    },
+  ];
+}
 
 // An anime the Librarian created from a first capture ("j'ai commencé Frieren"), in progress; a
 // second capture says it is over. Reported on 2026-12-15: the status stayed "en cours".
@@ -450,37 +526,7 @@ function animeCase(id: string, title: string, text: string): BenchCase {
       const store = fakeStore({
         capture: capture(text),
         spaces: [{ id: space, name: 'Animés', description: 'Les animés que je regarde.' }],
-        types: [
-          {
-            id: type,
-            name: 'Animé',
-            fields: [
-              {
-                key: 'statut',
-                label: 'Statut',
-                kind: 'status',
-                options: [
-                  { value: 'a_voir', label: 'À voir' },
-                  { value: 'en_cours', label: 'En cours' },
-                  { value: 'termine', label: 'Terminé' },
-                  { value: 'abandonne', label: 'Abandonné' },
-                ],
-              },
-              {
-                key: 'plateforme',
-                label: 'Plateforme',
-                kind: 'select',
-                options: [
-                  { value: 'crunchyroll', label: 'Crunchyroll' },
-                  { value: 'netflix', label: 'Netflix' },
-                ],
-              },
-              { key: 'note', label: 'Note', kind: 'rating20' },
-              { key: 'date_de_fin', label: 'Date de fin', kind: 'date' },
-            ],
-            space_ids: [space],
-          },
-        ],
+        types: animeTypes(space, type),
         entries: [entry],
       });
       // The app gives the last entries changed, whatever the text says.
