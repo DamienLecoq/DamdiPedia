@@ -429,7 +429,7 @@ const LIBRARIAN: BenchCase[] = [
 ];
 
 // An anime the Librarian created from a first capture ("j'ai commencé Frieren"), in progress; a
-// second capture says it is over. Reported on 2026-12-16: the status stayed "en cours".
+// second capture says it is over. Reported on 2026-12-15: the status stayed "en cours".
 function animeCase(id: string, title: string, text: string): BenchCase {
   const space = '00000000-0000-4000-8000-0000000000aa';
   const type = '00000000-0000-4000-8000-0000000000ba';
