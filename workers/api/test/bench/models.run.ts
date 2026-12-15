@@ -71,7 +71,9 @@ describe.skipIf(apiKey === '' || models.length === 0)('Model benchmark, real Gem
       if (since < spacing) await wait(spacing - since);
       lastCall.set(model, Date.now());
       const usage: Usage = { inputTokens: 0, outputTokens: 0 };
-      const ai = createGeminiProvider({ apiKey, model });
+      // No new attempt after an overload: each one counts in the quota of the day, and the 20 calls
+      // of the smallest free quotas went on three attempts per case.
+      const ai = createGeminiProvider({ apiKey, model, retryDelays: [] });
       const start = Date.now();
       const base = { model, case: item.id, repeat, at: new Date().toISOString() };
       try {

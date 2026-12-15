@@ -140,7 +140,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--c1);outline-offset:
 </div></section>
 <section class="band" id="methode"><div class="wrap">
 <h2>Méthode</h2>
-<p>Chaque cas passe par le vrai code de l’app (prompts, schémas, contrôles des réponses), avec des données de test, sur la clé Gemini des évaluations : le quota de l’app n’est pas touché. Les appels d’un modèle sont espacés de 13 s ; l’app refait elle-même deux essais après une surcharge, et abandonne au bout de 90 s.</p>
+<p>Chaque cas passe par le vrai code de l’app (prompts, schémas, contrôles des réponses), avec des données de test, sur la clé Gemini des évaluations : le quota de l’app n’est pas touché. Les appels d’un modèle sont espacés de 13 s et abandonnés au bout de 90 s. Après une surcharge, le banc ne refait pas d’essai, car chacun compte dans le quota du jour ; l’app, elle, en refait deux.</p>
 <p>« Surchargé » : Gemini a répondu 500, 503 ou 504, ou n’a pas répondu en 90 s. « Invalide » : la réponse est arrivée, mais l’app ne pouvait pas s’en servir. « Quota » : l’appel n’a pas eu lieu.</p>
 </div></section>
 <script id="data" type="application/json">${json}</script>

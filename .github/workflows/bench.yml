@@ -49,7 +49,7 @@ jobs:
               "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200" \
               | jq -r '.models[] | select(.supportedGenerationMethods | index("generateContent"))
                   | "- `\(.name | sub("^models/"; ""))` : \(.displayName)"'
-          } >> "$GITHUB_STEP_SUMMARY" || echo "::warning::Liste des modèles indisponible."
+          } | tee -a "$GITHUB_STEP_SUMMARY" || echo "::warning::Liste des modèles indisponible."
       - name: Run the cases
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
