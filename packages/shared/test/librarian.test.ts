@@ -87,6 +87,7 @@ describe('librarian schemas', () => {
         duration_min: 45,
         summary: 'Ok',
         mentions: ['e1'],
+        difficulties: ['Le passage Em7 → G'],
       },
       operations: [
         {
@@ -102,8 +103,15 @@ describe('librarian schemas', () => {
         },
       ],
       new_fields: [],
+      evidence: [
+        { skill: 'k1', note: 'Em7 → G', reason: 'Travaillé', quote: 'J’ai bossé Em7 → G' },
+      ],
+      checks: [{ item: 'k1.2', reason: 'Su', quote: 'Je sais passer de C à G' }],
     });
     expect(answer.operations[0]?.fields).toEqual([{ key: 'statut', value: 'Appris' }]);
+    expect(answer.session.difficulties).toEqual(['Le passage Em7 → G']);
+    expect(answer.evidence[0]?.skill).toBe('k1');
+    expect(answer.checks[0]?.item).toBe('k1.2');
   });
 
   it('reads a stored proposal, and a damaged preview reads as empty', () => {

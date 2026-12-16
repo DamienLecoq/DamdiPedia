@@ -448,3 +448,70 @@ describe('filing with the AI', () => {
     expect(song?.fields.map((def) => def.key)).toEqual(['statut', 'capo', 'difficulte']);
   });
 });
+
+describe('filing with the AI, skills (step 3)', () => {
+  it('proposes evidence and things to check, applied together, shown on the timeline', async () => {
+    const account = await guitarAccount();
+    const { repo } = account;
+    const skill = await repo.createSkill({ spaceId: account.guitarId, title: 'Accords' });
+    const em7 = await repo.addSkillItem(skill, 'Em7 → G');
+    const cg = await repo.addSkillItem(skill, 'C → G');
+    const am = await repo.addSkillItem(skill, 'Am → F');
+    const preview = { title: 'Accords', type_name: null, fields: [], before: {} };
+    const check = (id: string, item: string): ProposalInput => ({
+      id: crypto.randomUUID(),
+      op: 'check_item',
+      target_entry_id: skill,
+      payload: { item_id: id, skill_id: skill },
+      preview: { ...preview, note: null, item },
+      reason: 'acquis',
+      quote: null,
+    });
+    const filing = (): LibrarianFiling => ({
+      session: { ...session(account), difficulties: 'passage Em7 → G' },
+      proposals: [
+        {
+          id: crypto.randomUUID(),
+          op: 'add_evidence',
+          target_entry_id: skill,
+          payload: { skill_id: skill, note: 'Difficulté sur Em7 → G.' },
+          preview: { ...preview, note: 'Difficulté sur Em7 → G.' },
+          reason: 'travaillé',
+          quote: 'Je bloque sur Em7 → G',
+        },
+        check(cg.id, 'C → G'),
+        check(am.id, 'Am → F'),
+      ],
+    });
+    const { user, router } = renderApp('/', repo, fakeLibrarian(repo, filing));
+
+    await tellWithAi(user, 'Accords : C → G et Am → F, ok. Je bloque sur Em7 → G.');
+    expect(await screen.findByRole('heading', { name: 'Vérifie avant de ranger' })).toBeTruthy();
+    const evidence = line('Ajouter une preuve à « Accords »');
+    expect(evidence.item.getByText('Difficulté sur Em7 → G.')).toBeTruthy();
+    expect(line('Cocher dans « Accords » : « C → G » et « Am → F »').box.checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Tout valider' }));
+    expect(await screen.findByRole('heading', { name: 'C’est rangé !' })).toBeTruthy();
+    expect(await screen.findByText('« C → G » coché dans « Accords ».')).toBeTruthy();
+
+    const items = await repo.listSkillItems(skill);
+    const sessionId = (await repo.listSessions())[0]?.id;
+    expect(items.map((item) => [item.label, item.done, item.evidence_entry_id])).toEqual([
+      [em7.label, false, null],
+      ['C → G', true, sessionId],
+      ['Am → F', true, sessionId],
+    ]);
+    expect((await repo.getEntry(sessionId ?? ''))?.fields.difficulties).toBe('passage Em7 → G');
+
+    // The panel of the skill shows the session on its timeline.
+    await router.navigate(`/espaces/${account.guitarId}?competence=${skill}`);
+    await user.click(await screen.findByRole('button', { name: 'Preuves' }));
+    const timeline = await screen.findByRole('list', { name: 'Preuves' });
+    expect(within(timeline).getByRole('link', { name: 'Séance' })).toBeTruthy();
+    expect(within(timeline).getByText('Difficulté sur Em7 → G.')).toBeTruthy();
+    await user.click(
+      within(timeline).getByRole('button', { name: 'Retirer la preuve « Séance »' }),
+    );
+    expect(await screen.findByText('Aucune preuve pour l’instant.')).toBeTruthy();
+  });
+});

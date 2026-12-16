@@ -437,6 +437,137 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('proposes evidence and things to check for a skill, applied and undone (step 3)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const skillType = ok(
+        await client.from('entry_types').select('id').eq('system_kind', 'skill').single(),
+      ).id;
+      const skill = ok(
+        await client.rpc('create_entry', {
+          p_type_id: skillType,
+          p_space_ids: [ids.guitare],
+          p_title: 'Changements d’accords',
+          p_fields: { level: 0 },
+        }),
+      );
+      const items = ok(
+        await client
+          .from('skill_items')
+          .insert([
+            { skill_id: skill, label: 'Em7 → G', position: 0, done: false },
+            { skill_id: skill, label: 'C → G', position: 1, done: false },
+            { skill_id: skill, label: 'D → A', position: 2, done: true },
+          ])
+          .select('id, label'),
+      );
+      const itemId = (label: string) => items.find((item) => item.label === label)?.id;
+
+      // The Librarian reads the things to know not checked yet.
+      expect(await store.listSkills(30, 15)).toEqual([
+        {
+          id: skill,
+          title: 'Changements d’accords',
+          space_ids: [ids.guitare],
+          items: [
+            { id: itemId('Em7 → G'), label: 'Em7 → G' },
+            { id: itemId('C → G'), label: 'C → G' },
+          ],
+        },
+      ]);
+
+      const ai: AiProvider = {
+        generateText: () => Promise.reject(new Error('not used')),
+        generateStructured: () =>
+          Promise.resolve({
+            data: a1Answer({
+              session: { ...a1Answer().session, difficulties: ['passage Em7 → G'] },
+              evidence: [
+                {
+                  skill: 'k1',
+                  note: 'Difficulté sur le passage Em7 → G.',
+                  reason: 'travaillé',
+                  quote: 'Je bloque encore sur le passage Em7 → G',
+                },
+              ],
+              checks: [{ item: 'k1.2', reason: 'acquis', quote: '' }],
+            }),
+            model: 'gemini-test-001',
+            usage: { inputTokens: 900, outputTokens: 300 },
+          }),
+      };
+      const filed = await fileCaptureWithAi(
+        { ai, store, model: 'gemini-test', newId: () => crypto.randomUUID() },
+        { capture_id: ids.capture, now: NOW, space_hint: null },
+      );
+      const session = ok(
+        await client.from('entries').select('fields').eq('id', filed.session_id).single(),
+      );
+      expect(session.fields).toEqual({
+        date: '2026-12-13',
+        duration_min: 45,
+        difficulties: 'passage Em7 → G',
+      });
+
+      const proposals = ok(
+        await client
+          .from('ai_proposals')
+          .select('id, op, status')
+          .eq('capture_id', ids.capture)
+          .order('position'),
+      );
+      expect(proposals.map((proposal) => proposal.op)).toEqual([
+        'update_entry',
+        'create_entry',
+        'add_evidence',
+        'check_item',
+        'link',
+        'link',
+      ]);
+      noError(
+        await client.rpc('decide_proposals', {
+          p_capture_id: ids.capture,
+          p_accepted: proposals.map((proposal) => proposal.id),
+        }),
+      );
+
+      const evidence = ok(await client.rpc('skill_evidence', { p_skill_id: skill }));
+      expect(evidence).toEqual([
+        expect.objectContaining({
+          entry_id: filed.session_id,
+          system_kind: 'session',
+          day: '2026-12-13',
+          note: 'Difficulté sur le passage Em7 → G.',
+          space_ids: [ids.guitare],
+        }),
+      ]);
+      const checked = ok(
+        await client.from('skill_items').select('label, done, evidence_entry_id').order('position'),
+      );
+      expect(checked).toEqual([
+        { label: 'Em7 → G', done: false, evidence_entry_id: null },
+        { label: 'C → G', done: true, evidence_entry_id: filed.session_id },
+        { label: 'D → A', done: true, evidence_entry_id: null },
+      ]);
+
+      // Undone, everything is as before.
+      noError(await client.rpc('undo_decisions', { p_capture_id: ids.capture }));
+      expect(ok(await client.rpc('skill_evidence', { p_skill_id: skill }))).toEqual([]);
+      const undone = ok(
+        await client
+          .from('skill_items')
+          .select('label, done, done_at')
+          .eq('label', 'C → G')
+          .single(),
+      );
+      expect(undone).toEqual({ label: 'C → G', done: false, done_at: null });
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();

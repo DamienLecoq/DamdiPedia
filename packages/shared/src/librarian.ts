@@ -16,7 +16,8 @@ import {
 
 /**
  * Operations proposed at this point of the roadmap (spec 14): by the Librarian for a capture, and
- * by Étoffer and "Réécrire proprement" for an entry. Skills arrive with step 3.
+ * by Étoffer and "Réécrire proprement" for an entry. The Librarian also proposes evidence for a
+ * skill and things to know to check (step 3, annex A1).
  */
 export const PROPOSAL_OPS = [
   'create_entry',
@@ -24,6 +25,8 @@ export const PROPOSAL_OPS = [
   'rewrite_entry',
   'link',
   'add_field',
+  'add_evidence',
+  'check_item',
 ] as const;
 export type ProposalOp = (typeof PROPOSAL_OPS)[number];
 
@@ -31,8 +34,8 @@ export type ProposalOp = (typeof PROPOSAL_OPS)[number];
 export const MAX_NEW_FIELDS = 1;
 
 // What the AI answers ----------------------------------------------------------------------------
-// Short references ("s1", "t2", "e3") stand for the ids of the context: the AI never sees nor
-// writes an id. New entries get a reference of their own ("n1") so that the session can mention
+// Short references ("s1", "t2", "e3", "k1", "k1.2") stand for the ids of the context: the AI never
+// sees nor writes an id. New entries get a reference of their own ("n1") so that the session can mention
 // them. Field values are written as text and read back with `fieldValueFromText`.
 
 export const librarianAnswerSchema = z.object({
@@ -47,6 +50,11 @@ export const librarianAnswerSchema = z.object({
     mentions: z
       .array(z.string())
       .describe('Références des fiches dont parle la séance : existantes (e…) ou nouvelles (n…).'),
+    difficulties: z
+      .array(z.string())
+      .describe(
+        'Ce qui bloque encore, d’après le texte, en quelques mots chacun (« passage Em7 → G »). Le plus souvent aucune.',
+      ),
   }),
   operations: z.array(
     z.object({
@@ -87,6 +95,30 @@ export const librarianAnswerSchema = z.object({
       }),
     )
     .describe('Champs à ajouter à un type : le plus souvent aucun.'),
+  evidence: z
+    .array(
+      z.object({
+        skill: z.string().describe('Référence de la compétence travaillée : k1, k2…'),
+        note: z
+          .string()
+          .nullable()
+          .describe(
+            'Ce que la séance montre de cette compétence, ou la difficulté notée, ou null.',
+          ),
+        reason: z.string().describe('Pourquoi, en quelques mots.'),
+        quote: z.string().describe('Le passage exact du texte qui montre ce travail.'),
+      }),
+    )
+    .describe('Compétences dont la séance est une preuve : souvent aucune.'),
+  checks: z
+    .array(
+      z.object({
+        item: z.string().describe('Référence de la chose à savoir acquise : k1.1, k2.3…'),
+        reason: z.string().describe('Pourquoi, en quelques mots.'),
+        quote: z.string().describe('Le passage exact du texte qui dit qu’elle est acquise.'),
+      }),
+    )
+    .describe('Choses à savoir que le texte dit acquises : souvent aucune.'),
 });
 export type LibrarianAnswer = z.infer<typeof librarianAnswerSchema>;
 
@@ -142,6 +174,20 @@ export const addFieldPayloadSchema = z.object({
 });
 export type AddFieldPayload = z.infer<typeof addFieldPayloadSchema>;
 
+/** The capture's session proves a skill (spec 6.4), with a note: a difficulty, what was done. */
+export const addEvidencePayloadSchema = z.object({
+  skill_id: z.uuid(),
+  note: z.string().nullable(),
+});
+export type AddEvidencePayload = z.infer<typeof addEvidencePayloadSchema>;
+
+/** A thing to know is checked, with the capture's session as its evidence. */
+export const checkItemPayloadSchema = z.object({
+  item_id: z.uuid(),
+  skill_id: z.uuid(),
+});
+export type CheckItemPayload = z.infer<typeof checkItemPayloadSchema>;
+
 /** What the app shows of a proposal without reading anything else. */
 export const proposalPreviewSchema = z.object({
   /** The entry created, changed or linked to. */
@@ -155,6 +201,8 @@ export const proposalPreviewSchema = z.object({
   note: z.string().nullable().default(null),
   /** The titles of the entries that links to an entry (entry_ref) point to, by id. */
   titles: z.record(z.string(), z.string()).optional(),
+  /** check_item: the thing to know checked. */
+  item: z.string().optional(),
 });
 export type ProposalPreview = z.infer<typeof proposalPreviewSchema>;
 
@@ -164,7 +212,9 @@ export type ProposalInput =
   | ProposalBase<'update_entry', UpdateEntryPayload>
   | ProposalBase<'link', LinkPayload>
   | ProposalBase<'rewrite_entry', RewriteEntryPayload>
-  | ProposalBase<'add_field', AddFieldPayload>;
+  | ProposalBase<'add_field', AddFieldPayload>
+  | ProposalBase<'add_evidence', AddEvidencePayload>
+  | ProposalBase<'check_item', CheckItemPayload>;
 
 interface ProposalBase<Op extends ProposalOp, Payload> {
   id: string;
@@ -183,6 +233,8 @@ export interface SessionInput {
   duration_min: number | null;
   content: unknown;
   content_text: string;
+  /** What blocks still, one per line, kept for the next step (spec 6.7); null when nothing does. */
+  difficulties?: string | null;
 }
 
 export const PROPOSAL_STATUSES = ['pending', 'applied', 'rejected'] as const;

@@ -22,18 +22,23 @@ import {
   type LibrarianContext,
   type PromptRefs,
 } from './context';
-import type { ContextEntry, ContextType } from './store';
+import type { ContextEntry, ContextSkill, ContextType } from './store';
 
 /**
  * Checks the AI's answer (spec 8.5, step 3). What does not hold is dropped, never stored: an
  * unknown reference, a field the type does not have, a value that does not fit its field. An entry
- * that already exists is changed, never created twice.
+ * that already exists is changed, never created twice. A thing to know checked makes its session
+ * evidence for its skill, even if the AI forgot it.
  */
 
 /** At most this many entries created or changed for one capture: the review stays short. */
 export const MAX_ENTRY_OPERATIONS = 10;
 const MAX_LINKS = 15;
 const MAX_DURATION_MIN = 24 * 60;
+/** Skills the session proves, things to know it checks, difficulties it keeps (spec 6.7). */
+const MAX_EVIDENCE = 6;
+const MAX_CHECKS = 20;
+const MAX_DIFFICULTIES = 3;
 
 export interface CheckInput {
   answer: LibrarianAnswer;
@@ -203,12 +208,14 @@ export function checkAnswer({
 
   const summary = answer.session.summary.trim() || context.rawText;
   const content = textToDoc(summary);
+  const difficulties = uniqueLines(answer.session.difficulties, 120, MAX_DIFFICULTIES);
   const session: SessionInput = {
     space_id: spaceId,
     date: sessionDay(answer.session.date, context.now),
     duration_min: sessionDuration(answer.session.duration_min),
     content,
     content_text: docToText(content),
+    difficulties: difficulties.length > 0 ? difficulties.join('\n') : null,
   };
 
   // Entries created and changed --------------------------------------------------------------
@@ -400,7 +407,114 @@ export function checkAnswer({
     refused: refusedFields,
     newId,
   });
-  return { session, proposals: [...proposals, ...newFields, ...links] };
+  const skillProposals = checkSkillWork(answer, {
+    skills: context.skills,
+    refs,
+    rawText: context.rawText,
+    newId,
+  });
+  return { session, proposals: [...proposals, ...newFields, ...skillProposals, ...links] };
+}
+
+/** Short texts, each once (accents and case aside), at most `limit` of them. */
+function uniqueLines(texts: readonly string[], length: number, limit: number): string[] {
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const text of texts) {
+    const line = shortText(text, length);
+    const key = normalizeWords(line);
+    if (key === '' || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(line);
+    if (kept.length >= limit) break;
+  }
+  return kept;
+}
+
+/**
+ * Evidence for the skills the session shows worked on, and the things to know it says acquired
+ * (spec 6.4, annex A1): known references only, each skill and each thing to know once. A thing to
+ * know checked brings the evidence of its skill, written or not. Always to validate unless the
+ * user lets links go alone (spec 8.4).
+ */
+function checkSkillWork(
+  answer: LibrarianAnswer,
+  input: {
+    skills: readonly ContextSkill[];
+    refs: PromptRefs;
+    rawText: string;
+    newId: () => string;
+  },
+): ProposalInput[] {
+  const skillsById = new Map(input.skills.map((skill) => [skill.id, skill]));
+  const itemsById = new Map(
+    input.skills.flatMap((skill) => skill.items.map((item) => [item.id, { item, skill }] as const)),
+  );
+
+  const evidence: ProposalInput[] = [];
+  const proven = new Set<string>();
+  const addEvidence = (
+    skill: ContextSkill,
+    note: string | null,
+    reason: string,
+    quote: string | null,
+  ) => {
+    if (proven.has(skill.id) || evidence.length >= MAX_EVIDENCE) return;
+    proven.add(skill.id);
+    evidence.push({
+      id: input.newId(),
+      op: 'add_evidence',
+      target_entry_id: skill.id,
+      payload: { skill_id: skill.id, note },
+      preview: { title: skill.title, type_name: null, fields: [], before: {}, note },
+      reason,
+      quote,
+    });
+  };
+
+  for (const written of answer.evidence) {
+    const id = input.refs.skills.get(written.skill.trim());
+    const skill = id ? skillsById.get(id) : undefined;
+    if (!skill) continue;
+    const note = shortText(written.note, 200);
+    addEvidence(
+      skill,
+      note || null,
+      shortText(written.reason, 300),
+      checkedQuote(written.quote, input.rawText),
+    );
+  }
+
+  const checks: ProposalInput[] = [];
+  const checked = new Set<string>();
+  for (const written of answer.checks) {
+    if (checks.length >= MAX_CHECKS) break;
+    const id = input.refs.items.get(written.item.trim());
+    const found = id ? itemsById.get(id) : undefined;
+    if (!found || checked.has(found.item.id)) continue;
+    checked.add(found.item.id);
+    const reason = shortText(written.reason, 300);
+    const quote = checkedQuote(written.quote, input.rawText);
+    // The session proves the thing to know: it is evidence for its skill too.
+    addEvidence(found.skill, null, reason, quote);
+    checks.push({
+      id: input.newId(),
+      op: 'check_item',
+      target_entry_id: found.skill.id,
+      payload: { item_id: found.item.id, skill_id: found.skill.id },
+      preview: {
+        title: found.skill.title,
+        type_name: null,
+        fields: [],
+        before: {},
+        note: null,
+        item: found.item.label,
+      },
+      reason,
+      quote,
+    });
+  }
+  return [...evidence, ...checks];
 }
 
 const MAX_OPTIONS = 12;

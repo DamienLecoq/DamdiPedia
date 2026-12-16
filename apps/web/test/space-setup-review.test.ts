@@ -8,6 +8,7 @@ import {
   keptCount,
   lineCount,
   reviewOf,
+  skillSummary,
   targetLeftOut,
   typeTargets,
   viewSummary,
@@ -49,6 +50,7 @@ const PROPOSAL: SetupProposal = {
     { type_id: GONE, reason: 'Supprimé depuis.' },
   ],
   views: [],
+  skills: [],
 };
 
 const SONG_TYPE = { id: SONG, name: 'Morceau', fields: [STATUS] };
@@ -113,6 +115,7 @@ describe('review of a proposed space', () => {
       ],
       typeIds: [SONG],
       views: [],
+      skills: [],
     });
 
     exercise.fields = exercise.fields.map((field) => ({ ...field, kept: false }));
@@ -122,6 +125,7 @@ describe('review of a proposed space', () => {
       types: [{ id: NEW_EXERCISE, name: 'Exercice technique', icon: 'dumbbell', fields: [] }],
       typeIds: [],
       views: [],
+      skills: [],
     });
   });
 
@@ -323,5 +327,71 @@ describe('example added to an answer', () => {
     expect(withExample('Des morceaux, des exercices', 'Des Exercices')).toBe(
       'Des morceaux, des exercices',
     );
+  });
+});
+
+describe('skills of a proposed space', () => {
+  const KANA = '6a000000-0000-4000-8000-000000000001';
+  const HIRAGANA = '6a000000-0000-4000-8000-000000000002';
+  const KATAKANA = '6a000000-0000-4000-8000-000000000003';
+  const WITH_SKILLS: SetupProposal = {
+    types: [],
+    reuse: [],
+    views: [],
+    skills: [
+      { id: KANA, title: 'Kana', items: ['Allongements'], part_of: null, after: [], reason: '' },
+      {
+        id: HIRAGANA,
+        title: 'Hiragana',
+        items: ['présentation'],
+        part_of: KANA,
+        after: [],
+        reason: 'Tu commences par là.',
+      },
+      {
+        id: KATAKANA,
+        title: 'Katakana',
+        items: ['présentation', 'règles de katakanisation'],
+        part_of: KANA,
+        after: [HIRAGANA],
+        reason: '',
+      },
+    ],
+  };
+
+  it('sums each skill up: its unit, what comes before, its things to know', () => {
+    const lines = reviewOf(WITH_SKILLS, []);
+    expect(lineCount(lines)).toBe(3);
+    const katakana = lines.skills[2];
+    if (!katakana) throw new Error('Missing line');
+    expect(skillSummary(lines, katakana)).toBe(
+      'Partie de « Kana » · Après « Hiragana » · 2 choses à savoir',
+    );
+    expect(skillSummary(lines, lines.skills[0]!)).toBe('1 chose à savoir');
+  });
+
+  it('creates the kept skills with their kept things to know, links to those left out dropped', () => {
+    const lines = reviewOf(WITH_SKILLS, []);
+    const [kana, hiragana, katakana] = lines.skills;
+    if (!kana || !hiragana || !katakana) throw new Error('Missing line');
+    hiragana.kept = false;
+    katakana.title = ' Katakana de base ';
+    katakana.items[1] = { ...katakana.items[1]!, kept: false };
+    katakana.items.push({ key: 'empty', kept: true, label: '  ' });
+
+    expect(keptCount(lines)).toBe(2);
+    expect(skillSummary(lines, katakana)).toBe('Partie de « Kana » · 1 chose à savoir');
+    expect(creationOf(lines).skills).toEqual([
+      { id: KANA, title: 'Kana', items: ['Allongements'], partOf: null, after: [] },
+      { id: KATAKANA, title: 'Katakana de base', items: ['présentation'], partOf: KANA, after: [] },
+    ]);
+  });
+
+  it('asks for a name before creating a skill', () => {
+    const lines = reviewOf(WITH_SKILLS, []);
+    lines.skills[0]!.title = '   ';
+    expect(hasProblems(lines)).toBe(true);
+    lines.skills[0]!.kept = false;
+    expect(hasProblems(lines)).toBe(false);
   });
 });

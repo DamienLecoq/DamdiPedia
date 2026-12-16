@@ -1743,6 +1743,54 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect((await repo.listSkillLinks()).map((link) => link.id)).not.toContain(before);
   });
 
+  it('creates a guided space with its skills, things to know, units and prerequisites', async () => {
+    const kana = crypto.randomUUID();
+    const hiragana = crypto.randomUUID();
+    const katakana = crypto.randomUUID();
+    const japanese = await repo.createSpaceWithTypes({
+      space: { name: 'Japonais', color: 'teal', description: null },
+      types: [],
+      typeIds: [],
+      views: [],
+      skills: [
+        { id: kana, title: ' Kana ', items: ['Allongements', ' '], partOf: null, after: [] },
+        { id: hiragana, title: 'Hiragana', items: ['présentation'], partOf: kana, after: [] },
+        {
+          id: katakana,
+          title: 'Katakana',
+          items: ['présentation', 'noms propres étrangers'],
+          partOf: kana,
+          after: [hiragana],
+        },
+      ],
+    });
+    const skills = await repo.listSkills();
+    expect(
+      skills.map((skill) => [skill.title, skill.items_total, skill.level, skill.space_ids]),
+    ).toEqual([
+      ['Kana', 1, 0, [japanese.id]],
+      ['Hiragana', 1, 0, [japanese.id]],
+      ['Katakana', 2, 0, [japanese.id]],
+    ]);
+    const id = (title: string) => skills.find((skill) => skill.title === title)?.id ?? '';
+    expect((await repo.listSkillItems(id('Katakana'))).map((item) => item.label)).toEqual([
+      'présentation',
+      'noms propres étrangers',
+    ]);
+    expect(
+      (await repo.listSkillLinks()).map((link) => [link.from_id, link.kind, link.to_id]),
+    ).toEqual(
+      expect.arrayContaining([
+        [id('Hiragana'), 'part_of', id('Kana')],
+        [id('Katakana'), 'part_of', id('Kana')],
+        [id('Hiragana'), 'prerequisite_of', id('Katakana')],
+      ]),
+    );
+    expect(await repo.listSkillLinks()).toHaveLength(3);
+    // No evidence yet: the Librarian proposes it when a session is filed.
+    expect(await repo.listSkillEvidence(id('Kana'))).toEqual([]);
+  });
+
   it('knows when a skill was last worked on', async () => {
     const japanese = await space('Japonais');
     const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });

@@ -65,5 +65,13 @@ describe.skipIf(noGemini)('Librarian, capture A1, real Gemini', () => {
 
     // Capo, BPM and strumming have their fields: nothing to add to the type.
     expect(only(filed.proposals, 'add_field')).toEqual([]);
+
+    // Step 3: the session proves "Changements d'accords", with the difficulty noted (annex A1).
+    const evidence = only(filed.proposals, 'add_evidence');
+    expect(evidence.map((proposal) => proposal.payload.skill_id)).toEqual([IDS.accords]);
+    expect(evidence[0]?.payload.note ?? '').toMatch(/em7/i);
+    expect(filed.session.difficulties ?? '').toMatch(/em7/i);
+    // Em7 → G still blocks: it stays to learn.
+    expect(only(filed.proposals, 'check_item')).toEqual([]);
   });
 });

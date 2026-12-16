@@ -63,6 +63,7 @@ function proposal(songId: string): SetupProposal {
         reason: 'Tu vois d’un coup d’œil où tu en es.',
       },
     ],
+    skills: [],
   };
 }
 
@@ -309,7 +310,9 @@ describe('guided space creation', () => {
   });
 
   it('says when there is nothing to propose, and creates the space alone', async () => {
-    const { user, repo } = await setup(() => Promise.resolve({ types: [], reuse: [], views: [] }));
+    const { user, repo } = await setup(() =>
+      Promise.resolve({ types: [], reuse: [], views: [], skills: [] }),
+    );
     await startWithAi(user);
     await skipQuestions(user, 3);
 
@@ -319,6 +322,59 @@ describe('guided space creation', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
     expect(await repo.listTypeSpaces()).toEqual([]);
+  });
+
+  it('creates the skills kept, with their things to know, units and prerequisites', async () => {
+    const kana = '7b000000-0000-4000-8000-000000000001';
+    const hiragana = '7b000000-0000-4000-8000-000000000002';
+    const katakana = '7b000000-0000-4000-8000-000000000003';
+    const skill = (
+      id: string,
+      title: string,
+      items: string[],
+      partOf: string | null,
+      after: string[],
+    ) => ({ id, title, items, part_of: partOf, after, reason: '' });
+    const { user, repo } = await setup(() =>
+      Promise.resolve({
+        types: [],
+        reuse: [],
+        views: [],
+        skills: [
+          skill(kana, 'Kana', ['Allongements', 'Combinaisons'], null, []),
+          skill(hiragana, 'Hiragana', ['présentation'], kana, []),
+          skill(katakana, 'Katakana', ['présentation', 'noms propres étrangers'], kana, [hiragana]),
+        ],
+      }),
+    );
+    await startWithAi(user);
+    await skipQuestions(user, 3);
+
+    await screen.findByRole('dialog', { name: 'Vérifie avant de créer' });
+    expect(
+      dialog().getByText('Partie de « Kana » · Après « Hiragana » · 2 choses à savoir'),
+    ).toBeTruthy();
+    const line = dialog().getByRole('checkbox', { name: 'Créer la compétence « Katakana »' });
+    const item = within(line.closest('li') as HTMLElement);
+    await user.click(item.getByRole('button', { name: 'Détails' }));
+    await user.click(item.getByRole('checkbox', { name: 'Garder « noms propres étrangers »' }));
+    await user.click(dialog().getByRole('button', { name: 'Tout valider' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
+    const skills = await repo.listSkills();
+    expect(skills.map((one) => [one.title, one.items_total])).toEqual([
+      ['Kana', 2],
+      ['Hiragana', 1],
+      ['Katakana', 1],
+    ]);
+    const id = (title: string) => skills.find((one) => one.title === title)?.id;
+    expect(
+      (await repo.listSkillLinks()).map((link) => [link.from_id, link.kind, link.to_id]),
+    ).toEqual([
+      [id('Hiragana'), 'part_of', id('Kana')],
+      [id('Katakana'), 'part_of', id('Kana')],
+      [id('Hiragana'), 'prerequisite_of', id('Katakana')],
+    ]);
   });
 
   it('starts empty from a question, without asking for a proposal', async () => {

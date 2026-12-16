@@ -75,6 +75,9 @@ export const queryKeys = {
   skills: ['skills'] as const,
   skillItems: (skillId: string) => ['skill-items', skillId] as const,
   skillLinks: ['skill-links'] as const,
+  skillEvidence: (skillId: string) => ['skill-evidence', skillId] as const,
+  allSkillEvidence: ['skill-evidence'] as const,
+  allSkillItems: ['skill-items'] as const,
   goals: ['goals'] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
@@ -148,6 +151,8 @@ export function useCreateSpaceWithTypes() {
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.types }),
         queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
       ]),
   });
 }
@@ -389,6 +394,9 @@ function refreshAfterProposals(queryClient: ReturnType<typeof useQueryClient>, c
     refreshCaptures(queryClient),
     queryClient.invalidateQueries({ queryKey: queryKeys.proposals(captureId) }),
     refreshEntries(queryClient),
+    // Evidence added, things to know checked (step 3).
+    queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
   ]);
 }
 
@@ -403,6 +411,7 @@ function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillEvidence }),
   ]);
 }
 
@@ -546,6 +555,7 @@ function linksChanged(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillEvidence }),
   ]);
 }
 
@@ -999,6 +1009,15 @@ export function useSetSkillLevel() {
         queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
         queryClient.invalidateQueries({ queryKey: queryKeys.entry(skillId) }),
       ]),
+  });
+}
+
+/** What proves a skill, the latest first (spec 6.4). */
+export function useSkillEvidence(skillId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.skillEvidence(skillId),
+    queryFn: () => repo.listSkillEvidence(skillId),
   });
 }
 

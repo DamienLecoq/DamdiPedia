@@ -831,7 +831,13 @@ export type Database = {
         Returns: string;
       };
       create_space_with_types: {
-        Args: { p_space: Json; p_type_ids?: string[]; p_types?: Json; p_views?: Json };
+        Args: {
+          p_skills?: Json;
+          p_space: Json;
+          p_type_ids?: string[];
+          p_types?: Json;
+          p_views?: Json;
+        };
         Returns: string;
       };
       decide_entry_proposals: {
@@ -947,6 +953,19 @@ export type Database = {
       set_skill_level: {
         Args: { p_day: string; p_level: number; p_skill_id: string };
         Returns: undefined;
+      };
+      skill_evidence: {
+        Args: { p_skill_id: string };
+        Returns: {
+          day: string;
+          entry_id: string;
+          excerpt: string;
+          note: string;
+          relation_id: string;
+          space_ids: string[];
+          system_kind: string;
+          title: string;
+        }[];
       };
       skill_links: {
         Args: Record<PropertyKey, never>;

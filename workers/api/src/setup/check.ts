@@ -18,6 +18,7 @@ import {
   type FieldDef,
   type FieldKind,
   type FieldOption,
+  type ProposedSkill,
   type ProposedType,
   type ProposedView,
   type ReusedType,
@@ -35,8 +36,9 @@ import type { ContextType } from '../librarian/store';
  * Checks what the AI answers when a space is created (spec 6.2). What does not hold is dropped: a
  * kind or an icon the app does not know, a choice without choices, a field every entry already
  * has (its title, its content), a link to an entry of a type that does not exist, a view setting
- * on a field its type does not have, a repeat. Keys are made as the type editor makes them, and a
- * type the user already has is used again instead of being created twice.
+ * on a field its type does not have, a repeat, a link between skills that would make a loop. Keys
+ * are made as the type editor makes them, and a type the user already has is used again instead
+ * of being created twice.
  */
 
 const MAX_LENGTH = {
@@ -47,6 +49,8 @@ const MAX_LENGTH = {
   option: 60,
   unit: 20,
   reason: 300,
+  skill: 80,
+  item: 120,
 } as const;
 
 /** Labels of what every entry already has: a title and a free content (spec 5). */
@@ -323,6 +327,80 @@ function checkView(written: WrittenView, type: ViewType): Omit<ProposedView, 'na
   };
 }
 
+// Skills ------------------------------------------------------------------------------------------
+
+type WrittenSkill = SetupProposalAnswer['skills'][number];
+
+/** Whether `to` can be reached from `from` by the links given. */
+function reaches(links: ReadonlyMap<string, readonly string[]>, from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const next = [from];
+  while (next.length > 0) {
+    const id = next.pop();
+    if (id === undefined || seen.has(id)) continue;
+    if (id === to) return true;
+    seen.add(id);
+    next.push(...(links.get(id) ?? []));
+  }
+  return false;
+}
+
+/**
+ * The skills of the new space (spec 6.4, annex A2): each title once, its things to know each once.
+ * `part_of` and `after` name other skills proposed, by their titles; a link to an unknown skill,
+ * to itself, or that would make a loop is dropped, as the app refuses it by hand.
+ */
+export function checkSkills(
+  written: readonly WrittenSkill[],
+  newId: () => string,
+): ProposedSkill[] {
+  const kept: Array<{ skill: ProposedSkill; item: WrittenSkill }> = [];
+  for (const item of written) {
+    if (kept.length >= SETUP_LIMITS.skills) break;
+    const title = shortText(item.title, MAX_LENGTH.skill);
+    const key = normalizeWords(title);
+    if (key === '' || kept.some(({ skill }) => normalizeWords(skill.title) === key)) continue;
+    kept.push({
+      skill: {
+        id: newId(),
+        title,
+        items: uniqueTexts(item.items, MAX_LENGTH.item, SETUP_LIMITS.items),
+        part_of: null,
+        after: [],
+        reason: shortText(item.reason, MAX_LENGTH.reason),
+      },
+      item,
+    });
+  }
+
+  const idOf = (text: string | null): string | undefined => {
+    const wanted = normalizeWords(text ?? '');
+    if (wanted === '') return undefined;
+    return kept.find(({ skill }) => normalizeWords(skill.title) === wanted)?.skill.id;
+  };
+
+  // "A is part of B" and "A comes before B", each without a loop of its kind.
+  const parents = new Map<string, string[]>();
+  const following = new Map<string, string[]>();
+  for (const { skill, item } of kept) {
+    const parent = idOf(item.part_of);
+    if (parent && parent !== skill.id && !reaches(parents, parent, skill.id)) {
+      skill.part_of = parent;
+      parents.set(skill.id, [parent]);
+    }
+  }
+  for (const { skill, item } of kept) {
+    for (const title of item.after) {
+      const before = idOf(title);
+      if (!before || before === skill.id || skill.after.includes(before)) continue;
+      if (reaches(following, skill.id, before)) continue;
+      skill.after.push(before);
+      following.set(before, [...(following.get(before) ?? []), skill.id]);
+    }
+  }
+  return kept.map(({ skill }) => skill);
+}
+
 // The proposal ------------------------------------------------------------------------------------
 
 export interface CheckProposalInput {
@@ -416,6 +494,8 @@ export function checkProposal({
     });
   }
 
+  const skills = checkSkills(answer.skills, newId);
+
   // The same rules as any type and view the app saves: valid definitions, keys used once.
-  return setupProposalSchema.parse({ types: created, reuse, views });
+  return setupProposalSchema.parse({ types: created, reuse, views, skills });
 }

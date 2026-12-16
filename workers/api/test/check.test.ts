@@ -9,6 +9,7 @@ import {
   IDS,
   KANA,
   NOW,
+  SKILLS,
   SPACES,
   TYPES,
   WONDERWALL,
@@ -22,19 +23,20 @@ function a1Context(overrides: Partial<LibrarianContext> = {}): LibrarianContext 
     spaces: SPACES,
     types: TYPES,
     entries: [WONDERWALL, KANA],
+    skills: SKILLS,
     spaceHint: null,
     profile: '',
     ...overrides,
   };
 }
 
-type WrittenAnswer = Omit<LibrarianAnswer, 'new_fields'> &
-  Partial<Pick<LibrarianAnswer, 'new_fields'>>;
+type WrittenAnswer = Omit<LibrarianAnswer, 'new_fields' | 'evidence' | 'checks'> &
+  Partial<Pick<LibrarianAnswer, 'new_fields' | 'evidence' | 'checks'>>;
 
 function check(answer: WrittenAnswer, context = a1Context(), moreEntries: ContextEntry[] = []) {
   const { refs } = buildLibrarianPrompt(context);
   return checkAnswer({
-    answer: { new_fields: [], ...answer },
+    answer: { new_fields: [], evidence: [], checks: [], ...answer },
     context,
     refs,
     moreEntries,
@@ -81,6 +83,7 @@ function session(overrides: Partial<LibrarianAnswer['session']> = {}): Librarian
     duration_min: null,
     summary: 'Résumé',
     mentions: [],
+    difficulties: [],
     ...overrides,
   };
 }
@@ -377,5 +380,77 @@ describe('new fields (spec 6.2, point 5)', () => {
     expect(fieldsOf([field({ options: ['Mi mineur'] })])).toEqual([]);
     expect(fieldsOf([field({ type: 't9' })])).toEqual([]);
     expect(fieldsOf([field({ quote: 'une phrase jamais écrite' })])).toEqual([]);
+  });
+});
+
+describe('checkAnswer, skills', () => {
+  const evidence = (
+    skill: string,
+    note: string | null,
+    quote = 'Je bloque encore sur le passage Em7 → G',
+  ) => ({
+    skill,
+    note,
+    reason: 'travaillé',
+    quote,
+  });
+
+  it('proposes the session as evidence for the skill worked on, with its note (annex A1)', () => {
+    const { session: filed, proposals } = check(
+      a1Answer({
+        session: { ...a1Answer().session, difficulties: ['passage Em7 → G', 'Passage Em7 → G '] },
+        evidence: [evidence('k1', 'Difficulté sur le passage Em7 → G.'), evidence('k1', null)],
+      }),
+    );
+    expect(filed.difficulties).toBe('passage Em7 → G');
+    const added = proposals.filter((proposal) => proposal.op === 'add_evidence');
+    expect(added).toMatchObject([
+      {
+        target_entry_id: IDS.accords,
+        payload: { skill_id: IDS.accords, note: 'Difficulté sur le passage Em7 → G.' },
+        preview: { title: 'Changements d’accords', note: 'Difficulté sur le passage Em7 → G.' },
+        quote: 'Je bloque encore sur le passage Em7 → G',
+      },
+    ]);
+    // Never checked: the text says it still blocks.
+    expect(proposals.some((proposal) => proposal.op === 'check_item')).toBe(false);
+  });
+
+  it('keeps no difficulty when the text gives none', () => {
+    expect(check(a1Answer()).session.difficulties).toBeNull();
+  });
+
+  it('checks the things to know the text says acquired, with the evidence of their skill', () => {
+    const { proposals } = check(
+      a1Answer({
+        checks: [
+          { item: 'k2.1', reason: 'vue', quote: '' },
+          { item: 'k2.1', reason: 'encore', quote: '' },
+          { item: 'k9.1', reason: 'inconnue', quote: '' },
+          { item: 'k2', reason: 'pas une chose à savoir', quote: '' },
+        ],
+      }),
+    );
+    const skillOps = proposals.filter(
+      (proposal) => proposal.op === 'add_evidence' || proposal.op === 'check_item',
+    );
+    expect(skillOps).toMatchObject([
+      {
+        op: 'add_evidence',
+        target_entry_id: IDS.katakana,
+        payload: { skill_id: IDS.katakana, note: null },
+      },
+      {
+        op: 'check_item',
+        target_entry_id: IDS.katakana,
+        payload: { item_id: IDS.presentation, skill_id: IDS.katakana },
+        preview: { title: 'Katakana', item: 'présentation' },
+      },
+    ]);
+  });
+
+  it('drops evidence for a skill it was not given', () => {
+    const { proposals } = check(a1Answer({ evidence: [evidence('k7', null), evidence('', null)] }));
+    expect(proposals.some((proposal) => proposal.op === 'add_evidence')).toBe(false);
   });
 });

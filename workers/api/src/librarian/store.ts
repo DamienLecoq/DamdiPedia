@@ -49,6 +49,14 @@ export interface ContextEntry extends EntryRow {
   space_ids: string[];
 }
 
+/** A skill as the Librarian reads it: its things to know not checked yet, in their order. */
+export interface ContextSkill {
+  id: string;
+  title: string;
+  space_ids: string[];
+  items: Array<{ id: string; label: string }>;
+}
+
 export interface AiUsageRecord {
   feature: string;
   model: string;
@@ -109,6 +117,11 @@ export interface LibrarianStore {
   /** Entries of the given types, the most recently changed first: what a link may point to. */
   entriesOfTypes(typeIds: string[], limit: number): Promise<EntryRow[]>;
   entrySpaces(entryIds: string[]): Promise<Map<string, string[]>>;
+  /**
+   * Skills outside the trash, of spaces in use, the first created first, with their things to know
+   * not checked yet: at most `limit` skills and `items` things to know each.
+   */
+  listSkills(limit: number, items: number): Promise<ContextSkill[]>;
   /**
    * Files the capture: its session at once, the proposals the settings let the AI apply, and the
    * others waiting.
@@ -288,6 +301,40 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         spaces.set(row.entry_id, [...(spaces.get(row.entry_id) ?? []), row.space_id]);
       }
       return spaces;
+    },
+
+    async listSkills(limit, itemsPerSkill) {
+      const [skills, spaces] = await Promise.all([
+        supabase.rpc('list_skills'),
+        supabase.from('spaces').select('id').is('archived_at', null),
+      ]);
+      const inUse = new Set(data(spaces).map((space) => space.id));
+      const kept = data(skills)
+        .map((skill) => ({ ...skill, space_ids: skill.space_ids.filter((id) => inUse.has(id)) }))
+        .filter((skill) => skill.space_ids.length > 0)
+        .slice(0, limit);
+      if (kept.length === 0) return [];
+      const items = data(
+        await supabase
+          .from('skill_items')
+          .select('id, skill_id, label')
+          .in(
+            'skill_id',
+            kept.map((skill) => skill.id),
+          )
+          .eq('done', false)
+          .order('position')
+          .order('created_at'),
+      );
+      return kept.map((skill) => ({
+        id: skill.id,
+        title: skill.title,
+        space_ids: skill.space_ids,
+        items: items
+          .filter((item) => item.skill_id === skill.id)
+          .slice(0, itemsPerSkill)
+          .map((item) => ({ id: item.id, label: item.label })),
+      }));
     },
 
     async fileWithAi({ captureId, rawText, session, proposals }) {

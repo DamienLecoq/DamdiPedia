@@ -50,6 +50,9 @@ export const librarianText = {
   update: (title: string) => `Modifier « ${title} »`,
   links: (titles: readonly string[]) => `Relier la séance à ${frenchList(titles)}`,
   addField: (label: string, type: string) => `Ajouter le champ « ${label} » au type ${type}`,
+  evidence: (skill: string) => `Ajouter une preuve à « ${skill} »`,
+  checks: (skill: string, items: readonly string[]) =>
+    `Cocher dans « ${skill} » : ${frenchList(items.map((item) => `« ${item} »`))}`,
   alreadyDone: 'Déjà fait selon tes réglages :',
   quote: (quote: string) => `Tu as écrit : « ${quote} »`,
   before: (value: string) => `Avant : ${value}`,
@@ -69,6 +72,8 @@ export const librarianText = {
   fieldAdded: (label: string, type: string) => `Champ « ${label} » ajouté au type ${type}.`,
   linked: (count: number) =>
     count === 1 ? 'La séance est reliée à 1 fiche.' : `La séance est reliée à ${count} fiches.`,
+  evidenceAdded: 'Preuve ajoutée à',
+  itemChecked: (item: string, skill: string) => `« ${item} » coché dans « ${skill} ».`,
 
   yes: 'Oui',
   no: 'Non',

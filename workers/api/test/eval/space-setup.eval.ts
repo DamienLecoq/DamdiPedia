@@ -40,6 +40,28 @@ const ANSWERS: SetupProposalRequest['answers'] = [
   },
 ];
 
+/** A space to learn Japanese, answered as the reference tree A2 would be (spec, annex A2). */
+const JAPANESE = {
+  name: 'Japonais',
+  description: 'Apprendre le japonais avec la chaîne YouTube « Cours de japonais ! ».',
+};
+
+const JAPANESE_ANSWERS: SetupProposalRequest['answers'] = [
+  {
+    question: 'Que veux-tu suivre dans cet espace ?',
+    answer: 'Les leçons vidéo de la playlist, et ce que j’apprends.',
+  },
+  {
+    question: 'Que veux-tu apprendre ?',
+    answer:
+      'Les kana d’abord : les hiragana, puis les katakana (avec les règles de katakanisation et les noms propres étrangers), les allongements et les combinaisons. Ensuite les kanji et leurs deux lectures.',
+  },
+  {
+    question: 'Qu’as-tu déjà vu ?',
+    answer: 'Les bases : le romaji, les chiffres arabiasuji, les accents et la pause.',
+  },
+];
+
 function setupDeps(): SetupDeps {
   return { ai: createGeminiProvider({ apiKey, model }), store: fakeStore(), model };
 }
@@ -96,5 +118,36 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     expect(proposal.views).toEqual(
       expect.arrayContaining([expect.objectContaining({ layout: 'gallery', type_id: game.id })]),
     );
+
+    // Games are played, not learned: no skills.
+    expect(proposal.skills).toEqual([]);
+  });
+
+  it('proposes the skills of the reference tree A2', async ({ skip }) => {
+    const proposal = await real(
+      () => proposeSetup(setupDeps(), { ...JAPANESE, answers: JAPANESE_ANSWERS }),
+      skip,
+      WHAT,
+    );
+    console.log(JSON.stringify(proposal.skills, null, 2));
+
+    const named = (word: string) =>
+      proposal.skills.find((skill) => normalizeWords(skill.title).includes(word));
+    const kana = proposal.skills.find((skill) => normalizeWords(skill.title) === 'kana');
+    const hiragana = named('hiragana');
+    const katakana = named('katakana');
+    expect(kana).toBeDefined();
+    expect(hiragana?.part_of).toBe(kana?.id);
+    expect(katakana?.part_of).toBe(kana?.id);
+    expect(named('kanji')).toBeDefined();
+    expect(katakana?.items.map(normalizeWords)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/katakanisation/)]),
+    );
+    // Things to know are short: a few words each.
+    for (const skill of proposal.skills) {
+      for (const item of skill.items) expect(item.length).toBeLessThanOrEqual(80);
+    }
+    // No type for skills: the app has them already.
+    expect(proposal.types.map((type) => normalizeWords(type.name))).not.toContain('competence');
   });
 });

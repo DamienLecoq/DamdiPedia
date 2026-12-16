@@ -219,6 +219,11 @@ export interface Repo {
    * skill, goals served. They are made with linkEntries and removed with removeLink.
    */
   listSkillLinks(): Promise<SkillLink[]>;
+  /**
+   * What proves a skill (spec 6.4), for its timeline: the entries linked to it as evidence, outside
+   * the trash, the latest first. Removed with removeLink.
+   */
+  listSkillEvidence(skillId: string): Promise<SkillEvidence[]>;
   /** Every goal outside the trash (spec 5), the first created first. */
   listGoals(): Promise<GoalSummary[]>;
   /** A new goal in a space, open, without a date. Returns its id. */
@@ -265,6 +270,22 @@ export interface SkillSummary {
   last_worked_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** An entry that proves a skill: a session, most often, on its day. */
+export interface SkillEvidence {
+  relation_id: string;
+  entry_id: string;
+  title: string;
+  /** 'session' for a session; null for an entry of the user's types. */
+  system_kind: string | null;
+  /** YYYY-MM-DD: a session's date, else the day it was linked. */
+  day: string;
+  /** What it shows of the skill, or the difficulty noted. */
+  note: string | null;
+  /** The start of its text: a session has no title. */
+  excerpt: string;
+  space_ids: string[];
 }
 
 /** A link between two skills, or a skill and a goal. */
@@ -450,6 +471,19 @@ export interface NewSpaceWithTypes {
   typeIds: string[];
   /** Views of the new space, each on one of its types: a new one, or an existing one proposed. */
   views: Array<{ typeId: string; name: string; layout: ViewLayout; config: ViewConfig }>;
+  /**
+   * Skills of the new space (spec 6.4), in their order, with their things to know. Their ids hold
+   * for the creation only: `partOf` names the skill each is part of, `after` those before it.
+   */
+  skills?: NewSpaceSkill[];
+}
+
+export interface NewSpaceSkill {
+  id: string;
+  title: string;
+  items: string[];
+  partOf: string | null;
+  after: string[];
 }
 
 export interface SpacePatch extends Partial<SpaceInput> {

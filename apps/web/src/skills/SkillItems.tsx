@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUp, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ellipsis, NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { LoadError, Loading, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -86,6 +87,16 @@ export function SkillItems({ skillId }: { skillId: string }) {
                 >
                   {item.label}
                 </label>
+                {item.evidence_entry_id && (
+                  <Link
+                    to={`/fiches/${item.evidence_entry_id}`}
+                    aria-label={skillsText.seeEvidence(item.label)}
+                    title={skillsText.seeEvidence(item.label)}
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <NotebookPen aria-hidden="true" className="size-[18px]" />
+                  </Link>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button

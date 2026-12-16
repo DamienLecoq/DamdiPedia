@@ -89,6 +89,8 @@ interface StoredRelation {
   from_id: string;
   to_id: string;
   kind: string;
+  /** Evidence: what it shows, or the difficulty noted. */
+  note?: string | null;
   created_at: string;
 }
 
@@ -139,6 +141,7 @@ function withoutNulls(fields: Record<string, unknown>): Record<string, unknown> 
 const SESSION_FIELDS: FieldDef[] = [
   { key: 'date', label: 'Date', kind: 'date', required: true },
   { key: 'duration_min', label: 'Durée', kind: 'number', unit: 'min', min: 0 },
+  { key: 'difficulties', label: 'Difficultés', kind: 'long_text' },
 ];
 
 const SYSTEM_TYPES: [SystemKind, string, string, FieldDef[]][] = [
@@ -627,6 +630,59 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
         return;
       }
+      case 'add_evidence': {
+        const from = resolveRef({ session: true }, capture);
+        const skill = entries.get(String(payload.skill_id));
+        if (
+          !from ||
+          !skill ||
+          skill.deleted_at !== null ||
+          types.get(skill.type_id)?.system_kind !== 'skill'
+        ) {
+          proposal.status = 'rejected';
+          return;
+        }
+        const exists = [...relations.values()].some(
+          (relation) =>
+            relation.from_id === from &&
+            relation.to_id === skill.id &&
+            relation.kind === 'evidence_for',
+        );
+        let relationId: string | null = null;
+        if (!exists) {
+          relationId = crypto.randomUUID();
+          const note = typeof payload.note === 'string' ? payload.note.trim() : '';
+          relations.set(relationId, {
+            id: relationId,
+            from_id: from,
+            to_id: skill.id,
+            kind: 'evidence_for',
+            note: note || null,
+            created_at: now(),
+          });
+        }
+        Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
+        return;
+      }
+      case 'check_item': {
+        const item = skillItems.get(String(payload.item_id));
+        const skill = item ? entries.get(item.skill_id) : undefined;
+        if (!item || !skill || skill.deleted_at !== null || item.done) {
+          proposal.status = 'rejected';
+          return;
+        }
+        const before = item.evidence_entry_id;
+        Object.assign(item, {
+          done: true,
+          done_at: now(),
+          evidence_entry_id: resolveRef({ session: true }, capture) ?? before,
+        });
+        Object.assign(proposal, {
+          status: 'applied',
+          result: { item_id: item.id, evidence_before: before },
+        });
+        return;
+      }
     }
   }
 
@@ -674,8 +730,21 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         break;
       }
       case 'link':
+      case 'add_evidence':
         if (typeof result.relation_id === 'string') relations.delete(result.relation_id);
         break;
+      case 'check_item': {
+        const item = skillItems.get(String(result.item_id));
+        if (item) {
+          Object.assign(item, {
+            done: false,
+            done_at: null,
+            evidence_entry_id:
+              typeof result.evidence_before === 'string' ? result.evidence_before : null,
+          });
+        }
+        break;
+      }
     }
     Object.assign(proposal, { status: 'pending', result: null });
   }
@@ -715,6 +784,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         return policy[proposal.op] === 'auto';
       case 'rewrite_entry':
         return policy.rewrite_entry[typeOfProposal(proposal) ?? ''] === 'auto';
+      // Spec 8.4 puts linking, adding evidence and checking a thing to know on one line.
+      case 'add_evidence':
+      case 'check_item':
+        return policy.link === 'auto';
       default:
         return false;
     }
@@ -839,7 +912,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
     },
 
-    async createSpaceWithTypes({ space: input, types: newTypes, typeIds, views: newViews }) {
+    async createSpaceWithTypes({
+      space: input,
+      types: newTypes,
+      typeIds,
+      views: newViews,
+      skills: newSkills = [],
+    }) {
       await settle();
       // All or nothing, like the database function: everything is checked before anything is made.
       requireName(input.name);
@@ -865,6 +944,47 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       }
       for (const view of newViews)
         addView(space.id, view.typeId, view.name, view.layout, view.config);
+      if (newSkills.length > 0) {
+        const skillType = found(
+          [...types.values()].find((candidate) => candidate.system_kind === 'skill'),
+        );
+        const ids = new Map<string, string>();
+        for (const skill of newSkills) {
+          const id = await repo.createEntry({
+            typeId: skillType.id,
+            spaceIds: [space.id],
+            title: skill.title.trim(),
+          });
+          found(entries.get(id)).fields = { level: 0 };
+          ids.set(skill.id, id);
+          skill.items
+            .map((label) => label.trim())
+            .filter((label) => label !== '')
+            .forEach((label, position) => {
+              const item: SkillItem = {
+                id: crypto.randomUUID(),
+                skill_id: id,
+                label,
+                position,
+                done: false,
+                done_at: null,
+                evidence_entry_id: null,
+                created_at: now(),
+              };
+              skillItems.set(item.id, item);
+            });
+        }
+        for (const skill of newSkills) {
+          const id = ids.get(skill.id);
+          const parent = skill.partOf ? ids.get(skill.partOf) : undefined;
+          if (!id) continue;
+          if (parent) await repo.linkEntries(id, parent, 'part_of');
+          for (const before of skill.after) {
+            const beforeId = ids.get(before);
+            if (beforeId) await repo.linkEntries(beforeId, id, 'prerequisite_of');
+          }
+        }
+      }
       return clone(space);
     },
 
@@ -1183,6 +1303,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         const at = now();
         const fields: Record<string, unknown> = { date: session.date };
         if (session.duration_min !== null) fields.duration_min = session.duration_min;
+        if (session.difficulties?.trim()) fields.difficulties = session.difficulties.trim();
         const entry: StoredEntry = {
           id: crypto.randomUUID(),
           type_id: sessionType().id,
@@ -1693,6 +1814,36 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             updated_at: entry.updated_at,
           };
         });
+    },
+
+    async listSkillEvidence(skillId) {
+      await settle();
+      return [...relations.values()]
+        .filter((relation) => relation.kind === 'evidence_for' && relation.to_id === skillId)
+        .flatMap((relation) => {
+          const entry = entries.get(relation.from_id);
+          if (!entry || entry.deleted_at !== null) return [];
+          const kind = types.get(entry.type_id)?.system_kind ?? null;
+          const date = kind === 'session' ? entry.fields.date : undefined;
+          return [
+            {
+              relation_id: relation.id,
+              entry_id: entry.id,
+              title: entry.title,
+              system_kind: kind,
+              day:
+                typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+                  ? date
+                  : relation.created_at.slice(0, 10),
+              note: relation.note ?? null,
+              excerpt: entry.content_text.slice(0, 200),
+              space_ids: [...entry.space_ids],
+              created_at: relation.created_at,
+            },
+          ];
+        })
+        .sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at))
+        .map(({ created_at: _created, ...evidence }) => evidence);
     },
 
     async listSkillLinks() {

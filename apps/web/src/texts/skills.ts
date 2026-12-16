@@ -73,6 +73,14 @@ export const skillsText = {
 
   // The links of a skill, in its panel.
   links: 'Liens',
+
+  evidence: 'Preuves',
+  evidenceIntro:
+    'Les séances qui montrent ton travail sur cette compétence. Le Bibliothécaire les propose quand tu ranges une séance avec l’IA.',
+  evidenceNone: 'Aucune preuve pour l’instant.',
+  evidenceSession: 'Séance',
+  removeEvidence: (title: string) => `Retirer la preuve « ${title} »`,
+  seeEvidence: (label: string) => `Voir la preuve de « ${label} »`,
   linksIntro: 'Prérequis, parties et objectifs : ils dessinent le chemin et l’arbre.',
   groups: {
     requires: 'Demande d’abord',

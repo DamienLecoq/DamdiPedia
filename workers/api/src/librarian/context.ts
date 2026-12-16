@@ -6,12 +6,12 @@ import {
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { profileSection } from '../profile';
-import type { ContextEntry, ContextSpace, ContextType } from './store';
+import type { ContextEntry, ContextSkill, ContextSpace, ContextType } from './store';
 
 /**
  * What the Librarian is given about a capture (spec 8.5, step 1): the spaces, the types with their
- * fields, the entries the text may talk about, the AI profile and the user's date and time. The
- * skills arrive with step 3.
+ * fields, the entries the text may talk about, the skills with their things to know not checked
+ * yet, the AI profile and the user's date and time.
  */
 export interface LibrarianContext {
   rawText: string;
@@ -20,17 +20,26 @@ export interface LibrarianContext {
   spaces: ContextSpace[];
   types: ContextType[];
   entries: ContextEntry[];
+  /** The skills, with their things to know not checked yet (spec 8.5). */
+  skills: ContextSkill[];
   /** The space used last time, offered when the text does not say. */
   spaceHint: string | null;
   /** The AI profile in short (spec 8.7). */
   profile: string;
 }
 
-/** Short references the AI reads and writes ("s1", "t1", "e1"), and the ids they stand for. */
+/**
+ * Short references the AI reads and writes ("s1", "t1", "e1", "k1", "k1.2"), and the ids they
+ * stand for.
+ */
 export interface PromptRefs {
   spaces: Map<string, string>;
   types: Map<string, string>;
   entries: Map<string, string>;
+  /** Skills ("k1"). */
+  skills: Map<string, string>;
+  /** Things to know ("k1.2"). */
+  items: Map<string, string>;
 }
 
 export interface LibrarianPrompt {
@@ -93,6 +102,14 @@ Les opérations (operations)
 - quote : le passage du texte qui motive l'opération, recopié mot pour mot. reason : pourquoi, en quelques mots.
 - Mets null dans ce qui ne sert pas à l'opération : entry pour une création ; new_ref, type, title et note pour une modification.
 - Si rien d'autre que la séance n'est utile, operations est une liste vide.
+
+Les compétences (evidence et checks)
+- Les compétences données sont ce qu'elle apprend ou travaille, avec les choses à savoir qu'elle n'a pas encore cochées.
+- evidence : si le texte montre qu'elle a travaillé une compétence donnée (elle s'est exercée, a suivi une leçon, a réussi ou a bloqué dessus), la séance en est une preuve. Donne la référence de la compétence (k1, k2…), et dans note une phrase courte : la difficulté notée (« Difficulté sur le passage Em7 → G. ») ou ce que la séance en montre (« Présentation des katakana vue. »), sinon null. Une preuve par compétence au plus. Rien pour une compétence dont le texte ne parle pas.
+- checks : une chose à savoir donnée (k1.1, k2.3…) que le texte dit acquise : elle l'a vue, faite ou réussie. Jamais ce qui bloque encore, ni ce qu'elle compte faire. En cas de doute, ne coche pas.
+- difficulties (dans session) : ce qui bloque encore d'après le texte, en quelques mots chacun (« Je bloque sur Em7 → G » donne « passage Em7 → G »). Le plus souvent une liste vide.
+- Ne crée jamais de fiche pour une compétence ou une difficulté.
+- quote : le passage du texte, recopié mot pour mot. reason : pourquoi, en quelques mots.
 
 Les champs manquants (new_fields)
 - Le plus souvent, new_fields est une liste vide.
@@ -224,8 +241,17 @@ function answerSchema(spaceRefs: string[]): Record<string, unknown> {
   return schema;
 }
 
+/** At most this many things to know listed for one skill: the first not checked, in their order. */
+export const ITEMS_PER_SKILL = 15;
+
 export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt {
-  const refs: PromptRefs = { spaces: new Map(), types: new Map(), entries: new Map() };
+  const refs: PromptRefs = {
+    spaces: new Map(),
+    types: new Map(),
+    entries: new Map(),
+    skills: new Map(),
+    items: new Map(),
+  };
   const spaceRef = new Map<string, string>();
   const typeRef = new Map<string, string>();
 
@@ -303,6 +329,21 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     );
   }
 
+  const skills = context.skills.map((skill, index) => {
+    const ref = `k${index + 1}`;
+    refs.skills.set(ref, skill.id);
+    const items = skill.items.slice(0, ITEMS_PER_SKILL).map((item, itemIndex) => {
+      const itemRef = `${ref}.${itemIndex + 1}`;
+      refs.items.set(itemRef, item.id);
+      return `${itemRef} « ${shorten(item.label, 120)} »`;
+    });
+    const where = spaceRefs(skill.space_ids);
+    return (
+      `- ${ref} : ${shorten(skill.title, 120) || 'Sans titre'}${where ? ` (espaces : ${where})` : ''}` +
+      ` ; ${items.length > 0 ? `à savoir : ${items.join(', ')}` : 'rien à cocher'}`
+    );
+  });
+
   const hint = context.spaceHint ? spaceRef.get(context.spaceHint) : undefined;
   const prompt = [
     ...profileSection(context.profile),
@@ -311,6 +352,7 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     ...(hint ? [`Espace utilisé la dernière fois : ${hint}.`] : []),
     `Types de fiches :\n${list(types, '(aucun)')}`,
     `Fiches existantes dont le texte parle peut-être :\n${list(entries, '(aucune)')}`,
+    `Compétences :\n${list(skills, '(aucune)')}`,
     `Le texte :\n<<<\n${context.rawText.trim()}\n>>>`,
   ].join('\n\n');
 

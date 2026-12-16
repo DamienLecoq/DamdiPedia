@@ -10,6 +10,7 @@ import { vi } from 'vitest';
 import type {
   AiUsageRecord,
   ContextEntry,
+  ContextSkill,
   EntryProposalsKind,
   ContextSpace,
   ContextType,
@@ -36,6 +37,12 @@ export const IDS = {
   wonderwall: '00000000-0000-4000-8000-0000000000c1',
   kana: '00000000-0000-4000-8000-0000000000c2',
   session: '00000000-0000-4000-8000-0000000000d1',
+  accords: '00000000-0000-4000-8000-0000000000f1',
+  katakana: '00000000-0000-4000-8000-0000000000f2',
+  em7: '00000000-0000-4000-8000-0000000000f3',
+  cg: '00000000-0000-4000-8000-0000000000f4',
+  presentation: '00000000-0000-4000-8000-0000000000f5',
+  katakanisation: '00000000-0000-4000-8000-0000000000f6',
 } as const;
 
 export const MORCEAU_FIELDS: FieldDef[] = [
@@ -88,6 +95,28 @@ export const KANA: ContextEntry = {
   space_ids: [IDS.japonais],
 };
 
+/** The skills the Librarian reads (spec 8.5): their things to know not checked yet. */
+export const SKILLS: ContextSkill[] = [
+  {
+    id: IDS.accords,
+    title: 'Changements d’accords',
+    space_ids: [IDS.guitare],
+    items: [
+      { id: IDS.em7, label: 'Em7 → G' },
+      { id: IDS.cg, label: 'C → G' },
+    ],
+  },
+  {
+    id: IDS.katakana,
+    title: 'Katakana',
+    space_ids: [IDS.japonais],
+    items: [
+      { id: IDS.presentation, label: 'présentation' },
+      { id: IDS.katakanisation, label: 'règles de katakanisation' },
+    ],
+  },
+];
+
 export const NOW = '2026-12-13T18:42:00+01:00';
 
 /** What a good answer to A1 looks like, with the references of `buildLibrarianPrompt`. */
@@ -101,6 +130,7 @@ export function a1Answer(overrides: Partial<LibrarianAnswer> = {}): LibrarianAns
         'Séance de 45 minutes.\nJ’ai enfin Wonderwall en entier : capo 2, grattage ↓ ↓↑ ↑↓↑ à 87 bpm.\n' +
         'Je bloque encore sur le passage Em7 → G.\nUn ami m’a conseillé Hotel California.',
       mentions: ['e1', 'n1'],
+      difficulties: [],
     },
     operations: [
       {
@@ -132,6 +162,8 @@ export function a1Answer(overrides: Partial<LibrarianAnswer> = {}): LibrarianAns
       },
     ],
     new_fields: [],
+    evidence: [],
+    checks: [],
     ...overrides,
   };
 }
@@ -206,6 +238,7 @@ export function setupProposalAnswer(
     ],
     reuse: [{ type: 't1', reason: 'Tes morceaux ont déjà leur type.' }],
     views: [],
+    skills: [],
     ...overrides,
   };
 }
@@ -226,6 +259,7 @@ export interface FakeStoreOptions {
   entry?: StoredEntry | null;
   links?: StoredLink[];
   refusedFields?: Array<{ type_id: string; label: string }>;
+  skills?: ContextSkill[];
 }
 
 /** An in-memory store: search by words of the title, `fileWithAi` recorded. */
@@ -275,6 +309,9 @@ export function fakeStore(options: FakeStoreOptions = {}) {
             .map((entry) => [entry.id, entry.space_ids]),
         ),
       ),
+    ),
+    listSkills: vi.fn((limit: number, _items: number) =>
+      Promise.resolve((options.skills ?? SKILLS).slice(0, limit)),
     ),
     fileWithAi: vi.fn((input: FileWithAiInput) =>
       Promise.resolve({ sessionId: IDS.session, pending: input.proposals.length }),

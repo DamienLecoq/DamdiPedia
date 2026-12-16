@@ -7,7 +7,7 @@ import {
 } from '@damdipedia/shared';
 import { logUsage } from '../usage';
 import { checkAnswer } from './check';
-import { buildLibrarianPrompt, type LibrarianContext } from './context';
+import { buildLibrarianPrompt, ITEMS_PER_SKILL, type LibrarianContext } from './context';
 import type { ContextEntry, EntryRow, LibrarianStore, StoredCapture } from './store';
 
 /**
@@ -23,6 +23,8 @@ const RECENT_LIMIT = 8;
 const CONTEXT_LIMIT = 20;
 /** Plus the entries that a link to an entry (entry_ref) of the user's types may point to. */
 const TARGETS_LIMIT = 30;
+/** Skills given, with their things to know not checked yet (spec 8.5). */
+const SKILLS_LIMIT = 30;
 /** Titles of new entries looked up, to change an entry that exists instead of creating it twice. */
 const TITLE_LOOKUPS = 5;
 
@@ -65,12 +67,13 @@ export async function loadContext(
   capture: StoredCapture,
   request: LibrarianFileRequest,
 ): Promise<LibrarianContext> {
-  const [spaces, types, found, recent, profile] = await Promise.all([
+  const [spaces, types, found, recent, profile, skills] = await Promise.all([
     store.listSpaces(),
     store.listTypes(),
     store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
     store.recentEntries(RECENT_LIMIT),
     store.getProfile(),
+    store.listSkills(SKILLS_LIMIT, ITEMS_PER_SKILL),
   ]);
   if (spaces.length === 0) throw new LibrarianError('needs_a_space');
 
@@ -100,6 +103,7 @@ export async function loadContext(
     spaces,
     types,
     entries: await withSpaces(store, rows),
+    skills,
     spaceHint: hint && spaces.some((space) => space.id === hint) ? hint : null,
     profile,
   };

@@ -10,7 +10,7 @@ import {
 } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AiQuotaError } from '../src/ai/errors';
-import { checkProposal, checkQuestions } from '../src/setup/check';
+import { checkProposal, checkQuestions, checkSkills } from '../src/setup/check';
 import { buildProposalPrompt, buildQuestionsPrompt } from '../src/setup/prompt';
 import { askSetupQuestions, proposeSetup, SetupError } from '../src/setup/run';
 import {
@@ -22,6 +22,7 @@ import {
   TYPES,
   writtenField,
   writtenView,
+  sequentialIds,
 } from './fixtures';
 
 const BASICS = { name: 'Guitare', description: 'Folk, avec des tutos YouTube' };
@@ -201,6 +202,7 @@ describe('checkProposal', () => {
       ],
       reuse: [{ type_id: IDS.morceau, reason: 'Tes morceaux ont déjà leur type.' }],
       views: [],
+      skills: [],
     });
   });
 
@@ -273,6 +275,7 @@ describe('checkProposal', () => {
         { type_id: IDS.lecon, reason: 'Tes leçons.' },
       ],
       views: [],
+      skills: [],
     });
   });
 
@@ -540,5 +543,83 @@ describe('askSetupQuestions and proposeSetup', () => {
       outputTokens: 0,
       ok: false,
     });
+  });
+});
+
+describe('checkSkills', () => {
+  const skill = (
+    title: string,
+    more: Partial<SetupProposalAnswer['skills'][number]> = {},
+  ): SetupProposalAnswer['skills'][number] => ({
+    title,
+    items: [],
+    part_of: null,
+    after: [],
+    reason: '',
+    ...more,
+  });
+
+  it('builds the reference tree A2: units, things to know, prerequisites', () => {
+    const skills = checkSkills(
+      [
+        skill('Kana', { items: ['Allongements', 'Combinaisons'] }),
+        skill('Hiragana', { items: ['présentation'], part_of: 'Kana' }),
+        skill('Katakana', {
+          items: ['présentation', 'règles de katakanisation', 'noms propres étrangers'],
+          part_of: 'kana',
+          after: ['Hiragana'],
+        }),
+        skill('Kanji', { items: ['présentation', 'les deux lectures'], after: ['Kana'] }),
+        skill('Bases', { items: ['romaji', 'arabiasuji', 'accents', 'la pause'] }),
+      ],
+      sequentialIds(),
+    );
+    const id = (title: string) => skills.find((one) => one.title === title)?.id;
+    expect(skills.map((one) => one.title)).toEqual([
+      'Kana',
+      'Hiragana',
+      'Katakana',
+      'Kanji',
+      'Bases',
+    ]);
+    expect(skills.find((one) => one.title === 'Katakana')).toMatchObject({
+      items: ['présentation', 'règles de katakanisation', 'noms propres étrangers'],
+      part_of: id('Kana'),
+      after: [id('Hiragana')],
+    });
+    expect(skills.find((one) => one.title === 'Kanji')?.after).toEqual([id('Kana')]);
+    expect(skills.find((one) => one.title === 'Bases')).toMatchObject({ part_of: null, after: [] });
+  });
+
+  it('drops repeats, unknown skills, links to itself and loops', () => {
+    const skills = checkSkills(
+      [
+        skill('A', { items: ['un', 'Un', ' ', 'deux'], part_of: 'B', after: ['C', 'A', 'Z'] }),
+        skill('a'),
+        skill('B', { part_of: 'A', after: ['A'] }),
+        skill('C', { part_of: 'C', after: ['B'] }),
+        skill('  '),
+      ],
+      sequentialIds(),
+    );
+    const id = (title: string) => skills.find((one) => one.title === title)?.id;
+    expect(skills.map((one) => one.title)).toEqual(['A', 'B', 'C']);
+    expect(skills[0]).toMatchObject({ items: ['un', 'deux'], part_of: id('B'), after: [id('C')] });
+    // B in A would loop with A in B; B before C would loop with C before A before B.
+    expect(skills[1]).toMatchObject({ part_of: null, after: [id('A')] });
+    expect(skills[2]).toMatchObject({ part_of: null, after: [] });
+  });
+
+  it('keeps at most 12 skills of 15 things to know', () => {
+    const skills = checkSkills(
+      Array.from({ length: 14 }, (_, index) =>
+        skill(`Compétence ${index}`, {
+          items: Array.from({ length: 20 }, (_, item) => `chose ${item}`),
+        }),
+      ),
+      sequentialIds(),
+    );
+    expect(skills).toHaveLength(12);
+    expect(skills[0]?.items).toHaveLength(15);
   });
 });

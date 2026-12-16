@@ -8,7 +8,8 @@ import {
   type ViewFilter,
   type ViewLayout,
 } from '@damdipedia/shared';
-import type { NewSpaceWithTypes, TypeInput } from '@/data/repo';
+import type { NewSpaceSkill, NewSpaceWithTypes, TypeInput } from '@/data/repo';
+import { common } from '@/texts/common';
 import { spaceSetupText } from '@/texts/spaces';
 import { fieldKindLabels } from '@/texts/types';
 import { viewsText } from '@/texts/views';
@@ -16,12 +17,33 @@ import { draftProblems, type DraftProblems } from '@/type-editor/draft';
 
 /**
  * The AI's proposal for a new space, as the person reviews it (spec 6.2): every type, every field,
- * every existing type and every view is kept by default, and can be renamed or left out.
+ * every existing type, every view, every skill and every thing to know is kept by default, and can
+ * be renamed or left out.
  */
 export interface SetupReview {
   types: TypeLine[];
   reuse: ReuseLine[];
   views: ViewLine[];
+  skills: SkillLine[];
+}
+
+/** A skill of the new space (spec 6.4, annex A2), with its things to know. */
+export interface SkillLine {
+  key: string;
+  /** Its id in the proposal: `partOf` and `after` name the others by it. */
+  id: string;
+  kept: boolean;
+  title: string;
+  reason: string;
+  items: ItemLine[];
+  partOf: string | null;
+  after: string[];
+}
+
+export interface ItemLine {
+  key: string;
+  kept: boolean;
+  label: string;
 }
 
 export interface TypeLine {
@@ -115,6 +137,20 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
           ]
         : [],
     ),
+    skills: proposal.skills.map((skill, index) => ({
+      key: `skill-${index}`,
+      id: skill.id,
+      kept: true,
+      title: skill.title,
+      reason: skill.reason,
+      items: skill.items.map((label, itemIndex) => ({
+        key: `skill-${index}-${itemIndex}`,
+        kept: true,
+        label,
+      })),
+      partOf: skill.part_of,
+      after: skill.after,
+    })),
   };
 }
 
@@ -150,14 +186,44 @@ export function viewAvailable(review: SetupReview, line: ViewLine): boolean {
 }
 
 export function lineCount(review: SetupReview): number {
-  return review.types.length + review.reuse.length + review.views.length;
+  return review.types.length + review.reuse.length + review.views.length + review.skills.length;
 }
 
 export function keptCount(review: SetupReview): number {
   return (
-    [...review.types, ...review.reuse].filter((line) => line.kept).length +
+    [...review.types, ...review.reuse, ...review.skills].filter((line) => line.kept).length +
     review.views.filter((line) => line.kept && viewAvailable(review, line)).length
   );
+}
+
+/** The things to know created: kept, with a name. */
+export function keptItems(line: SkillLine): string[] {
+  return line.items
+    .filter((item) => item.kept && item.label.trim() !== '')
+    .map((item) => item.label.trim());
+}
+
+export function skillProblem(line: SkillLine): string | undefined {
+  return line.title.trim() === '' ? spaceSetupText.skillTitleMissing : undefined;
+}
+
+/** « Partie de « Kana » · Après « Hiragana » · 3 choses à savoir »: links to skills left out go. */
+export function skillSummary(review: SetupReview, line: SkillLine): string {
+  const kept = new Map(
+    review.skills
+      .filter((other) => other.kept)
+      .map((other) => [other.id, other.title.trim() || common.untitled]),
+  );
+  const parts: string[] = [];
+  const parent = line.partOf ? kept.get(line.partOf) : undefined;
+  if (parent) parts.push(spaceSetupText.partOf(parent));
+  const before = line.after.flatMap((id) => {
+    const title = kept.get(id);
+    return title === undefined ? [] : [title];
+  });
+  if (before.length > 0) parts.push(spaceSetupText.after(before));
+  parts.push(spaceSetupText.itemCount(keptItems(line).length));
+  return parts.join(' · ');
 }
 
 export function keptFields(line: TypeLine): FieldDef[] {
@@ -182,7 +248,8 @@ export function hasProblems(review: SetupReview): boolean {
     }) ||
     review.views.some(
       (line) => line.kept && viewAvailable(review, line) && viewProblem(line) !== undefined,
-    )
+    ) ||
+    review.skills.some((line) => line.kept && skillProblem(line) !== undefined)
   );
 }
 
@@ -342,7 +409,19 @@ export function creationOf(
     return { id: ids.get(line.id) ?? line.id, name: line.name.trim(), icon: line.icon, fields };
   });
 
+  const keptSkills = new Set(review.skills.filter((line) => line.kept).map((line) => line.id));
+  const skills = review.skills
+    .filter((line) => line.kept)
+    .map((line): NewSpaceSkill => ({
+      id: line.id,
+      title: line.title.trim(),
+      items: keptItems(line),
+      partOf: line.partOf && keptSkills.has(line.partOf) ? line.partOf : null,
+      after: line.after.filter((id) => keptSkills.has(id)),
+    }));
+
   return {
+    skills,
     types,
     typeIds: review.reuse.filter((line) => line.kept).map((line) => line.typeId),
     views: review.views

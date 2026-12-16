@@ -34,6 +34,8 @@ import {
   keptFields,
   lineCount,
   reviewOf,
+  skillProblem,
+  skillSummary,
   targetLeftOut,
   typeProblems,
   typeTargets,
@@ -42,6 +44,7 @@ import {
   viewSummary,
   type FieldLine,
   type SetupReview,
+  type SkillLine,
   type TypeLine,
   type TypeTarget,
   type ViewLine,
@@ -49,8 +52,8 @@ import {
 
 /**
  * Guided creation of a space (spec 6.2): its name and a sentence of context, a few questions of
- * the AI answered one at a time, then the types of entries and the views it proposes, reviewed
- * before anything is created. « Commencer vide » creates the space alone, at every step.
+ * the AI answered one at a time, then the types of entries, the views and the skills it proposes,
+ * reviewed before anything is created. « Commencer vide » creates the space alone, at every step.
  */
 
 type Step = 'start' | 'asking' | 'question' | 'proposing' | 'review';
@@ -626,6 +629,88 @@ function ReviewStep({
     );
   }
 
+  function changeSkill(key: string, change: (line: SkillLine) => SkillLine) {
+    onChange({
+      ...review,
+      skills: review.skills.map((line) => (line.key === key ? change(line) : line)),
+    });
+  }
+
+  function skillItem(line: SkillLine) {
+    const id = `space-setup-${line.key}`;
+    const problem = line.kept ? skillProblem(line) : undefined;
+    return (
+      <LineItem
+        key={line.key}
+        id={id}
+        label={spaceSetupText.createSkill(line.title.trim() || common.untitled)}
+        detail={skillSummary(review, line)}
+        checked={line.kept}
+        onCheckedChange={(on) => changeSkill(line.key, (current) => ({ ...current, kept: on }))}
+        open={open.has(line.key)}
+        onOpenChange={(on) => setOpen((set) => toggle(set, line.key, on))}
+      >
+        {line.reason && <p className="text-sm text-muted-foreground">{line.reason}</p>}
+        <FormField label={spaceSetupText.skillTitle} htmlFor={`${id}-title`}>
+          <Input
+            id={`${id}-title`}
+            maxLength={200}
+            value={line.title}
+            onChange={(event) =>
+              changeSkill(line.key, (current) => ({ ...current, title: event.target.value }))
+            }
+          />
+        </FormField>
+        {problem && <p className={problemClass}>{problem}</p>}
+        {line.items.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
+              {spaceSetupText.items}
+            </legend>
+            <ul className="flex flex-col gap-2">
+              {line.items.map((item) => (
+                <li key={item.key} className="flex items-center gap-3">
+                  <Checkbox
+                    className="size-6"
+                    aria-label={spaceSetupText.keepItem(item.label.trim() || common.untitled)}
+                    checked={item.kept}
+                    onChange={(event) =>
+                      changeSkill(line.key, (current) => ({
+                        ...current,
+                        items: current.items.map((candidate) =>
+                          candidate.key === item.key
+                            ? { ...candidate, kept: event.target.checked }
+                            : candidate,
+                        ),
+                      }))
+                    }
+                  />
+                  <Input
+                    aria-label={spaceSetupText.itemLabel}
+                    className={cn('h-11', !item.kept && 'opacity-60')}
+                    maxLength={300}
+                    disabled={!item.kept}
+                    value={item.label}
+                    onChange={(event) =>
+                      changeSkill(line.key, (current) => ({
+                        ...current,
+                        items: current.items.map((candidate) =>
+                          candidate.key === item.key
+                            ? { ...candidate, label: event.target.value }
+                            : candidate,
+                        ),
+                      }))
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
+      </LineItem>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <DialogHeader>
@@ -661,6 +746,7 @@ function ReviewStep({
             />
           ))}
           {review.views.map(viewItem)}
+          {review.skills.map(skillItem)}
         </ul>
       )}
       {blocked && <Problem>{spaceSetupText.fixFirst}</Problem>}

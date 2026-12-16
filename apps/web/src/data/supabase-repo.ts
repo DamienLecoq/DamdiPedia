@@ -266,7 +266,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
-    async createSpaceWithTypes({ space, types, typeIds, views }) {
+    async createSpaceWithTypes({ space, types, typeIds, views, skills = [] }) {
       const id = data(
         await supabase.rpc('create_space_with_types', {
           p_space: toJson(space),
@@ -278,6 +278,15 @@ export function createSupabaseRepo(supabase: Client): Repo {
               layout: view.layout,
               type_id: view.typeId,
               config: view.config,
+            })),
+          ),
+          p_skills: toJson(
+            skills.map((skill) => ({
+              id: skill.id,
+              title: skill.title.trim(),
+              items: skill.items,
+              part_of: skill.partOf,
+              after: skill.after,
             })),
           ),
         }),
@@ -1075,6 +1084,19 @@ export function createSupabaseRepo(supabase: Client): Repo {
 
     async listSkillLinks() {
       return data(await supabase.rpc('skill_links'));
+    },
+
+    async listSkillEvidence(skillId) {
+      const rows = data(await supabase.rpc('skill_evidence', { p_skill_id: skillId }), {
+        '22P02': 'not_found',
+      });
+      // A function's columns may be null whatever their type says.
+      return rows.map((row) => ({
+        ...row,
+        system_kind: (row.system_kind as string | null) ?? null,
+        note: (row.note as string | null) ?? null,
+        excerpt: (row.excerpt as string | null) ?? '',
+      }));
     },
 
     async listGoals() {

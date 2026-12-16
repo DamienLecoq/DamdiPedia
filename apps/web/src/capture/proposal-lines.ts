@@ -11,11 +11,13 @@ import { librarianText } from '@/texts/capture';
 import { fieldKindLabels } from '@/texts/types';
 
 /**
- * The review screen (spec 6.1): one line per entry created or changed and per field to add, and
- * every link of the session on a single line ("Relier la séance à…", spec annex A1).
+ * The review screen (spec 6.1): one line per entry created or changed, per field to add and per
+ * skill the session proves, the things to know to check on one line per skill, and every link of
+ * the session on a single line ("Relier la séance à…", spec annex A1).
  */
 export type ReviewLine =
-  | { key: string; kind: 'create' | 'update' | 'field'; proposal: AiProposal }
+  | { key: string; kind: 'create' | 'update' | 'field' | 'evidence'; proposal: AiProposal }
+  | { key: string; kind: 'checks'; skill: string; checks: AiProposal[] }
   | { key: 'links'; kind: 'links'; links: AiProposal[] };
 
 export const LINKS_LINE = 'links';
@@ -26,7 +28,12 @@ export function reviewLines(proposals: readonly AiProposal[]): ReviewLine[] {
   for (const proposal of proposals) {
     if (proposal.status !== 'pending') continue;
     if (proposal.op === 'link') links.push(proposal);
-    else {
+    else if (proposal.op === 'check_item') {
+      const key = `checks-${proposal.target_entry_id ?? ''}`;
+      const line = lines.find((candidate) => candidate.key === key);
+      if (line?.kind === 'checks') line.checks.push(proposal);
+      else lines.push({ key, kind: 'checks', skill: proposal.preview.title, checks: [proposal] });
+    } else {
       lines.push({ key: proposal.id, kind: lineKind(proposal), proposal });
     }
   }
@@ -34,10 +41,23 @@ export function reviewLines(proposals: readonly AiProposal[]): ReviewLine[] {
   return lines;
 }
 
-function lineKind(proposal: AiProposal): 'create' | 'update' | 'field' {
+function lineKind(proposal: AiProposal): 'create' | 'update' | 'field' | 'evidence' {
   if (proposal.op === 'create_entry') return 'create';
   if (proposal.op === 'add_field') return 'field';
+  if (proposal.op === 'add_evidence') return 'evidence';
   return 'update';
+}
+
+/** The proposals a line decides. */
+export function lineProposals(line: ReviewLine): AiProposal[] {
+  if (line.kind === 'links') return line.links;
+  if (line.kind === 'checks') return line.checks;
+  return [line.proposal];
+}
+
+/** The thing to know a check_item proposal checks. */
+export function checkedItem(proposal: AiProposal): string {
+  return proposal.preview.item ?? '';
 }
 
 /** The field an add_field proposal adds, as the preview shows it. */

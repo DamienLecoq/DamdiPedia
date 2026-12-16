@@ -27,9 +27,11 @@ import { captureText, librarianErrors, librarianText } from '@/texts/capture';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import {
+  checkedItem,
   fieldDetail,
   formatFieldValue,
   lineDetail,
+  lineProposals,
   linkedCreation,
   proposedField,
   proposedTitle,
@@ -185,7 +187,7 @@ function Why({ proposal }: { proposal: AiProposal }) {
   );
 }
 
-/** What the AI did: the entries created and changed, the fields added, the links. */
+/** What the AI did: the entries created and changed, the fields added, the evidence, the links. */
 function AppliedList({ applied }: { applied: readonly AiProposal[] }) {
   const linked = applied.filter((proposal) => proposal.op === 'link').length;
   return (
@@ -214,6 +216,23 @@ function AppliedList({ applied }: { applied: readonly AiProposal[] }) {
               <Link to={`/fiches/${proposal.target_entry_id ?? ''}`} className={linkClass}>
                 {proposal.preview.title || common.untitled}
               </Link>
+            </li>
+          );
+        }
+        if (proposal.op === 'add_evidence') {
+          return (
+            <li key={proposal.id}>
+              {librarianText.evidenceAdded}{' '}
+              <Link to={`/fiches/${proposal.target_entry_id ?? ''}`} className={linkClass}>
+                {proposal.preview.title || common.untitled}
+              </Link>
+            </li>
+          );
+        }
+        if (proposal.op === 'check_item') {
+          return (
+            <li key={proposal.id}>
+              {librarianText.itemChecked(checkedItem(proposal), proposal.preview.title)}
             </li>
           );
         }
@@ -278,7 +297,7 @@ export function ReviewStep({
   const visible = lines.filter((line) => line.kind !== 'links' || links.length > 0);
   const kept = visible.filter((line) => !unchecked.has(line.key));
   const accepted = kept.flatMap((line) =>
-    line.kind === 'links' ? links.map((link) => link.id) : [line.proposal.id],
+    (line.kind === 'links' ? links : lineProposals(line)).map((proposal) => proposal.id),
   );
 
   let validateLabel: string = librarianText.validateSome(kept.length);
@@ -366,7 +385,33 @@ export function ReviewStep({
       );
     }
 
+    if (line.kind === 'checks') {
+      return (
+        <LineItem
+          key={line.key}
+          {...shared}
+          label={librarianText.checks(line.skill || common.untitled, line.checks.map(checkedItem))}
+        >
+          {line.checks.map((check) => (
+            <Why key={check.id} proposal={check} />
+          ))}
+        </LineItem>
+      );
+    }
+
     const { proposal } = line;
+    if (line.kind === 'evidence') {
+      return (
+        <LineItem
+          key={line.key}
+          {...shared}
+          label={librarianText.evidence(proposal.preview.title || common.untitled)}
+          detail={proposal.preview.note ?? undefined}
+        >
+          <Why proposal={proposal} />
+        </LineItem>
+      );
+    }
     if (line.kind === 'field') {
       const field = proposedField(proposal);
       return (

@@ -5,8 +5,9 @@ import { VIEW_LAYOUTS, viewConfigSchema } from './views';
 /**
  * Guided creation of a space (spec 6.2): the AI asks a few questions, one at a time, then proposes
  * types of entries with their fields (links to an entry of a given type included), existing types
- * to use in the space too, and views of the space. Each element is kept, changed or refused before
- * anything is created. Shared by the `api` Worker and the app.
+ * to use in the space too, views of the space, and skills with their things to know and their
+ * prerequisites (spec 6.4, annex A2). Each element is kept, changed or refused before anything is
+ * created. Shared by the `api` Worker and the app.
  */
 
 /** Bounds of what the AI may ask and propose: the conversation and the review stay short. */
@@ -17,6 +18,8 @@ export const SETUP_LIMITS = {
   fields: 12,
   options: 12,
   views: 6,
+  skills: 12,
+  items: 15,
 } as const;
 
 const spaceBasics = {
@@ -142,6 +145,24 @@ export const setupProposalAnswerSchema = z.object({
       reason: z.string().describe('Pourquoi cette vue, en une phrase courte.'),
     }),
   ),
+  skills: z.array(
+    z.object({
+      title: z.string().describe('Nom court de la compétence : Hiragana, Changements d’accords…'),
+      items: z
+        .array(z.string())
+        .describe('Les choses à savoir, dans l’ordre où on les apprend, de quelques mots chacune.'),
+      part_of: z
+        .string()
+        .nullable()
+        .describe(
+          'Le titre de la compétence proposée ici dont elle fait partie (une unité), ou null.',
+        ),
+      after: z
+        .array(z.string())
+        .describe('Les titres des compétences proposées ici à travailler avant, souvent aucune.'),
+      reason: z.string().describe('Pourquoi cette compétence, en une phrase courte.'),
+    }),
+  ),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
@@ -179,9 +200,24 @@ export const proposedViewSchema = z.object({
 });
 export type ProposedView = z.infer<typeof proposedViewSchema>;
 
+/**
+ * A skill of the new space (spec 6.4), with its things to know. Its id holds for the proposal only:
+ * `part_of` names the skill it is part of, `after` the skills that come before it, by these ids.
+ */
+export const proposedSkillSchema = z.object({
+  id: z.uuid(),
+  title: z.string().min(1).max(200),
+  items: z.array(z.string().min(1).max(300)).max(SETUP_LIMITS.items),
+  part_of: z.uuid().nullable(),
+  after: z.array(z.uuid()),
+  reason: z.string(),
+});
+export type ProposedSkill = z.infer<typeof proposedSkillSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
   views: z.array(proposedViewSchema).max(SETUP_LIMITS.views).default([]),
+  skills: z.array(proposedSkillSchema).max(SETUP_LIMITS.skills).default([]),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;

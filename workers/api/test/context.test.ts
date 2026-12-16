@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLibrarianPrompt, describeNow, type LibrarianContext } from '../src/librarian/context';
-import { A1_TEXT, IDS, KANA, NOW, SPACES, TYPES, WONDERWALL } from './fixtures';
+import { A1_TEXT, IDS, KANA, NOW, SKILLS, SPACES, TYPES, WONDERWALL } from './fixtures';
 
 function context(overrides: Partial<LibrarianContext> = {}): LibrarianContext {
   return {
@@ -9,6 +9,7 @@ function context(overrides: Partial<LibrarianContext> = {}): LibrarianContext {
     spaces: SPACES,
     types: TYPES,
     entries: [WONDERWALL, KANA],
+    skills: SKILLS,
     spaceHint: null,
     profile: '',
     ...overrides,
@@ -59,6 +60,25 @@ describe('buildLibrarianPrompt', () => {
     );
   });
 
+  it('lists the skills with their things to know not checked yet', () => {
+    const { prompt, refs } = buildLibrarianPrompt(
+      context({ skills: [...SKILLS, { ...SKILLS[1]!, id: IDS.kana, title: 'Kana', items: [] }] }),
+    );
+    expect(prompt).toContain(
+      'Compétences :\n- k1 : Changements d’accords (espaces : s1) ; à savoir : k1.1 « Em7 → G », k1.2 « C → G »',
+    );
+    expect(prompt).toContain('- k3 : Kana (espaces : s2) ; rien à cocher');
+    expect([...refs.skills]).toEqual([
+      ['k1', IDS.accords],
+      ['k2', IDS.katakana],
+      ['k3', IDS.kana],
+    ]);
+    expect(refs.items.get('k2.1')).toBe(IDS.presentation);
+    expect(buildLibrarianPrompt(context({ skills: [] })).prompt).toContain(
+      'Compétences :\n(aucune)',
+    );
+  });
+
   it('leaves out the fields the AI cannot fill', () => {
     const { prompt } = buildLibrarianPrompt(
       context({
@@ -72,6 +92,7 @@ describe('buildLibrarianPrompt', () => {
           },
         ],
         entries: [{ ...WONDERWALL, fields: { accords: 'Em7', statut: 'Appris' } }],
+        skills: [],
       }),
     );
     expect(prompt).not.toContain('accords');

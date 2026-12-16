@@ -33,7 +33,12 @@ describe('AI settings', () => {
     });
     expect(create.value).toBe('confirm');
     await user.selectOptions(create, 'auto');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Relier des fiches' }), 'auto');
+    await user.selectOptions(
+      screen.getByRole('combobox', {
+        name: 'Relier, ajouter une preuve, cocher une chose à savoir',
+      }),
+      'auto',
+    );
     await user.selectOptions(screen.getByRole('combobox', { name: 'Morceau' }), 'auto');
     await waitFor(async () =>
       expect((await repo.getAiSettings()).validation).toEqual({

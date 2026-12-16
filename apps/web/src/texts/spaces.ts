@@ -46,7 +46,7 @@ export const spaceSetupText = {
   withAi: 'Continuer avec l’IA',
   empty: 'Commencer vide',
   startHint:
-    'L’IA te pose quelques questions, puis propose les types de fiches de cet espace et des vues pour les voir. Rien n’est créé avant que tu valides.',
+    'L’IA te pose quelques questions, puis propose les types de fiches de cet espace, des vues pour les voir et les compétences à suivre. Rien n’est créé avant que tu valides.',
 
   askingTitle: 'Questions en préparation…',
   asking: 'L’IA prépare quelques questions sur ton espace. Cela prend quelques secondes.',
@@ -61,13 +61,13 @@ export const spaceSetupText = {
 
   proposingTitle: 'Proposition en préparation…',
   proposing:
-    'L’IA choisit les types de fiches, leurs champs et des vues d’après tes réponses. Cela prend quelques secondes.',
+    'L’IA choisit les types de fiches, leurs champs, des vues et des compétences d’après tes réponses. Cela prend quelques secondes.',
   failedTitle: 'L’IA n’a pas abouti',
   retry: 'Réessayer',
 
   reviewTitle: 'Vérifie avant de créer',
   reviewIntro:
-    'Décoche ce que tu ne veux pas. Tu pourras tout changer plus tard : les types dans « Types de fiches », les vues dans l’espace.',
+    'Décoche ce que tu ne veux pas. Tu pourras tout changer plus tard : les types dans « Types de fiches », les vues et les compétences dans l’espace.',
   space: (name: string) => `L’espace « ${name} » sera créé.`,
   nothing:
     'L’IA n’a rien trouvé à proposer. Commence vide : tu ajouteras tes types de fiches plus tard.',
@@ -83,6 +83,20 @@ export const spaceSetupText = {
   viewLeftOut: (name: string) =>
     `Le type « ${name} » n’est pas gardé : cette vue ne sera pas créée.`,
   coverBy: (label: string) => `couverture : ${label.toLowerCase()}`,
+  createSkill: (title: string) => `Créer la compétence « ${title} »`,
+  skillTitle: 'Nom de la compétence',
+  skillTitleMissing: 'Donne un nom à cette compétence.',
+  items: 'Choses à savoir',
+  keepItem: (label: string) => `Garder « ${label} »`,
+  itemLabel: 'Chose à savoir',
+  partOf: (title: string) => `Partie de « ${title} »`,
+  after: (titles: readonly string[]) => `Après ${titles.map((title) => `« ${title} »`).join(', ')}`,
+  itemCount: (count: number) =>
+    count === 0
+      ? 'Aucune chose à savoir'
+      : count === 1
+        ? '1 chose à savoir'
+        : `${count} choses à savoir`,
   fields: 'Champs',
   keepField: (label: string) => `Garder le champ « ${label} »`,
   fieldLabel: 'Nom du champ',

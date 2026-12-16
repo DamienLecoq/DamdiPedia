@@ -14,8 +14,9 @@ import type { ContextSpace, ContextType } from '../librarian/store';
 
 /**
  * What the AI is asked when a space is created (spec 6.2): first a few questions, then types of
- * entries with their fields, and views of the space. It sees the user's own types, by short references ("t1"), to use one
- * again rather than propose a copy; never an id.
+ * entries with their fields, views of the space, and skills with their things to know (annex A2).
+ * It sees the user's own types, by short references ("t1"), to use one again rather than propose
+ * a copy; never an id.
  */
 
 export interface SetupPrompt {
@@ -34,17 +35,19 @@ const QUESTIONS_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPe
 Avant de lui proposer des types de fiches et leurs champs, tu lui poses quelques questions, une à la fois.
 - Pose de 3 à 6 questions, les plus utiles d'abord : elle peut s'arrêter quand elle veut. Une seule idée par question, en une phrase courte. Tutoie-la.
 - Demande ce qui aide à choisir les types et leurs champs : ce qu'elle suit dans cet espace (des choses de nature différente donnent des types différents), ce qu'elle veut garder pour chacune, comment elle note où elle en est (un statut, une note), les liens qu'elle garde (vidéos, dépôts, documents).
+- Si le thème s'apprend ou se pratique (une langue, un instrument, un logiciel, un sport), demande aussi ce qu'elle veut apprendre ou maîtriser, et ce qu'elle a déjà vu : l'app en fera des compétences, avec leurs choses à savoir.
 - Ne demande pas ce que le nom de l'espace ou sa phrase de contexte disent déjà.
 - Pas de question sur des rappels, un planning, des objectifs chiffrés ou des notifications : l'app n'en fait pas. Ni sur ses séances : son journal les garde déjà, avec leur date et leur durée.
 - examples : 2 à 4 réponses possibles, de quelques mots chacune, adaptées au thème. Elle pourra en choisir ou répondre avec ses mots.
 - Écris en français.`;
 
-const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, et des vues pour les voir. Elle gardera, modifiera ou refusera chaque élément.
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, des vues pour les voir, et les compétences qu'elle y travaille. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
 - chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
-- son journal garde ses séances, avec leur date, leur durée et ce qu'elle a fait.
-Ne propose donc ni champ « Titre », « Nom », « Notes » ou « Description », ni type pour les séances.
+- son journal garde ses séances, avec leur date, leur durée et ce qu'elle a fait ;
+- les compétences ont leurs choses à savoir à cocher et leur niveau : elles se proposent dans skills.
+Ne propose donc ni champ « Titre », « Nom », « Notes » ou « Description », ni type pour les séances, les compétences ou les objectifs.
 
 Les types (types)
 - Un type par sorte de chose qu'elle suit dans cet espace : un morceau, un exercice, une leçon, un jeu… En général de 1 à 3 types, 5 au plus. Un seul type si elle ne suit qu'une sorte de chose.
@@ -84,6 +87,16 @@ Les vues (views)
 - hidden : les champs peu utiles dans cette vue, souvent aucun.
 - cover : pour une galerie, le champ lien (url) ou vidéo YouTube qui donne l'image de chaque carte, ou « Image jointe » pour la première image ajoutée à la fiche ; null pour un tableau.
 - reason : pourquoi cette vue, en une phrase courte.
+
+Les compétences (skills)
+- Une compétence est ce qu'elle apprend ou travaille : « Hiragana », « Changements d'accords », « Blueprints ». Elle a des choses à savoir (items) qu'elle cochera une à une, et un niveau.
+- Propose des compétences seulement si le thème s'apprend ou se pratique (une langue, un instrument, un logiciel, un sport). Pour ce qui se collectionne ou se consomme (des jeux, des films, des livres), skills est une liste vide.
+- En général de 3 à 8 compétences, 12 au plus, dans l'ordre où elle les travaillera : d'abord ce que ses réponses nomment (ce qu'elle a vu, ce qu'elle veut apprendre), puis ce qui est courant pour ce thème.
+- title : court, avec une majuscule.
+- items : les choses à savoir, de quelques mots chacune, dans l'ordre où on les apprend : « présentation », « règles de katakanisation », « noms propres étrangers ». En général de 2 à 6, 15 au plus. Ni phrase, ni numéro.
+- part_of : une compétence peut en regrouper d'autres, comme une unité : « Hiragana » et « Katakana » font partie de « Kana ». Écris le titre exact de la compétence proposée ici qui la regroupe, sinon null. Une compétence qui en regroupe d'autres garde les choses à savoir qui lui sont propres (« Allongements », « Combinaisons » pour « Kana ») ; sans elles, ses items sont une liste vide.
+- after : les titres exacts des compétences proposées ici à travailler avant celle-ci, quand l'ordre compte : « Katakana » après « Hiragana ». Souvent une liste vide. Jamais de boucle.
+- reason : pourquoi cette compétence, en une phrase courte.
 
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 

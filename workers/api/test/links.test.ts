@@ -55,6 +55,7 @@ function context(overrides: Partial<LibrarianContext> = {}): LibrarianContext {
     spaces: [{ id: GAMES, name: 'Jeux vidéo', description: null }],
     types: TYPES,
     entries: [ZELDA_ENTRY, MARIO_ENTRY],
+    skills: [],
     spaceHint: null,
     profile: '',
     ...overrides,
@@ -71,9 +72,12 @@ function answer(operations: Operation[]): LibrarianAnswer {
       duration_min: 120,
       summary: TEXT,
       mentions: [],
+      difficulties: [],
     },
     operations,
     new_fields: [],
+    evidence: [],
+    checks: [],
   };
 }
 

@@ -145,7 +145,7 @@ export const settingsText = {
   modes: { confirm: 'À valider', auto: 'Automatique' },
   policyCreate: 'Créer une fiche',
   policyUpdate: 'Remplir ou changer des champs',
-  policyLink: 'Relier des fiches',
+  policyLink: 'Relier, ajouter une preuve, cocher une chose à savoir',
   policyRewrite: 'Réécrire le contenu, type par type',
   policyFixed:
     'Toujours : ta séance est rangée tout de suite, et un champ ajouté à un type attend ta validation.',

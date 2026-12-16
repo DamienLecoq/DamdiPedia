@@ -11,13 +11,14 @@ import { cn } from '@/lib/utils';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
+import { SkillEvidence } from './SkillEvidence';
 import { SkillItems } from './SkillItems';
 import { SkillProgress } from './SkillProgress';
 import { SkillLevelPicker } from './SkillLevelPicker';
 import { SkillLinks } from './SkillLinks';
 import { useSkillTally } from './useSkillTally';
 
-type Section = 'items' | 'level' | 'links';
+type Section = 'items' | 'level' | 'evidence' | 'links';
 
 /**
  * A skill, in a panel beside the list of its space (spec 6.4): the essentials first (its level and
@@ -137,6 +138,9 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
             }
           />
           {setLevel.isError && <Problem>{describeError(setLevel.error)}</Problem>}
+        </Fold>
+        <Fold id="evidence" title={skillsText.evidence} open={open} onOpen={setOpen}>
+          <SkillEvidence skillId={skill.id} />
         </Fold>
         <Fold id="links" title={skillsText.links} open={open} onOpen={setOpen}>
           <SkillLinks skill={skill} spaceId={spaceId} />
