@@ -1,7 +1,7 @@
 import type { Space } from '@damdipedia/shared';
 import { BookOpen, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
 import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
@@ -9,6 +9,9 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useSpaces } from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
+import { NewSkillDialog } from '@/skills/NewSkillDialog';
+import { SkillList } from '@/skills/SkillList';
+import { SkillPanel } from '@/skills/SkillPanel';
 import { spacesText } from '@/texts/spaces';
 import { SpaceViews } from '@/views/SpaceViews';
 
@@ -27,6 +30,12 @@ export function SpacePage() {
 
 function SpaceView({ space }: { space: Space }) {
   const [picking, setPicking] = useState(false);
+  const [newSkill, setNewSkill] = useState(false);
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // The skill open in its panel (spec 6.4): in the address, so that it can be linked to.
+  const openSkill = params.get('competence');
+  const spacePath = `/espaces/${space.id}`;
 
   return (
     <>
@@ -64,8 +73,20 @@ function SpaceView({ space }: { space: Space }) {
         {spacesText.newEntry}
       </Button>
 
+      <SkillList spaceId={space.id} openId={openSkill} onNew={() => setNewSkill(true)} />
+
       <SpaceViews spaceId={space.id} />
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
+      <NewSkillDialog
+        spaceId={space.id}
+        open={newSkill}
+        onOpenChange={setNewSkill}
+        onCreated={(skillId) => {
+          setNewSkill(false);
+          void navigate(`${spacePath}?competence=${skillId}`);
+        }}
+      />
+      {openSkill && <SkillPanel skillId={openSkill} onClose={() => void navigate(spacePath)} />}
     </>
   );
 }

@@ -2,6 +2,8 @@ import {
   mentionedIds,
   readFieldValue,
   rewriteBlocker,
+  SKILL_FIELD_KEYS,
+  type SkillLevel,
   type EntryType,
   type FieldValue,
   type Space,
@@ -39,7 +41,8 @@ import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { VersionsDialog } from '@/entry/VersionsDialog';
-import { formatOnDay } from '@/lib/dates';
+import { formatOnDay, localDay } from '@/lib/dates';
+import { SkillDetails } from '@/skills/SkillDetails';
 import { useServices } from '@/services';
 import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
@@ -182,6 +185,12 @@ function EntryEditor({
 
   useEffect(() => () => window.clearTimeout(offerTimer.current), []);
 
+  // A skill shows its things to know and its level instead of the fields that hold them.
+  const isSkill = type?.system_kind === 'skill';
+  const shownFields = (type?.fields ?? []).filter(
+    (def) => !isSkill || !SKILL_FIELD_KEYS.includes(def.key),
+  );
+
   // Sessions and the other system types are not completed by the AI.
   const enrichable = type !== undefined && type.system_kind === null;
   const enrichOffered = enrichable && !(settings.data?.ai.enrich_off.includes(type.id) ?? false);
@@ -254,6 +263,13 @@ function EntryEditor({
     const next = { ...fields };
     if (value === undefined) delete next[key];
     else next[key] = value;
+    setFields(next);
+    queue({ fields: next });
+    edited();
+  }
+
+  function chooseLevel(level: SkillLevel) {
+    const next = { ...fields, level, level_set_at: localDay() };
     setFields(next);
     queue({ fields: next });
     edited();
@@ -377,13 +393,13 @@ function EntryEditor({
         reload={reload}
       />
 
-      {type && type.fields.length > 0 && (
+      {shownFields.length > 0 && (
         // Remounted when the AI changed the entry: the inputs show the values as they are now.
         <Card key={content.version} labelledBy="entry-fields">
           <h2 id="entry-fields" className="sr-only">
             {entriesText.fields}
           </h2>
-          {type.fields.map((def) => (
+          {shownFields.map((def) => (
             <FieldInput
               key={def.key}
               def={def}
@@ -394,6 +410,8 @@ function EntryEditor({
           ))}
         </Card>
       )}
+
+      {isSkill && <SkillDetails skillId={entry.id} fields={fields} onChooseLevel={chooseLevel} />}
 
       <Suspense fallback={<Loading />}>
         <ContentEditor

@@ -2,6 +2,7 @@ import type {
   AiSettings,
   LinkPreview,
   PreviewKind,
+  SkillLevel,
   View,
   ProposalEdit,
   SetupProposalRequest,
@@ -23,10 +24,13 @@ import {
   type LinkPreviewInput,
   type LinkKind,
   type NewEntry,
+  type NewSkill,
   type NewSpaceWithTypes,
   type NewView,
   type Repo,
   type SearchOptions,
+  type SkillItem,
+  type SkillItemPatch,
   type SpaceInput,
   type SpacePatch,
   type TypeInput,
@@ -68,6 +72,8 @@ export const queryKeys = {
   fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
   allPictures: ['entry-pictures'] as const,
   pictures: (entryIds: readonly string[]) => ['entry-pictures', ...entryIds] as const,
+  skills: ['skills'] as const,
+  skillItems: (skillId: string) => ['skill-items', skillId] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
 };
@@ -86,6 +92,7 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allPictures }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
   ]);
 }
 
@@ -252,6 +259,7 @@ export function useTrashEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.allSearch });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trash });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.skills });
     },
   });
 }
@@ -851,5 +859,128 @@ export function useSaveLinkPreview() {
     mutationFn: (preview: LinkPreviewInput): Promise<LinkPreview> => repo.saveLinkPreview(preview),
     onSuccess: (_preview, { kind }) =>
       queryClient.invalidateQueries({ queryKey: ['link-previews', kind] }),
+  });
+}
+
+export function useSkills() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.skills, queryFn: () => repo.listSkills() });
+}
+
+export function useCreateSkill() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewSkill) => repo.createSkill(input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+      ]),
+  });
+}
+
+export function useSkillItems(skillId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.skillItems(skillId),
+    queryFn: () => repo.listSkillItems(skillId),
+  });
+}
+
+/** After a change to the things to know: the list, and the progress the skills show. */
+function useItemsChanged(skillId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.skillItems(skillId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+    ]);
+}
+
+export function useAddSkillItem(skillId: string) {
+  const { repo } = useServices();
+  const changed = useItemsChanged(skillId);
+  return useMutation({
+    mutationFn: (label: string) => repo.addSkillItem(skillId, label),
+    onSuccess: changed,
+  });
+}
+
+/** Checked or renamed at once on the screen; put back if the change fails. */
+export function useUpdateSkillItem(skillId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const changed = useItemsChanged(skillId);
+  const key = queryKeys.skillItems(skillId);
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: SkillItemPatch }) =>
+      repo.updateSkillItem(id, patch),
+    onMutate: async ({ id, patch }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<SkillItem[]>(key);
+      queryClient.setQueryData<SkillItem[]>(key, (old) =>
+        old?.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...(patch.label !== undefined && { label: patch.label.trim() }),
+                ...(patch.done !== undefined && { done: patch.done }),
+              }
+            : item,
+        ),
+      );
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      if (saved?.before) queryClient.setQueryData(key, saved.before);
+    },
+    onSettled: changed,
+  });
+}
+
+export function useDeleteSkillItem(skillId: string) {
+  const { repo } = useServices();
+  const changed = useItemsChanged(skillId);
+  return useMutation({
+    mutationFn: (id: string) => repo.deleteSkillItem(id),
+    onSettled: changed,
+  });
+}
+
+/** In the new order at once on the screen; put back if it fails. */
+export function useReorderSkillItems(skillId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const key = queryKeys.skillItems(skillId);
+  return useMutation({
+    mutationFn: (ids: string[]) => repo.reorderSkillItems(skillId, ids),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<SkillItem[]>(key);
+      const order = new Map(ids.map((id, index) => [id, index]));
+      queryClient.setQueryData<SkillItem[]>(key, (old) =>
+        old ? [...old].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)) : old,
+      );
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      if (saved?.before) queryClient.setQueryData(key, saved.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+export function useSetSkillLevel() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ skillId, level, day }: { skillId: string; level: SkillLevel; day: string }) =>
+      repo.setSkillLevel(skillId, level, day),
+    onSuccess: (_result, { skillId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.entry(skillId) }),
+      ]),
   });
 }

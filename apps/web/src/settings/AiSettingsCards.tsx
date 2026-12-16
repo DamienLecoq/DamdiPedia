@@ -1,5 +1,6 @@
 import {
   AI_PROFILE_MAX,
+  profileFromSkills,
   type AiSettings,
   type AiTestResponse,
   type AiUsageToday,
@@ -17,6 +18,8 @@ import {
   useAiUsageToday,
   useSaveAiProfileNotes,
   useSaveAiSettings,
+  useSkills,
+  useSpaces,
   useTypes,
 } from '@/data/queries';
 import { ApiError } from '@/lib/api';
@@ -45,8 +48,25 @@ function AiProfileCard() {
       {profile.isError && (
         <LoadError error={profile.error} onRetry={() => void profile.refetch()} />
       )}
+      <ProfileLevels />
       {profile.isSuccess && <AiProfileForm saved={profile.data} />}
     </Card>
+  );
+}
+
+/** The part of the profile the app writes from the levels (spec 8.7): shown, not edited. */
+function ProfileLevels() {
+  const spaces = useSpaces();
+  const skills = useSkills();
+  if (!spaces.data || !skills.data) return null;
+  const levels = profileFromSkills(spaces.data, skills.data);
+  if (levels === '') return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-extrabold text-sidebar-foreground">{settingsText.aiProfileLevels}</h3>
+      <p className="text-[15px] text-muted-foreground">{settingsText.aiProfileLevelsHint}</p>
+      <p className="rounded-xl border-2 border-border p-4 whitespace-pre-line">{levels}</p>
+    </div>
   );
 }
 

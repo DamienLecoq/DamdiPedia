@@ -29,6 +29,7 @@ import {
   type ExportRow,
   type ExportTable,
   type LinkPreview,
+  readSkillLevel,
 } from '@damdipedia/shared';
 import {
   bySessionDate,
@@ -42,6 +43,7 @@ import {
   type EntryLink,
   type ImportCounts,
   type Repo,
+  type SkillItem,
   type SpaceEntry,
   type SearchResult,
   type VersionActor,
@@ -167,6 +169,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let proposals = new Map<string, AiProposal>();
   let versions = new Map<string, StoredVersion>();
   let relations = new Map<string, StoredRelation>();
+  let skillItems = new Map<string, SkillItem>();
   // Entries whose last change kept a version (the AI, a restore, an undo).
   let lastChangeKept = new Set<string>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
@@ -221,6 +224,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
   function requireName(name: string | undefined): void {
     if (name !== undefined && name.trim() === '') throw new RepoError('invalid', 'empty name');
+  }
+
+  /** A thing to know of a skill: some words, as the base checks them. */
+  function requireLabel(label: string): void {
+    if (label.trim() === '' || label.length > 300) throw new RepoError('invalid', 'label');
   }
 
   function propose(typeId: string, spaceId: string): void {
@@ -356,6 +364,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     }
     for (const [key, relation] of relations) {
       if (relation.from_id === id || relation.to_id === id) relations.delete(key);
+    }
+    for (const [key, item] of skillItems) {
+      if (item.skill_id === id) skillItems.delete(key);
+      else if (item.evidence_entry_id === id) item.evidence_entry_id = null;
     }
     for (const [key, proposal] of proposals) {
       if (proposal.subject_entry_id === id || proposal.target_entry_id === id) {
@@ -768,7 +780,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     }
   }
 
-  return {
+  const repo: MemoryRepo = {
     async listSpaces() {
       await settle();
       return clone(
@@ -1632,6 +1644,121 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return cleanStoredFiles();
     },
 
+    async listSkills() {
+      await settle();
+      return [...entries.values()]
+        .filter(
+          (entry) => entry.deleted_at === null && types.get(entry.type_id)?.system_kind === 'skill',
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((entry) => {
+          const items = [...skillItems.values()].filter((item) => item.skill_id === entry.id);
+          return {
+            id: entry.id,
+            title: entry.title,
+            level: readSkillLevel(entry.fields),
+            level_set_at:
+              typeof entry.fields.level_set_at === 'string' ? entry.fields.level_set_at : null,
+            space_ids: [...entry.space_ids],
+            items_done: items.filter((item) => item.done).length,
+            items_total: items.length,
+            evidence_count: [...relations.values()].filter(
+              (relation) =>
+                relation.to_id === entry.id &&
+                relation.kind === 'evidence_for' &&
+                entries.get(relation.from_id)?.deleted_at === null,
+            ).length,
+            created_at: entry.created_at,
+            updated_at: entry.updated_at,
+          };
+        });
+    },
+
+    async createSkill({ spaceId, title }) {
+      await settle();
+      const type = found(
+        [...types.values()].find((candidate) => candidate.system_kind === 'skill'),
+      );
+      const id = await repo.createEntry({
+        typeId: type.id,
+        spaceIds: [spaceId],
+        title: title.trim(),
+      });
+      found(entries.get(id)).fields = { level: 0 };
+      return id;
+    },
+
+    async listSkillItems(skillId) {
+      await settle();
+      return [...skillItems.values()]
+        .filter((item) => item.skill_id === skillId)
+        .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
+        .map((item) => clone(item));
+    },
+
+    async addSkillItem(skillId, label) {
+      await settle();
+      const skill = found(entries.get(skillId));
+      if (types.get(skill.type_id)?.system_kind !== 'skill') throw new RepoError('invalid');
+      requireLabel(label);
+      const position =
+        Math.max(
+          0,
+          ...[...skillItems.values()].filter((i) => i.skill_id === skillId).map((i) => i.position),
+        ) + 1;
+      const item: SkillItem = {
+        id: crypto.randomUUID(),
+        skill_id: skillId,
+        label: label.trim(),
+        position,
+        done: false,
+        done_at: null,
+        evidence_entry_id: null,
+        created_at: now(),
+      };
+      skillItems.set(item.id, item);
+      return clone(item);
+    },
+
+    async updateSkillItem(id, { label, done }) {
+      await settle();
+      const item = found(skillItems.get(id));
+      if (label !== undefined) {
+        requireLabel(label);
+        item.label = label.trim();
+      }
+      if (done !== undefined && done !== item.done) {
+        item.done = done;
+        item.done_at = done ? now() : null;
+      }
+      return clone(item);
+    },
+
+    async deleteSkillItem(id) {
+      await settle();
+      found(skillItems.get(id));
+      skillItems.delete(id);
+    },
+
+    async reorderSkillItems(skillId, ids) {
+      await settle();
+      ids.forEach((id, index) => {
+        const item = skillItems.get(id);
+        if (item?.skill_id === skillId) item.position = index + 1;
+      });
+    },
+
+    async setSkillLevel(skillId, level, day) {
+      await settle();
+      const skill = entries.get(skillId);
+      if (!skill || types.get(skill.type_id)?.system_kind !== 'skill') {
+        throw new RepoError('not_found');
+      }
+      const fields = { ...skill.fields, level, level_set_at: day };
+      noteEdit(skill, { fields });
+      changeEntry(skill, { fields, updated_at: now() });
+    },
+
     async listLinkPreviews(kind, refs) {
       await settle();
       return refs.flatMap((ref) => {
@@ -1666,6 +1793,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         [...entry.space_ids].map((space_id) => ({ entry_id: entry.id, space_id })),
       );
       tables.relations = rows(relations.values());
+      tables.skill_items = rows(skillItems.values());
       tables.entry_versions = rows(versions.values());
       tables.files = [...files.values()].map(({ pages: _pages, ...file }) => ({
         ...clone(file),
@@ -1694,6 +1822,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         for (const id of [...files.keys()]) dropFile(id);
         entries = new Map();
         relations = new Map();
+        skillItems = new Map();
         versions = new Map();
         captures = new Map();
         proposals = new Map();
@@ -1740,6 +1869,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       }
       counts.entries = entryCount;
       add('relations', relations, tables.relations, id);
+      add('skill_items', skillItems, tables.skill_items, id);
       add('entry_versions', versions, tables.entry_versions, id);
       let fileCount = 0;
       for (const row of tables.files) {
@@ -1784,6 +1914,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       });
     },
   };
+  return repo;
 }
 
 /** Letters and digits: the words of a text, as the database splits them. */

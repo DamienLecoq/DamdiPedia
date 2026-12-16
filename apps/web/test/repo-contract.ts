@@ -1604,6 +1604,117 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await (await repo.readFile(tab)).text()).toBe('%PDF-1.7 tab');
   });
 
+  it('keeps the skills: things to know in their order, checked, and the level chosen', async () => {
+    const japanese = await space('Japonais');
+    const hiragana = await repo.createSkill({ spaceId: japanese.id, title: ' Hiragana ' });
+    const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
+    expect(await repo.listSkills()).toMatchObject([
+      { id: hiragana, title: 'Hiragana', level: 0, space_ids: [japanese.id], items_total: 0 },
+      { id: kanji, title: 'Kanji', level: 0, items_done: 0, evidence_count: 0 },
+    ]);
+    // A skill is an entry, but not one the views of its space list.
+    expect(await repo.listSpaceEntries(japanese.id)).toEqual([]);
+
+    const intro = await repo.addSkillItem(hiragana, ' Présentation ');
+    const a = await repo.addSkillItem(hiragana, 'あ');
+    const i = await repo.addSkillItem(hiragana, 'い');
+    expect(intro).toMatchObject({ skill_id: hiragana, label: 'Présentation', done: false });
+    expect(await codeOf(repo.addSkillItem(hiragana, '  '))).toBe('invalid');
+
+    const checked = await repo.updateSkillItem(intro.id, { done: true });
+    expect(checked.done_at).not.toBeNull();
+    await repo.updateSkillItem(a.id, { label: 'あ (a)' });
+    await repo.reorderSkillItems(hiragana, [i.id, intro.id, a.id]);
+    expect((await repo.listSkillItems(hiragana)).map((item) => [item.label, item.done])).toEqual([
+      ['い', false],
+      ['Présentation', true],
+      ['あ (a)', false],
+    ]);
+    expect((await repo.updateSkillItem(intro.id, { done: false })).done_at).toBeNull();
+    await repo.updateSkillItem(intro.id, { done: true });
+    await repo.deleteSkillItem(i.id);
+    expect(await codeOf(repo.deleteSkillItem(i.id))).toBe('not_found');
+
+    // Evidence: a session linked to it; the level is the one chosen, on the user's day.
+    const capture = await repo.createCapture('Révisé les hiragana.');
+    const evidence = crypto.randomUUID();
+    await fileWithAi({
+      captureId: capture.id,
+      rawText: 'Révisé les hiragana.',
+      session: {
+        space_id: japanese.id,
+        date: '2026-12-16',
+        duration_min: null,
+        content: textToDoc('Révisé les hiragana.'),
+        content_text: 'Révisé les hiragana.',
+      },
+      proposals: [
+        {
+          id: evidence,
+          op: 'link',
+          target_entry_id: hiragana,
+          // The Librarian proposes evidence from step 3 lot 3; the base already applies it.
+          payload: {
+            from: { session: true },
+            to: { entry_id: hiragana },
+            kind: 'evidence_for' as 'mentions',
+          },
+          preview: {
+            type_name: 'Compétence',
+            title: 'Hiragana',
+            fields: [],
+            before: {},
+            note: null,
+          },
+          reason: '',
+          quote: null,
+        },
+      ],
+    });
+    await repo.decideProposals(capture.id, [evidence], {});
+    await repo.setSkillLevel(hiragana, 2, '2026-12-16');
+    expect((await repo.listSkills())[0]).toMatchObject({
+      level: 2,
+      items_done: 1,
+      items_total: 2,
+      evidence_count: 1,
+    });
+    expect((await repo.getEntry(hiragana))?.fields).toMatchObject({
+      level: 2,
+      level_set_at: '2026-12-16',
+    });
+
+    // In the trash, a skill leaves the list; deleted for good, its things to know go with it.
+    await repo.trashEntry(kanji);
+    expect((await repo.listSkills()).map((skill) => skill.id)).toEqual([hiragana]);
+    await repo.trashEntry(hiragana);
+    await repo.deleteEntryForever(hiragana);
+    expect(await repo.listSkillItems(hiragana)).toEqual([]);
+  });
+
+  it('exports the things to know and brings them back with an import', async () => {
+    const japanese = await space('Japonais');
+    const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
+    const intro = await repo.addSkillItem(kanji, 'Présentation');
+    await repo.updateSkillItem(intro.id, { done: true });
+    await repo.addSkillItem(kanji, 'Les deux lectures');
+    const backup = await repo.exportTables();
+    expect(backup.skill_items).toHaveLength(2);
+    const plan = planExport(backup, '2026-12-16T09:00:00.000Z');
+    expect(plan.texts.find((item) => item.path === 'fiches/Japonais/Kanji.md')?.text).toContain(
+      '## Choses à savoir\n\n- [x] Présentation\n- [ ] Les deux lectures\n',
+    );
+
+    await repo.trashEntry(kanji);
+    await repo.deleteEntryForever(kanji);
+    const counts = await repo.importBackup('add', backup);
+    expect(counts).toMatchObject({ entries: 1, skill_items: 2 });
+    expect((await repo.listSkillItems(kanji)).map((item) => [item.label, item.done])).toEqual([
+      ['Présentation', true],
+      ['Les deux lectures', false],
+    ]);
+  });
+
   it('keeps what YouTube and GitHub said about a link, the latest only', async () => {
     expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ'])).toEqual([]);
     await repo.saveLinkPreview({

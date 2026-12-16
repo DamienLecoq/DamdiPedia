@@ -24,6 +24,7 @@ export const EXPORT_TABLES = [
   'entries',
   'entry_spaces',
   'relations',
+  'skill_items',
   'entry_versions',
   'files',
   'file_pages',
@@ -48,6 +49,7 @@ export const EXPORT_TABLE_KEYS: Record<ExportTable, { owner: string; order: read
   entries: { owner: 'owner_id', order: ['id'] },
   entry_spaces: { owner: 'owner_id', order: ['entry_id', 'space_id'] },
   relations: { owner: 'owner_id', order: ['id'] },
+  skill_items: { owner: 'owner_id', order: ['id'] },
   entry_versions: { owner: 'owner_id', order: ['id'] },
   files: { owner: 'owner_id', order: ['id'] },
   file_pages: { owner: 'owner_id', order: ['file_id', 'page'] },
@@ -89,6 +91,7 @@ export const EXPORT_TEXT = {
   file: 'fichier',
   rawText: 'Texte d’origine',
   files: 'Fichiers',
+  skillItems: 'Choses à savoir',
   links: 'Liens',
   pages: (count: number) => (count === 1 ? '1 page' : `${count} pages`),
   meta: {
@@ -637,6 +640,12 @@ export function planExport(tables: ExportTables, exportedAt: string): ExportPlan
     relationsTo.set(to, [...(relationsTo.get(to) ?? []), relation]);
   }
 
+  const itemsOf = new Map<string, ExportRow[]>();
+  for (const item of tables.skill_items) {
+    const skill = text(item.skill_id).toLowerCase();
+    itemsOf.set(skill, [...(itemsOf.get(skill) ?? []), item]);
+  }
+
   const texts: ExportPlan['texts'] = [];
   for (const entry of planned.values()) {
     texts.push({
@@ -648,6 +657,7 @@ export function planExport(tables: ExportTables, exportedAt: string): ExportPlan
           .map((id) => spaceNames.get(id) ?? '')
           .filter((name) => name !== ''),
         files: filesOf.get(entry.id) ?? [],
+        items: itemsOf.get(entry.id) ?? [],
         from: relationsFrom.get(entry.id) ?? [],
         to: relationsTo.get(entry.id) ?? [],
       }),
@@ -671,6 +681,8 @@ interface EntryContext {
   type: ExportRow | undefined;
   spaceNames: string[];
   files: { file: ExportedFile; row: ExportRow }[];
+  /** The things to know of a skill. */
+  items: ExportRow[];
   from: ExportRow[];
   to: ExportRow[];
 }
@@ -720,6 +732,17 @@ function entryMarkdown(entry: PlannedEntry, context: EntryContext): string {
 
   const raw = text(row.raw_text).trim();
   if (raw !== '') parts.push(`## ${EXPORT_TEXT.rawText}`, docToMarkdown(textToDoc(raw)));
+
+  if (context.items.length > 0) {
+    const lines = [...context.items]
+      .sort(
+        (a, b) =>
+          Number(a.position ?? 0) - Number(b.position ?? 0) ||
+          text(a.created_at).localeCompare(text(b.created_at)),
+      )
+      .map((item) => `- [${item.done === true ? 'x' : ' '}] ${escapeText(text(item.label))}`);
+    parts.push(`## ${EXPORT_TEXT.skillItems}`, lines.join('\n'));
+  }
 
   if (context.files.length > 0) {
     const lines = context.files.map(({ file, row: fileRow }) => {

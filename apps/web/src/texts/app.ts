@@ -128,6 +128,9 @@ export const settingsText = {
   aiProfile: 'Ce que l’IA sait de toi',
   aiProfileIntro:
     'Quelques lignes sur toi : tes activités, ton niveau, tes objectifs. L’IA les lit avant chaque tâche pour mieux te comprendre.',
+  aiProfileLevels: 'Tes niveaux, tels que l’IA les lit',
+  aiProfileLevelsHint:
+    'Écrits par l’app à partir des niveaux de tes compétences, à jour à chaque changement.',
   aiProfileLabel: 'Tes notes pour l’IA',
   aiProfilePlaceholder:
     'Par exemple : je joue de la guitare depuis deux ans, surtout du folk. J’apprends le japonais, niveau débutant.',

@@ -289,6 +289,39 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       const { client, store } = account;
       noError(await client.rpc('set_ai_profile_notes', { p_notes: 'Guitare depuis deux ans.' }));
       expect(await store.getProfile()).toBe('Guitare depuis deux ans.');
+      // The levels of the skills come first (step 3 lot 1), a skill in the trash left out.
+      const skillType = ok(
+        await client.from('entry_types').select('id').eq('system_kind', 'skill').single(),
+      ).id;
+      const kana = ok(
+        await client.rpc('create_entry', {
+          p_type_id: skillType,
+          p_space_ids: [ids.japonais],
+          p_title: 'Hiragana',
+        }),
+      );
+      noError(
+        await client.rpc('set_skill_level', { p_skill_id: kana, p_level: 2, p_day: '2026-12-16' }),
+      );
+      const old = ok(
+        await client.rpc('create_entry', {
+          p_type_id: skillType,
+          p_space_ids: [ids.guitare],
+          p_title: 'Barrés',
+        }),
+      );
+      noError(
+        await client.from('entries').update({ deleted_at: new Date().toISOString() }).eq('id', old),
+      );
+      expect(await store.getProfile()).toBe(
+        'Niveaux, par espace :\n- Japonais : Hiragana (en cours)\nGuitare depuis deux ans.',
+      );
+      noError(
+        await client
+          .from('entries')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', kana),
+      );
       noError(
         await client.rpc('save_ai_settings', {
           p_validation: { create_entry: 'auto', link: 'auto' },

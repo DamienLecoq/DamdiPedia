@@ -573,6 +573,61 @@ export type Database = {
           },
         ];
       };
+      skill_items: {
+        Row: {
+          created_at: string;
+          done: boolean;
+          done_at: string | null;
+          evidence_entry_id: string | null;
+          id: string;
+          label: string;
+          owner_id: string;
+          position: number;
+          skill_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          done?: boolean;
+          done_at?: string | null;
+          evidence_entry_id?: string | null;
+          id?: string;
+          label: string;
+          owner_id?: string;
+          position?: number;
+          skill_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          done?: boolean;
+          done_at?: string | null;
+          evidence_entry_id?: string | null;
+          id?: string;
+          label?: string;
+          owner_id?: string;
+          position?: number;
+          skill_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'skill_items_evidence_entry_id_owner_id_fkey';
+            columns: ['evidence_entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_items_skill_id_owner_id_fkey';
+            columns: ['skill_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       spaces: {
         Row: {
           archived_at: string | null;
@@ -826,6 +881,21 @@ export type Database = {
       };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
+      list_skills: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          evidence_count: number;
+          fields: Json;
+          id: string;
+          items_done: number;
+          items_total: number;
+          space_ids: string[];
+          title: string;
+          updated_at: string;
+        }[];
+      };
+      reorder_skill_items: { Args: { p_ids: string[]; p_skill_id: string }; Returns: undefined };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };
       save_file_pages: {
@@ -862,6 +932,10 @@ export type Database = {
       };
       set_ai_profile_notes: { Args: { p_notes: string }; Returns: undefined };
       set_entry_spaces: { Args: { p_entry_id: string; p_space_ids: string[] }; Returns: undefined };
+      set_skill_level: {
+        Args: { p_day: string; p_level: number; p_skill_id: string };
+        Returns: undefined;
+      };
       store_entry_proposals: {
         Args: { p_entry_id: string; p_kind: string; p_origin?: string; p_proposals?: Json };
         Returns: Json;

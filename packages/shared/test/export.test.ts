@@ -390,6 +390,47 @@ describe('planExport', () => {
     );
   });
 
+  it('lists the things to know of a skill, checked or not, in their order', () => {
+    const tables = sampleTables();
+    tables.entry_types.push({
+      id: 'type-skill',
+      name: 'Compétence',
+      system_kind: 'skill',
+      fields: [],
+    });
+    tables.entries.push({
+      id: ids.loose.replace('c1', 'd1'),
+      type_id: 'type-skill',
+      title: 'Kanji',
+      fields: {},
+      created_at: '2026-12-15T10:00:00Z',
+      updated_at: '2026-12-15T10:00:00Z',
+    });
+    tables.entry_spaces.push({ entry_id: ids.loose.replace('c1', 'd1'), space_id: ids.guitar });
+    tables.skill_items = [
+      {
+        id: 'i2',
+        skill_id: ids.loose.replace('c1', 'd1'),
+        label: 'Les deux lectures [on/kun]',
+        position: 2,
+        done: false,
+      },
+      {
+        id: 'i1',
+        skill_id: ids.loose.replace('c1', 'd1'),
+        label: 'Présentation',
+        position: 1,
+        done: true,
+      },
+    ];
+    const kanji = planExport(tables, '2026-12-15T09:30:00.000Z').texts.find(
+      (item) => item.path === 'fiches/Guitare/Kanji.md',
+    )?.text;
+    expect(kanji).toContain(
+      '## Choses à savoir\n\n- [x] Présentation\n- [ ] Les deux lectures \\[on/kun\\]\n',
+    );
+  });
+
   it('links an entry field with [[…]] and quotes keys YAML would misread', () => {
     const totk = textAt('fiches/Jeux vidéo/Tears of the Kingdom.md') ?? '';
     expect(totk).toContain('Série: "[[The Legend of Zelda]]"\n"true": true\n');
@@ -438,7 +479,7 @@ describe('planExport', () => {
       page: 1,
       text: 'x',
     });
-    expect(Object.keys(data.tables)).toHaveLength(17);
+    expect(Object.keys(data.tables)).toHaveLength(18);
   });
 
   it('lists in the readme the files that could not be read', () => {

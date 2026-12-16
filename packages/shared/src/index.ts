@@ -11,4 +11,5 @@ export * from './links';
 export * from './model';
 export * from './librarian';
 export * from './setup';
+export * from './skills';
 export * from './views';

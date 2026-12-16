@@ -13,6 +13,7 @@ import type {
   ImportMode,
   LinkPreview,
   PreviewKind,
+  SkillLevel,
   ProposalEdit,
   Space,
   View,
@@ -195,6 +196,25 @@ export interface Repo {
    */
   cleanUpFiles(): Promise<number>;
 
+  /**
+   * Every skill outside the trash (spec 6.4), the first created first, with its things to know
+   * checked and in all, and its evidence.
+   */
+  listSkills(): Promise<SkillSummary[]>;
+  /** A new skill in a space, not started. Returns its id. */
+  createSkill(input: NewSkill): Promise<string>;
+  /** The things to know of a skill, in their order. */
+  listSkillItems(skillId: string): Promise<SkillItem[]>;
+  /** Adds a thing to know after the others. */
+  addSkillItem(skillId: string, label: string): Promise<SkillItem>;
+  /** Renames a thing to know, or checks it: the day it was checked follows. */
+  updateSkillItem(id: string, patch: SkillItemPatch): Promise<SkillItem>;
+  deleteSkillItem(id: string): Promise<void>;
+  /** Puts the things to know of a skill in this order. */
+  reorderSkillItems(skillId: string, ids: string[]): Promise<void>;
+  /** The level the user chose (spec 8.7), on their day (YYYY-MM-DD). */
+  setSkillLevel(skillId: string, level: SkillLevel, day: string): Promise<void>;
+
   /** What was kept about these links (spec 8.8). */
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
   /** Keeps what YouTube or GitHub said about a link, replacing what was kept. */
@@ -218,6 +238,45 @@ export interface Repo {
     content: Blob,
     contentType: string | null,
   ): Promise<'stored' | 'exists'>;
+}
+
+/** A skill as the screens list it (spec 6.4). */
+export interface SkillSummary {
+  id: string;
+  title: string;
+  /** The level the user chose, and their day (YYYY-MM-DD). */
+  level: SkillLevel;
+  level_set_at: string | null;
+  space_ids: string[];
+  items_done: number;
+  items_total: number;
+  /** Entries linked to it as evidence, outside the trash. */
+  evidence_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NewSkill {
+  spaceId: string;
+  title: string;
+}
+
+/** A thing to know of a skill (spec 5). */
+export interface SkillItem {
+  id: string;
+  skill_id: string;
+  label: string;
+  position: number;
+  done: boolean;
+  done_at: string | null;
+  /** What proves it (step 3 lot 3). */
+  evidence_entry_id: string | null;
+  created_at: string;
+}
+
+export interface SkillItemPatch {
+  label?: string;
+  done?: boolean;
 }
 
 /** Rows brought back by an import, by table. */

@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-15.
+**Dernière mise à jour** : 2026-12-16.
 
 ## Ordre de travail
 
@@ -26,12 +26,41 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 12 | Étape 1, lot 7 : export ZIP et sauvegarde hebdomadaire | Fait (première sauvegarde le 2026-12-15) |
 | 13 | Étape 1, lot 8 : PWA installable | Fait : l'étape 1 est finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | Fait (validé le 2026-12-15) |
-| 15 | Importer une sauvegarde | Déployé, en test |
-| 16 | Étape 3 : compétences | À découper en lots au début de l'étape |
-| 17 | Étape 4 : mémoire et connecteur | À découper |
-| 18 | Étape 5 : entraînement | À découper |
-| 19 | Étape 6 : vues et blocs spéciaux | À découper |
-| 20 | Étape 7 : actions perso et automatisations | À découper |
+| 15 | Importer une sauvegarde | Fait (validé le 2026-12-16) |
+| 16 | Étape 3, lot 1 : compétences, choses à savoir, niveaux | Déployé, en test |
+| 17 | Étape 3, lot 2 : prérequis, arbre et chemin, objectifs | À faire |
+| 18 | Étape 3, lot 3 : l'IA et les compétences (création guidée, preuves, cases cochées) | À faire |
+| 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | À faire |
+| 20 | Étape 3, lot 5 : parcours proposé par l'IA | À faire |
+| 21 | Étape 4 : mémoire et connecteur | À découper |
+| 22 | Étape 5 : entraînement | À découper |
+| 23 | Étape 6 : vues et blocs spéciaux | À découper |
+| 24 | Étape 7 : actions perso et automatisations | À découper |
+
+## Étape 3 : compétences
+
+Découpée le 2026-12-16 (spec 6.4, 6.7, 8.7 et partie 14). L'étape est finie quand l'arbre de japonais A2 se crée et s'affiche, qu'une séance coche une chose à savoir après validation, et qu'« Aujourd'hui » propose une idée tirée de la règle 6.7.
+
+1. **Compétences, choses à savoir, niveaux.** On crée une compétence dans un espace. Elle s'ouvre dans un panneau à côté de la liste des compétences (6.4) :
+   - les choses à savoir : on les ajoute, on les renomme, on les range et on les coche ;
+   - le niveau choisi, sur 5 paliers, avec la suggestion de l'app (règle 8.7) quand elle diffère.
+
+   Le profil IA reprend les niveaux, et l'export comme l'import gardent les choses à savoir.
+2. **Prérequis, arbre et chemin, objectifs.**
+   - Les prérequis entre compétences et l'arbre de l'espace (React Flow).
+   - Une suite linéaire s'affiche en chemin, avec la bulle « Tu en es là ».
+   - Les compétences partagées entre espaces (A5).
+   - Les objectifs liés.
+   - L'écran d'un espace est réorganisé (spec 7) : le chemin ou l'arbre en tête, le reste dans « Plus ».
+3. **L'IA et les compétences.**
+   - La création guidée propose des compétences, avec leurs choses à savoir et leurs prérequis : l'arbre A2 doit se créer ainsi.
+   - Le Bibliothécaire propose des preuves et des cases à cocher (A1), à valider.
+   - Les preuves s'affichent sur une frise dans le panneau.
+   - Les difficultés notées dans une séance sont gardées pour la règle 6.7.
+4. **La prochaine étape (6.7).**
+   - Une seule idée à la fois, dans le panneau et en haut d'« Aujourd'hui ».
+   - « Autre idée », « Pas maintenant », et un réglage pour la désactiver.
+5. **Parcours proposé par l'IA** (rôle Coach, mode `base_general`), à la demande depuis le panneau d'une compétence.
 
 ## Lots ajoutés en cours de route
 

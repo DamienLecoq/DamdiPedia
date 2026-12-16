@@ -23,6 +23,7 @@ import {
   EXPORT_PAGE_SIZE,
   EXPORT_TABLE_KEYS,
   EXPORT_TABLES,
+  readSkillLevel,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -36,6 +37,7 @@ import {
   type EntryLink,
   type EntryPatch,
   type ImportCounts,
+  type SkillItem,
   type Repo,
   type RepoErrorCode,
   type SpacePatch,
@@ -53,6 +55,14 @@ const VIEW_COLUMNS =
   'id, space_id, type_id, name, layout, config, position, created_at, updated_at';
 const FILE_COLUMNS =
   'id, entry_id, name, kind, mime, size_bytes, path, extract_status, page_count, created_at';
+/** The day a level was chosen, as set_skill_level keeps it. */
+function readSetAt(fields: Record<string, unknown>): string | null {
+  const day = fields.level_set_at;
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+}
+
+const SKILL_ITEM_COLUMNS =
+  'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at';
 const FILE_BUCKET = 'files';
 /** Signed links to files last this long. */
 const URL_SECONDS = 3600;
@@ -968,6 +978,95 @@ export function createSupabaseRepo(supabase: Client): Repo {
     },
 
     cleanUpFiles,
+
+    async listSkills() {
+      const rows = data(await supabase.rpc('list_skills'));
+      return rows.map(({ fields, ...row }) => {
+        const values = readFields(fields);
+        return { ...row, level: readSkillLevel(values), level_set_at: readSetAt(values) };
+      });
+    },
+
+    async createSkill({ spaceId, title }) {
+      const skillType: { id: string } = data(
+        await supabase.from('entry_types').select('id').eq('system_kind', 'skill').single(),
+      );
+      return data(
+        await supabase.rpc('create_entry', {
+          p_type_id: skillType.id,
+          p_space_ids: [spaceId],
+          p_title: title.trim(),
+          p_fields: { level: 0 },
+        }),
+      );
+    },
+
+    async listSkillItems(skillId) {
+      return data(
+        await supabase
+          .from('skill_items')
+          .select(SKILL_ITEM_COLUMNS)
+          .eq('skill_id', skillId)
+          .order('position')
+          .order('created_at'),
+        { '22P02': 'not_found' },
+      );
+    },
+
+    async addSkillItem(skillId, label) {
+      const last = data(
+        await supabase
+          .from('skill_items')
+          .select('position')
+          .eq('skill_id', skillId)
+          .order('position', { ascending: false })
+          .limit(1),
+      );
+      const item: SkillItem = data(
+        await supabase
+          .from('skill_items')
+          .insert({
+            skill_id: skillId,
+            label: label.trim(),
+            position: (last[0]?.position ?? 0) + 1,
+          })
+          .select(SKILL_ITEM_COLUMNS)
+          .single(),
+      );
+      return item;
+    },
+
+    async updateSkillItem(id, patch) {
+      const update: TablesUpdate<'skill_items'> = {};
+      if (patch.label !== undefined) update.label = patch.label.trim();
+      if (patch.done !== undefined) update.done = patch.done;
+      return data(
+        await supabase
+          .from('skill_items')
+          .update(update)
+          .eq('id', id)
+          .select(SKILL_ITEM_COLUMNS)
+          .single(),
+      );
+    },
+
+    async deleteSkillItem(id) {
+      found(data(await supabase.from('skill_items').delete().eq('id', id).select('id')));
+    },
+
+    async reorderSkillItems(skillId, ids) {
+      ok(await supabase.rpc('reorder_skill_items', { p_skill_id: skillId, p_ids: ids }));
+    },
+
+    async setSkillLevel(skillId, level, day) {
+      ok(
+        await supabase.rpc('set_skill_level', {
+          p_skill_id: skillId,
+          p_level: level,
+          p_day: day,
+        }),
+      );
+    },
 
     async listLinkPreviews(kind, refs) {
       if (refs.length === 0) return [];

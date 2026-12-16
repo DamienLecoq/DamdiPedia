@@ -1,6 +1,8 @@
 import {
   entryAiResponseSchema,
   parseFieldDefs,
+  profileFromSkills,
+  readSkillLevel,
   type EntryAiResponse,
   type ApiConfig,
   type Database,
@@ -113,7 +115,7 @@ export interface LibrarianStore {
    */
   fileWithAi(input: FileWithAiInput): Promise<FiledCapture>;
   logUsage(record: AiUsageRecord): Promise<void>;
-  /** The AI profile in short (spec 8.7): the user's notes, and later the levels. */
+  /** The AI profile in short (spec 8.7): the levels of the skills, then the user's notes. */
   getProfile(): Promise<string>;
   /** Fields the user refused to add: they are not proposed again. */
   refusedFields(): Promise<Array<{ type_id: string; label: string }>>;
@@ -318,10 +320,22 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
     },
 
     async getProfile() {
-      const result = await supabase.from('ai_profile').select('generated, notes').maybeSingle();
-      if (result.error) throw toStoreError(result.error);
-      if (!result.data) return '';
-      return [result.data.generated, result.data.notes]
+      // The levels are written from the skills as they are now (spec 8.7), then the user's notes.
+      const [profile, spaces, skills] = await Promise.all([
+        supabase.from('ai_profile').select('notes').maybeSingle(),
+        supabase.from('spaces').select('id, name').order('position').order('created_at'),
+        supabase.rpc('list_skills'),
+      ]);
+      if (profile.error) throw toStoreError(profile.error);
+      const levels = profileFromSkills(
+        data(spaces),
+        data(skills).map((skill) => ({
+          title: skill.title,
+          level: readSkillLevel(readFields(skill.fields)),
+          space_ids: skill.space_ids,
+        })),
+      );
+      return [levels, profile.data?.notes ?? '']
         .map((part) => part.trim())
         .filter((part) => part !== '')
         .join('\n');
