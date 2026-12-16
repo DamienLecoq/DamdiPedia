@@ -9,6 +9,7 @@ import { useServices } from '../services';
 import { AiSettingsCards } from '../settings/AiSettingsCards';
 import { InstallCard } from '../pwa/InstallCard';
 import { ExportCard } from '../settings/ExportCard';
+import { NextStepCard } from '../settings/NextStepCard';
 import { settingsText } from '../texts/app';
 
 export function SettingsPage() {
@@ -47,6 +48,7 @@ export function SettingsPage() {
       </Card>
 
       <InstallCard />
+      <NextStepCard />
       <AiSettingsCards />
       <ExportCard />
       <ArchivedSpaces />

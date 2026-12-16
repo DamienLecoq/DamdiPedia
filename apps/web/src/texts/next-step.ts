@@ -1,0 +1,27 @@
+/** The next step (spec 6.7): one idea at a time, never a task to do. */
+export const nextStepText = {
+  todayTitle: 'Une idée pour la suite',
+  panelTitle: 'Prochaine étape',
+  nothing: 'Tout est coché, rien ne presse ici.',
+
+  // The next thing to know.
+  itemReason: 'La prochaine chose à savoir de',
+  itemSeen: 'C’est vu',
+  // A difficulty of a recent session.
+  difficultyReason: 'Noté dans ta séance du',
+  difficultyDone: 'C’est réglé',
+  // A level suggestion.
+  levelTitle: (skill: string) => `Le niveau de « ${skill} »`,
+  levelReason: (chosen: string, done: number, total: number, suggested: string) =>
+    `Tu l’as mis à « ${chosen} » ; avec ${done} sur ${total} ${total === 1 ? 'cochée' : 'cochées'}, la règle propose « ${suggested} ».`,
+  levelTake: (level: string) => `Passer à « ${level} »`,
+
+  other: 'Autre idée',
+  notNow: 'Pas maintenant',
+
+  // Réglages.
+  settingsTitle: 'Prochaine étape',
+  settingsIntro:
+    'Une idée à la fois pour la suite, en haut d’« Aujourd’hui » et dans le panneau d’une compétence : la prochaine chose à savoir, une difficulté notée dans une séance, un niveau à revoir. Jamais d’échéance ni de rappel.',
+  settingsShow: 'Proposer une idée pour la suite',
+};

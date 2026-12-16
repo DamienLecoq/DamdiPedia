@@ -5,6 +5,7 @@ import { TODAY_CAPTURE_ID } from '@/capture/CaptureShortcut';
 import { Card, CardTitle, PageTitle } from '@/components/common';
 import { usePendingCaptures } from '@/data/queries';
 import { formatToday } from '@/lib/dates';
+import { TodayIdea } from '@/skills/NextStep';
 import { todayText } from '@/texts/app';
 import { captureText } from '@/texts/capture';
 
@@ -16,6 +17,7 @@ export function TodayPage() {
         <p className="text-sm font-extrabold text-muted-foreground">{formatToday()}</p>
         <PageTitle className="mt-1">{todayText.greeting}</PageTitle>
       </div>
+      <TodayIdea />
       <Card labelledBy="capture-title">
         <CaptureFlow
           idPrefix={TODAY_CAPTURE_ID}

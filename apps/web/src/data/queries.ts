@@ -27,6 +27,7 @@ import {
   type NewSkill,
   type NewSpaceWithTypes,
   type NewView,
+  type NextStepSettings,
   type Repo,
   type SearchOptions,
   type SkillItem,
@@ -78,6 +79,9 @@ export const queryKeys = {
   skillEvidence: (skillId: string) => ['skill-evidence', skillId] as const,
   allSkillEvidence: ['skill-evidence'] as const,
   allSkillItems: ['skill-items'] as const,
+  /** Under allSkillItems: refreshed with every list of things to know. */
+  openSkillItems: ['skill-items', 'open'] as const,
+  nextStep: ['next-step'] as const,
   goals: ['goals'] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
@@ -915,14 +919,52 @@ export function useSkillItems(skillId: string) {
   });
 }
 
-/** After a change to the things to know: the list, and the progress the skills show. */
+/**
+ * After a change to the things to know: the list, those not checked (the next step picks among
+ * them), and the progress the skills show.
+ */
 function useItemsChanged(skillId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.skillItems(skillId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.openSkillItems }),
       queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
     ]);
+}
+
+/** The things to know not checked yet, of every skill (spec 6.7). */
+export function useOpenSkillItems(enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.openSkillItems,
+    queryFn: () => repo.listOpenSkillItems(),
+    enabled,
+  });
+}
+
+export function useNextStepSettings() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.nextStep, queryFn: () => repo.getNextStepSettings() });
+}
+
+/** Shown at once on the screen; put back if it fails. */
+export function useSaveNextStepSettings() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: NextStepSettings) => repo.saveNextStepSettings(settings),
+    onMutate: async (settings) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.nextStep });
+      const before = queryClient.getQueryData<NextStepSettings>(queryKeys.nextStep);
+      queryClient.setQueryData(queryKeys.nextStep, settings);
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      if (saved?.before) queryClient.setQueryData(queryKeys.nextStep, saved.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.nextStep }),
+  });
 }
 
 export function useAddSkillItem(skillId: string) {

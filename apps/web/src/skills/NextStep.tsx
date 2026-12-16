@@ -1,0 +1,317 @@
+import { LEVEL_NAMES } from '@damdipedia/shared';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { Card, CardTitle, Problem } from '@/components/common';
+import { Button } from '@/components/ui/button';
+import {
+  useNextStepSettings,
+  useOpenSkillItems,
+  useSaveNextStepSettings,
+  useSessions,
+  useSetSkillLevel,
+  useSkillEvidence,
+  useSkillLinks,
+  useSkills,
+  useSpaces,
+  useUpdateSkillItem,
+} from '@/data/queries';
+import { formatCalendarDay, localDay } from '@/lib/dates';
+import { common } from '@/texts/common';
+import { describeError } from '@/texts/errors';
+import { nextStepText } from '@/texts/next-step';
+import {
+  setAside,
+  skillIdeas,
+  snooze,
+  todayIdeas,
+  type Idea,
+  type NextStepData,
+} from './next-step';
+
+/** What the rule reads; null while any of it loads, or when it cannot be read. */
+function useNextStepData(): NextStepData | null {
+  const settings = useNextStepSettings();
+  const off = settings.data?.off ?? true;
+  const skills = useSkills();
+  const links = useSkillLinks();
+  const openItems = useOpenSkillItems(!off);
+  const sessions = useSessions();
+  if (!settings.data || !skills.data || !links.data || !sessions.data) return null;
+  if (settings.data.off) {
+    return {
+      skills: [],
+      links: [],
+      openItems: [],
+      sessions: [],
+      settings: settings.data,
+      today: localDay(),
+    };
+  }
+  if (!openItems.data) return null;
+  return {
+    skills: skills.data,
+    links: links.data,
+    openItems: openItems.data,
+    sessions: sessions.data,
+    settings: settings.data,
+    today: localDay(),
+  };
+}
+
+/**
+ * « Une idée pour la suite », at the top of « Aujourd'hui » (spec 6.7). It shows nothing while it
+ * loads, when it is turned off, or when no rule applies: the app does not make up a task.
+ */
+export function TodayIdea() {
+  const spaces = useSpaces();
+  const data = useNextStepData();
+  if (!data || !spaces.data) return null;
+  const shown = spaces.data.filter((space) => space.archived_at === null).map((space) => space.id);
+  const ideas = todayIdeas(shown, data);
+  if (ideas.length === 0) return null;
+  return (
+    <Card labelledBy="next-step-title">
+      <CardTitle id="next-step-title">{nextStepText.todayTitle}</CardTitle>
+      <IdeaCarousel ideas={ideas} data={data} skillId={null} />
+    </Card>
+  );
+}
+
+/** « Prochaine étape », in the panel of a skill (spec 6.4): nothing when it is turned off. */
+export function SkillNextStep({ skillId, spaceId }: { skillId: string; spaceId: string }) {
+  const data = useNextStepData();
+  const evidence = useSkillEvidence(skillId);
+  if (!data || data.settings.off || !evidence.data) return null;
+  const sessions = new Set(
+    evidence.data.filter((row) => row.system_kind === 'session').map((row) => row.entry_id),
+  );
+  const ideas = skillIdeas(skillId, spaceId, sessions, data);
+  return (
+    <section
+      aria-labelledby="skill-next-step"
+      className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-5"
+    >
+      <h3 id="skill-next-step" className="text-[17px] font-extrabold">
+        {nextStepText.panelTitle}
+      </h3>
+      {ideas.length === 0 ? (
+        <p className="text-muted-foreground">{nextStepText.nothing}</p>
+      ) : (
+        <IdeaCarousel ideas={ideas} data={data} skillId={skillId} />
+      )}
+    </section>
+  );
+}
+
+/**
+ * One idea at a time, with its reason and the one button that acts on it. « Autre idée » shows the
+ * next (MAX_IDEAS at most, then back to the first); « Pas maintenant » puts it aside until tomorrow.
+ * `skillId`: the skill whose panel shows it, null on « Aujourd'hui ».
+ */
+function IdeaCarousel({
+  ideas,
+  data,
+  skillId,
+}: {
+  ideas: Idea[];
+  data: NextStepData;
+  skillId: string | null;
+}) {
+  const [index, setIndex] = useState(0);
+  const save = useSaveNextStepSettings();
+  const idea = ideas[index % ideas.length];
+  if (!idea) return null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div aria-live="polite" className="flex flex-col gap-1">
+        <p className="text-[19px] font-extrabold break-words">{ideaTitle(idea)}</p>
+        <p className="text-muted-foreground">
+          <IdeaReason idea={idea} skillId={skillId} />
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <IdeaAction key={idea.key} idea={idea} data={data} primary={skillId !== null} />
+        {ideas.length > 1 && (
+          <Button variant="outline" size="sm" onClick={() => setIndex((index + 1) % ideas.length)}>
+            {nextStepText.other}
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => save.mutate(snooze(data.settings, idea.key, data.today))}
+        >
+          {nextStepText.notNow}
+        </Button>
+      </div>
+      {save.isError && <Problem>{describeError(save.error)}</Problem>}
+    </div>
+  );
+}
+
+function ideaTitle(idea: Idea): string {
+  switch (idea.kind) {
+    case 'item':
+      return idea.item.label;
+    case 'difficulty':
+      return idea.text;
+    case 'level':
+      return nextStepText.levelTitle(idea.skill.title.trim() || common.untitled);
+  }
+}
+
+/** A skill named in a reason: a link to its panel, unless that panel shows the idea. */
+function SkillName({
+  id,
+  title,
+  spaceIds,
+  skillId,
+}: {
+  id: string;
+  title: string;
+  spaceIds: string[];
+  skillId: string | null;
+}): ReactNode {
+  const name = `« ${title.trim() || common.untitled} »`;
+  const spaceId = spaceIds[0];
+  if (id === skillId || spaceId === undefined) return name;
+  return (
+    <Link
+      to={`/espaces/${spaceId}?competence=${id}`}
+      className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
+    >
+      {name}
+    </Link>
+  );
+}
+
+function IdeaReason({ idea, skillId }: { idea: Idea; skillId: string | null }) {
+  switch (idea.kind) {
+    case 'item':
+      return (
+        <>
+          {nextStepText.itemReason}{' '}
+          <SkillName
+            id={idea.skill.id}
+            title={idea.skill.title}
+            spaceIds={idea.skill.space_ids}
+            skillId={skillId}
+          />
+          .
+        </>
+      );
+    case 'difficulty':
+      return (
+        <>
+          {nextStepText.difficultyReason}{' '}
+          <Link
+            to={`/fiches/${idea.session.id}`}
+            className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
+          >
+            {formatCalendarDay(idea.day)}
+          </Link>
+          .
+        </>
+      );
+    case 'level':
+      return nextStepText.levelReason(
+        LEVEL_NAMES[idea.skill.level],
+        idea.tally.done,
+        idea.tally.total,
+        LEVEL_NAMES[idea.suggested],
+      );
+  }
+}
+
+/** The one button of an idea: check the thing to know, set the difficulty aside, take the level. */
+function IdeaAction({ idea, data, primary }: { idea: Idea; data: NextStepData; primary: boolean }) {
+  const variant = primary ? 'primary' : 'outline';
+  switch (idea.kind) {
+    case 'item':
+      return <CheckItem idea={idea} variant={variant} />;
+    case 'difficulty':
+      return <SetDifficultyAside idea={idea} data={data} variant={variant} />;
+    case 'level':
+      return <TakeLevel idea={idea} data={data} variant={variant} />;
+  }
+}
+
+type Variant = 'primary' | 'outline';
+
+function ActionError({ error }: { error: unknown }) {
+  return (
+    <div className="basis-full">
+      <Problem>{describeError(error)}</Problem>
+    </div>
+  );
+}
+
+function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; variant: Variant }) {
+  const update = useUpdateSkillItem(idea.skill.id);
+  return (
+    <>
+      <Button
+        variant={variant}
+        size="sm"
+        disabled={update.isPending}
+        onClick={() => update.mutate({ id: idea.item.id, patch: { done: true } })}
+      >
+        {nextStepText.itemSeen}
+      </Button>
+      {update.isError && <ActionError error={update.error} />}
+    </>
+  );
+}
+
+function SetDifficultyAside({
+  idea,
+  data,
+  variant,
+}: {
+  idea: Extract<Idea, { kind: 'difficulty' }>;
+  data: NextStepData;
+  variant: Variant;
+}) {
+  const save = useSaveNextStepSettings();
+  return (
+    <>
+      <Button
+        variant={variant}
+        size="sm"
+        disabled={save.isPending}
+        onClick={() => save.mutate(setAside(data.settings, idea.key, data.today))}
+      >
+        {nextStepText.difficultyDone}
+      </Button>
+      {save.isError && <ActionError error={save.error} />}
+    </>
+  );
+}
+
+function TakeLevel({
+  idea,
+  data,
+  variant,
+}: {
+  idea: Extract<Idea, { kind: 'level' }>;
+  data: NextStepData;
+  variant: Variant;
+}) {
+  const setLevel = useSetSkillLevel();
+  return (
+    <>
+      <Button
+        variant={variant}
+        size="sm"
+        disabled={setLevel.isPending}
+        onClick={() =>
+          setLevel.mutate({ skillId: idea.skill.id, level: idea.suggested, day: data.today })
+        }
+      >
+        {nextStepText.levelTake(LEVEL_NAMES[idea.suggested])}
+      </Button>
+      {setLevel.isError && <ActionError error={setLevel.error} />}
+    </>
+  );
+}

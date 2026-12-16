@@ -920,6 +920,7 @@ export type Database = {
         Args: { p_file_id: string; p_last: boolean; p_pages: string[]; p_start: number };
         Returns: undefined;
       };
+      save_ui_settings: { Args: { p_ui: Json }; Returns: undefined };
       search_all: {
         Args: { p_limit?: number; p_query: string; p_space_id?: string; p_type_id?: string };
         Returns: {

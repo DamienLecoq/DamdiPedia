@@ -1802,6 +1802,49 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect((await repo.listSkills())[0]?.last_worked_at).toBe(checked.done_at);
   });
 
+  it('lists the things to know not checked, of every skill, for the next step', async () => {
+    const japanese = await space('Japonais');
+    const hiragana = await repo.createSkill({ spaceId: japanese.id, title: 'Hiragana' });
+    const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
+    const a = await repo.addSkillItem(hiragana, 'あ');
+    const i = await repo.addSkillItem(hiragana, 'い');
+    const reading = await repo.addSkillItem(kanji, 'Les deux lectures');
+    await repo.updateSkillItem(a.id, { done: true });
+    const open = await repo.listOpenSkillItems();
+    expect(open.map((item) => item.id).sort()).toEqual([i.id, reading.id].sort());
+    expect(open.find((item) => item.id === i.id)).toMatchObject({
+      skill_id: hiragana,
+      label: 'い',
+      done: false,
+    });
+  });
+
+  it('keeps what the user said about the next step: turned off, ideas put aside', async () => {
+    expect(await repo.getNextStepSettings()).toEqual({ off: false, snoozed: {}, done: {} });
+    const settings = {
+      off: true,
+      snoozed: { 'item:1': '2026-12-16' },
+      done: { 'difficulty:2:Em7 → G': '2026-12-15' },
+    };
+    await repo.saveNextStepSettings(settings);
+    expect(await repo.getNextStepSettings()).toEqual(settings);
+    // The AI settings stay as they were.
+    expect((await repo.getAiSettings()).ai).toEqual({ enrich_off: [] });
+  });
+
+  it('reads the difficulties of a session, one line each', async () => {
+    const guitar = await space('Guitare');
+    const type = (await repo.listTypes()).find((one) => one.system_kind === 'session');
+    const id = await repo.createEntry({ typeId: type?.id ?? '', spaceIds: [guitar.id] });
+    await repo.updateEntry(id, {
+      fields: { date: '2026-12-16', difficulties: 'Em7 → G\n\n  le barré ' },
+    });
+    expect((await repo.listSessions()).find((one) => one.id === id)?.difficulties).toEqual([
+      'Em7 → G',
+      'le barré',
+    ]);
+  });
+
   it('exports the things to know and brings them back with an import', async () => {
     const japanese = await space('Japonais');
     const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });

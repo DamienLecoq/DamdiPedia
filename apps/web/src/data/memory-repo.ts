@@ -43,6 +43,7 @@ import {
   type EntryFile,
   type EntryLink,
   type ImportCounts,
+  type NextStepSettings,
   type Repo,
   type SkillItem,
   type SpaceEntry,
@@ -182,6 +183,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     validation: validationPolicySchema.parse({}),
     ai: aiPreferencesSchema.parse({}),
   };
+  let nextStep: NextStepSettings = { off: false, snoozed: {}, done: {} };
   const usage: { feature: string; ok: boolean; input: number; output: number }[] = [];
 
   /** One tick, like a request: screens see the same order of events as with the database. */
@@ -1395,6 +1397,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       settings = clone({ ...settings, ...patch });
     },
 
+    async getNextStepSettings() {
+      await settle();
+      return clone(nextStep);
+    },
+
+    async saveNextStepSettings(value) {
+      await settle();
+      nextStep = clone(value);
+    },
+
     async getAiUsageToday(): Promise<AiUsageToday> {
       await settle();
       const features = new Map<string, AiUsageToday['features'][number]>();
@@ -1914,6 +1926,19 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         .map((item) => clone(item));
     },
 
+    async listOpenSkillItems() {
+      await settle();
+      return [...skillItems.values()]
+        .filter((item) => !item.done)
+        .sort(
+          (a, b) =>
+            a.skill_id.localeCompare(b.skill_id) ||
+            a.position - b.position ||
+            a.created_at.localeCompare(b.created_at),
+        )
+        .map((item) => clone(item));
+    },
+
     async addSkillItem(skillId, label) {
       await settle();
       const skill = found(entries.get(skillId));
@@ -2025,7 +2050,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.ai_proposals = rows(proposals.values());
       tables.link_previews = rows(previews.values());
       tables.ai_profile = profileNotes ? [{ notes: profileNotes }] : [];
-      tables.user_settings = [{ ...clone(settings) }];
+      tables.user_settings = [{ ...clone(settings), ui: { next_step: clone(nextStep) } }];
       return tables;
     },
 

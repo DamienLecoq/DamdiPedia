@@ -16,6 +16,7 @@ import { SkillItems } from './SkillItems';
 import { SkillProgress } from './SkillProgress';
 import { SkillLevelPicker } from './SkillLevelPicker';
 import { SkillLinks } from './SkillLinks';
+import { SkillNextStep } from './NextStep';
 import { useSkillTally } from './useSkillTally';
 
 type Section = 'items' | 'level' | 'evidence' | 'links';
@@ -120,6 +121,8 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
         </p>
         <SkillProgress done={tally.done} total={tally.total} />
       </div>
+
+      <SkillNextStep skillId={skill.id} spaceId={spaceId} />
 
       <div className="flex flex-col gap-3">
         <Fold id="items" title={skillsText.items} open={open} onOpen={setOpen}>

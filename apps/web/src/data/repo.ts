@@ -122,6 +122,9 @@ export interface Repo {
   saveAiSettings(patch: Partial<AiSettings>): Promise<void>;
   /** Calls to the AI since the free quotas started again, per feature. */
   getAiUsageToday(): Promise<AiUsageToday>;
+  /** What the user said about the next step (spec 6.7): turned off, ideas set aside. */
+  getNextStepSettings(): Promise<NextStepSettings>;
+  saveNextStepSettings(settings: NextStepSettings): Promise<void>;
   /** The given proposals, in their order (an entry's, after Étoffer or a rewrite). */
   listProposalsById(ids: string[]): Promise<AiProposal[]>;
   /** What the AI proposed for an entry and still waits, in its order. */
@@ -205,6 +208,11 @@ export interface Repo {
   createSkill(input: NewSkill): Promise<string>;
   /** The things to know of a skill, in their order. */
   listSkillItems(skillId: string): Promise<SkillItem[]>;
+  /**
+   * The things to know not checked yet, of every skill (trashed ones too: the list of skills
+   * leaves them out), by skill and in their order. The next step picks among them (spec 6.7).
+   */
+  listOpenSkillItems(): Promise<SkillItem[]>;
   /** Adds a thing to know after the others. */
   addSkillItem(skillId: string, label: string): Promise<SkillItem>;
   /** Renames a thing to know, or checks it: the day it was checked follows. */
@@ -450,6 +458,8 @@ export interface SessionSummary {
   date: string | null;
   duration_min: number | null;
   content_text: string;
+  /** What blocked, one line each (field « Difficultés », step 3 lot 3). */
+  difficulties: string[];
   space_ids: string[];
   created_at: string;
 }
@@ -643,13 +653,20 @@ export function sessionSummary(row: {
   space_ids: string[];
   created_at: string;
 }): SessionSummary {
-  const { date, duration_min } = row.fields;
+  const { date, duration_min, difficulties } = row.fields;
   return {
     id: row.id,
     date: typeof date === 'string' && DAY_PATTERN.test(date) ? date : null,
     duration_min:
       typeof duration_min === 'number' && Number.isFinite(duration_min) ? duration_min : null,
     content_text: row.content_text,
+    difficulties:
+      typeof difficulties === 'string'
+        ? difficulties
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line !== '')
+        : [],
     space_ids: row.space_ids,
     created_at: row.created_at,
   };
@@ -658,4 +675,44 @@ export function sessionSummary(row: {
 /** The most recent day first; within a day, the session told last first. */
 export function bySessionDate(a: SessionSummary, b: SessionSummary): number {
   return (b.date ?? '').localeCompare(a.date ?? '') || b.created_at.localeCompare(a.created_at);
+}
+
+/**
+ * What the user said about the next step (spec 6.7), as kept in user_settings.ui.next_step:
+ * - off: the ideas are not shown, on « Aujourd'hui » nor in the panels;
+ * - snoozed: ideas put aside with « Pas maintenant », by key, on their day (YYYY-MM-DD): hidden
+ *   that day only;
+ * - done: difficulties set aside with « C'est réglé », by key, on their day.
+ */
+export interface NextStepSettings {
+  off: boolean;
+  snoozed: Record<string, string>;
+  done: Record<string, string>;
+}
+
+function daysByKey(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' && DAY_PATTERN.test(entry[1]),
+    ),
+  );
+}
+
+/** Reads user_settings.ui.next_step: what is missing or damaged reads as the default. */
+export function readNextStepSettings(ui: unknown): NextStepSettings {
+  const stored =
+    typeof ui === 'object' && ui !== null && !Array.isArray(ui)
+      ? (ui as Record<string, unknown>).next_step
+      : undefined;
+  const value =
+    typeof stored === 'object' && stored !== null && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>)
+      : {};
+  return {
+    off: value.off === true,
+    snoozed: daysByKey(value.snoozed),
+    done: daysByKey(value.done),
+  };
 }

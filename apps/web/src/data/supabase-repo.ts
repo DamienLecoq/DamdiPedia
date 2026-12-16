@@ -31,6 +31,7 @@ import {
   readActor,
   readSnapshot,
   readGoal,
+  readNextStepSettings,
   RepoError,
   sessionSummary,
   type EntryDetail,
@@ -634,6 +635,16 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
+    async getNextStepSettings() {
+      const [row] = data(await supabase.from('user_settings').select('ui').limit(1));
+      if (!row) throw new RepoError('not_found', 'user settings');
+      return readNextStepSettings(row.ui);
+    },
+
+    async saveNextStepSettings(settings) {
+      ok(await supabase.rpc('save_ui_settings', { p_ui: toJson({ next_step: settings }) }));
+    },
+
     async getAiUsageToday() {
       return aiUsageTodaySchema.parse(data(await supabase.rpc('ai_usage_today')));
     },
@@ -1024,6 +1035,18 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .order('position')
           .order('created_at'),
         { '22P02': 'not_found' },
+      );
+    },
+
+    async listOpenSkillItems() {
+      return data(
+        await supabase
+          .from('skill_items')
+          .select(SKILL_ITEM_COLUMNS)
+          .eq('done', false)
+          .order('skill_id')
+          .order('position')
+          .order('created_at'),
       );
     },
 
