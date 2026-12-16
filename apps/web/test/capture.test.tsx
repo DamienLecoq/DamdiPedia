@@ -207,8 +207,7 @@ describe('journal', () => {
     const { user } = renderApp(`/espaces/${spaces[0]?.id ?? ''}`, repo);
 
     expect(await screen.findByText(/Aucune fiche/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Plus' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Séances' }));
+    await user.click(screen.getByRole('link', { name: 'Séances' }));
     expect(await screen.findByRole('link', { name: /Gammes/ })).toBeTruthy();
   });
 });

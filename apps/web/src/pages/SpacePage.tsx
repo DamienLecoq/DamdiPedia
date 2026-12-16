@@ -1,11 +1,12 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, FileText, Plus, Settings } from 'lucide-react';
+import { BookOpen, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
 import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useGoals, useSkillLinks, useSkills, useSpaces } from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
@@ -30,8 +31,8 @@ export function SpacePage() {
   return <SpaceView key={space.id} space={space} spaces={spaces.data} />;
 }
 
-/** The header of a space: its name, its colour, and « Plus ». */
-export function SpaceHeader({ space, withEntries }: { space: Space; withEntries: boolean }) {
+/** The header of a space: its name, its colour, its sessions at hand, and « Plus ». */
+function SpaceHeader({ space }: { space: Space }) {
   return (
     <header className="flex items-start gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -46,21 +47,14 @@ export function SpaceHeader({ space, withEntries }: { space: Space; withEntries:
         </div>
         {space.description && <p className="text-muted-foreground">{space.description}</p>}
       </div>
+      <Link
+        to={`/journal?espace=${space.id}`}
+        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
+      >
+        <BookOpen aria-hidden="true" className="size-5" />
+        {spacesText.sessions}
+      </Link>
       <MoreMenu>
-        <DropdownMenuItem asChild>
-          <Link to={`/journal?espace=${space.id}`}>
-            <BookOpen aria-hidden="true" />
-            {spacesText.sessions}
-          </Link>
-        </DropdownMenuItem>
-        {withEntries && (
-          <DropdownMenuItem asChild>
-            <Link to={`/espaces/${space.id}/fiches`}>
-              <FileText aria-hidden="true" />
-              {spacesText.entries}
-            </Link>
-          </DropdownMenuItem>
-        )}
         <DropdownMenuItem asChild>
           <Link to={`/espaces/${space.id}/reglages`}>
             <Settings aria-hidden="true" />
@@ -74,8 +68,8 @@ export function SpaceHeader({ space, withEntries }: { space: Space; withEntries:
 
 /**
  * A space (spec 7). One that follows skills or goals shows them first, its path (or its tree) and
- * its goals, and its entries are in « Plus ». Any other space shows its entries, as before, with a
- * way to start following skills.
+ * its goals, then its entries. Any other space shows its entries first, with a way to start
+ * following skills.
  */
 function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [picking, setPicking] = useState(false);
@@ -121,6 +115,18 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
           openId={openSkill}
         />
         <GoalList goals={spaceGoals} onNew={() => create('goal')} />
+        <section aria-labelledby="space-entries" className="flex flex-col gap-4">
+          <div className="flex items-center gap-4">
+            <h2 id="space-entries" className="flex-1 text-[22px] font-extrabold">
+              {spacesText.entries}
+            </h2>
+            <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
+              <Plus aria-hidden="true" className="size-5" />
+              {spacesText.newEntry}
+            </Button>
+          </div>
+          <SpaceViews spaceId={space.id} />
+        </section>
       </>
     );
   } else {
@@ -156,7 +162,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
 
   return (
     <>
-      <SpaceHeader space={space} withEntries={tracking} />
+      <SpaceHeader space={space} />
       {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
       <NewSkillDialog

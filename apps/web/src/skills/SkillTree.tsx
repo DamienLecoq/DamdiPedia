@@ -100,6 +100,9 @@ export default function SkillTree({
       draggable: false,
       selectable: false,
       focusable: false,
+      // React Flow lets no click through to a node that cannot be selected nor moved: its link
+      // must be clickable all the same.
+      style: { pointerEvents: 'all' },
       data: {
         skill,
         href: `/espaces/${home}?competence=${skill.id}`,

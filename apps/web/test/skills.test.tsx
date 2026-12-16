@@ -1,5 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { newRepo, renderApp } from './render';
 
@@ -233,7 +232,12 @@ describe('the path, the tree and the goals of a space', () => {
         ['Game design, Pas commencé', `/espaces/${space.id}?competence=${design}`],
         ['Blueprints, Pas commencé, dans UE5', `/espaces/${ue5.id}?competence=${blueprints}`],
       ]),
-    );
+    ); // React Flow lets no click through to a node that cannot be selected nor moved, unless told.
+    const nodes = tree.querySelectorAll<HTMLElement>('.react-flow__node');
+    expect(nodes).toHaveLength(2);
+    for (const node of nodes) {
+      expect(node.style.pointerEvents).toBe('all');
+    }
   });
 
   it('creates a goal, listed in its space with its status and date', async () => {
@@ -263,21 +267,32 @@ describe('the path, the tree and the goals of a space', () => {
     expect(within(goals).getByText('Ouvert')).toBeTruthy();
   });
 
-  it('moves the entries to « Plus » once the space follows skills', async () => {
+  it('keeps the entries and the sessions in view once the space follows skills', async () => {
     const { repo, space } = await japanese();
-    const { user } = renderApp(`/espaces/${space.id}`, repo);
-    expect(await screen.findByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
-
     await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
-    cleanup();
-    renderApp(`/espaces/${space.id}`, repo);
+    const { user } = renderApp(`/espaces/${space.id}`, repo);
+
     expect(await screen.findByRole('list', { name: 'Chemin des compétences' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Nouvelle fiche' })).toBeNull();
-    const second = userEvent.setup();
-    await second.click(screen.getByRole('button', { name: 'Plus' }));
-    await second.click(await screen.findByRole('menuitem', { name: 'Fiches' }));
-    expect(await screen.findByRole('heading', { name: 'Fiches · Japonais' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
-    void user;
+    expect(screen.getByRole('button', { name: 'Nouvelle compétence' })).toBeTruthy();
+    const entries = screen.getByRole('region', { name: 'Fiches' });
+    expect(within(entries).getByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Séances' })).toHaveProperty(
+      'href',
+      expect.stringContaining(`/journal?espace=${space.id}`),
+    );
+    await user.click(within(entries).getByRole('button', { name: 'Nouvelle fiche' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('opens the head of a unit from the path', async () => {
+    const { repo, space } = await japanese();
+    const kana = await repo.createSkill({ spaceId: space.id, title: 'Kana' });
+    const hiragana = await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    await repo.linkEntries(hiragana, kana, 'part_of');
+    const { user, router } = renderApp(`/espaces/${space.id}`, repo);
+
+    await user.click(await screen.findByRole('link', { name: 'Unité 1 · Kana' }));
+    expect(await screen.findByRole('complementary', { name: 'Kana' })).toBeTruthy();
+    expect(router.state.location.search).toBe(`?competence=${kana}`);
   });
 });
