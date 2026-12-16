@@ -1,7 +1,7 @@
 // Turns the results of the model benchmark (BENCH_OUT files of `npm run bench`) into one page:
 // node test/bench/report.mjs results-1.json [results-2.json…] --out report.html
-// Several files merge: for one model, case and repeat, a real answer replaces a call the quota
-// refused, and a later file replaces an earlier one.
+// Several files merge: for one model, case and repeat, a real answer replaces a call that got none
+// (quota, overload, timeout), and a later file replaces an earlier one.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
@@ -31,7 +31,7 @@ const TASK_OF = (id) =>
           ? 'enrich'
           : 'rewrite';
 
-const refused = (status) => status === 'quota_day' || status === 'quota_minute';
+const answered = (status) => status === 'ok';
 const merged = new Map();
 const models = [];
 const cases = [];
@@ -42,7 +42,7 @@ for (const file of files) {
   for (const result of data.results) {
     const key = `${result.model}|${result.case}|${result.repeat}`;
     const before = merged.get(key);
-    if (before && !refused(before.status) && refused(result.status)) continue;
+    if (before && answered(before.status) && !answered(result.status)) continue;
     merged.set(key, result);
   }
 }
