@@ -74,6 +74,8 @@ export const queryKeys = {
   pictures: (entryIds: readonly string[]) => ['entry-pictures', ...entryIds] as const,
   skills: ['skills'] as const,
   skillItems: (skillId: string) => ['skill-items', skillId] as const,
+  skillLinks: ['skill-links'] as const,
+  goals: ['goals'] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
 };
@@ -93,6 +95,8 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allPictures }),
     queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
   ]);
 }
 
@@ -240,6 +244,8 @@ export function useSetEntrySpaces(entryId: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.entry(entryId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
       ]),
   });
 }
@@ -260,6 +266,8 @@ export function useTrashEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trash });
       void queryClient.invalidateQueries({ queryKey: queryKeys.skills });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     },
   });
 }
@@ -532,6 +540,15 @@ export function useAiUsageToday() {
 
 // An entry's links, and the AI on an entry (spec 6.5) --------------------------------------------
 
+/** A link made or removed: the entry pages, and the path and tree of the skills. */
+function linksChanged(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+  ]);
+}
+
 export function useEntryLinks(entryId: string) {
   const { repo } = useServices();
   return useQuery({
@@ -545,7 +562,7 @@ export function useRemoveLink() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (relationId: string) => repo.removeLink(relationId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+    onSuccess: () => linksChanged(queryClient),
   });
 }
 
@@ -576,7 +593,7 @@ export function useLinkEntries() {
   return useMutation({
     mutationFn: ({ fromId, toId, kind }: { fromId: string; toId: string; kind: LinkKind }) =>
       repo.linkEntries(fromId, toId, kind),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+    onSuccess: () => linksChanged(queryClient),
   });
 }
 
@@ -981,6 +998,29 @@ export function useSetSkillLevel() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
         queryClient.invalidateQueries({ queryKey: queryKeys.entry(skillId) }),
+      ]),
+  });
+}
+
+export function useSkillLinks() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.skillLinks, queryFn: () => repo.listSkillLinks() });
+}
+
+export function useGoals() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.goals, queryFn: () => repo.listGoals() });
+}
+
+export function useCreateGoal() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewSkill) => repo.createGoal(input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
       ]),
   });
 }

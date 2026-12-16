@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { newRepo, renderApp } from './render';
 
@@ -19,7 +20,7 @@ describe('skills of a space', () => {
     const { repo, space } = await japanese();
     const { user, router } = renderApp(`/espaces/${space.id}`, repo);
 
-    expect(await screen.findByText('Aucune compétence ici pour l’instant.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Compétences et objectifs' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Nouvelle compétence' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nouvelle compétence' });
     await user.type(within(dialog).getByLabelText('Nom'), 'Hiragana');
@@ -29,7 +30,7 @@ describe('skills of a space', () => {
     const [skill] = await repo.listSkills();
     expect(router.state.location.search).toBe(`?competence=${skill?.id}`);
     expect(skill).toMatchObject({ title: 'Hiragana', level: 0, space_ids: [space.id] });
-    // The list shows it, open, and a skill is not an entry of the views.
+    // The path shows it, open.
     expect(
       screen.getByRole('link', { name: /Hiragana.*Pas commencé/, current: true }),
     ).toBeTruthy();
@@ -149,5 +150,134 @@ describe('skills of a space', () => {
     expect(
       await screen.findByText(/Niveaux, par espace :\s*- Japonais : Hiragana \(découverte\)/),
     ).toBeTruthy();
+  });
+});
+
+describe('the path, the tree and the goals of a space', () => {
+  it('shows the path in the order of the prerequisites, with « Tu en es là »', async () => {
+    const { repo, space } = await japanese();
+    const kana = await repo.createSkill({ spaceId: space.id, title: 'Kana' });
+    const hiragana = await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    const bases = await repo.createSkill({ spaceId: space.id, title: 'Bases' });
+    await repo.linkEntries(hiragana, kana, 'part_of');
+    await repo.linkEntries(bases, kana, 'prerequisite_of');
+    await repo.setSkillLevel(hiragana, 2, '2026-12-16');
+    renderApp(`/espaces/${space.id}`, repo);
+
+    const path = await screen.findByRole('list', { name: 'Chemin des compétences' });
+    expect(
+      within(path)
+        .getAllByRole('listitem')
+        .map((step) => step.textContent),
+    ).toEqual(['Bases', 'Unité 1 · Kana', 'Tu en es làHiragana']);
+    expect(within(path).getByRole('link', { name: 'Hiragana, En cours' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chemin', pressed: true })).toBeTruthy();
+  });
+
+  it('links a skill from its panel, and the path follows', async () => {
+    const { repo, space } = await japanese();
+    const katakana = await repo.createSkill({ spaceId: space.id, title: 'Katakana' });
+    const hiragana = await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    const { user } = renderApp(`/espaces/${space.id}?competence=${katakana}`, repo);
+
+    const box = await screen.findByRole('complementary', { name: 'Katakana' });
+    await user.click(within(box).getByRole('button', { name: 'Liens' }));
+    expect(await within(box).findByText('Aucun lien pour l’instant.')).toBeTruthy();
+    await user.selectOptions(within(box).getByLabelText('Laquelle ?'), 'Hiragana');
+    await user.click(within(box).getByRole('button', { name: 'Relier' }));
+
+    expect(await within(box).findByText('Demande d’abord')).toBeTruthy();
+    expect(within(box).getByRole('link', { name: 'Hiragana' })).toBeTruthy();
+    const path = screen.getByRole('list', { name: 'Chemin des compétences' });
+    await waitFor(() =>
+      expect(
+        within(path)
+          .getAllByRole('link')
+          .map((node) => node.getAttribute('aria-label')),
+      ).toEqual(['Hiragana, Pas commencé', 'Katakana, Pas commencé']),
+    );
+
+    // A loop is refused, in words.
+    await user.selectOptions(within(box).getByLabelText('Cette compétence…'), 'unlocks');
+    expect(within(box).getByText('Rien à relier pour l’instant.')).toBeTruthy();
+    expect((await repo.listSkillLinks()).map((one) => [one.from_id, one.to_id])).toEqual([
+      [hiragana, katakana],
+    ]);
+
+    await user.click(
+      within(box).getByRole('button', { name: 'Retirer le lien avec « Hiragana »' }),
+    );
+    await waitFor(async () => expect(await repo.listSkillLinks()).toEqual([]));
+  });
+
+  it('shows the tree, with a skill of another space linked to one of this space', async () => {
+    const { repo, space } = await japanese();
+    const ue5 = await repo.createSpace({ name: 'UE5', color: 'blue', description: null });
+    const design = await repo.createSkill({ spaceId: space.id, title: 'Game design' });
+    const blueprints = await repo.createSkill({ spaceId: ue5.id, title: 'Blueprints' });
+    await repo.linkEntries(design, blueprints, 'prerequisite_of');
+    renderApp(`/espaces/${space.id}`, repo);
+
+    // A skill shared with another space: the tree is shown first.
+    expect(await screen.findByRole('button', { name: 'Arbre', pressed: true })).toBeTruthy();
+    const tree = await screen.findByRole('group', { name: 'Arbre des compétences' });
+    // jsdom measures nothing: React Flow keeps its nodes hidden there, without accessible names.
+    await waitFor(() =>
+      expect(
+        within(tree)
+          .getAllByRole('link', { hidden: true })
+          // Not the « React Flow » credit.
+          .filter((node) => node.getAttribute('href')?.startsWith('/'))
+          .map((node) => [node.getAttribute('aria-label'), node.getAttribute('href')]),
+      ).toEqual([
+        ['Game design, Pas commencé', `/espaces/${space.id}?competence=${design}`],
+        ['Blueprints, Pas commencé, dans UE5', `/espaces/${ue5.id}?competence=${blueprints}`],
+      ]),
+    );
+  });
+
+  it('creates a goal, listed in its space with its status and date', async () => {
+    const { repo, space } = await japanese();
+    const { user, router } = renderApp(`/espaces/${space.id}`, repo);
+
+    await user.click(await screen.findByRole('button', { name: 'Nouvel objectif' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nouvel objectif' });
+    await user.type(within(dialog).getByLabelText('Nom'), 'Lire un manga');
+    await user.click(within(dialog).getByRole('button', { name: 'Créer' }));
+
+    const [goal] = await waitFor(async () => {
+      const goals = await repo.listGoals();
+      expect(goals).toHaveLength(1);
+      return goals;
+    });
+    expect(goal).toMatchObject({ title: 'Lire un manga', status: 'open', target_date: null });
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/fiches/${goal?.id}`));
+
+    await repo.updateEntry(goal?.id ?? '', {
+      fields: { status: 'open', target_date: '2027-03-01' },
+    });
+    await router.navigate(`/espaces/${space.id}`);
+    const goals = await screen.findByRole('region', { name: 'Objectifs' });
+    expect(await within(goals).findByText('Lire un manga')).toBeTruthy();
+    expect(within(goals).getByText('Pour le 1er mars 2027')).toBeTruthy();
+    expect(within(goals).getByText('Ouvert')).toBeTruthy();
+  });
+
+  it('moves the entries to « Plus » once the space follows skills', async () => {
+    const { repo, space } = await japanese();
+    const { user } = renderApp(`/espaces/${space.id}`, repo);
+    expect(await screen.findByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
+
+    await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    cleanup();
+    renderApp(`/espaces/${space.id}`, repo);
+    expect(await screen.findByRole('list', { name: 'Chemin des compétences' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nouvelle fiche' })).toBeNull();
+    const second = userEvent.setup();
+    await second.click(screen.getByRole('button', { name: 'Plus' }));
+    await second.click(await screen.findByRole('menuitem', { name: 'Fiches' }));
+    expect(await screen.findByRole('heading', { name: 'Fiches · Japonais' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
+    void user;
   });
 });

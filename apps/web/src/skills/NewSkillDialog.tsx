@@ -10,17 +10,22 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useCreateSkill } from '@/data/queries';
+import { useCreateGoal, useCreateSkill } from '@/data/queries';
 import { describeError } from '@/texts/errors';
-import { skillsText } from '@/texts/skills';
+import { goalsText, skillsText } from '@/texts/skills';
 
-/** « Nouvelle compétence »: its name, then it opens in its panel. */
+/**
+ * « Nouvelle compétence » or « Nouvel objectif »: its name, then the skill opens in its panel, the
+ * goal on its page.
+ */
 export function NewSkillDialog({
+  kind = 'skill',
   spaceId,
   open,
   onOpenChange,
   onCreated,
 }: {
+  kind?: 'skill' | 'goal';
   spaceId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,20 +35,33 @@ export function NewSkillDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         {/* Mounted while open: each opening starts afresh. */}
-        <NewSkillForm spaceId={spaceId} onCreated={onCreated} />
+        <NewSkillForm kind={kind} spaceId={spaceId} onCreated={onCreated} />
       </DialogContent>
     </Dialog>
   );
 }
 
 function NewSkillForm({
+  kind,
   spaceId,
   onCreated,
 }: {
+  kind: 'skill' | 'goal';
   spaceId: string;
   onCreated: (skillId: string) => void;
 }) {
-  const create = useCreateSkill();
+  const createSkill = useCreateSkill();
+  const createGoal = useCreateGoal();
+  const create = kind === 'skill' ? createSkill : createGoal;
+  const texts =
+    kind === 'skill'
+      ? skillsText
+      : {
+          ...skillsText,
+          newTitle: goalsText.newTitle,
+          newIntro: goalsText.newIntro,
+          namePlaceholder: goalsText.namePlaceholder,
+        };
   const [title, setTitle] = useState('');
 
   async function submit(event: FormEvent) {
@@ -59,16 +77,16 @@ function NewSkillForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>{skillsText.newTitle}</DialogTitle>
-        <DialogDescription>{skillsText.newIntro}</DialogDescription>
+        <DialogTitle>{texts.newTitle}</DialogTitle>
+        <DialogDescription>{texts.newIntro}</DialogDescription>
       </DialogHeader>
-      <FormField label={skillsText.name} htmlFor="new-skill-name">
+      <FormField label={skillsText.name} htmlFor={`new-${kind}-name`}>
         <Input
-          id="new-skill-name"
+          id={`new-${kind}-name`}
           autoFocus
           required
           maxLength={300}
-          placeholder={skillsText.namePlaceholder}
+          placeholder={texts.namePlaceholder}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />

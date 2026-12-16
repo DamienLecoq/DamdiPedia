@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SpaceEntriesPage } from './pages/SpaceEntriesPage';
 import { SpacePage } from './pages/SpacePage';
 import { SpaceSettingsPage } from './pages/SpaceSettingsPage';
 import { TodayPage } from './pages/TodayPage';
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
           { path: 'a-ranger', element: <InboxPage /> },
           { path: 'chercher', element: <SearchPage /> },
           { path: 'espaces/:spaceId', element: <SpacePage /> },
+          { path: 'espaces/:spaceId/fiches', element: <SpaceEntriesPage /> },
           { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },
           { path: 'fiches/:entryId', element: <EntryPage /> },
           { path: 'corbeille', element: <TrashPage /> },

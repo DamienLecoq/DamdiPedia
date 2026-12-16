@@ -214,6 +214,15 @@ export interface Repo {
   reorderSkillItems(skillId: string, ids: string[]): Promise<void>;
   /** The level the user chose (spec 8.7), on their day (YYYY-MM-DD). */
   setSkillLevel(skillId: string, level: SkillLevel, day: string): Promise<void>;
+  /**
+   * The links between skills and goals outside the trash (spec 6.4): prerequisites, parts of a
+   * skill, goals served. They are made with linkEntries and removed with removeLink.
+   */
+  listSkillLinks(): Promise<SkillLink[]>;
+  /** Every goal outside the trash (spec 5), the first created first. */
+  listGoals(): Promise<GoalSummary[]>;
+  /** A new goal in a space, open, without a date. Returns its id. */
+  createGoal(input: NewSkill): Promise<string>;
 
   /** What was kept about these links (spec 8.8). */
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
@@ -252,8 +261,46 @@ export interface SkillSummary {
   items_total: number;
   /** Entries linked to it as evidence, outside the trash. */
   evidence_count: number;
+  /** When it was last worked on: a thing checked, its level chosen, evidence linked. */
+  last_worked_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** A link between two skills, or a skill and a goal. */
+export interface SkillLink {
+  id: string;
+  from_id: string;
+  to_id: string;
+  kind: string;
+}
+
+export const GOAL_STATUSES = ['open', 'reached', 'abandoned'] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
+/** A goal (spec 5): optional, dated if wanted, never an alert. */
+export interface GoalSummary {
+  id: string;
+  title: string;
+  status: GoalStatus;
+  /** YYYY-MM-DD, or null. */
+  target_date: string | null;
+  space_ids: string[];
+  created_at: string;
+}
+
+/** The goal fields as stored (spec 10.2: target_date, status). */
+export function readGoal(
+  fields: Record<string, unknown>,
+): Pick<GoalSummary, 'status' | 'target_date'> {
+  const status = (GOAL_STATUSES as readonly unknown[]).includes(fields.status)
+    ? (fields.status as GoalStatus)
+    : 'open';
+  const date = fields.target_date;
+  return {
+    status,
+    target_date: typeof date === 'string' && DAY_PATTERN.test(date) ? date : null,
+  };
 }
 
 export interface NewSkill {

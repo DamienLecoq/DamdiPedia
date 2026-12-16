@@ -1,5 +1,5 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, Plus, Settings } from 'lucide-react';
+import { BookOpen, FileText, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
@@ -7,12 +7,14 @@ import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { useSpaces } from '@/data/queries';
+import { useGoals, useSkillLinks, useSkills, useSpaces } from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
+import { GoalList } from '@/skills/GoalList';
 import { NewSkillDialog } from '@/skills/NewSkillDialog';
-import { SkillList } from '@/skills/SkillList';
+import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
 import { spacesText } from '@/texts/spaces';
+import { goalsText, skillsText } from '@/texts/skills';
 import { SpaceViews } from '@/views/SpaceViews';
 
 export function SpacePage() {
@@ -25,68 +27,155 @@ export function SpacePage() {
   const space = spaces.data.find((candidate) => candidate.id === spaceId);
   if (!space) return <EmptyCard>{spacesText.notFound}</EmptyCard>;
   // Keyed by space: moving to another space starts from a closed dialog.
-  return <SpaceView key={space.id} space={space} />;
+  return <SpaceView key={space.id} space={space} spaces={spaces.data} />;
 }
 
-function SpaceView({ space }: { space: Space }) {
+/** The header of a space: its name, its colour, and « Plus ». */
+export function SpaceHeader({ space, withEntries }: { space: Space; withEntries: boolean }) {
+  return (
+    <header className="flex items-start gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <SpaceDot color={space.color} size={14} />
+          <PageTitle className="truncate">{space.name}</PageTitle>
+          {space.archived_at && (
+            <span className="shrink-0 rounded-full border-2 border-border-strong px-3 py-0.5 text-[13px] font-extrabold text-muted-foreground">
+              {spacesText.archived}
+            </span>
+          )}
+        </div>
+        {space.description && <p className="text-muted-foreground">{space.description}</p>}
+      </div>
+      <MoreMenu>
+        <DropdownMenuItem asChild>
+          <Link to={`/journal?espace=${space.id}`}>
+            <BookOpen aria-hidden="true" />
+            {spacesText.sessions}
+          </Link>
+        </DropdownMenuItem>
+        {withEntries && (
+          <DropdownMenuItem asChild>
+            <Link to={`/espaces/${space.id}/fiches`}>
+              <FileText aria-hidden="true" />
+              {spacesText.entries}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild>
+          <Link to={`/espaces/${space.id}/reglages`}>
+            <Settings aria-hidden="true" />
+            {spacesText.settings}
+          </Link>
+        </DropdownMenuItem>
+      </MoreMenu>
+    </header>
+  );
+}
+
+/**
+ * A space (spec 7). One that follows skills or goals shows them first, its path (or its tree) and
+ * its goals, and its entries are in « Plus ». Any other space shows its entries, as before, with a
+ * way to start following skills.
+ */
+function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [picking, setPicking] = useState(false);
-  const [newSkill, setNewSkill] = useState(false);
+  // What « Nouvelle compétence » or « Nouvel objectif » creates: kept while the dialog closes.
+  const [kind, setKind] = useState<'skill' | 'goal'>('skill');
+  const [creating, setCreating] = useState(false);
+  const create = (next: 'skill' | 'goal') => {
+    setKind(next);
+    setCreating(true);
+  };
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const skills = useSkills();
+  const goals = useGoals();
+  const links = useSkillLinks();
   // The skill open in its panel (spec 6.4): in the address, so that it can be linked to.
   const openSkill = params.get('competence');
   const spacePath = `/espaces/${space.id}`;
 
+  const loading = skills.isPending || goals.isPending || links.isPending;
+  const failed = skills.isError ? skills : goals.isError ? goals : links.isError ? links : null;
+  const spaceSkills = skills.data?.filter((skill) => skill.space_ids.includes(space.id)) ?? [];
+  const spaceGoals = goals.data?.filter((goal) => goal.space_ids.includes(space.id)) ?? [];
+  const tracking = spaceSkills.length > 0 || spaceGoals.length > 0;
+
+  let body;
+  if (loading) {
+    body = <Loading />;
+  } else if (failed) {
+    body = <LoadError error={failed.error} onRetry={() => void failed.refetch()} />;
+  } else if (tracking) {
+    body = (
+      <>
+        <Button className="self-start" onClick={() => create('skill')}>
+          <Plus aria-hidden="true" className="size-5" />
+          {skillsText.newSkill}
+        </Button>
+        <SkillMap
+          spaceId={space.id}
+          skills={skills.data ?? []}
+          links={links.data ?? []}
+          spaces={spaces}
+          openId={openSkill}
+        />
+        <GoalList goals={spaceGoals} onNew={() => create('goal')} />
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <Button className="self-start" onClick={() => setPicking(true)}>
+          <Plus aria-hidden="true" className="size-5" />
+          {spacesText.newEntry}
+        </Button>
+        <section
+          aria-labelledby="space-tracking"
+          className="flex flex-col gap-3 rounded-2xl border-2 border-dashed border-border p-6"
+        >
+          <h2 id="space-tracking" className="text-[19px] font-extrabold">
+            {spacesText.track}
+          </h2>
+          <p className="text-muted-foreground">{spacesText.trackIntro}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" size="sm" onClick={() => create('skill')}>
+              <Plus aria-hidden="true" className="size-5" />
+              {skillsText.newSkill}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => create('goal')}>
+              <Plus aria-hidden="true" className="size-5" />
+              {goalsText.newGoal}
+            </Button>
+          </div>
+        </section>
+        <SpaceViews spaceId={space.id} />
+      </>
+    );
+  }
+
   return (
     <>
-      <header className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <SpaceDot color={space.color} size={14} />
-            <PageTitle className="truncate">{space.name}</PageTitle>
-            {space.archived_at && (
-              <span className="shrink-0 rounded-full border-2 border-border-strong px-3 py-0.5 text-[13px] font-extrabold text-muted-foreground">
-                {spacesText.archived}
-              </span>
-            )}
-          </div>
-          {space.description && <p className="text-muted-foreground">{space.description}</p>}
-        </div>
-        <MoreMenu>
-          <DropdownMenuItem asChild>
-            <Link to={`/journal?espace=${space.id}`}>
-              <BookOpen aria-hidden="true" />
-              {spacesText.sessions}
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to={`/espaces/${space.id}/reglages`}>
-              <Settings aria-hidden="true" />
-              {spacesText.settings}
-            </Link>
-          </DropdownMenuItem>
-        </MoreMenu>
-      </header>
-
-      <Button className="self-start" onClick={() => setPicking(true)}>
-        <Plus aria-hidden="true" className="size-5" />
-        {spacesText.newEntry}
-      </Button>
-
-      <SkillList spaceId={space.id} openId={openSkill} onNew={() => setNewSkill(true)} />
-
-      <SpaceViews spaceId={space.id} />
+      <SpaceHeader space={space} withEntries={tracking} />
+      {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
       <NewSkillDialog
+        kind={kind}
         spaceId={space.id}
-        open={newSkill}
-        onOpenChange={setNewSkill}
-        onCreated={(skillId) => {
-          setNewSkill(false);
-          void navigate(`${spacePath}?competence=${skillId}`);
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(id) => {
+          setCreating(false);
+          void navigate(kind === 'goal' ? `/fiches/${id}` : `${spacePath}?competence=${id}`);
         }}
       />
-      {openSkill && <SkillPanel skillId={openSkill} onClose={() => void navigate(spacePath)} />}
+      {openSkill && (
+        <SkillPanel
+          skillId={openSkill}
+          spaceId={space.id}
+          onClose={() => void navigate(spacePath)}
+        />
+      )}
     </>
   );
 }

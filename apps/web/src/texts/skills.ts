@@ -45,4 +45,64 @@ export const skillsText = {
   takeSuggestion: (name: string) => `Choisir « ${name} »`,
   noSuggestion: 'Sans choses à savoir, l’app ne suggère rien.',
   levelSetOn: (day: string) => `Choisi le ${day}.`,
+
+  // The path and the tree of a space (spec 6.4).
+  display: 'Affichage des compétences',
+  path: 'Chemin',
+  tree: 'Arbre',
+  pathLabel: 'Chemin des compétences',
+  unit: (index: number, title: string) => `Unité ${index} · ${title}`,
+  youAreHere: 'Tu en es là',
+  node: (title: string, level: string) => `${title}, ${level}`,
+  nodeElsewhere: (title: string, level: string, space: string) =>
+    `${title}, ${level}, dans ${space}`,
+  treeLabel: 'Arbre des compétences',
+  treeLoading: 'Chargement de l’arbre…',
+  treeHint:
+    'Les flèches pleines vont d’un prérequis à ce qu’il débloque ; les pointillés, d’une compétence à ses parties. Une compétence d’un autre espace apparaît en transparence.',
+  treeControls: 'Commandes de l’arbre',
+  zoomIn: 'Zoomer',
+  zoomOut: 'Dézoomer',
+  fitView: 'Tout voir',
+
+  // The links of a skill, in its panel.
+  links: 'Liens',
+  linksIntro: 'Prérequis, parties et objectifs : ils dessinent le chemin et l’arbre.',
+  groups: {
+    requires: 'Demande d’abord',
+    unlocks: 'Débloque',
+    part_of: 'Fait partie de',
+    contains: 'Contient',
+    related_to: 'En rapport avec',
+    goals: 'Objectifs liés',
+  },
+  noLinks: 'Aucun lien pour l’instant.',
+  elsewhere: (space: string) => `dans ${space}`,
+  removeLink: (title: string) => `Retirer le lien avec « ${title} »`,
+  linkKind: 'Cette compétence…',
+  choices: {
+    requires: 'demande d’abord…',
+    unlocks: 'débloque…',
+    part_of: 'fait partie de…',
+    contains: 'contient…',
+    goal: 'sert l’objectif…',
+  },
+  linkTarget: 'Laquelle ?',
+  linkTargetGoal: 'Lequel ?',
+  choose: 'Choisir…',
+  noCandidate: 'Rien à relier pour l’instant.',
+  link: 'Relier',
+  linking: 'Liaison…',
+} as const;
+
+/** Goals of a space (spec 5 and P2): optional, dated if wanted, never an alert. */
+export const goalsText = {
+  title: 'Objectifs',
+  none: 'Aucun objectif ici. Un objectif est facultatif : daté si tu veux, sans aucune alerte.',
+  newGoal: 'Nouvel objectif',
+  newTitle: 'Nouvel objectif',
+  newIntro: 'Ce que tu vises : lire un manga sans aide, jouer « Wonderwall » en entier…',
+  namePlaceholder: 'Lire un manga sans aide',
+  status: { open: 'Ouvert', reached: 'Atteint', abandoned: 'Abandonné' },
+  target: (day: string) => `Pour le ${day}`,
 } as const;

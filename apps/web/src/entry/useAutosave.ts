@@ -47,6 +47,12 @@ export function useAutosave(entryId: string) {
         // mentions of others.
         if ('content' in patch || 'fields' in patch || 'title' in patch) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks });
+        }
+        // A skill or a goal shows its title, its level or its status in its space.
+        if ('fields' in patch || 'title' in patch) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.skills });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
         }
         if ('title' in patch) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });

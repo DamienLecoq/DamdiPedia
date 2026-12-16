@@ -1692,6 +1692,68 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listSkillItems(hiragana)).toEqual([]);
   });
 
+  it('links skills as prerequisites and parts, and to goals, never in a loop', async () => {
+    const japanese = await space('Japonais');
+    const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
+    const hiragana = await repo.createSkill({ spaceId: japanese.id, title: 'Hiragana' });
+    const katakana = await repo.createSkill({ spaceId: japanese.id, title: 'Katakana' });
+    const goal = await repo.createGoal({ spaceId: japanese.id, title: ' Lire un manga ' });
+    expect(await repo.listGoals()).toMatchObject([
+      {
+        id: goal,
+        title: 'Lire un manga',
+        status: 'open',
+        target_date: null,
+        space_ids: [japanese.id],
+      },
+    ]);
+
+    const part = await repo.linkEntries(hiragana, kana, 'part_of');
+    const before = await repo.linkEntries(hiragana, katakana, 'prerequisite_of');
+    await repo.linkEntries(goal, katakana, 'related_to');
+    expect(await codeOf(repo.linkEntries(katakana, hiragana, 'prerequisite_of'))).toBe('link_loop');
+    // A plain entry linked to a skill is not part of the tree.
+    const song = await type('Leçon');
+    const lesson = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [japanese.id],
+      title: 'Leçon 1',
+    });
+    await repo.linkEntries(lesson, hiragana, 'related_to');
+
+    expect(
+      (await repo.listSkillLinks()).map((link) => [link.from_id, link.to_id, link.kind]),
+    ).toEqual([
+      [hiragana, kana, 'part_of'],
+      [hiragana, katakana, 'prerequisite_of'],
+      [goal, katakana, 'related_to'],
+    ]);
+    await repo.removeLink(part);
+    expect((await repo.listSkillLinks()).map((link) => link.id)).not.toContain(part);
+
+    // The goal keeps its date and status as fields.
+    await repo.updateEntry(goal, { fields: { status: 'reached', target_date: '2027-06-30' } });
+    expect((await repo.listGoals())[0]).toMatchObject({
+      status: 'reached',
+      target_date: '2027-06-30',
+    });
+
+    // In the trash, a skill leaves the links.
+    await repo.trashEntry(katakana);
+    expect((await repo.listSkillLinks()).map((link) => link.id)).not.toContain(before);
+  });
+
+  it('knows when a skill was last worked on', async () => {
+    const japanese = await space('Japonais');
+    const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
+    expect((await repo.listSkills())[0]?.last_worked_at).toBeNull();
+    await repo.setSkillLevel(kanji, 1, '2026-12-01');
+    expect((await repo.listSkills())[0]?.last_worked_at?.slice(0, 10)).toBe('2026-12-01');
+    const item = await repo.addSkillItem(kanji, 'Les deux lectures');
+    const checked = await repo.updateSkillItem(item.id, { done: true });
+    expect((await repo.listSkills())[0]?.last_worked_at).toBe(checked.done_at);
+  });
+
   it('exports the things to know and brings them back with an import', async () => {
     const japanese = await space('Japonais');
     const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });

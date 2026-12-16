@@ -881,6 +881,17 @@ export type Database = {
       };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
+      list_goals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          fields: Json;
+          id: string;
+          space_ids: string[];
+          title: string;
+          updated_at: string;
+        }[];
+      };
       list_skills: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -890,6 +901,7 @@ export type Database = {
           id: string;
           items_done: number;
           items_total: number;
+          last_worked_at: string;
           space_ids: string[];
           title: string;
           updated_at: string;
@@ -935,6 +947,15 @@ export type Database = {
       set_skill_level: {
         Args: { p_day: string; p_level: number; p_skill_id: string };
         Returns: undefined;
+      };
+      skill_links: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          from_id: string;
+          id: string;
+          kind: string;
+          to_id: string;
+        }[];
       };
       store_entry_proposals: {
         Args: { p_entry_id: string; p_kind: string; p_origin?: string; p_proposals?: Json };

@@ -12,17 +12,27 @@ import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
 import { SkillItems } from './SkillItems';
-import { SkillProgress } from './SkillList';
+import { SkillProgress } from './SkillProgress';
 import { SkillLevelPicker } from './SkillLevelPicker';
+import { SkillLinks } from './SkillLinks';
 
-type Section = 'items' | 'level';
+type Section = 'items' | 'level' | 'links';
 
 /**
  * A skill, in a panel beside the list of its space (spec 6.4): the essentials first (its level and
  * what is checked), the rest folded, one section open at a time. On a narrow screen, it covers the
  * page.
  */
-export function SkillPanel({ skillId, onClose }: { skillId: string; onClose: () => void }) {
+export function SkillPanel({
+  skillId,
+  spaceId,
+  onClose,
+}: {
+  skillId: string;
+  /** The space whose path or tree is beside it. */
+  spaceId: string;
+  onClose: () => void;
+}) {
   const skills = useSkills();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const skill = skills.data?.find((candidate) => candidate.id === skillId);
@@ -77,7 +87,7 @@ export function SkillPanel({ skillId, onClose }: { skillId: string; onClose: () 
         ) : skills.isError ? (
           <LoadError error={skills.error} onRetry={() => void skills.refetch()} />
         ) : skill ? (
-          <SkillBody skill={skill} />
+          <SkillBody key={skill.id} skill={skill} spaceId={spaceId} />
         ) : (
           <p className="text-muted-foreground">{skillsText.notFound}</p>
         )}
@@ -86,7 +96,7 @@ export function SkillPanel({ skillId, onClose }: { skillId: string; onClose: () 
   );
 }
 
-function SkillBody({ skill }: { skill: SkillSummary }) {
+function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string }) {
   const [open, setOpen] = useState<Section | null>('items');
   const setLevel = useSetSkillLevel();
 
@@ -120,6 +130,9 @@ function SkillBody({ skill }: { skill: SkillSummary }) {
             }
           />
           {setLevel.isError && <Problem>{describeError(setLevel.error)}</Problem>}
+        </Fold>
+        <Fold id="links" title={skillsText.links} open={open} onOpen={setOpen}>
+          <SkillLinks skill={skill} spaceId={spaceId} />
         </Fold>
       </div>
 

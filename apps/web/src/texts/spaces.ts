@@ -15,6 +15,10 @@ export const spacesText = {
   noEntries: 'Aucune fiche ici pour l’instant. Crée la première avec « Nouvelle fiche ».',
   sessions: 'Séances',
   settings: 'Réglages de l’espace',
+  track: 'Compétences et objectifs',
+  trackIntro:
+    'Suis ce que tu apprends : des compétences, avec leurs choses à savoir à cocher au fil des séances, et des objectifs si tu veux, sans aucune alerte.',
+  entriesTitle: (name: string) => `Fiches · ${name}`,
   archived: 'Archivé',
   notFound: 'Cet espace n’existe pas, ou plus.',
 

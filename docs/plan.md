@@ -27,8 +27,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 13 | Étape 1, lot 8 : PWA installable | Fait : l'étape 1 est finie |
 | 14 | Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche » | Fait (validé le 2026-12-15) |
 | 15 | Importer une sauvegarde | Fait (validé le 2026-12-16) |
-| 16 | Étape 3, lot 1 : compétences, choses à savoir, niveaux | Déployé, en test |
-| 17 | Étape 3, lot 2 : prérequis, arbre et chemin, objectifs | À faire |
+| 16 | Étape 3, lot 1 : compétences, choses à savoir, niveaux | Fait (validé le 2026-12-16) |
+| 17 | Étape 3, lot 2 : prérequis, arbre et chemin, objectifs | Déployé, en test |
 | 18 | Étape 3, lot 3 : l'IA et les compétences (création guidée, preuves, cases cochées) | À faire |
 | 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | À faire |
 | 20 | Étape 3, lot 5 : parcours proposé par l'IA | À faire |

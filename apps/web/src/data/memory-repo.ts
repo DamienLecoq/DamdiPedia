@@ -35,6 +35,7 @@ import {
   bySessionDate,
   MARK_END,
   MARK_START,
+  readGoal,
   RepoError,
   sessionSummary,
   VERSION_PAUSE_MS,
@@ -224,6 +225,25 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
   function requireName(name: string | undefined): void {
     if (name !== undefined && name.trim() === '') throw new RepoError('invalid', 'empty name');
+  }
+
+  /** When a skill was last worked on, as list_skills says it. */
+  function lastWorked(entry: StoredEntry, items: SkillItem[]): string | null {
+    const moments = [
+      ...items.map((item) => item.done_at),
+      ...[...relations.values()]
+        .filter(
+          (relation) =>
+            relation.to_id === entry.id &&
+            relation.kind === 'evidence_for' &&
+            entries.get(relation.from_id)?.deleted_at === null,
+        )
+        .map((relation) => relation.created_at),
+      typeof entry.fields.level_set_at === 'string'
+        ? `${entry.fields.level_set_at}T00:00:00.000Z`
+        : null,
+    ].filter((moment): moment is string => moment !== null);
+    return moments.length === 0 ? null : moments.reduce((a, b) => (a > b ? a : b));
   }
 
   /** A thing to know of a skill: some words, as the base checks them. */
@@ -1668,10 +1688,57 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
                 relation.kind === 'evidence_for' &&
                 entries.get(relation.from_id)?.deleted_at === null,
             ).length,
+            last_worked_at: lastWorked(entry, items),
             created_at: entry.created_at,
             updated_at: entry.updated_at,
           };
         });
+    },
+
+    async listSkillLinks() {
+      await settle();
+      const kept = (id: string) => {
+        const entry = entries.get(id);
+        const kind = entry && types.get(entry.type_id)?.system_kind;
+        return entry?.deleted_at === null && (kind === 'skill' || kind === 'goal');
+      };
+      return [...relations.values()]
+        .filter(
+          (relation) =>
+            ['prerequisite_of', 'part_of', 'related_to'].includes(relation.kind) &&
+            kept(relation.from_id) &&
+            kept(relation.to_id),
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map(({ id, from_id, to_id, kind }) => ({ id, from_id, to_id, kind }));
+    },
+
+    async listGoals() {
+      await settle();
+      return [...entries.values()]
+        .filter(
+          (entry) => entry.deleted_at === null && types.get(entry.type_id)?.system_kind === 'goal',
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          space_ids: [...entry.space_ids],
+          created_at: entry.created_at,
+          ...readGoal(entry.fields),
+        }));
+    },
+
+    async createGoal({ spaceId, title }) {
+      await settle();
+      const type = found([...types.values()].find((candidate) => candidate.system_kind === 'goal'));
+      const id = await repo.createEntry({
+        typeId: type.id,
+        spaceIds: [spaceId],
+        title: title.trim(),
+      });
+      found(entries.get(id)).fields = { status: 'open' };
+      return id;
     },
 
     async createSkill({ spaceId, title }) {

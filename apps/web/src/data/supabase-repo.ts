@@ -30,6 +30,7 @@ import {
   bySessionDate,
   readActor,
   readSnapshot,
+  readGoal,
   RepoError,
   sessionSummary,
   type EntryDetail,
@@ -983,7 +984,11 @@ export function createSupabaseRepo(supabase: Client): Repo {
       const rows = data(await supabase.rpc('list_skills'));
       return rows.map(({ fields, ...row }) => {
         const values = readFields(fields);
-        return { ...row, level: readSkillLevel(values), level_set_at: readSetAt(values) };
+        return {
+          ...row,
+          level: readSkillLevel(values),
+          level_set_at: readSetAt(values),
+        };
       });
     },
 
@@ -1064,6 +1069,35 @@ export function createSupabaseRepo(supabase: Client): Repo {
           p_skill_id: skillId,
           p_level: level,
           p_day: day,
+        }),
+      );
+    },
+
+    async listSkillLinks() {
+      return data(await supabase.rpc('skill_links'));
+    },
+
+    async listGoals() {
+      const rows = data(await supabase.rpc('list_goals'));
+      return rows.map(({ id, title, fields, space_ids, created_at }) => ({
+        id,
+        title,
+        space_ids,
+        created_at,
+        ...readGoal(readFields(fields)),
+      }));
+    },
+
+    async createGoal({ spaceId, title }) {
+      const goalType: { id: string } = data(
+        await supabase.from('entry_types').select('id').eq('system_kind', 'goal').single(),
+      );
+      return data(
+        await supabase.rpc('create_entry', {
+          p_type_id: goalType.id,
+          p_space_ids: [spaceId],
+          p_title: title.trim(),
+          p_fields: { status: 'open' },
         }),
       );
     },
