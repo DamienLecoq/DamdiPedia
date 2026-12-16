@@ -4,8 +4,9 @@ import type { SkillLink, SkillSummary } from '@/data/repo';
 import { cn } from '@/lib/utils';
 import { common } from '@/texts/common';
 import { skillsText } from '@/texts/skills';
-import { currentSkill, skillPath } from './graph';
+import { currentSkill, skillPath, skillTally } from './graph';
 import { SkillBadge } from './SkillNode';
+import { SkillProgress } from './SkillProgress';
 
 /** The zigzag of the path, in pixels, one step after the other. */
 const SHIFTS = [0, 56, 84, 56, 0, -56, -84, -56];
@@ -34,19 +35,21 @@ export function SkillPath({
         const title = step.skill.title.trim() || common.untitled;
         if (step.kind === 'unit') {
           const open = step.skill.id === openId;
+          const tally = skillTally(step.skill.id, skills, links);
           return (
             <li key={`unit-${step.skill.id}`} className="mt-3 flex w-full max-w-[420px]">
               <Link
                 to={`/espaces/${spaceId}?competence=${step.skill.id}`}
                 aria-current={open ? 'true' : undefined}
                 className={cn(
-                  'flex-1 rounded-2xl border-2 px-5 py-3 text-center font-extrabold hover:bg-secondary hover:text-foreground',
+                  'flex flex-1 flex-col items-center gap-2 rounded-2xl border-2 px-5 py-3 text-center font-extrabold hover:bg-secondary hover:text-foreground',
                   open
                     ? 'border-primary bg-accent text-foreground'
                     : 'border-border bg-card text-muted-foreground',
                 )}
               >
-                {skillsText.unit(step.index, title)}
+                <span>{skillsText.unit(step.index, title)}</span>
+                <SkillProgress done={tally.done} total={tally.total} />
               </Link>
             </li>
           );

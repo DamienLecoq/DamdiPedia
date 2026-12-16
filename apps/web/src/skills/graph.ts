@@ -255,3 +255,47 @@ export function skillTree(
   }
   return { nodes, edges };
 }
+
+/** What a skill counts for its suggestion (rule 8.7), with its parts when it has some. */
+export interface SkillTally {
+  done: number;
+  total: number;
+  evidence: number;
+  /** Its parts are counted with it. */
+  withParts: boolean;
+}
+
+/**
+ * The things to know of a skill and of all its parts, at every depth, and their evidence: a unit
+ * such as « Kana » follows « Hiragana » and « Katakana ». The level stays the one chosen: this
+ * only feeds the suggestion and the progress shown.
+ */
+export function skillTally(
+  skillId: string,
+  skills: SkillSummary[],
+  links: SkillLink[],
+): SkillTally {
+  const byId = new Map(skills.map((skill) => [skill.id, skill]));
+  const parts = new Map<string, string[]>();
+  for (const link of links) {
+    if (link.kind !== 'part_of') continue;
+    parts.set(link.to_id, [...(parts.get(link.to_id) ?? []), link.from_id]);
+  }
+  const tally: SkillTally = { done: 0, total: 0, evidence: 0, withParts: false };
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const skill = byId.get(id);
+    if (!skill) return;
+    tally.done += Math.min(skill.items_done, skill.items_total);
+    tally.total += skill.items_total;
+    tally.evidence += skill.evidence_count;
+    for (const part of parts.get(id) ?? []) {
+      if (id === skillId && byId.has(part)) tally.withParts = true;
+      visit(part);
+    }
+  };
+  visit(skillId);
+  return tally;
+}

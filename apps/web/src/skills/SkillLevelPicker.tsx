@@ -12,13 +12,15 @@ import { skillsText } from '@/texts/skills';
 
 /**
  * The level of a skill (spec 8.7): the user chooses among the 5; the app's suggestion, from the
- * things checked, shows beside it when it differs.
+ * things checked (its parts' with its own, for a skill with parts), shows beside it when it
+ * differs. The level never changes by itself.
  */
 export function SkillLevelPicker({
   skillId,
   level,
   setOn,
   progress,
+  withParts = false,
   disabled = false,
   onChoose,
 }: {
@@ -27,6 +29,8 @@ export function SkillLevelPicker({
   /** The day it was chosen, YYYY-MM-DD. */
   setOn: string | null;
   progress: SkillProgress;
+  /** The progress counts the parts of the skill with it. */
+  withParts?: boolean;
   disabled?: boolean;
   onChoose: (level: SkillLevel) => void;
 }) {
@@ -77,7 +81,7 @@ export function SkillLevelPicker({
         suggested !== level && (
           <div className="flex flex-col items-start gap-3 rounded-xl border-2 border-border p-4">
             <p>
-              {skillsText.suggestion(
+              {(withParts ? skillsText.suggestionWithParts : skillsText.suggestion)(
                 LEVEL_NAMES[suggested],
                 Math.min(progress.done, progress.total),
                 progress.total,

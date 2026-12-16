@@ -1,9 +1,9 @@
 import { readSkillLevel, type SkillLevel } from '@damdipedia/shared';
 import { Card, CardTitle } from '@/components/common';
-import { useSkills } from '@/data/queries';
 import { skillsText } from '@/texts/skills';
 import { SkillItems } from './SkillItems';
 import { SkillLevelPicker } from './SkillLevelPicker';
+import { useSkillTally } from './useSkillTally';
 
 /**
  * On the page of a skill: its things to know and its level. The level is saved with the other
@@ -18,8 +18,7 @@ export function SkillDetails({
   fields: Record<string, unknown>;
   onChooseLevel: (level: SkillLevel) => void;
 }) {
-  const skills = useSkills();
-  const summary = skills.data?.find((skill) => skill.id === skillId);
+  const tally = useSkillTally(skillId);
   const setOn = typeof fields.level_set_at === 'string' ? fields.level_set_at : null;
 
   return (
@@ -34,11 +33,8 @@ export function SkillDetails({
           skillId={skillId}
           level={readSkillLevel(fields)}
           setOn={setOn}
-          progress={{
-            done: summary?.items_done ?? 0,
-            total: summary?.items_total ?? 0,
-            evidence: summary?.evidence_count ?? 0,
-          }}
+          progress={tally ?? { done: 0, total: 0, evidence: 0 }}
+          withParts={tally?.withParts ?? false}
           onChoose={onChooseLevel}
         />
       </Card>

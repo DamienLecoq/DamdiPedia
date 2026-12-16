@@ -15,6 +15,7 @@ import { SkillItems } from './SkillItems';
 import { SkillProgress } from './SkillProgress';
 import { SkillLevelPicker } from './SkillLevelPicker';
 import { SkillLinks } from './SkillLinks';
+import { useSkillTally } from './useSkillTally';
 
 type Section = 'items' | 'level' | 'links';
 
@@ -99,15 +100,24 @@ export function SkillPanel({
 function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string }) {
   const [open, setOpen] = useState<Section | null>('items');
   const setLevel = useSetSkillLevel();
+  const tally = useSkillTally(skill.id) ?? {
+    done: skill.items_done,
+    total: skill.items_total,
+    evidence: skill.evidence_count,
+    withParts: false,
+  };
 
   return (
     <>
       <div className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-5">
         <p className="text-[22px] font-extrabold">{LEVEL_NAMES[skill.level]}</p>
         <p className="text-muted-foreground">
-          {skillsText.progress(skill.items_done, skill.items_total)}
+          {(tally.withParts ? skillsText.progressWithParts : skillsText.progress)(
+            tally.done,
+            tally.total,
+          )}
         </p>
-        <SkillProgress done={skill.items_done} total={skill.items_total} />
+        <SkillProgress done={tally.done} total={tally.total} />
       </div>
 
       <div className="flex flex-col gap-3">
@@ -119,11 +129,8 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
             skillId={skill.id}
             level={skill.level}
             setOn={skill.level_set_at}
-            progress={{
-              done: skill.items_done,
-              total: skill.items_total,
-              evidence: skill.evidence_count,
-            }}
+            progress={tally}
+            withParts={tally.withParts}
             disabled={setLevel.isPending}
             onChoose={(level: SkillLevel) =>
               setLevel.mutate({ skillId: skill.id, level, day: localDay() })

@@ -16,6 +16,10 @@ export const skillsText = {
     total === 0
       ? 'Aucune chose à savoir'
       : `${done} sur ${total} ${total === 1 ? 'chose à savoir' : 'choses à savoir'}`,
+  progressWithParts: (done: number, total: number) =>
+    total === 0
+      ? 'Aucune chose à savoir, ni dans ses parties'
+      : `${done} sur ${total} ${total === 1 ? 'chose à savoir' : 'choses à savoir'}, avec ses parties`,
   progressLabel: (done: number, total: number) =>
     `${done} ${done <= 1 ? 'cochée' : 'cochées'} sur ${total}`,
 
@@ -43,6 +47,8 @@ export const skillsText = {
   suggestionNoEvidence:
     'Pour « Maîtrisé », il faut aussi une preuve : une séance liée à la compétence.',
   takeSuggestion: (name: string) => `Choisir « ${name} »`,
+  suggestionWithParts: (name: string, done: number, total: number) =>
+    `Suggestion de l’app : ${name} (${done} sur ${total} cochées, avec ses parties).`,
   noSuggestion: 'Sans choses à savoir, l’app ne suggère rien.',
   levelSetOn: (day: string) => `Choisi le ${day}.`,
 

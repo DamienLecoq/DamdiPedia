@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillLink, SkillSummary } from '../src/data/repo';
-import { currentSkill, isLinear, skillPath, skillTree, TREE_GAP_Y } from '../src/skills/graph';
+import {
+  currentSkill,
+  isLinear,
+  skillPath,
+  skillTally,
+  skillTree,
+  TREE_GAP_Y,
+} from '../src/skills/graph';
 
 let clock = 0;
 
@@ -135,5 +142,35 @@ describe('the tree of a space', () => {
       ['Blueprints', true],
     ]);
     expect(edges).toHaveLength(1);
+  });
+});
+
+describe('the tally of a skill', () => {
+  it('counts the things to know of its parts, at every depth, with its own', () => {
+    const skills = [
+      skill('Kana', { items_total: 1 }),
+      skill('Hiragana', { items_done: 3, items_total: 4, evidence_count: 1 }),
+      skill('Katakana', { items_done: 0, items_total: 5 }),
+      skill('Dakuten', { items_done: 1, items_total: 2 }),
+      skill('Kanji', { items_done: 9, items_total: 9 }),
+    ];
+    const links = [
+      link('Hiragana', 'part_of', 'Kana'),
+      link('Katakana', 'part_of', 'Kana'),
+      link('Dakuten', 'part_of', 'Hiragana'),
+      link('Kana', 'prerequisite_of', 'Kanji'),
+    ];
+    expect(skillTally('Kana', skills, links)).toEqual({
+      done: 4,
+      total: 12,
+      evidence: 1,
+      withParts: true,
+    });
+    expect(skillTally('Kanji', skills, links)).toEqual({
+      done: 9,
+      total: 9,
+      evidence: 0,
+      withParts: false,
+    });
   });
 });

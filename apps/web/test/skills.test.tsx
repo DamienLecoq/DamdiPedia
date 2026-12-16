@@ -284,6 +284,36 @@ describe('the path, the tree and the goals of a space', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
+  it('suggests a level for a unit from the things checked in its parts', async () => {
+    const { repo, space } = await japanese();
+    const kana = await repo.createSkill({ spaceId: space.id, title: 'Kana' });
+    const hiragana = await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    const katakana = await repo.createSkill({ spaceId: space.id, title: 'Katakana' });
+    await repo.linkEntries(hiragana, kana, 'part_of');
+    await repo.linkEntries(katakana, kana, 'part_of');
+    const first = await repo.addSkillItem(hiragana, 'あ');
+    await repo.addSkillItem(hiragana, 'い');
+    await repo.addSkillItem(katakana, 'ア');
+    await repo.updateSkillItem(first.id, { done: true });
+    const { user } = renderApp(`/espaces/${space.id}?competence=${kana}`, repo);
+
+    const box = await screen.findByRole('complementary', { name: 'Kana' });
+    expect(await within(box).findByText('1 sur 3 choses à savoir, avec ses parties')).toBeTruthy();
+    await user.click(within(box).getByRole('button', { name: 'Niveau' }));
+    expect(
+      within(box).getByText('Suggestion de l’app : En cours (1 sur 3 cochées, avec ses parties).'),
+    ).toBeTruthy();
+    // The level stays the one chosen until the suggestion is taken.
+    expect(within(box).getByRole('radio', { name: 'Pas commencé', checked: true })).toBeTruthy();
+    await user.click(within(box).getByRole('button', { name: 'Choisir « En cours »' }));
+    await waitFor(async () =>
+      expect((await repo.listSkills()).find((one) => one.id === kana)?.level).toBe(2),
+    );
+    // The banner of the unit shows how far its parts are.
+    const path = screen.getByRole('list', { name: 'Chemin des compétences' });
+    expect(within(path).getAllByRole('img', { name: '1 cochée sur 3' })).toHaveLength(1);
+  });
+
   it('opens the head of a unit from the path', async () => {
     const { repo, space } = await japanese();
     const kana = await repo.createSkill({ spaceId: space.id, title: 'Kana' });
