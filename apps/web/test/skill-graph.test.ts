@@ -3,6 +3,7 @@ import type { SkillLink, SkillSummary } from '../src/data/repo';
 import {
   currentSkill,
   isLinear,
+  pathSections,
   skillPath,
   skillTally,
   skillTree,
@@ -76,6 +77,27 @@ describe('the path of a space', () => {
     // With things to know of its own, the head of a unit is a step too.
     const withItems = skills.map((one) => (one.id === 'Kana' ? { ...one, items_total: 2 } : one));
     expect(names(skillPath(withItems, links))).toContain('Kana');
+  });
+
+  it('frames a unit with its parts only: what follows a part comes after the frame', () => {
+    const skills = [skill('Kana'), skill('Hiragana'), skill('Katakana'), skill('Dakuten')];
+    const sections = pathSections(
+      skillPath(skills, [
+        link('Hiragana', 'part_of', 'Kana'),
+        link('Dakuten', 'part_of', 'Hiragana'),
+        link('Hiragana', 'prerequisite_of', 'Katakana'),
+      ]),
+    );
+    expect(
+      sections.map((section) => [
+        section.unit?.skill.id ?? null,
+        section.steps.map((step) => step.skill.id),
+      ]),
+    ).toEqual([
+      // Hiragana has parts, deeper: a step of the unit, with its part after it.
+      ['Kana', ['Hiragana', 'Dakuten']],
+      [null, ['Katakana']],
+    ]);
   });
 
   it('never loses a skill, even in a loop made of two kinds of links', () => {

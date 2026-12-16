@@ -7,11 +7,22 @@ import type { SkillLink, SkillSummary } from '@/data/repo';
  * Computed on screen: the links already refuse loops of one kind.
  */
 
-/** A step of the path: `index` counts the units from 1, the skills from 0. */
+/**
+ * A step of the path: `index` counts the units from 1, the skills from 0. `unit` is the unit the
+ * step is in (the unit itself for its head), null outside any unit.
+ */
 export interface PathStep {
   kind: 'unit' | 'skill';
   skill: SkillSummary;
   index: number;
+  unit: string | null;
+}
+
+/** The path cut into its units, and the skills between them. */
+export interface PathSection {
+  /** The head of the unit, null for skills outside any unit. */
+  unit: PathStep | null;
+  steps: PathStep[];
 }
 
 /** Kahn's algorithm, ties broken by the order given: what is left (a loop) comes last. */
@@ -98,7 +109,7 @@ export function skillPath(skills: SkillSummary[], links: SkillLink[]): PathStep[
     return at ?? null;
   };
 
-  const place = (level: string[], top: boolean) => {
+  const place = (level: string[], unit: string | null) => {
     const set = new Set(level);
     const edges = graph.prerequisites
       .map(([from, to]): [string | null, string | null] => [
@@ -111,24 +122,42 @@ export function skillPath(skills: SkillSummary[], links: SkillLink[]): PathStep[
       if (!skill) continue;
       const parts = graph.children.get(id) ?? [];
       if (parts.length === 0) {
-        steps.push({ kind: 'skill', skill });
+        steps.push({ kind: 'skill', skill, unit });
         continue;
       }
-      if (top) steps.push({ kind: 'unit', skill });
-      if (skill.items_total > 0 || !top) steps.push({ kind: 'skill', skill });
-      place(parts, false);
+      // A skill with parts at the top opens a unit; deeper, it is a step of its unit.
+      const inside = unit ?? id;
+      if (unit === null) steps.push({ kind: 'unit', skill, unit: inside });
+      if (skill.items_total > 0 || unit !== null)
+        steps.push({ kind: 'skill', skill, unit: inside });
+      place(parts, inside);
     }
   };
 
   place(
     graph.ids.filter((id) => !graph.parent.has(id)),
-    true,
+    null,
   );
   const counts = { unit: 0, skill: 0 };
   return steps.map((step) => {
     const index = step.kind === 'unit' ? (counts.unit += 1) : counts.skill++;
     return { ...step, index };
   });
+}
+
+/** The steps of the path, by unit: each unit with what is inside it, then what comes after. */
+export function pathSections(steps: PathStep[]): PathSection[] {
+  const sections: PathSection[] = [];
+  for (const step of steps) {
+    if (step.kind === 'unit') {
+      sections.push({ unit: step, steps: [] });
+      continue;
+    }
+    const last = sections.at(-1);
+    if (last && (last.unit?.skill.id ?? null) === step.unit) last.steps.push(step);
+    else sections.push({ unit: null, steps: [step] });
+  }
+  return sections;
 }
 
 /**

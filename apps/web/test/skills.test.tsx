@@ -164,11 +164,17 @@ describe('the path, the tree and the goals of a space', () => {
     renderApp(`/espaces/${space.id}`, repo);
 
     const path = await screen.findByRole('list', { name: 'Chemin des compétences' });
+    // Bases comes first, then the frame of the unit Kana, with Hiragana inside.
+    expect([...path.children].map((step) => step.firstElementChild?.textContent)).toEqual([
+      'Bases',
+      'Unité 1 · Kana',
+    ]);
+    const unit = within(path).getByRole('list', { name: 'Unité 1 · Kana' });
     expect(
-      within(path)
+      within(unit)
         .getAllByRole('listitem')
         .map((step) => step.textContent),
-    ).toEqual(['Bases', 'Unité 1 · Kana', 'Tu en es làHiragana']);
+    ).toEqual(['Tu en es làHiragana']);
     expect(within(path).getByRole('link', { name: 'Hiragana, En cours' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Chemin', pressed: true })).toBeTruthy();
   });
