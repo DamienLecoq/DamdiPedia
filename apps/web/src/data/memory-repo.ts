@@ -30,6 +30,10 @@ import {
   type ExportTable,
   type LinkPreview,
   readSkillLevel,
+  LESSON_FIELDS,
+  LESSON_TYPE_NAME,
+  youtubePlaylistUrl,
+  youtubeVideoUrl,
 } from '@damdipedia/shared';
 import {
   bySessionDate,
@@ -43,6 +47,7 @@ import {
   type EntryFile,
   type EntryLink,
   type ImportCounts,
+  type NextLesson,
   type NextStepSettings,
   type Repo,
   type SkillItem,
@@ -1902,6 +1907,142 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       });
       found(entries.get(id)).fields = { status: 'open' };
       return id;
+    },
+
+    async importPlaylist(spaceId, playlist) {
+      await settle();
+      if (!spaces.has(spaceId)) throw new RepoError('not_found');
+      if (!/^[\w-]{10,64}$/.test(playlist.id)) throw new RepoError('invalid', 'playlist');
+      const url = youtubePlaylistUrl(playlist.id);
+      const sourceType = found(
+        [...types.values()].find((candidate) => candidate.system_kind === 'source'),
+      );
+      let source = [...entries.values()]
+        .filter(
+          (entry) =>
+            entry.type_id === sourceType.id &&
+            entry.deleted_at === null &&
+            entry.fields.url === url,
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+      if (!source) {
+        const id = await repo.createEntry({
+          typeId: sourceType.id,
+          spaceIds: [spaceId],
+          title: (playlist.title.trim() || 'Playlist YouTube').slice(0, 200),
+        });
+        source = found(entries.get(id));
+        source.fields = { source_kind: 'playlist', url };
+      } else {
+        source.space_ids.add(spaceId);
+      }
+
+      let lessonType = [...types.values()]
+        .filter((type) => type.system_kind === null && type.name === LESSON_TYPE_NAME)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+      lessonType ??= addType({
+        name: LESSON_TYPE_NAME,
+        icon: 'tv',
+        fields: [
+          { key: LESSON_FIELDS.video, label: 'Vidéo', kind: 'youtube' },
+          { key: LESSON_FIELDS.order, label: 'Ordre', kind: 'number', min: 1 },
+          { key: LESSON_FIELDS.seen, label: 'Vue', kind: 'checkbox' },
+        ],
+      });
+      propose(lessonType.id, spaceId);
+      const typeId = lessonType.id;
+      if (
+        ![...views.values()].some((view) => view.space_id === spaceId && view.type_id === typeId)
+      ) {
+        addView(spaceId, typeId, 'Leçons vidéo', 'gallery', {
+          ...EMPTY_VIEW_CONFIG,
+          sort: { key: LESSON_FIELDS.order, dir: 'asc' },
+          cover: LESSON_FIELDS.video,
+        });
+      }
+
+      let added = 0;
+      let kept = 0;
+      for (const video of playlist.videos) {
+        if (!/^[\w-]{11}$/.test(video.video_id)) continue;
+        const videoUrl = youtubeVideoUrl(video.video_id);
+        const lesson = [...entries.values()]
+          .filter(
+            (entry) =>
+              entry.type_id === typeId &&
+              entry.deleted_at === null &&
+              entry.fields[LESSON_FIELDS.video] === videoUrl,
+          )
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+        let lessonId: string;
+        if (lesson) {
+          lesson.fields = { ...lesson.fields, [LESSON_FIELDS.order]: video.position };
+          lessonId = lesson.id;
+          kept += 1;
+        } else {
+          lessonId = await repo.createEntry({
+            typeId,
+            spaceIds: [spaceId],
+            title: (video.title.trim() || video.video_id).slice(0, 200),
+          });
+          found(entries.get(lessonId)).fields = {
+            [LESSON_FIELDS.video]: videoUrl,
+            [LESSON_FIELDS.order]: video.position,
+            [LESSON_FIELDS.seen]: false,
+          };
+          added += 1;
+        }
+        addRelation(lessonId, source.id, 'part_of');
+      }
+      return { source_id: source.id, type_id: typeId, added, kept };
+    },
+
+    async listNextLessons() {
+      await settle();
+      const order = (entry: StoredEntry) => {
+        const value = entry.fields[LESSON_FIELDS.order];
+        return typeof value === 'number' ? value : Number.POSITIVE_INFINITY;
+      };
+      const lessons: NextLesson[] = [];
+      for (const source of entries.values()) {
+        if (
+          source.deleted_at !== null ||
+          types.get(source.type_id)?.system_kind !== 'source' ||
+          source.fields.source_kind !== 'playlist'
+        )
+          continue;
+        const open = [...relations.values()]
+          .filter((relation) => relation.to_id === source.id && relation.kind === 'part_of')
+          .map((relation) => entries.get(relation.from_id))
+          .filter(
+            (entry): entry is StoredEntry =>
+              entry !== undefined &&
+              entry.deleted_at === null &&
+              entry.fields[LESSON_FIELDS.seen] !== true,
+          )
+          .sort(
+            (a, b) =>
+              order(a) - order(b) ||
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          );
+        const next = open[0];
+        if (!next) continue;
+        lessons.push({
+          playlist_id: source.id,
+          playlist_title: source.title,
+          space_ids: [...source.space_ids],
+          lesson_id: next.id,
+          lesson_title: next.title,
+          lesson_fields: clone(next.fields),
+          remaining: open.length,
+        });
+      }
+      return lessons.sort(
+        (a, b) =>
+          a.playlist_title.localeCompare(b.playlist_title) ||
+          a.playlist_id.localeCompare(b.playlist_id),
+      );
     },
 
     async createSkill({ spaceId, title }) {

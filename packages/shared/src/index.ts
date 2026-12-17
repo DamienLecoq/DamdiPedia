@@ -12,6 +12,7 @@ export * from './links';
 export * from './model';
 export * from './librarian';
 export * from './memory';
+export * from './playlist';
 export * from './setup';
 export * from './skills';
 export * from './views';

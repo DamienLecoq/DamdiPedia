@@ -1868,6 +1868,64 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     ]);
   });
 
+  it('imports a YouTube playlist as a Source and its lessons, and gives the next one', async () => {
+    const japanese = await space('Japonais');
+    const playlist = {
+      id: 'PLabcdefghij',
+      title: 'Cours de japonais !',
+      channel: 'Sensei',
+      truncated: false,
+      videos: [
+        { video_id: 'aaaaaaaaaa1', title: 'Leçon 1', position: 1 },
+        { video_id: 'aaaaaaaaaa2', title: 'Leçon 2', position: 2 },
+      ],
+    };
+    const first = await repo.importPlaylist(japanese.id, playlist);
+    expect(first).toMatchObject({ added: 2, kept: 0 });
+    expect(await repo.getEntry(first.source_id)).toMatchObject({
+      title: 'Cours de japonais !',
+      fields: {
+        source_kind: 'playlist',
+        url: 'https://www.youtube.com/playlist?list=PLabcdefghij',
+      },
+      space_ids: [japanese.id],
+    });
+    const lessonType = (await repo.listTypes()).find((type) => type.id === first.type_id);
+    expect(lessonType?.name).toBe('Leçon vidéo');
+    expect((await repo.listViews(japanese.id)).map((view) => [view.type_id, view.layout])).toEqual([
+      [first.type_id, 'gallery'],
+    ]);
+    const lessons = await repo.listSpaceEntries(japanese.id);
+    expect(lessons.map((entry) => entry.title).sort()).toEqual(['Leçon 1', 'Leçon 2']);
+
+    const [next] = await repo.listNextLessons();
+    expect(next).toMatchObject({
+      playlist_id: first.source_id,
+      playlist_title: 'Cours de japonais !',
+      space_ids: [japanese.id],
+      lesson_title: 'Leçon 1',
+      lesson_fields: { video: 'https://www.youtube.com/watch?v=aaaaaaaaaa1', ordre: 1, vue: false },
+      remaining: 2,
+    });
+    await repo.updateEntry(defined(next).lesson_id, {
+      fields: { ...defined(next).lesson_fields, vue: true },
+    });
+    expect((await repo.listNextLessons())[0]).toMatchObject({
+      lesson_title: 'Leçon 2',
+      remaining: 1,
+    });
+
+    // Importing again adds only the new videos, in the same Source.
+    const again = await repo.importPlaylist(japanese.id, {
+      ...playlist,
+      videos: [...playlist.videos, { video_id: 'aaaaaaaaaa3', title: 'Leçon 3', position: 3 }],
+    });
+    expect(again).toEqual({ ...first, added: 1, kept: 2 });
+    expect(await repo.listViews(japanese.id)).toHaveLength(1);
+
+    expect(await codeOf(repo.importPlaylist(MISSING, playlist))).toBe('not_found');
+  });
+
   it('keeps what YouTube and GitHub said about a link, the latest only', async () => {
     expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ'])).toEqual([]);
     await repo.saveLinkPreview({

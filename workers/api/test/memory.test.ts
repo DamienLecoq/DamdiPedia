@@ -8,7 +8,16 @@ import type {
 import { MEMORY_MAX_STEPS } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { askMemory, cleanAnswer, MemoryError } from '../src/memory/ask';
-import { fakeStore, IDS, KATAKANA_ENTRY, KATAKANA_HIT, KATAKANA_ITEMS, NOW } from './fixtures';
+import {
+  DAMDIPEDIA_REPO,
+  fakeRepos,
+  fakeStore,
+  IDS,
+  KATAKANA_ENTRY,
+  KATAKANA_HIT,
+  KATAKANA_ITEMS,
+  NOW,
+} from './fixtures';
 
 interface Turn {
   calls?: Array<{ name: string; args: Record<string, unknown> }>;
@@ -70,7 +79,7 @@ const REQUEST: MemoryAskRequest = {
 
 async function run(ai: AiProvider, store = katakanaStore(), request = REQUEST) {
   const events: MemoryEvent[] = [];
-  await askMemory({ ai, store, model: 'gemini-test' }, request, (event) => {
+  await askMemory({ ai, store, model: 'gemini-test', repos: fakeRepos() }, request, (event) => {
     events.push(event);
     return Promise.resolve();
   });
@@ -178,6 +187,8 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
       'list_sessions',
       'get_skill_tree',
       'search_sources',
+      'read_repo',
+      'read_repo_file',
     ]);
 
     const general = scripted([{ text: 'Les katakana notent les mots étrangers.' }]);
@@ -331,6 +342,72 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
         ],
       },
     ]);
+  });
+
+  it('reads a repo of the base and one of its files, and nothing else', async () => {
+    const store = fakeStore({ repos: [DAMDIPEDIA_REPO] });
+    const repos = fakeRepos();
+    const ai = scripted([
+      {
+        calls: [
+          { name: 'read_repo', args: { repo: 'damienlecoq/damdipedia' } },
+          { name: 'read_repo_file', args: { repo: 'DamienLecoq/DamdiPedia', path: 'src/main.ts' } },
+          {
+            name: 'read_repo_file',
+            args: { repo: 'DamienLecoq/DamdiPedia', path: 'src/secret.ts' },
+          },
+          { name: 'read_repo', args: { repo: 'torvalds/linux' } },
+        ],
+      },
+      { text: 'Le point d’entrée est src/main.ts.' },
+    ]);
+    const events: MemoryEvent[] = [];
+    await askMemory({ ai, store, model: 'gemini-test', repos }, REQUEST, (event) => {
+      events.push(event);
+      return Promise.resolve();
+    });
+    const [repo, file, missing, unknown] = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(repo).toMatchObject({
+      repo: 'DamienLecoq/DamdiPedia',
+      readme: '# DamdiPedia\nUn journal de bord.',
+      files: ['README.md', 'src/main.ts'],
+    });
+    expect(file).toEqual({
+      repo: 'DamienLecoq/DamdiPedia',
+      path: 'src/main.ts',
+      text: '// DamienLecoq/DamdiPedia/src/main.ts',
+    });
+    expect(missing).toMatchObject({ error: expect.stringContaining('pas dans') as unknown });
+    expect(unknown).toMatchObject({ error: expect.stringContaining('Repo inconnu') as unknown });
+    expect(repos.fetchFile).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual({
+      type: 'step',
+      text: 'Je lis src/main.ts dans DamienLecoq/DamdiPedia…',
+    });
+  });
+
+  it('tells a slide of a PowerPoint from a page', async () => {
+    const store = fakeStore({
+      hits: [
+        {
+          ...KATAKANA_HIT,
+          excerpt: 'Les katakana en une diapo',
+          file_id: '00000000-0000-4000-8000-0000000000ab',
+          file_name: 'Cours.pptx',
+          file_kind: 'pptx',
+          page: 3,
+        },
+      ],
+    });
+    const ai = scripted([
+      { calls: [{ name: 'search_sources', args: { query: 'katakana' } }] },
+      { text: 'Vu en cours [[p1]].' },
+    ]);
+    const events = await run(ai, store);
+    expect(events).toContainEqual({
+      type: 'source',
+      source: expect.objectContaining({ title: 'Cours.pptx', page: 3, slide: true }) as unknown,
+    });
   });
 
   it('tells the AI what it got wrong, and fails on an empty answer', async () => {

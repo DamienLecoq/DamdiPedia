@@ -11,8 +11,9 @@ import type {
   ProposalEdit,
   SetupProposalRequest,
   SetupQuestionsRequest,
+  YoutubePlaylist,
 } from '@damdipedia/shared';
-import { docToText } from '@damdipedia/shared';
+import { docToText, LESSON_FIELDS } from '@damdipedia/shared';
 import {
   keepPreviousData,
   useMutation,
@@ -35,6 +36,7 @@ import {
   type NewSkill,
   type NewSpaceWithTypes,
   type NewView,
+  type NextLesson,
   type NextStepSettings,
   type Repo,
   type SearchOptions,
@@ -91,6 +93,7 @@ export const queryKeys = {
   openSkillItems: ['skill-items', 'open'] as const,
   nextStep: ['next-step'] as const,
   goals: ['goals'] as const,
+  nextLessons: ['next-lessons'] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
 };
@@ -112,6 +115,7 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
     queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons }),
   ]);
 }
 
@@ -414,6 +418,7 @@ function refreshAfterProposals(queryClient: ReturnType<typeof useQueryClient>, c
 
 function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
     queryClient.invalidateQueries({ queryKey: queryKeys.types }),
@@ -1238,4 +1243,49 @@ export function useMemoryAsk() {
   }, []);
 
   return { state, ask, reset };
+}
+
+/** Reads a YouTube playlist through the `api` Worker (spec 8.8): nothing is stored yet. */
+export function useReadPlaylist() {
+  const { api } = useServices();
+  return useMutation({ mutationFn: (url: string) => api.youtubePlaylist(url) });
+}
+
+/** Imports the playlist read: its Source, its lessons, the type and gallery the first time. */
+export function useImportPlaylist() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ spaceId, playlist }: { spaceId: string; playlist: YoutubePlaylist }) =>
+      repo.importPlaylist(spaceId, playlist),
+    onSuccess: (_result, { spaceId }) =>
+      Promise.all([
+        refreshEntries(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons }),
+      ]),
+  });
+}
+
+/** The next lesson of each playlist (spec 6.7). */
+export function useNextLessons(enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.nextLessons,
+    queryFn: () => repo.listNextLessons(),
+    enabled,
+  });
+}
+
+/** « C'est vue »: the lesson is checked as seen, its other fields kept. */
+export function useMarkLessonSeen() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (lesson: NextLesson) =>
+      repo.updateEntry(lesson.lesson_id, {
+        fields: { ...lesson.lesson_fields, [LESSON_FIELDS.seen]: true },
+      }),
+    onSuccess: () => refreshEntries(queryClient),
+  });
 }

@@ -11,6 +11,7 @@ export const API_ROUTES = {
   rewriteEntry: '/entry/rewrite',
   coachPath: '/coach/path',
   memoryAsk: '/memory/ask',
+  youtubePlaylist: '/youtube/playlist',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -29,6 +30,8 @@ export const API_ERROR_CODES = [
   'capture_filed',
   'capture_changed',
   'not_rewritable',
+  'youtube_unavailable',
+  'youtube_quota',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

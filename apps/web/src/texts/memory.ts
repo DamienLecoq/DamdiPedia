@@ -11,6 +11,7 @@ export const memoryText = {
   retry: 'Réessayer',
   back: 'Revenir à la recherche',
   steps: 'Ce que je fais',
-  page: (title: string, page: number | null) => (page === null ? title : `${title}, p. ${page}`),
+  page: (title: string, page: number | null, slide = false) =>
+    page === null ? title : `${title}, ${slide ? 'diapo.' : 'p.'} ${page}`,
   keys: 'Échap pour fermer',
 } as const;

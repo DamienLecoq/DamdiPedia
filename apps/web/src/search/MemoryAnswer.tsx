@@ -150,7 +150,9 @@ function Inline({
     const source = sources[ref];
     if (!source) return null;
     const label =
-      source.kind === 'page' ? memoryText.page(source.title, source.page) : source.title;
+      source.kind === 'page'
+        ? memoryText.page(source.title, source.page, source.slide === true)
+        : source.title;
     return (
       <Link
         key={index}

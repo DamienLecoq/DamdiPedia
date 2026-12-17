@@ -6,6 +6,8 @@ import {
   entryAiRequestSchema,
   librarianFileRequestSchema,
   memoryAskRequestSchema,
+  youtubePlaylistId,
+  youtubePlaylistRequestSchema,
   parseConfig,
   setupProposalRequestSchema,
   setupQuestionsRequestSchema,
@@ -17,6 +19,8 @@ import {
 } from '@damdipedia/shared';
 import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
+import type { RepoReader } from './github/repos';
+import { YoutubeError, type PlaylistReader } from './youtube/playlist';
 import { proposePath } from './coach/path';
 import { EntryAiError } from './entry/ask';
 import { enrichEntry } from './entry/enrich';
@@ -38,6 +42,10 @@ export interface Deps {
   /** Reads and writes the base as the user whose token it is. */
   createStore(config: ApiConfig, token: string): LibrarianStore;
   newId: () => string;
+  /** Files of the repos of the base, read on demand (step 4 lot 3). */
+  repos: RepoReader;
+  /** YouTube playlists, read with the YouTube Data API (step 4 lot 3). */
+  readPlaylist: PlaylistReader;
 }
 
 type Reply = (status: number, body: unknown) => Response;
@@ -67,6 +75,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.rewriteEntry,
   API_ROUTES.coachPath,
   API_ROUTES.memoryAsk,
+  API_ROUTES.youtubePlaylist,
 ]);
 
 const AI_TEST_PROMPT =
@@ -227,6 +236,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return coachPath(context);
     case API_ROUTES.memoryAsk:
       return memoryAsk(context);
+    case API_ROUTES.youtubePlaylist:
+      return youtubePlaylist(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -430,6 +441,44 @@ async function coachPath({ request, config, deps, store, reply }: RouteContext):
   }
 }
 
+/** A YouTube playlist, read for its import (step 4 lot 3): nothing is stored here. */
+async function youtubePlaylist({ request, config, deps, reply }: RouteContext): Promise<Response> {
+  const input = youtubePlaylistRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const id = youtubePlaylistId(input.data.url);
+  if (!id) {
+    return reply(400, errorBody('bad_request', 'Ce n’est pas l’adresse d’une playlist YouTube.'));
+  }
+  if (!config.YOUTUBE_API_KEY) {
+    return reply(
+      503,
+      errorBody('youtube_unavailable', 'L’import de playlists n’est pas encore configuré.'),
+    );
+  }
+  try {
+    const playlist = await deps.readPlaylist(id, config.YOUTUBE_API_KEY);
+    if (!playlist) {
+      return reply(
+        404,
+        errorBody('not_found', 'Playlist introuvable : elle est peut-être privée.'),
+      );
+    }
+    return reply(200, playlist);
+  } catch (error) {
+    if (error instanceof YoutubeError && error.code === 'quota') {
+      return reply(
+        429,
+        errorBody('youtube_quota', 'Le quota du jour de YouTube est atteint. Réessaie demain.'),
+      );
+    }
+    console.error('YouTube playlist failed', error instanceof Error ? error.message : error);
+    return reply(
+      502,
+      errorBody('youtube_unavailable', 'YouTube ne répond pas pour l’instant. Réessaie plus tard.'),
+    );
+  }
+}
+
 /** What the Memory says when it fails, as the last event of its answer. */
 function memoryFailure(error: unknown): Failure {
   if (error instanceof AiQuotaError) return quotaFailure(error, '');
@@ -472,7 +521,7 @@ async function memoryAsk({
       };
       try {
         await askMemory(
-          { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
+          { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, repos: deps.repos },
           input.data,
           send,
         );

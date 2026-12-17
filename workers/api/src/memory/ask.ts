@@ -29,6 +29,12 @@ import type {
   SearchHit,
   StoredLink,
 } from '../librarian/store';
+import {
+  describeRepo,
+  findRepo as findRepoFor,
+  readRepoFile,
+  type RepoReader,
+} from '../github/repos';
 import { profileSection } from '../profile';
 import { logUsage } from '../usage';
 
@@ -57,6 +63,8 @@ export interface MemoryDeps {
   store: LibrarianStore;
   /** The configured model, logged when a call fails before answering. */
   model: string;
+  /** Reads a file of a repo of the base, on demand. */
+  repos: RepoReader;
 }
 
 export type Emit = (event: MemoryEvent) => Promise<void>;
@@ -119,14 +127,45 @@ const TOOLS: ToolDeclaration[] = [
   {
     name: 'search_sources',
     description:
-      'Cherche par mots dans le texte de ses fichiers (PDF…). Renvoie des pages, chacune avec sa référence (p1, p2…).',
+      'Cherche par mots dans le texte de ses fichiers (PDF, PowerPoint, textes). Renvoie des pages ou des diapositives, chacune avec sa référence (p1, p2…).',
     parameters: {
       type: 'object',
       properties: { query: { type: 'string', description: 'Un ou deux mots-clés.' } },
       required: ['query'],
     },
   },
+  {
+    name: 'read_repo',
+    description:
+      'Lit un repo GitHub de sa base (celui d’un champ « Repo GitHub » d’une fiche) : description, langages, README et liste des fichiers.',
+    parameters: {
+      type: 'object',
+      properties: {
+        repo: {
+          type: 'string',
+          description: 'Le repo, « propriétaire/nom », tel que la fiche le donne.',
+        },
+      },
+      required: ['repo'],
+    },
+  },
+  {
+    name: 'read_repo_file',
+    description:
+      'Lit un fichier d’un repo GitHub de sa base, par son chemin (pris dans la liste de read_repo). À utiliser seulement si la question porte sur le code.',
+    parameters: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: '« propriétaire/nom ».' },
+        path: { type: 'string', description: 'Le chemin du fichier, par exemple src/main.ts.' },
+      },
+      required: ['repo', 'path'],
+    },
+  },
 ];
+
+const REPO_README_LIMIT = 6000;
+const REPO_FILE_LIMIT = 12000;
 
 function systemPrompt(mode: MemoryAskRequest['mode']): string {
   const scope =
@@ -139,6 +178,7 @@ Comment chercher
 - Lis sa base avec les outils avant de répondre : ne réponds jamais sur sa base sans l'avoir lue.
 - search_entries et search_sources demandent que tous les mots soient présents : cherche un ou deux mots-clés, et si rien ne sort, essaie un autre mot (singulier, synonyme, autre langue).
 - Pour une compétence, un objectif ou une fiche précise, lis-la avec get_entry ; pour « où j'en suis », get_skill_tree ; pour « quand » ou « ces derniers temps », list_sessions.
+- Un repo GitHub (champ d'une fiche, « propriétaire/nom ») se lit avec read_repo, et un de ses fichiers avec read_repo_file. Cite alors la fiche qui contient le repo.
 - Au plus ${MEMORY_MAX_STEPS} appels d'outils : va droit au but.
 
 Comment répondre
@@ -185,6 +225,7 @@ class Refs {
         title: hit.file_name ?? hit.title,
         file_id: hit.file_id,
         page: hit.page,
+        ...(hit.file_kind === 'pptx' ? { slide: true } : {}),
       });
     }
     return ref;
@@ -263,6 +304,7 @@ function prepareTool(
   args: Record<string, unknown>,
   refs: Refs,
   store: LibrarianStore,
+  repos: RepoReader,
 ): ToolRun {
   const inSpace = (space: ContextSpace | null) => (space ? ` dans « ${space.name} »` : '');
   switch (name) {
@@ -430,6 +472,38 @@ function prepareTool(
         },
       };
     }
+    case 'read_repo': {
+      const repo = text(args.repo);
+      return {
+        step: `Je lis le repo ${shorten(repo, 60)}…`,
+        run: async () => {
+          const found = repo === '' ? null : await findRepoFor(store, repo);
+          return found
+            ? describeRepo(found, REPO_README_LIMIT)
+            : {
+                error: `Repo inconnu : ${repo}. Seuls les repos d'un champ « Repo GitHub » se lisent.`,
+              };
+        },
+      };
+    }
+    case 'read_repo_file': {
+      const repo = text(args.repo);
+      const path = text(args.path);
+      return {
+        step: `Je lis ${shorten(path, 60)} dans ${shorten(repo, 40)}…`,
+        run: async () => {
+          const file = await readRepoFile(store, repos, repo, path, REPO_FILE_LIMIT);
+          return file.ok
+            ? {
+                repo: file.repo,
+                path: file.path,
+                text: file.text,
+                ...(file.truncated ? { cut: true } : {}),
+              }
+            : { error: file.error };
+        },
+      };
+    }
     default:
       return {
         step: 'Je cherche…',
@@ -541,7 +615,7 @@ export async function askMemory(
         continue;
       }
       steps += 1;
-      const tool = prepareTool(call.name, call.args, refs, store);
+      const tool = prepareTool(call.name, call.args, refs, store, deps.repos);
       await emit({ type: 'step', text: tool.step });
       const response = await tool.run();
       for (const source of refs.takeFresh()) await emit({ type: 'source', source });

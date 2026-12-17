@@ -3,7 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Card, CardTitle, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import {
+  useMarkLessonSeen,
+  useNextLessons,
   useNextStepSettings,
   useOpenSkillItems,
   useSaveNextStepSettings,
@@ -36,6 +39,7 @@ function useNextStepData(): NextStepData | null {
   const links = useSkillLinks();
   const openItems = useOpenSkillItems(!off);
   const sessions = useSessions();
+  const lessons = useNextLessons(!off);
   if (!settings.data || !skills.data || !links.data || !sessions.data) return null;
   if (settings.data.off) {
     return {
@@ -43,16 +47,18 @@ function useNextStepData(): NextStepData | null {
       links: [],
       openItems: [],
       sessions: [],
+      lessons: [],
       settings: settings.data,
       today: localDay(),
     };
   }
-  if (!openItems.data) return null;
+  if (!openItems.data || !lessons.data) return null;
   return {
     skills: skills.data,
     links: links.data,
     openItems: openItems.data,
     sessions: sessions.data,
+    lessons: lessons.data,
     settings: settings.data,
     today: localDay(),
   };
@@ -154,6 +160,8 @@ function ideaTitle(idea: Idea): string {
   switch (idea.kind) {
     case 'item':
       return idea.item.label;
+    case 'lesson':
+      return idea.lesson.lesson_title.trim() || common.untitled;
     case 'difficulty':
       return idea.text;
     case 'level':
@@ -201,6 +209,19 @@ function IdeaReason({ idea, skillId }: { idea: Idea; skillId: string | null }) {
           .
         </>
       );
+    case 'lesson':
+      return (
+        <>
+          {nextStepText.lessonReason}{' '}
+          <Link
+            to={`/fiches/${idea.lesson.playlist_id}`}
+            className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
+          >
+            « {idea.lesson.playlist_title.trim() || common.untitled} »
+          </Link>
+          {nextStepText.lessonsLeft(idea.lesson.remaining)}
+        </>
+      );
     case 'difficulty':
       return (
         <>
@@ -230,6 +251,8 @@ function IdeaAction({ idea, data, primary }: { idea: Idea; data: NextStepData; p
   switch (idea.kind) {
     case 'item':
       return <CheckItem idea={idea} variant={variant} />;
+    case 'lesson':
+      return <MarkLessonSeen idea={idea} variant={variant} />;
     case 'difficulty':
       return <SetDifficultyAside idea={idea} data={data} variant={variant} />;
     case 'level':
@@ -260,6 +283,35 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
         {nextStepText.itemSeen}
       </Button>
       {update.isError && <ActionError error={update.error} />}
+    </>
+  );
+}
+
+function MarkLessonSeen({
+  idea,
+  variant,
+}: {
+  idea: Extract<Idea, { kind: 'lesson' }>;
+  variant: Variant;
+}) {
+  const seen = useMarkLessonSeen();
+  return (
+    <>
+      <Link
+        to={`/fiches/${idea.lesson.lesson_id}`}
+        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+      >
+        {nextStepText.lessonOpen}
+      </Link>
+      <Button
+        variant={variant}
+        size="sm"
+        disabled={seen.isPending}
+        onClick={() => seen.mutate(idea.lesson)}
+      >
+        {nextStepText.lessonSeen}
+      </Button>
+      {seen.isError && <ActionError error={seen.error} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import {
   entryAiResponseSchema,
+  githubPreviewSchema,
   parseFieldDefs,
   profileFromSkills,
   readSkillLevel,
@@ -64,6 +65,8 @@ export interface SearchHit {
   excerpt: string;
   file_id: string | null;
   file_name: string | null;
+  /** 'pdf', 'pptx', 'txt'… for a page of a file: a page of a PPTX is a slide. */
+  file_kind?: string | null;
   page: number | null;
 }
 
@@ -150,6 +153,20 @@ export interface StoredLink {
   excerpt: string;
 }
 
+/** A repo of a « Repo GitHub » field, as the app kept it (step 4 lot 3). */
+export interface StoredRepo {
+  /** "owner/name", as the field holds it. */
+  ref: string;
+  full_name: string;
+  description: string | null;
+  languages: string[];
+  topics: string[];
+  pushed_at: string | null;
+  readme: string | null;
+  tree: string[];
+  tree_truncated: boolean;
+}
+
 export type EntryProposalsKind = 'enrich' | 'rewrite';
 
 export interface LibrarianStore {
@@ -215,6 +232,8 @@ export interface LibrarianStore {
   storeMcpProposals(proposals: ProposalInput[], sessionId: string | null): Promise<string[]>;
   /** Applies Claude's proposals the user agreed to; returns what each became. */
   applyMcpProposals(ids: string[]): Promise<AppliedProposal[]>;
+  /** The repos the app read details of (found repos only). */
+  listRepos(): Promise<StoredRepo[]>;
 }
 
 export interface AppliedProposal {
@@ -463,6 +482,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         excerpt: row.excerpt,
         file_id: row.file_id,
         file_name: row.file_name,
+        file_kind: row.file_kind,
         page: row.page,
       }));
     },
@@ -570,6 +590,30 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         ok: record.ok,
       });
       if (result.error) throw toStoreError(result.error);
+    },
+
+    async listRepos() {
+      const rows = data(
+        await supabase.from('link_previews').select('ref, data').eq('kind', 'github_repo'),
+      );
+      return rows.flatMap((row): StoredRepo[] => {
+        const parsed = githubPreviewSchema.safeParse(row.data);
+        if (!parsed.success || parsed.data.status !== 'ok') return [];
+        const repo = parsed.data;
+        return [
+          {
+            ref: row.ref,
+            full_name: repo.full_name,
+            description: repo.description,
+            languages: repo.languages,
+            topics: repo.topics,
+            pushed_at: repo.pushed_at,
+            readme: repo.readme ?? null,
+            tree: repo.tree ?? [],
+            tree_truncated: repo.tree_truncated ?? repo.tree === undefined,
+          },
+        ];
+      });
     },
 
     async getProfile() {

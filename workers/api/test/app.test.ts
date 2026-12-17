@@ -4,7 +4,9 @@ import { AiProviderError, AiQuotaError } from '../src/ai/errors';
 import { handleRequest, type Deps } from '../src/app';
 import type { Env } from '../src/env';
 import { StoreError } from '../src/librarian/store';
+import { YoutubeError } from '../src/youtube/playlist';
 import {
+  fakeRepos,
   a1Answer,
   CHORDS_ENTRY,
   CHORDS_ITEMS,
@@ -66,6 +68,8 @@ function makeDeps(
     }),
     createStore: vi.fn(() => store),
     newId: sequentialIds(),
+    repos: fakeRepos(),
+    readPlaylist: vi.fn(() => Promise.resolve(null)),
   };
 }
 
@@ -939,5 +943,58 @@ describe('POST /memory/ask', () => {
         message: 'La recherche a échoué. Réessaie plus tard.',
       },
     ]);
+  });
+});
+
+describe('POST /youtube/playlist', () => {
+  function playlistRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/youtube/playlist', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const PLAYLIST = {
+    id: 'PLabcdefghijkl',
+    title: 'Cours de japonais !',
+    channel: 'Julien',
+    videos: [{ video_id: 'aaaaaaaaaaa', title: 'Leçon 1', position: 1 }],
+    truncated: false,
+  };
+
+  it('reads the playlist with the key of the Worker, signed in', async () => {
+    const deps = makeDeps();
+    deps.readPlaylist = vi.fn(() => Promise.resolve(PLAYLIST));
+    const response = await handleRequest(
+      playlistRequest({ url: 'https://www.youtube.com/playlist?list=PLabcdefghijkl' }),
+      makeEnv({ YOUTUBE_API_KEY: 'youtube-key' }),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(PLAYLIST);
+    expect(deps.readPlaylist).toHaveBeenCalledWith('PLabcdefghijkl', 'youtube-key');
+  });
+
+  it('says what is wrong: no key, no playlist, a wrong address, the quota', async () => {
+    const deps = makeDeps();
+    const url = { url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa&list=PLabcdefghijkl' };
+    const noKey = await handleRequest(playlistRequest(url), makeEnv(), deps);
+    expect(noKey.status).toBe(503);
+    expect(await noKey.json()).toMatchObject({ error: { code: 'youtube_unavailable' } });
+
+    const env = makeEnv({ YOUTUBE_API_KEY: 'youtube-key' });
+    expect((await handleRequest(playlistRequest(url), env, deps)).status).toBe(404);
+    const wrong = await handleRequest(playlistRequest({ url: 'https://example.com' }), env, deps);
+    expect(wrong.status).toBe(400);
+
+    deps.readPlaylist = vi.fn(() => Promise.reject(new YoutubeError('quota')));
+    const spent = await handleRequest(playlistRequest(url), env, deps);
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toMatchObject({ error: { code: 'youtube_quota' } });
   });
 });

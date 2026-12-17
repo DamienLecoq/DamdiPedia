@@ -4,3 +4,5 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
 ALLOWED_ORIGINS=http://localhost:5173
 GEMINI_MODEL=gemini-4-hydrogen
 GEMINI_API_KEY=
+# Optional: reads YouTube playlists (docs/setup.md, part 10). Leave commented out without a key.
+# YOUTUBE_API_KEY=

@@ -33,8 +33,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | Fait (validé le 2026-12-17) |
 | 20 | Étape 3, lot 5 : parcours proposé par l'IA | Fait (validé le 2026-12-17) |
 | 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | Fait (validé le 2026-12-17) |
-| 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | Déployé, à valider |
-| 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | À faire |
+| 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | Fait (validé le 2026-12-17) |
+| 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | Déployé, à valider |
 | 24 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
 | 25 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
 | 26 | Étape 5 : entraînement | À découper |

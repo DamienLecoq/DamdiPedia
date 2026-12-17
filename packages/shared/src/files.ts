@@ -4,8 +4,8 @@
  * search handles well.
  */
 
-/** Kinds of file the app adds now. The base also knows pptx, audio and other (later steps). */
-export const ADDED_FILE_KINDS = ['pdf', 'txt', 'image'] as const;
+/** Kinds of file the app adds now. The base also knows audio and other (later steps). */
+export const ADDED_FILE_KINDS = ['pdf', 'pptx', 'txt', 'image'] as const;
 export type AddedFileKind = (typeof ADDED_FILE_KINDS)[number];
 
 /** The bucket's limit (50 MiB), which is also the free plan's limit per file. */
@@ -15,8 +15,13 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const EXTRACT_STATUSES = ['uploading', 'pending', 'done', 'failed', 'skipped'] as const;
 export type ExtractStatus = (typeof EXTRACT_STATUSES)[number];
 
+/** The type of a PowerPoint presentation (Office Open XML). */
+export const PPTX_TYPE =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 const BY_EXTENSION: Record<string, { kind: AddedFileKind; contentType: string }> = {
   pdf: { kind: 'pdf', contentType: 'application/pdf' },
+  pptx: { kind: 'pptx', contentType: PPTX_TYPE },
   txt: { kind: 'txt', contentType: 'text/plain' },
   text: { kind: 'txt', contentType: 'text/plain' },
   md: { kind: 'txt', contentType: 'text/markdown' },

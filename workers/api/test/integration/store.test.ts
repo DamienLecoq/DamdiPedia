@@ -702,6 +702,7 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
         appUrl: 'https://app.example',
         now: () => new Date('2026-12-13T12:00:00Z'),
         newId: () => crypto.randomUUID(),
+        repos: { fetchFile: () => Promise.resolve({ status: 'not_found' as const }) },
       });
       const call = async (name: string, args: Record<string, unknown>) => {
         const result = await mcp.call(name, args);

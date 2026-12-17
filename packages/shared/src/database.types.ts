@@ -887,6 +887,7 @@ export type Database = {
         }[];
       };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
+      import_playlist: { Args: { p_playlist: Json; p_space_id: string }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
       list_goals: {
         Args: Record<PropertyKey, never>;
@@ -912,6 +913,18 @@ export type Database = {
           space_ids: string[];
           title: string;
           updated_at: string;
+        }[];
+      };
+      next_lessons: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          lesson_fields: Json;
+          lesson_id: string;
+          lesson_title: string;
+          playlist_id: string;
+          playlist_title: string;
+          remaining: number;
+          space_ids: string[];
         }[];
       };
       reorder_skill_items: { Args: { p_ids: string[]; p_skill_id: string }; Returns: undefined };

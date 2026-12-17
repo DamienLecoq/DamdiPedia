@@ -24,6 +24,7 @@ import {
   EXPORT_TABLE_KEYS,
   EXPORT_TABLES,
   readSkillLevel,
+  playlistImportSchema,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -1145,6 +1146,30 @@ export function createSupabaseRepo(supabase: Client): Repo {
           p_fields: { status: 'open' },
         }),
       );
+    },
+
+    async importPlaylist(spaceId, playlist) {
+      return playlistImportSchema.parse(
+        data(
+          await supabase.rpc('import_playlist', {
+            p_space_id: spaceId,
+            p_playlist: toJson(playlist),
+          }),
+        ),
+      );
+    },
+
+    async listNextLessons() {
+      const rows = data(await supabase.rpc('next_lessons'));
+      return rows.map((row) => ({
+        playlist_id: row.playlist_id,
+        playlist_title: row.playlist_title,
+        space_ids: row.space_ids,
+        lesson_id: row.lesson_id,
+        lesson_title: row.lesson_title,
+        lesson_fields: readFields(row.lesson_fields),
+        remaining: row.remaining,
+      }));
     },
 
     async listLinkPreviews(kind, refs) {

@@ -87,6 +87,15 @@ export const githubPreviewSchema = z.discriminatedUnion('status', [
     /** The last push, as an ISO date. */
     pushed_at: z.string().nullable(),
     archived: z.boolean(),
+    /**
+     * Read for the AI (spec 8.8, step 4 lot 3): the README, cut at REPO_README_CHARS, and the
+     * paths of the files, folders ending with "/", REPO_TREE_PATHS at most. Missing in details
+     * kept before: they are then read again.
+     */
+    readme: z.string().nullable().optional(),
+    tree: z.array(z.string()).optional(),
+    /** The tree has more paths than kept. */
+    tree_truncated: z.boolean().optional(),
   }),
   /** Not found: deleted, renamed away, or private (private repos come later, spec 15). */
   z.object({ status: z.literal('not_found') }),
@@ -118,6 +127,10 @@ export function readLinkPreview(row: {
   }
   return null;
 }
+
+/** What is kept of a repo's README and tree, for the AI. */
+export const REPO_README_CHARS = 30_000;
+export const REPO_TREE_PATHS = 2_000;
 
 /** Details older than this are read again when the link is shown: a repo changes. */
 export const PREVIEW_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;

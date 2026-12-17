@@ -1,5 +1,6 @@
 import { suggestSkillLevel, type SkillLevel } from '@damdipedia/shared';
 import type {
+  NextLesson,
   NextStepSettings,
   SessionSummary,
   SkillItem,
@@ -12,8 +13,9 @@ import { currentSkill, skillPath, skillTally, type SkillTally } from './graph';
 /**
  * What to do next (spec 6.7): one idea at a time, from a simple rule, without the AI. In order:
  * 1. the next thing to know not checked yet (spec rule 2);
- * 2. a difficulty noted in a recent session (rule 3);
- * 3. a level suggestion that differs from the level chosen (rule 5).
+ * 2. the next lesson not seen of a playlist imported in the space (spec 8.8);
+ * 3. a difficulty noted in a recent session (rule 3);
+ * 4. a level suggestion that differs from the level chosen (rule 5).
  * Rules 1 (things to know "in progress", the cells of a grid) and 4 (an idea noted "for later" in
  * an entry) wait for what they read: the app has neither yet.
  */
@@ -25,6 +27,7 @@ export const RECENT_DAYS = 14;
 
 export type Idea =
   | { kind: 'item'; key: string; skill: SkillSummary; item: SkillItem }
+  | { kind: 'lesson'; key: string; lesson: NextLesson }
   | { kind: 'difficulty'; key: string; session: SessionSummary; day: string; text: string }
   | {
       kind: 'level';
@@ -41,6 +44,8 @@ export interface NextStepData {
   openItems: SkillItem[];
   /** The sessions, the most recent first. */
   sessions: SessionSummary[];
+  /** The next lesson of each imported playlist. */
+  lessons: NextLesson[];
   settings: NextStepSettings;
   /** The user's day, YYYY-MM-DD. */
   today: string;
@@ -139,8 +144,8 @@ function keep(ideas: Idea[], data: NextStepData): Idea[] {
 
 /**
  * The ideas of one space, by rule: the next thing to know from the skill last worked on (then
- * along the path, and back to its start), the difficulties of its recent sessions, the latest
- * first, then the levels to look at again, along the path.
+ * along the path, and back to its start), the next lesson of its playlists, the difficulties of its
+ * recent sessions, the latest first, then the levels to look at again, along the path.
  */
 function spaceIdeas(spaceId: string, data: NextStepData, first: Map<string, SkillItem>): Idea[] {
   const spaceSkills = data.skills.filter((skill) => skill.space_ids.includes(spaceId));
@@ -159,6 +164,11 @@ function spaceIdeas(spaceId: string, data: NextStepData, first: Map<string, Skil
       ideas.push(itemIdea(skill, item));
       break;
     }
+  }
+
+  for (const lesson of data.lessons) {
+    if (lesson.space_ids.includes(spaceId))
+      ideas.push({ kind: 'lesson', key: `lesson:${lesson.lesson_id}`, lesson });
   }
 
   ideas.push(

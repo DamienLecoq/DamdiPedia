@@ -30,6 +30,7 @@ const PATTERNS = [
 // Exact values of the deployment secrets, when the CI provides them.
 const SECRET_ENV_NAMES = [
   'GEMINI_API_KEY',
+  'YOUTUBE_API_KEY',
   'SUPABASE_DB_PASSWORD',
   'SUPABASE_ACCESS_TOKEN',
   'CLOUDFLARE_API_TOKEN',

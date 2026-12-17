@@ -8,11 +8,13 @@ import type {
   SetupQuestionsAnswer,
 } from '@damdipedia/shared';
 import { vi } from 'vitest';
+import type { RepoFile, RepoReader } from '../src/github/repos';
 import type {
   AiUsageRecord,
   AppliedProposal,
   ContextEntry,
   ContextSkill,
+  StoredRepo,
   StoredSkillItem,
   SearchHit,
   SessionRow,
@@ -294,6 +296,7 @@ export interface FakeStoreOptions {
   stored?: StoredEntry[];
   /** Things to know by their id, with their skill. */
   items?: Array<StoredSkillItem & { skill_id: string }>;
+  repos?: StoredRepo[];
 }
 
 function words(text: string): string[] {
@@ -420,6 +423,7 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     storeMcpProposals: vi.fn((proposals: ProposalInput[], _sessionId: string | null) =>
       Promise.resolve(proposals.map((proposal) => proposal.id)),
     ),
+    listRepos: vi.fn(() => Promise.resolve(options.repos ?? [])),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(
         ids.map((id): AppliedProposal => ({
@@ -539,4 +543,26 @@ export const KATAKANA_HIT: SearchHit = {
   file_id: null,
   file_name: null,
   page: null,
+};
+
+/** GitHub's raw files, played by the test: every path gives its own name as text. */
+export function fakeRepos(): RepoReader & { fetchFile: ReturnType<typeof vi.fn> } {
+  return {
+    fetchFile: vi.fn((fullName: string, path: string) =>
+      Promise.resolve<RepoFile>({ status: 'ok', text: `// ${fullName}/${path}`, truncated: false }),
+    ),
+  };
+}
+
+/** A repo the app read: its README and tree. */
+export const DAMDIPEDIA_REPO: StoredRepo = {
+  ref: 'DamienLecoq/DamdiPedia',
+  full_name: 'DamienLecoq/DamdiPedia',
+  description: 'Journal de bord intelligent',
+  languages: ['TypeScript'],
+  topics: [],
+  pushed_at: '2026-12-17T10:00:00Z',
+  readme: '# DamdiPedia\nUn journal de bord.',
+  tree: ['README.md', 'src/', 'src/main.ts'],
+  tree_truncated: false,
 };

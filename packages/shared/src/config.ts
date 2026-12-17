@@ -53,6 +53,8 @@ export const apiEnvSchema = z.object({
   ALLOWED_ORIGINS: originList,
   GEMINI_API_KEY: requiredString,
   GEMINI_MODEL: requiredString,
+  /** Reads YouTube playlists (step 4 lot 3); without it, the import says it is unavailable. */
+  YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
 });
 export type ApiConfig = z.infer<typeof apiEnvSchema>;
 

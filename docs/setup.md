@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 274 passed | 50 skipped » (app : les 50 tests d'intégration attendent la base locale, voir 0.3), « 175 passed | 8 skipped » (API : 8 tests d'intégration, de même), « 85 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 283 passed | 51 skipped » (app : les 51 tests d'intégration attendent la base locale, voir 0.3), « 184 passed | 8 skipped » (API : 8 tests d'intégration, de même), « 85 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=344 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=361 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 50 passed » (app), « 7 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 51 passed » (app), « 8 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -251,6 +251,7 @@ Onglet **Secrets** :
 | `SUPABASE_ACCESS_TOKEN` | le jeton de 1.7 |
 | `GEMINI_API_KEY` | la clé de 2.1 |
 | `GEMINI_EVAL_API_KEY` | une seconde clé Gemini, créée dans AI Studio dans un **autre projet** Google : les évaluations de la CI l’utilisent, et ont ainsi leur propre quota gratuit. Sans elle, les évaluations sont sautées |
+| `YOUTUBE_API_KEY` | facultatif : la clé de la partie 10. Sans elle, l'import de playlists YouTube dit qu'il n'est pas configuré |
 | `SUPABASE_DB_PASSWORD` | **ne pas l'ajouter.** Le jeton de 1.7 suffit, alors que le mot de passe donne tous les droits sur la base, sans expiration. Seulement en secours, si les migrations n'arrivent pas à passer avec le jeton. |
 
 Onglet **Variables** :
@@ -299,7 +300,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 344 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 50 pour l'app, 8 pour le Worker `api`, 1 pour la sauvegarde |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 361 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 51 pour l'app, 8 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; six appels, sur le quota gratuit de la clé `GEMINI_EVAL_API_KEY`, séparé de celui de l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota épuisé ou Gemini surchargé : le test est sauté, avec un avertissement ; après « quota du jour atteint », les évaluations suivantes du job sont sautées sans appeler Gemini |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
@@ -395,7 +396,8 @@ Quand tout est bon, l'étape 0 est finie et l'étape 1 peut commencer (spec, par
 2. Copier `workers/api/.dev.vars.example` en `workers/api/.dev.vars` :
    - la même URL et la même clé ;
    - `ALLOWED_ORIGINS` : `http://localhost:5173` ;
-   - le modèle et la clé Gemini.
+   - le modèle et la clé Gemini ;
+   - facultatif, la clé YouTube de la partie 10 (`YOUTUBE_API_KEY`) pour importer des playlists.
 3. Lancer l'API avec `npm run dev:api`, puis l'app avec `npm run dev` dans un second terminal. L'app est sur http://localhost:5173.
 
 En local, l'app utilise le projet Supabase de production pour la connexion, avec les mêmes comptes.
@@ -474,3 +476,26 @@ Sur claude.ai (web ou application de bureau) :
 3. **Se connecter** : l'app s'ouvre, puis demande « Autoriser Claude ? ». Répondre **Autoriser**.
 
 Le connecteur sert ensuite aussi dans l'application mobile. Pour couper l'accès : Réglages de l'app → « Connecteur Claude » → **Retirer l'accès**.
+
+## 10. Import de playlists YouTube
+
+L'app importe une playlist YouTube en fiches « Leçon vidéo » (un espace → « Plus » → « Importer une playlist YouTube »). Le Worker `api` lit la playlist avec l'API YouTube Data, qui demande une clé. Elle est gratuite : 10 000 unités par jour, et une playlist de 50 vidéos en coûte 2.
+
+### 10.1 Créer la clé
+
+Sur console.cloud.google.com, avec le compte Google de la clé Gemini :
+
+1. En haut à gauche, choisir le projet de la clé Gemini (partie 2), ou en créer un.
+2. Menu ☰ → **APIs & Services** → **Library**. Chercher « YouTube Data API v3 », l'ouvrir, puis **Enable**.
+3. Menu ☰ → **APIs & Services** → **Credentials** → **Create credentials** → **API key**.
+4. Sur la clé créée, **Edit API key** (ou son nom) :
+   - **Application restrictions** : **None** (le Worker appelle depuis les serveurs de Cloudflare, sans adresse fixe) ;
+   - **API restrictions** : **Restrict key** → cocher seulement **YouTube Data API v3** ;
+   - **Save**.
+5. **Show key**, la copier et la ranger dans le gestionnaire de mots de passe.
+
+### 10.2 La donner au Worker
+
+GitHub → dépôt → Settings → Secrets and variables → **Actions** → onglet **Secrets** → **New repository secret** : nom `YOUTUBE_API_KEY`, la clé en valeur (comme en partie 4). Le prochain déploiement la passe au Worker `api`. Pour ne pas attendre : Actions → dernier lancement de **CI** sur `main` → **Re-run all jobs**.
+
+Vérifier : dans un espace, « Plus » → « Importer une playlist YouTube », coller l'adresse d'une playlist publique (elle contient `list=`) → **Lire la playlist** : son titre et ses vidéos s'affichent.

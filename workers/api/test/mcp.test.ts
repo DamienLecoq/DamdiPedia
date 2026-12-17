@@ -8,6 +8,8 @@ import { StoreError, type StoredEntry } from '../src/librarian/store';
 import { answer, answerBody } from '../src/mcp/protocol';
 import { createMcpServer, MCP_TOOLS } from '../src/mcp/tools';
 import {
+  DAMDIPEDIA_REPO,
+  fakeRepos,
   CHORDS_ENTRY,
   CHORDS_ITEMS,
   CHORDS_SESSION,
@@ -45,6 +47,8 @@ function makeDeps(store = fakeStore()): Deps {
     },
     createStore: vi.fn(() => store),
     newId: sequentialIds(),
+    repos: fakeRepos(),
+    readPlaylist: vi.fn(() => Promise.resolve(null)),
   };
 }
 
@@ -76,7 +80,7 @@ const SESSION_ENTRY: StoredEntry = {
   space_ids: [IDS.guitare],
 };
 
-function server(options: FakeStoreOptions = {}) {
+function server(options: FakeStoreOptions = {}, repos = fakeRepos()) {
   const store = fakeStore({
     stored: [WONDERWALL_ENTRY, CHORDS_ENTRY, SESSION_ENTRY],
     items: CHORDS_ITEMS.map((item) => ({ ...item, skill_id: IDS.accords })),
@@ -87,6 +91,7 @@ function server(options: FakeStoreOptions = {}) {
     appUrl: APP,
     now: () => new Date('2026-12-13T23:30:00Z'),
     newId: sequentialIds(),
+    repos,
   });
   return { store, mcp };
 }
@@ -137,6 +142,8 @@ describe('the MCP protocol', () => {
       'get_skill',
       'get_profile',
       'search_sources',
+      'read_repo',
+      'read_repo_file',
       'log_session',
       'propose_changes',
       'apply_proposals',
@@ -276,7 +283,7 @@ describe('the /mcp route', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'damdipedia' });
     expect(client.getInstructions()).toContain('apply_proposals');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(12);
+    expect(tools).toHaveLength(14);
     const result = await client.callTool({ name: 'search', arguments: { query: 'katakana' } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({
@@ -375,6 +382,33 @@ describe('the reading tools', () => {
       ],
     });
     expect((await mcp.call('get_skill', { id: IDS.wonderwall })).isError).toBe(true);
+  });
+});
+
+describe('the repos', () => {
+  it('reads a repo of the base and its files, with a link', async () => {
+    const repos = fakeRepos();
+    const { mcp } = server({ repos: [DAMDIPEDIA_REPO] }, repos);
+    expect(
+      data(await mcp.call('read_repo', { repo: 'https://github.com/DamienLecoq/DamdiPedia' })),
+    ).toMatchObject({ repo: 'DamienLecoq/DamdiPedia', files: ['README.md', 'src/main.ts'] });
+    expect(
+      data(
+        await mcp.call('read_repo_file', { repo: 'DamienLecoq/DamdiPedia', path: '/src/main.ts' }),
+      ),
+    ).toEqual({
+      repo: 'DamienLecoq/DamdiPedia',
+      path: 'src/main.ts',
+      url: 'https://github.com/DamienLecoq/DamdiPedia/blob/HEAD/src/main.ts',
+      text: '// DamienLecoq/DamdiPedia/src/main.ts',
+    });
+    const outside = await mcp.call('read_repo_file', {
+      repo: 'DamienLecoq/DamdiPedia',
+      path: '../x',
+    });
+    expect(outside.isError).toBe(true);
+    expect((await mcp.call('read_repo', { repo: 'torvalds/linux' })).isError).toBe(true);
+    expect(repos.fetchFile).toHaveBeenCalledTimes(1);
   });
 });
 

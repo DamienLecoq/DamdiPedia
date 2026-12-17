@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionSummary, SkillItem, SkillLink, SkillSummary } from '../src/data/repo';
+import type {
+  NextLesson,
+  SessionSummary,
+  SkillItem,
+  SkillLink,
+  SkillSummary,
+} from '../src/data/repo';
 import {
   MAX_IDEAS,
   prune,
@@ -58,12 +64,25 @@ function link(from: string, to: string, kind: string): SkillLink {
   return { id: `${from}-${kind}-${to}`, from_id: from, to_id: to, kind };
 }
 
+function lesson(id: string, space: string, remaining = 3): NextLesson {
+  return {
+    playlist_id: `pl-${space}`,
+    playlist_title: 'Cours de japonais !',
+    space_ids: [space],
+    lesson_id: id,
+    lesson_title: id,
+    lesson_fields: { video: `https://www.youtube.com/watch?v=${id}`, ordre: 1, vue: false },
+    remaining,
+  };
+}
+
 function data(patch: Partial<NextStepData>): NextStepData {
   return {
     skills: [],
     links: [],
     openItems: [],
     sessions: [],
+    lessons: [],
     settings: { off: false, snoozed: {}, done: {} },
     today: TODAY,
     ...patch,
@@ -93,6 +112,41 @@ describe('the next step, on « Aujourd’hui » (spec 6.7)', () => {
       // 2 of 3 checked: in progress, while the level chosen is « Pas commencé ».
       'level:hira:2',
     ]);
+  });
+
+  it('proposes the next lesson of a playlist after the thing to know, in its space only', () => {
+    const ideas = todayIdeas(
+      ['jp', 'gt'],
+      data({
+        skills: [hiragana],
+        openItems: [item('ka', 'hira', 2)],
+        sessions: [session('s1', 'jp', '2026-12-15', ['ぬ et め'])],
+        lessons: [lesson('l1', 'jp'), lesson('g1', 'gt')],
+      }),
+    );
+    expect(ideas.map((idea) => idea.key)).toEqual([
+      'item:ka',
+      'lesson:l1',
+      'difficulty:s1:ぬ et め',
+    ]);
+    // A lesson put aside today waits for tomorrow; the panel of a skill never shows one.
+    expect(
+      todayIdeas(
+        ['gt'],
+        data({
+          lessons: [lesson('g1', 'gt')],
+          settings: snooze(data({}).settings, 'lesson:g1', TODAY),
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      skillIdeas(
+        'hira',
+        'jp',
+        new Set(),
+        data({ skills: [hiragana], lessons: [lesson('l1', 'jp')] }),
+      ),
+    ).toEqual([]);
   });
 
   it('picks the thing to know along the path, from the skill last worked on', () => {

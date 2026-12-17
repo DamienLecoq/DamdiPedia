@@ -8,6 +8,7 @@ import {
   memoryEventSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
+  youtubePlaylistSchema,
   type AiTestResponse,
   type CoachPathRequest,
   type CoachPathResponse,
@@ -23,6 +24,8 @@ import {
   type SetupQuestionsRequest,
   type SetupQuestionsResponse,
   type WebEnv,
+  type YoutubePlaylist,
+  type YoutubePlaylistRequest,
 } from '@damdipedia/shared';
 import { apiErrorsText } from '../texts/errors';
 import { localMoment } from './dates';
@@ -68,6 +71,8 @@ export interface ApiClient {
     onEvent: (event: MemoryEvent) => void,
     signal?: AbortSignal,
   ): Promise<void>;
+  /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
+  youtubePlaylist(url: string): Promise<YoutubePlaylist>;
 }
 
 /**
@@ -187,6 +192,11 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async coachPath(skillId) {
       const request: CoachPathRequest = { skill_id: skillId, now: localMoment() };
       return coachPathResponseSchema.parse(await post(API_ROUTES.coachPath, request));
+    },
+
+    async youtubePlaylist(url) {
+      const request: YoutubePlaylistRequest = { url };
+      return youtubePlaylistSchema.parse(await post(API_ROUTES.youtubePlaylist, request));
     },
 
     async askMemory(question, mode, onEvent, signal) {

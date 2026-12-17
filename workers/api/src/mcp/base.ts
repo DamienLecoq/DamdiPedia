@@ -119,6 +119,7 @@ export class Base {
       entry_title: await this.title(hit.title, hit.type_id, hit.fields),
       file: hit.file_name ?? '',
       page: hit.page,
+      ...(hit.file_kind === 'pptx' ? { slide: true } : {}),
       url: this.pageUrl(hit.entry_id, hit.file_id, hit.page),
       excerpt: plain(hit.excerpt, EXCERPT_LIMIT),
     };

@@ -1,4 +1,9 @@
-import type { GithubPreview, YoutubePreview } from '@damdipedia/shared';
+import {
+  REPO_README_CHARS,
+  REPO_TREE_PATHS,
+  type GithubPreview,
+  type YoutubePreview,
+} from '@damdipedia/shared';
 
 /**
  * Details of a link, read by the browser itself (spec 8.8): YouTube's oEmbed and GitHub's API
@@ -75,9 +80,14 @@ export async function fetchGithubPreview(ref: string): Promise<GithubPreview> {
       .map(([name]) => name);
   }
 
+  const fullName = typeof repo.full_name === 'string' ? repo.full_name : ref;
+  const branch = typeof repo.default_branch === 'string' ? repo.default_branch : 'HEAD';
+  const { tree, truncated } = await fetchTree(ref, branch);
+  const readme = await fetchReadme(fullName, branch, tree);
+
   return {
     status: 'ok',
-    full_name: typeof repo.full_name === 'string' ? repo.full_name : ref,
+    full_name: fullName,
     description: typeof repo.description === 'string' ? repo.description : null,
     stars: typeof repo.stargazers_count === 'number' ? repo.stargazers_count : 0,
     languages,
@@ -86,5 +96,48 @@ export async function fetchGithubPreview(ref: string): Promise<GithubPreview> {
       : [],
     pushed_at: typeof repo.pushed_at === 'string' ? repo.pushed_at : null,
     archived: repo.archived === true,
+    readme,
+    tree,
+    tree_truncated: truncated,
   };
+}
+
+/** The paths of the repo, folders ending with "/"; empty when GitHub does not give them. */
+async function fetchTree(
+  ref: string,
+  branch: string,
+): Promise<{ tree: string[]; truncated: boolean }> {
+  const response = await call(
+    `${GITHUB}${ref}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    { headers: GITHUB_HEADERS },
+  ).catch(() => null);
+  if (!response?.ok) return { tree: [], truncated: false };
+  const body = (await response.json()) as { tree?: unknown; truncated?: unknown };
+  const paths = Array.isArray(body.tree)
+    ? body.tree.flatMap((item: unknown) => {
+        const node = item as { path?: unknown; type?: unknown };
+        if (typeof node.path !== 'string') return [];
+        return [node.type === 'tree' ? `${node.path}/` : node.path];
+      })
+    : [];
+  return {
+    tree: paths.slice(0, REPO_TREE_PATHS),
+    truncated: body.truncated === true || paths.length > REPO_TREE_PATHS,
+  };
+}
+
+/** The README at the root, from raw.githubusercontent.com (not counted by GitHub's API limit). */
+async function fetchReadme(
+  fullName: string,
+  branch: string,
+  tree: string[],
+): Promise<string | null> {
+  const candidates = tree.filter((path) => /^readme(\.[a-z]+)?$/i.test(path));
+  const path = candidates.find((candidate) => /\.md$/i.test(candidate)) ?? candidates[0] ?? null;
+  if (!path) return null;
+  const response = await call(
+    `https://raw.githubusercontent.com/${fullName}/${encodeURIComponent(branch)}/${path}`,
+  ).catch(() => null);
+  if (!response?.ok) return null;
+  return (await response.text()).replace(/\0/g, '').slice(0, REPO_README_CHARS);
 }

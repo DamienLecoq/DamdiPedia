@@ -1,5 +1,5 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, Plus, Settings } from 'lucide-react';
+import { BookOpen, ListVideo, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
@@ -14,6 +14,8 @@ import { GoalList } from '@/skills/GoalList';
 import { NewSkillDialog } from '@/skills/NewSkillDialog';
 import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
+import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
+import { playlistText } from '@/texts/playlist';
 import { spacesText } from '@/texts/spaces';
 import { goalsText, skillsText } from '@/texts/skills';
 import { SpaceViews } from '@/views/SpaceViews';
@@ -32,7 +34,7 @@ export function SpacePage() {
 }
 
 /** The header of a space: its name, its colour, its sessions at hand, and « Plus ». */
-function SpaceHeader({ space }: { space: Space }) {
+function SpaceHeader({ space, onImport }: { space: Space; onImport: () => void }) {
   return (
     <header className="flex items-start gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -55,6 +57,10 @@ function SpaceHeader({ space }: { space: Space }) {
         {spacesText.sessions}
       </Link>
       <MoreMenu>
+        <DropdownMenuItem onSelect={onImport}>
+          <ListVideo aria-hidden="true" />
+          {playlistText.menu}
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to={`/espaces/${space.id}/reglages`}>
             <Settings aria-hidden="true" />
@@ -76,6 +82,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   // What « Nouvelle compétence » or « Nouvel objectif » creates: kept while the dialog closes.
   const [kind, setKind] = useState<'skill' | 'goal'>('skill');
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const create = (next: 'skill' | 'goal') => {
     setKind(next);
     setCreating(true);
@@ -162,9 +169,10 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
 
   return (
     <>
-      <SpaceHeader space={space} />
+      <SpaceHeader space={space} onImport={() => setImporting(true)} />
       {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
+      <PlaylistImportDialog spaceId={space.id} open={importing} onOpenChange={setImporting} />
       <NewSkillDialog
         kind={kind}
         spaceId={space.id}

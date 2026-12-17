@@ -34,6 +34,8 @@ export const memorySourceSchema = z.object({
   title: z.string(),
   file_id: z.uuid().nullable(),
   page: z.number().int().positive().nullable(),
+  /** A page of a PPTX is a slide. */
+  slide: z.boolean().optional(),
 });
 export type MemorySource = z.infer<typeof memorySourceSchema>;
 

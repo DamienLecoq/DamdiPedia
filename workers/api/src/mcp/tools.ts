@@ -23,6 +23,7 @@ import {
   type SearchHit,
   type StoredEntry,
 } from '../librarian/store';
+import { describeRepo, findRepo, readRepoFile, type RepoReader } from '../github/repos';
 import { Base } from './base';
 import type { McpServer, McpTool, ToolResult } from './protocol';
 
@@ -37,6 +38,8 @@ export interface McpDeps {
   appUrl: string;
   now: () => Date;
   newId: () => string;
+  /** Files of the repos of the base, read on demand. */
+  repos: RepoReader;
 }
 
 const TIME_ZONE = 'Europe/Paris';
@@ -45,6 +48,8 @@ const SEARCH_MAX = 25;
 const SESSIONS_LIMIT = 20;
 const SESSIONS_MAX = 50;
 const MAX_OPERATIONS = 20;
+const REPO_README_CHARS = 30_000;
+const REPO_FILE_CHARS = 50_000;
 const MAX_APPLY = 50;
 
 export const INSTRUCTIONS = `DamdiPedia est le journal de bord personnel de l'utilisateur : ses espaces (domaines d'apprentissage ou de vie), ses fiches, ses séances, ses compétences et ses fichiers.
@@ -82,6 +87,17 @@ const inputs = {
   get_profile: z.object({}),
   search_sources: z.object({
     query: z.string().trim().min(1).describe('Les mots à chercher dans les fichiers.'),
+  }),
+  read_repo: z.object({
+    repo: z.string().trim().min(1).describe('« propriétaire/nom », tel que la fiche le donne.'),
+  }),
+  read_repo_file: z.object({
+    repo: z.string().trim().min(1).describe('« propriétaire/nom ».'),
+    path: z
+      .string()
+      .trim()
+      .min(1)
+      .describe('Le chemin du fichier, pris dans la liste de read_repo.'),
   }),
   log_session: z.object({
     space: z.string().trim().min(1).describe("L'espace de la séance : son id ou son nom."),
@@ -255,7 +271,21 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'search_sources',
     title: 'Chercher dans les fichiers',
     description:
-      'Cherche dans le texte des fichiers joints aux fiches (PDF, texte) : rend les pages trouvées et leur lien.',
+      'Cherche dans le texte des fichiers joints aux fiches (PDF, PowerPoint, texte) : rend les pages ou diapositives trouvées et leur lien.',
+    annotations: READ,
+  },
+  {
+    name: 'read_repo',
+    title: 'Lire un repo GitHub',
+    description:
+      "Un repo GitHub de la base (celui d'un champ « Repo GitHub » d'une fiche) : description, langages, README et liste des fichiers.",
+    annotations: READ,
+  },
+  {
+    name: 'read_repo_file',
+    title: "Lire un fichier d'un repo",
+    description:
+      "Lit un fichier d'un repo GitHub de la base, par son chemin (pris dans la liste de read_repo).",
     annotations: READ,
   },
   {
@@ -386,6 +416,28 @@ async function run(
       return { profile: (await deps.store.getProfile()) || '(vide)' };
     case 'search_sources':
       return searchSources(inputs.search_sources.parse(args).query, base);
+    case 'read_repo': {
+      const value = inputs.read_repo.parse(args).repo;
+      const repo = await findRepo(deps.store, value);
+      if (!repo) {
+        throw new Refused([
+          `Repo inconnu : ${value}. Seuls les repos d'un champ « Repo GitHub » de la base se lisent.`,
+        ]);
+      }
+      return describeRepo(repo, REPO_README_CHARS);
+    }
+    case 'read_repo_file': {
+      const { repo, path } = inputs.read_repo_file.parse(args);
+      const file = await readRepoFile(deps.store, deps.repos, repo, path, REPO_FILE_CHARS);
+      if (!file.ok) throw new Refused([file.error]);
+      return {
+        repo: file.repo,
+        path: file.path,
+        url: `https://github.com/${file.repo}/blob/HEAD/${file.path}`,
+        text: file.text,
+        ...(file.truncated ? { truncated: true } : {}),
+      };
+    }
     case 'log_session':
       return logSession(inputs.log_session.parse(args), base, deps);
     case 'propose_changes':

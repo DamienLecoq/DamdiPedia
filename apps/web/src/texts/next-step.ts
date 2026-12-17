@@ -7,6 +7,12 @@ export const nextStepText = {
   // The next thing to know.
   itemReason: 'La prochaine chose à savoir de',
   itemSeen: 'C’est vu',
+  // The next lesson of a playlist.
+  lessonReason: 'La leçon suivante de la playlist',
+  lessonsLeft: (count: number) =>
+    count === 1 ? ', la dernière à voir.' : ` : encore ${count} à voir.`,
+  lessonOpen: 'Ouvrir la leçon',
+  lessonSeen: 'C’est vue',
   // A difficulty of a recent session.
   difficultyReason: 'Noté dans ta séance du',
   difficultyDone: 'C’est réglé',
@@ -22,6 +28,6 @@ export const nextStepText = {
   // Réglages.
   settingsTitle: 'Prochaine étape',
   settingsIntro:
-    'Une idée à la fois pour la suite, en haut d’« Aujourd’hui » et dans le panneau d’une compétence : la prochaine chose à savoir, une difficulté notée dans une séance, un niveau à revoir. Jamais d’échéance ni de rappel.',
+    'Une idée à la fois pour la suite, en haut d’« Aujourd’hui » et dans le panneau d’une compétence : la prochaine chose à savoir, la leçon suivante d’une playlist, une difficulté notée dans une séance, un niveau à revoir. Jamais d’échéance ni de rappel.',
   settingsShow: 'Proposer une idée pour la suite',
 };

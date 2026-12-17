@@ -3,7 +3,15 @@ import { citedRefs } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { askMemory } from '../../src/memory/ask';
-import { fakeStore, IDS, KATAKANA_ENTRY, KATAKANA_HIT, KATAKANA_ITEMS, NOW } from '../fixtures';
+import {
+  fakeRepos,
+  fakeStore,
+  IDS,
+  KATAKANA_ENTRY,
+  KATAKANA_HIT,
+  KATAKANA_ITEMS,
+  NOW,
+} from '../fixtures';
 import { apiKey, model, noGemini, real } from './real';
 
 // Regression test of the Memory's prompt and tools (step 4 lot 1): « Qu’est-ce que je n’ai pas
@@ -36,7 +44,7 @@ describe.skipIf(noGemini)('Memory, a question on the base, real Gemini', () => {
     await real(
       () =>
         askMemory(
-          { ai, store, model },
+          { ai, store, model, repos: fakeRepos() },
           {
             question: 'Qu’est-ce que je n’ai pas encore vu en katakana ?',
             mode: 'base',

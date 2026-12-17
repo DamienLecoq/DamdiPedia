@@ -5,6 +5,8 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   GEMINI_MODEL?: string;
   GEMINI_API_KEY?: string;
+  /** A Worker secret: reads YouTube playlists (step 4 lot 3). */
+  YOUTUBE_API_KEY?: string;
   AI_RATE_LIMITER: RateLimit;
   /** The connector for Claude (/mcp), per user. */
   MCP_RATE_LIMITER: RateLimit;

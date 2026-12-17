@@ -13,5 +13,8 @@ export const linkDetailsText = {
     count <= 1 ? `${count} étoile` : `${new Intl.NumberFormat('fr-FR').format(count)} étoiles`,
   pushed: (day: string) => `dernier push ${day}`,
   archived: 'archivé',
+  /** What the AI can read of the repo (step 4 lot 3). */
+  readForAi: (readme: boolean, files: number, more: boolean) =>
+    `Pour l’IA : ${readme ? 'le README et ' : ''}la liste de ${more ? 'plus de ' : ''}${files} ${files === 1 ? 'fichier' : 'fichiers'}`,
   refresh: 'Relire les détails',
 };

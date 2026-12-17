@@ -27,7 +27,11 @@ function useLinkDetails(kind: PreviewKind, ref: string) {
   // Read once, when the link is shown: what was kept is old or not from then on.
   const [shownAt] = useState(() => Date.now());
   const kept = stored.data?.find((preview) => preview.ref === ref) ?? null;
-  const old = kept !== null && shownAt - Date.parse(kept.fetched_at) > PREVIEW_MAX_AGE_MS;
+  const old =
+    kept !== null &&
+    (shownAt - Date.parse(kept.fetched_at) > PREVIEW_MAX_AGE_MS ||
+      // Kept before the AI read repos: the README and the tree are missing.
+      (kept.kind === 'github_repo' && kept.data.status === 'ok' && kept.data.tree === undefined));
   const needed = stored.isSuccess && (kept === null || old || asked > 0);
   const fresh = useQuery({
     queryKey: ['link-fetch', kind, ref, asked],
@@ -141,6 +145,15 @@ function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; u
                     {topic}
                   </span>
                 ))}
+              </span>
+            )}
+            {preview.data.tree && preview.data.tree.length > 0 && (
+              <span className="text-sm text-muted-foreground">
+                {linkDetailsText.readForAi(
+                  preview.data.readme !== null && preview.data.readme !== undefined,
+                  preview.data.tree.filter((path) => !path.endsWith('/')).length,
+                  preview.data.tree_truncated === true,
+                )}
               </span>
             )}
           </a>

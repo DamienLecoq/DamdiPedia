@@ -1,5 +1,13 @@
 import type { AddedFileKind } from '@damdipedia/shared';
-import { FileText, ImageIcon, LoaderCircle, Plus, ScrollText, Trash2 } from 'lucide-react';
+import {
+  FileText,
+  ImageIcon,
+  LoaderCircle,
+  Plus,
+  Presentation,
+  ScrollText,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { LoadError, Problem } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -32,6 +40,7 @@ export function DropFrame() {
 
 const KIND_ICONS: Record<AddedFileKind, typeof FileText> = {
   pdf: FileText,
+  pptx: Presentation,
   txt: ScrollText,
   image: ImageIcon,
 };
@@ -245,6 +254,8 @@ function fileState(
     case 'done':
       if (file.kind === 'pdf')
         return { text: filesText.pdfPages(file.page_count ?? 0), canReadAgain: false };
+      if (file.kind === 'pptx')
+        return { text: filesText.slides(file.page_count ?? 0), canReadAgain: false };
       return {
         text: (file.page_count ?? 0) > 0 ? filesText.textRead : filesText.textEmpty,
         canReadAgain: false,

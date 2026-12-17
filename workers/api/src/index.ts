@@ -2,6 +2,8 @@ import { createGeminiProvider } from './ai/gemini';
 import { handleRequest, type Deps } from './app';
 import { verifyMcpToken, verifySupabaseToken } from './auth';
 import type { Env } from './env';
+import { createGithubReader } from './github/repos';
+import { createPlaylistReader } from './youtube/playlist';
 import { createSupabaseStore } from './librarian/store';
 
 const deps: Deps = {
@@ -11,6 +13,8 @@ const deps: Deps = {
     createGeminiProvider({ apiKey: config.GEMINI_API_KEY, model: config.GEMINI_MODEL }),
   createStore: createSupabaseStore,
   newId: () => crypto.randomUUID(),
+  repos: createGithubReader(),
+  readPlaylist: createPlaylistReader(),
 };
 
 export default {

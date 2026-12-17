@@ -1,4 +1,5 @@
 import { splitTextPages, type AddedFileKind } from '@damdipedia/shared';
+import { extractPptxPages } from './pptx';
 
 /**
  * Reads the text of a file, page by page, in the browser (spec 8.8): nothing is sent elsewhere.
@@ -7,6 +8,7 @@ import { splitTextPages, type AddedFileKind } from '@damdipedia/shared';
 export async function extractPages(blob: Blob, kind: AddedFileKind): Promise<string[]> {
   if (kind === 'txt') return splitTextPages(await blob.text());
   if (kind === 'pdf') return extractPdfPages(blob);
+  if (kind === 'pptx') return extractPptxPages(blob);
   return [];
 }
 

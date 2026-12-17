@@ -51,5 +51,5 @@ export function resultPath(result: Found): string {
 /** "Cours 3.pdf, page 12" for a result found in a file; null for the entry itself. */
 export function resultFile(result: Found): string | null {
   if (!result.file_id || !result.file_name) return null;
-  return filesText.foundIn(result.file_name, result.page, result.file_kind === 'pdf');
+  return filesText.foundIn(result.file_name, result.page, result.file_kind);
 }

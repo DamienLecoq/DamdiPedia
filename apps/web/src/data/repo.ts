@@ -12,6 +12,7 @@ import type {
   GithubPreview,
   ImportMode,
   LinkPreview,
+  PlaylistImport,
   PreviewKind,
   SkillLevel,
   ProposalEdit,
@@ -19,6 +20,7 @@ import type {
   View,
   ViewConfig,
   ViewLayout,
+  YoutubePlaylist,
   YoutubePreview,
 } from '@damdipedia/shared';
 
@@ -237,6 +239,15 @@ export interface Repo {
   /** A new goal in a space, open, without a date. Returns its id. */
   createGoal(input: NewSkill): Promise<string>;
 
+  /**
+   * Imports a YouTube playlist the Worker read (spec 8.8): a Source for the playlist, a « Leçon
+   * vidéo » per video, part of it, in order and not seen. Importing again adds only the new videos
+   * and updates the order of the others.
+   */
+  importPlaylist(spaceId: string, playlist: YoutubePlaylist): Promise<PlaylistImport>;
+  /** The first lesson not seen of each playlist outside the trash, for the next step. */
+  listNextLessons(): Promise<NextLesson[]>;
+
   /** What was kept about these links (spec 8.8). */
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
   /** Keeps what YouTube or GitHub said about a link, replacing what was kept. */
@@ -308,6 +319,19 @@ export const GOAL_STATUSES = ['open', 'reached', 'abandoned'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 
 /** A goal (spec 5): optional, dated if wanted, never an alert. */
+/** The next lesson of an imported playlist (spec 6.7). */
+export interface NextLesson {
+  playlist_id: string;
+  playlist_title: string;
+  /** The playlist's spaces. */
+  space_ids: string[];
+  lesson_id: string;
+  lesson_title: string;
+  lesson_fields: Record<string, unknown>;
+  /** The lessons not seen yet, this one included. */
+  remaining: number;
+}
+
 export interface GoalSummary {
   id: string;
   title: string;
