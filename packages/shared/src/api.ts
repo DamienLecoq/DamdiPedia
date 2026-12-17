@@ -9,6 +9,7 @@ export const API_ROUTES = {
   setupProposal: '/space-setup/proposal',
   enrichEntry: '/entry/enrich',
   rewriteEntry: '/entry/rewrite',
+  coachPath: '/coach/path',
 } as const;
 
 export const API_ERROR_CODES = [

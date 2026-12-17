@@ -1,5 +1,6 @@
 import type {
   AiSettings,
+  CoachPathStep,
   LinkPreview,
   PreviewKind,
   SkillLevel,
@@ -16,6 +17,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { extractPages } from '../files/extract';
+import { orderAfterPath } from '../skills/coach-path';
 import { useServices } from '../services';
 import {
   repoErrorCode,
@@ -931,6 +933,56 @@ function useItemsChanged(skillId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.openSkillItems }),
       queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
     ]);
+}
+
+/** The Coach's path for a skill (spec 6.4): asked of the AI, nothing stored. */
+export function useCoachPath() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (skillId: string) => api.coachPath(skillId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
+  });
+}
+
+/**
+ * Keeps a path: adds the new things to know chosen, in its order, and when asked puts the things
+ * to know in the order of the path (orderAfterPath). Returns the id of each step's thing to know,
+ * null for a step not added.
+ */
+export function useKeepPath(skillId: string) {
+  const { repo } = useServices();
+  const changed = useItemsChanged(skillId);
+  return useMutation({
+    mutationFn: async ({
+      steps,
+      add,
+      reorder,
+    }: {
+      steps: CoachPathStep[];
+      add: ReadonlySet<number>;
+      reorder: boolean;
+    }) => {
+      const ids: Array<string | null> = [];
+      for (const [index, step] of steps.entries()) {
+        if (step.item_id !== null) ids.push(step.item_id);
+        else if (add.has(index)) ids.push((await repo.addSkillItem(skillId, step.label)).id);
+        else ids.push(null);
+      }
+      if (reorder) {
+        const items = await repo.listSkillItems(skillId);
+        const order = orderAfterPath(
+          items,
+          ids.filter((id): id is string => id !== null),
+        );
+        if (order.some((id, index) => items[index]?.id !== id)) {
+          await repo.reorderSkillItems(skillId, order);
+        }
+      }
+      return ids;
+    },
+    onSettled: changed,
+  });
 }
 
 /** The things to know not checked yet, of every skill (spec 6.7). */

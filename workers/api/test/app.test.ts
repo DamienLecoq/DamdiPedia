@@ -6,6 +6,9 @@ import type { Env } from '../src/env';
 import { StoreError } from '../src/librarian/store';
 import {
   a1Answer,
+  CHORDS_ENTRY,
+  CHORDS_ITEMS,
+  CHORDS_SESSION,
   fakeStore,
   IDS,
   NOW,
@@ -705,5 +708,95 @@ describe('POST /entry/*', () => {
       ),
     );
     expect(failed.status).toBe(500);
+  });
+});
+
+describe('POST /coach/path', () => {
+  const BODY = { skill_id: IDS.accords, now: NOW };
+
+  function coachRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/coach/path', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const coachStore = (entry = CHORDS_ENTRY) =>
+    fakeStore({
+      entry,
+      links: [CHORDS_SESSION],
+      skillItems: { [IDS.accords]: CHORDS_ITEMS },
+    });
+
+  const path = {
+    intro: 'Reste Em7 → G.',
+    steps: [{ item: 'i1', label: 'Em7 → G', advice: 'À 70 bpm.', general: true }],
+  };
+
+  it('proposes a path for a skill, and stores nothing', async () => {
+    const store = coachStore();
+    const deps = makeDeps(
+      {
+        generateStructured: () =>
+          Promise.resolve({
+            data: path,
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          }),
+      },
+      store,
+    );
+    const response = await handleRequest(coachRequest(BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      intro: 'Reste Em7 → G.',
+      steps: [{ item_id: IDS.em7, label: 'Em7 → G', advice: 'À 70 bpm.', general: true }],
+    });
+    expect(store.fileWithAi).not.toHaveBeenCalled();
+    expect(store.storeEntryProposals).not.toHaveBeenCalled();
+  });
+
+  it('says what went wrong: not a skill, a bad answer, the quota', async () => {
+    const missing = await handleRequest(
+      coachRequest(BODY),
+      makeEnv(),
+      makeDeps({}, coachStore({ ...CHORDS_ENTRY, system_kind: null })),
+    );
+    expect(missing.status).toBe(404);
+
+    const wrong = await handleRequest(
+      coachRequest(BODY),
+      makeEnv(),
+      makeDeps(
+        {
+          generateStructured: () =>
+            Promise.resolve({
+              data: { intro: '', steps: [] },
+              model: 'gemini-test-001',
+              usage: { inputTokens: 10, outputTokens: 5 },
+            }),
+        },
+        coachStore(),
+      ),
+    );
+    expect(wrong.status).toBe(502);
+    expect((await wrong.json<{ error: { message: string } }>()).error.message).toContain(
+      'Rien n’a changé',
+    );
+
+    const quota = await handleRequest(
+      coachRequest(BODY),
+      makeEnv(),
+      makeDeps({ generateStructured: () => Promise.reject(new AiQuotaError()) }, coachStore()),
+    );
+    expect(quota.status).toBe(429);
+
+    const bad = await handleRequest(coachRequest({ skill_id: 'x' }), makeEnv(), makeDeps());
+    expect(bad.status).toBe(400);
   });
 });

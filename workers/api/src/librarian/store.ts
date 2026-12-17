@@ -50,6 +50,13 @@ export interface ContextEntry extends EntryRow {
 }
 
 /** A skill as the Librarian reads it: its things to know not checked yet, in their order. */
+/** A thing to know of a skill, checked or not (spec 6.4). */
+export interface StoredSkillItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
 export interface ContextSkill {
   id: string;
   title: string;
@@ -122,6 +129,8 @@ export interface LibrarianStore {
    * not checked yet: at most `limit` skills and `items` things to know each.
    */
   listSkills(limit: number, items: number): Promise<ContextSkill[]>;
+  /** Every thing to know of a skill, in its order. */
+  skillItems(skillId: string): Promise<StoredSkillItem[]>;
   /**
    * Files the capture: its session at once, the proposals the settings let the AI apply, and the
    * others waiting.
@@ -335,6 +344,17 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           .slice(0, itemsPerSkill)
           .map((item) => ({ id: item.id, label: item.label })),
       }));
+    },
+
+    async skillItems(skillId) {
+      return data(
+        await supabase
+          .from('skill_items')
+          .select('id, label, done')
+          .eq('skill_id', skillId)
+          .order('position')
+          .order('created_at'),
+      );
     },
 
     async fileWithAi({ captureId, rawText, session, proposals }) {

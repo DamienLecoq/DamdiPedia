@@ -11,6 +11,7 @@ import type {
   AiUsageRecord,
   ContextEntry,
   ContextSkill,
+  StoredSkillItem,
   EntryProposalsKind,
   ContextSpace,
   ContextType,
@@ -260,6 +261,8 @@ export interface FakeStoreOptions {
   links?: StoredLink[];
   refusedFields?: Array<{ type_id: string; label: string }>;
   skills?: ContextSkill[];
+  /** The things to know of a skill, by its id. */
+  skillItems?: Record<string, StoredSkillItem[]>;
 }
 
 /** An in-memory store: search by words of the title, `fileWithAi` recorded. */
@@ -313,6 +316,7 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     listSkills: vi.fn((limit: number, _items: number) =>
       Promise.resolve((options.skills ?? SKILLS).slice(0, limit)),
     ),
+    skillItems: vi.fn((skillId: string) => Promise.resolve(options.skillItems?.[skillId] ?? [])),
     fileWithAi: vi.fn((input: FileWithAiInput) =>
       Promise.resolve({ sessionId: IDS.session, pending: input.proposals.length }),
     ),
@@ -376,4 +380,35 @@ export const WONDERWALL_SESSION: StoredLink = {
   type_id: '00000000-0000-4000-8000-0000000000e9',
   fields: { date: '2026-12-12' },
   excerpt: 'Wonderwall en entier à 87 bpm.',
+};
+
+/** The skill « Changements d'accords » of the guitar space, as the Coach reads it (step 3 lot 5). */
+export const CHORDS_ENTRY: StoredEntry = {
+  id: IDS.accords,
+  type_id: '00000000-0000-4000-8000-0000000000e8',
+  title: 'Changements d’accords',
+  fields: { level: 1 },
+  content: null,
+  content_text: '',
+  deleted_at: null,
+  type_name: 'Compétence',
+  system_kind: 'skill',
+  type_fields: [],
+  space_ids: [IDS.guitare],
+};
+
+export const CHORDS_ITEMS: StoredSkillItem[] = [
+  { id: IDS.cg, label: 'C → G', done: true },
+  { id: IDS.em7, label: 'Em7 → G', done: false },
+];
+
+/** The session that proves it, with what blocked. */
+export const CHORDS_SESSION: StoredLink = {
+  entry_id: IDS.session,
+  kind: 'evidence_for',
+  outgoing: false,
+  title: '',
+  type_id: '00000000-0000-4000-8000-0000000000e9',
+  fields: { date: '2026-12-12', difficulties: 'le passage Em7 → G' },
+  excerpt: 'Séance de 45 min. Je bloque encore sur le passage Em7 → G.',
 };

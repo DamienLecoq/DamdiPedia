@@ -93,7 +93,8 @@ jobs:
             workers/api/src workers/api/test/eval workers/api/package.json \
             packages/shared/src/ai.ts packages/shared/src/api.ts packages/shared/src/content.ts \
             packages/shared/src/entry-ai.ts packages/shared/src/fields.ts \
-            packages/shared/src/librarian.ts packages/shared/src/setup.ts)
+            packages/shared/src/librarian.ts packages/shared/src/setup.ts \
+            packages/shared/src/coach.ts packages/shared/src/skills.ts)
           if [ -n "$changed" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -130,6 +131,13 @@ jobs:
           GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:entry
+      - name: Coach, path for a skill
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
+        run: npm run eval:coach
 
   deploy:
     name: Deploy

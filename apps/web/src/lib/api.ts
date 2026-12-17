@@ -2,11 +2,14 @@ import {
   aiTestResponseSchema,
   API_ROUTES,
   apiErrorBodySchema,
+  coachPathResponseSchema,
   entryAiResponseSchema,
   librarianFileResponseSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
   type AiTestResponse,
+  type CoachPathRequest,
+  type CoachPathResponse,
   type EntryAiRequest,
   type EntryAiResponse,
   type LibrarianFileRequest,
@@ -49,6 +52,8 @@ export interface ApiClient {
   enrichEntry(entryId: string): Promise<EntryAiResponse>;
   /** Rewrites the content of an entry cleanly (spec 6.5), the original kept beside it. */
   rewriteEntry(entryId: string): Promise<EntryAiResponse>;
+  /** The Coach's path for a skill (spec 6.4, mode base_general). Nothing is stored. */
+  coachPath(skillId: string): Promise<CoachPathResponse>;
 }
 
 /**
@@ -124,6 +129,11 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async rewriteEntry(entryId) {
       const request: EntryAiRequest = { entry_id: entryId, now: localMoment() };
       return entryAiResponseSchema.parse(await post(API_ROUTES.rewriteEntry, request));
+    },
+
+    async coachPath(skillId) {
+      const request: CoachPathRequest = { skill_id: skillId, now: localMoment() };
+      return coachPathResponseSchema.parse(await post(API_ROUTES.coachPath, request));
     },
   };
 }

@@ -1,6 +1,7 @@
 export * from './ai';
 export * from './api';
 export * from './config';
+export * from './coach';
 export * from './content';
 export * from './entry-ai';
 export * from './export';

@@ -1,6 +1,7 @@
 import {
   API_ROUTES,
   apiEnvSchema,
+  coachPathRequestSchema,
   ConfigError,
   entryAiRequestSchema,
   librarianFileRequestSchema,
@@ -14,6 +15,7 @@ import {
 } from '@damdipedia/shared';
 import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
+import { proposePath } from './coach/path';
 import { EntryAiError } from './entry/ask';
 import { enrichEntry } from './entry/enrich';
 import { rewriteEntry } from './entry/rewrite';
@@ -50,6 +52,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.setupProposal,
   API_ROUTES.enrichEntry,
   API_ROUTES.rewriteEntry,
+  API_ROUTES.coachPath,
 ]);
 
 const AI_TEST_PROMPT =
@@ -182,6 +185,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     case API_ROUTES.enrichEntry:
     case API_ROUTES.rewriteEntry:
       return entryAi(pathname, context);
+    case API_ROUTES.coachPath:
+      return coachPath(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -347,5 +352,40 @@ async function entryAi(
     }
     console.error('Entry AI call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${UNCHANGED}`);
+  }
+}
+
+const NOTHING_CHANGED = 'Rien n’a changé dans ta compétence.';
+
+/** The Coach's path for one skill (spec 6.4, mode base_general): proposed, nothing stored. */
+async function coachPath({ request, config, deps, store, reply }: RouteContext): Promise<Response> {
+  const input = coachPathRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  try {
+    const body = await proposePath(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
+      input.data,
+    );
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, NOTHING_CHANGED);
+    if (error instanceof EntryAiError) {
+      if (error.code === 'bad_answer') {
+        return reply(
+          502,
+          errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${NOTHING_CHANGED}`),
+        );
+      }
+      return reply(404, errorBody('not_found', 'Compétence introuvable.'));
+    }
+    if (error instanceof StoreError) {
+      if (error.code === 'not_found') {
+        return reply(404, errorBody('not_found', 'Compétence introuvable.'));
+      }
+      console.error('Coach path failed', error.code, error.message);
+      return reply(500, errorBody('server_error', 'Le parcours a échoué. Réessaie plus tard.'));
+    }
+    console.error('Coach path call failed', error instanceof Error ? error.message : error);
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CHANGED}`);
   }
 }

@@ -30,8 +30,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 16 | Étape 3, lot 1 : compétences, choses à savoir, niveaux | Fait (validé le 2026-12-16) |
 | 17 | Étape 3, lot 2 : prérequis, arbre et chemin, objectifs | Fait (validé le 2026-12-16) |
 | 18 | Étape 3, lot 3 : l'IA et les compétences (création guidée, preuves, cases cochées) | Fait (validé le 2026-12-16) |
-| 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | Déployé, à valider |
-| 20 | Étape 3, lot 5 : parcours proposé par l'IA | À faire |
+| 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | Fait (validé le 2026-12-17) |
+| 20 | Étape 3, lot 5 : parcours proposé par l'IA | Déployé, à valider |
 | 21 | Étape 4 : mémoire et connecteur | À découper |
 | 22 | Étape 5 : entraînement | À découper |
 | 23 | Étape 6 : vues et blocs spéciaux | À découper |

@@ -167,6 +167,7 @@ export const settingsText = {
     space_proposal: 'Création d’espace',
     enrich: 'Étoffer',
     rewrite: 'Réécriture',
+    coach_path: 'Parcours (Coach)',
     ai_test: 'Test de l’IA',
   } as Record<string, string>,
   otherFeature: 'Autre',
