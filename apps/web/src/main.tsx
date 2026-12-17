@@ -7,6 +7,7 @@ import { ConfigErrorScreen } from './components/ConfigErrorScreen';
 import { createSupabaseRepo } from './data/supabase-repo';
 import { loadEnv } from './env';
 import { createApiClient } from './lib/api';
+import { createConnectorClient } from './lib/connector';
 import { startPwa } from './pwa/register';
 import { createSupabase } from './lib/supabase';
 import type { Services } from './services';
@@ -15,7 +16,12 @@ import type { Services } from './services';
 // client would compete with the first for the session.
 function createServices(env: WebEnv): Services {
   const supabase = createSupabase(env);
-  return { supabase, api: createApiClient(env, supabase), repo: createSupabaseRepo(supabase) };
+  return {
+    supabase,
+    api: createApiClient(env, supabase),
+    repo: createSupabaseRepo(supabase),
+    connector: createConnectorClient(env, supabase),
+  };
 }
 
 const container = document.getElementById('root');

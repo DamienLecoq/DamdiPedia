@@ -25,12 +25,15 @@ import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
+import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
 import { logUsage } from './usage';
 
 export interface Deps {
   verifyToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
+  /** A token given to Claude by the OAuth server (the connector, spec 9). */
+  verifyMcpToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
   createAi(config: ApiConfig): AiProvider;
   /** Reads and writes the base as the user whose token it is. */
   createStore(config: ApiConfig, token: string): LibrarianStore;
@@ -138,6 +141,17 @@ const LIBRARIAN_ERRORS: Record<
     code: 'server_error',
     message: `Le rangement a échoué. Réessaie plus tard. ${KEPT}`,
   },
+  // Not met when filing: the proposals of Claude only.
+  proposal_decided: {
+    status: 409,
+    code: 'server_error',
+    message: `Le rangement a échoué. Réessaie plus tard. ${KEPT}`,
+  },
+  invalid: {
+    status: 500,
+    code: 'server_error',
+    message: `Le rangement a échoué. Réessaie plus tard. ${KEPT}`,
+  },
 };
 
 const BAD_REQUEST = errorBody('bad_request', 'Requête invalide.');
@@ -153,6 +167,9 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     }
     throw error;
   }
+
+  // The connector for Claude: its own authentication, open to any origin (a bearer token only).
+  if (isMcpPath(new URL(request.url).pathname)) return handleMcp(request, env, config, deps);
 
   const origin = request.headers.get('Origin');
   const cors = corsHeaders(origin, config.ALLOWED_ORIGINS);

@@ -5,6 +5,7 @@ import { enrichEntry } from '../../src/entry/enrich';
 import { rewriteEntry } from '../../src/entry/rewrite';
 import { fileCaptureWithAi, LibrarianError } from '../../src/librarian/file';
 import { createSupabaseStore, StoreError, type LibrarianStore } from '../../src/librarian/store';
+import { createMcpServer } from '../../src/mcp/tools';
 import { a1Answer, A1_TEXT, MORCEAU_FIELDS, NOW } from '../fixtures';
 
 // The Librarian's reads and writes against the local Supabase, as a signed-in user. Given by
@@ -668,6 +669,125 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       ]);
       expect(tree.links).toEqual([{ from_id: hiragana, to_id: katakana, kind: 'prerequisite_of' }]);
       expect((await store.skillTree(ids.guitare)).skills).toEqual([]);
+    } finally {
+      await account.cleanup();
+    }
+  });
+
+  it('lets Claude tell a session, propose and apply changes (step 4 lot 2)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const skillType = ok(
+        await client.from('entry_types').select('id').eq('system_kind', 'skill').single(),
+      ).id;
+      const chords = ok(
+        await client.rpc('create_entry', {
+          p_type_id: skillType,
+          p_space_ids: [ids.guitare],
+          p_title: 'Changements d’accords',
+          p_fields: { level: 1 },
+        }),
+      );
+      const item = ok(
+        await client
+          .from('skill_items')
+          .insert({ skill_id: chords, label: 'Em7 → G', position: 0 })
+          .select('id')
+          .single(),
+      ).id;
+      const mcp = createMcpServer({
+        store,
+        appUrl: 'https://app.example',
+        now: () => new Date('2026-12-13T12:00:00Z'),
+        newId: () => crypto.randomUUID(),
+      });
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await mcp.call(name, args);
+        if (result.isError) throw new Error(result.content[0]?.text);
+        return result.structuredContent ?? {};
+      };
+
+      const told = await call('log_session', {
+        space: 'Guitare',
+        text: 'J’ai appris Hotel California et fini Wonderwall.',
+        duration_min: 40,
+      });
+      const sessionId = told.session_id as string;
+      const session = ok(
+        await client.from('entries').select('fields, content_text').eq('id', sessionId).single(),
+      );
+      expect(session).toMatchObject({
+        fields: { date: '2026-12-13', duration_min: 40 },
+        content_text: 'J’ai appris Hotel California et fini Wonderwall.',
+      });
+      const capture = ok(
+        await client
+          .from('captures')
+          .select('id, origin, status')
+          .eq('session_entry_id', sessionId)
+          .single(),
+      );
+      expect(capture).toMatchObject({ origin: 'mcp', status: 'done' });
+
+      const proposed = await call('propose_changes', {
+        session_id: sessionId,
+        operations: [
+          { op: 'create_entry', type_id: ids.morceau, title: 'Hotel California' },
+          { op: 'update_entry', entry_id: ids.wonderwall, fields: { statut: 'Appris' } },
+          { op: 'link', from_id: sessionId, to_id: 'new:1', kind: 'mentions' },
+          { op: 'add_evidence', skill_id: chords },
+          { op: 'check_item', item_id: item },
+        ],
+      });
+      const proposalIds = (proposed.proposals as Array<{ id: string }>).map((one) => one.id);
+      expect(proposalIds).toHaveLength(5);
+      expect(
+        ok(await client.from('captures').select('status').eq('id', capture.id).single()).status,
+      ).toBe('proposed');
+      expect(
+        ok(await client.from('entries').select('fields').eq('id', ids.wonderwall).single()).fields,
+      ).toEqual({ statut: 'en_cours' });
+
+      // The user agreed to all but the evidence.
+      const accepted = proposalIds.filter((_, index) => index !== 3);
+      const applied = await call('apply_proposals', { proposal_ids: accepted });
+      expect(applied.results).toHaveLength(4);
+      const created = (applied.results as Array<{ op: string; entry_id?: string }>).find(
+        (one) => one.op === 'create_entry',
+      )?.entry_id;
+      expect(created).toBeDefined();
+      expect(
+        ok(await client.from('entries').select('fields').eq('id', ids.wonderwall).single()).fields,
+      ).toEqual({ statut: 'appris' });
+      const versions = ok(
+        await client.from('entry_versions').select('actor').eq('entry_id', ids.wonderwall),
+      );
+      expect(versions.map((version) => version.actor)).toEqual(['ai_mcp']);
+      expect(
+        ok(
+          await client
+            .from('relations')
+            .select('to_id')
+            .eq('from_id', sessionId)
+            .eq('kind', 'mentions'),
+        ),
+      ).toEqual([{ to_id: created }]);
+      expect(ok(await client.from('skill_items').select('done').eq('id', item).single()).done).toBe(
+        true,
+      );
+      // The evidence still waits: the capture is not filed yet.
+      expect(
+        ok(await client.from('captures').select('status').eq('id', capture.id).single()).status,
+      ).toBe('proposed');
+
+      const again = await mcp.call('apply_proposals', { proposal_ids: accepted });
+      expect(again.isError).toBe(true);
+      await expect(store.applyMcpProposals([proposalIds[3] ?? ''])).resolves.toHaveLength(1);
+      expect(
+        ok(await client.from('captures').select('status').eq('id', capture.id).single()).status,
+      ).toBe('done');
     } finally {
       await account.cleanup();
     }

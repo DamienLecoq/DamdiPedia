@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './components/AppLayout';
+import { ConsentPage } from './pages/ConsentPage';
 import { EntryPage } from './pages/EntryPage';
 import { InboxPage } from './pages/InboxPage';
 import { JournalPage } from './pages/JournalPage';
@@ -20,6 +21,8 @@ export const routes: RouteObject[] = [
   {
     element: <RequireAuth />,
     children: [
+      // Asked by the OAuth server when Claude signs in (spec 9): outside the app's layout.
+      { path: 'oauth/consent', element: <ConsentPage /> },
       {
         element: <AppLayout />,
         children: [

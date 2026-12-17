@@ -9,7 +9,13 @@ export function RequireAuth() {
 
   if (auth.status === 'loading') return <FullScreenMessage title={common.loading} />;
   if (auth.status === 'signed-out') {
-    return <Navigate to="/connexion" replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate
+        to="/connexion"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
   return <Outlet />;
 }

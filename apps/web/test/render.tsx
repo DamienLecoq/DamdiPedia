@@ -9,6 +9,7 @@ import { AuthContext, type AuthState } from '../src/auth/auth-context';
 import { createMemoryRepo, type MemoryRepo } from '../src/data/memory-repo';
 import type { Repo } from '../src/data/repo';
 import { ApiError, type ApiClient } from '../src/lib/api';
+import type { ConnectorClient } from '../src/lib/connector';
 import { routes } from '../src/routes';
 import { ServicesContext, type Services } from '../src/services';
 
@@ -26,12 +27,17 @@ export function newRepo(): MemoryRepo {
  * Renders the whole app at `path`, signed in, on an in-memory repo. `api`: the calls to the
  * `api` Worker the screens under test make.
  */
-export function renderApp(path: string, repo: Repo = newRepo(), api: Partial<ApiClient> = {}) {
+export function renderApp(
+  path: string,
+  repo: Repo = newRepo(),
+  api: Partial<ApiClient> = {},
+  connector: ConnectorClient = fakeConnector(),
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const services = { repo, supabase: {}, api } as unknown as Services;
+  const services = { repo, supabase: {}, api, connector } as unknown as Services;
   const user = userEvent.setup();
 
   render(
@@ -46,12 +52,30 @@ export function renderApp(path: string, repo: Repo = newRepo(), api: Partial<Api
   return { repo, router, user, queryClient };
 }
 
+/** The OAuth server of Supabase Auth, played by the test: no access given yet. */
+export function fakeConnector(overrides: Partial<ConnectorClient> = {}): ConnectorClient {
+  return {
+    url: 'https://api.example.test/mcp',
+    consentRequest: () => Promise.reject(new Error('no request')),
+    decide: () => Promise.reject(new Error('no request')),
+    listGrants: () => Promise.resolve([]),
+    revokeGrant: () => Promise.resolve(),
+    leave: () => undefined,
+    ...overrides,
+  };
+}
+
 /** Renders one component with what the screens rely on: the repo, queries and a router. */
 export function renderWithServices(ui: ReactNode, repo: Repo = newRepo()) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const services = { repo, supabase: {}, api: {} } as unknown as Services;
+  const services = {
+    repo,
+    supabase: {},
+    api: {},
+    connector: fakeConnector(),
+  } as unknown as Services;
   return render(
     <ServicesContext value={services}>
       <QueryClientProvider client={queryClient}>

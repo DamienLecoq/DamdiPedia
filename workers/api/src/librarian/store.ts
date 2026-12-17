@@ -12,6 +12,7 @@ import {
   type SessionInput,
 } from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 
 /**
  * What the Librarian reads and writes, as the signed-in user: every query goes through PostgREST
@@ -203,10 +204,34 @@ export interface LibrarianStore {
     kind: EntryProposalsKind,
     proposals: ProposalInput[],
   ): Promise<EntryAiResponse>;
+  /** A thing to know by its id, with its skill. */
+  getSkillItem(id: string): Promise<(StoredSkillItem & { skill_id: string }) | null>;
+  /** Claude tells a session (spec 9, log_session): a capture from 'mcp', filed at once. */
+  logSession(input: {
+    rawText: string;
+    session: SessionInput;
+  }): Promise<{ sessionId: string; captureId: string }>;
+  /** What Claude proposes, waiting for the user's agreement; with a session, on its capture. */
+  storeMcpProposals(proposals: ProposalInput[], sessionId: string | null): Promise<string[]>;
+  /** Applies Claude's proposals the user agreed to; returns what each became. */
+  applyMcpProposals(ids: string[]): Promise<AppliedProposal[]>;
+}
+
+export interface AppliedProposal {
+  id: string;
+  op: string;
+  status: 'applied' | 'rejected';
+  result: Record<string, unknown> | null;
 }
 
 export type StoreErrorCode =
-  'not_found' | 'capture_filed' | 'capture_changed' | 'needs_a_space' | 'unknown';
+  | 'not_found'
+  | 'capture_filed'
+  | 'capture_changed'
+  | 'needs_a_space'
+  | 'proposal_decided'
+  | 'invalid'
+  | 'unknown';
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
@@ -228,6 +253,7 @@ const RULE_HINTS: ReadonlySet<string> = new Set([
   'capture_filed',
   'capture_changed',
   'needs_a_space',
+  'proposal_decided',
 ]);
 
 function toStoreError(error: DbError): StoreError {
@@ -237,6 +263,7 @@ function toStoreError(error: DbError): StoreError {
   if (error.code === 'P0002' || error.code === '22P02') {
     return new StoreError('not_found', error.message);
   }
+  if (error.code === '22023') return new StoreError('invalid', error.message);
   return new StoreError('unknown', error.message);
 }
 
@@ -646,5 +673,59 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       );
       return entryAiResponseSchema.parse(result);
     },
+
+    async getSkillItem(id) {
+      const rows = data(
+        await supabase
+          .from('skill_items')
+          .select('id, label, done, skill_id')
+          .eq('id', id)
+          .limit(1),
+      );
+      return rows[0] ?? null;
+    },
+
+    async logSession({ rawText, session }) {
+      const inserted = await supabase
+        .from('captures')
+        .insert({ raw_text: rawText, origin: 'mcp' })
+        .select('id')
+        .single();
+      if (inserted.error) throw toStoreError(inserted.error);
+      const capture = inserted.data;
+      const sessionId = data(
+        await supabase.rpc('file_capture_with_ai', {
+          p_capture_id: capture.id,
+          p_raw_text: rawText,
+          p_session: toJson(session),
+          p_proposals: [],
+          p_origin: 'mcp',
+        }),
+      );
+      return { sessionId, captureId: capture.id };
+    },
+
+    async storeMcpProposals(proposals, sessionId) {
+      return data(
+        await supabase.rpc('store_mcp_proposals', {
+          p_proposals: toJson(proposals),
+          ...(sessionId ? { p_session_id: sessionId } : {}),
+        }),
+      );
+    },
+
+    async applyMcpProposals(ids) {
+      const rows = data(await supabase.rpc('apply_mcp_proposals', { p_ids: ids }));
+      return appliedSchema.parse(rows);
+    },
   };
 }
+
+const appliedSchema = z.array(
+  z.object({
+    id: z.string(),
+    op: z.string(),
+    status: z.enum(['applied', 'rejected']),
+    result: z.record(z.string(), z.unknown()).nullable(),
+  }),
+);

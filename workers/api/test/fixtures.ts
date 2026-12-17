@@ -4,11 +4,13 @@ import type {
   LibrarianAnswer,
   ProposalInput,
   SetupProposalAnswer,
+  SessionInput,
   SetupQuestionsAnswer,
 } from '@damdipedia/shared';
 import { vi } from 'vitest';
 import type {
   AiUsageRecord,
+  AppliedProposal,
   ContextEntry,
   ContextSkill,
   StoredSkillItem,
@@ -288,6 +290,10 @@ export interface FakeStoreOptions {
   hits?: SearchHit[];
   sessions?: SessionRow[];
   tree?: SkillTree;
+  /** More entries getEntry reads, beside `entry`. */
+  stored?: StoredEntry[];
+  /** Things to know by their id, with their skill. */
+  items?: Array<StoredSkillItem & { skill_id: string }>;
 }
 
 function words(text: string): string[] {
@@ -390,7 +396,11 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     getProfile: vi.fn(() => Promise.resolve(options.profile ?? '')),
     refusedFields: vi.fn(() => Promise.resolve(options.refusedFields ?? [])),
     getEntry: vi.fn((id: string) =>
-      Promise.resolve(options.entry && options.entry.id === id ? options.entry : null),
+      Promise.resolve(
+        options.entry && options.entry.id === id
+          ? options.entry
+          : (options.stored?.find((entry) => entry.id === id) ?? null),
+      ),
     ),
     entryLinks: vi.fn((_id: string) => Promise.resolve(options.links ?? [])),
     storeEntryProposals: vi.fn(
@@ -400,6 +410,25 @@ export function fakeStore(options: FakeStoreOptions = {}) {
           applied: 0,
           pending: proposals.length,
         }),
+    ),
+    getSkillItem: vi.fn((id: string) =>
+      Promise.resolve(options.items?.find((item) => item.id === id) ?? null),
+    ),
+    logSession: vi.fn((_input: { rawText: string; session: SessionInput }) =>
+      Promise.resolve({ sessionId: IDS.session, captureId: IDS.capture }),
+    ),
+    storeMcpProposals: vi.fn((proposals: ProposalInput[], _sessionId: string | null) =>
+      Promise.resolve(proposals.map((proposal) => proposal.id)),
+    ),
+    applyMcpProposals: vi.fn((ids: string[]) =>
+      Promise.resolve(
+        ids.map((id): AppliedProposal => ({
+          id,
+          op: 'update_entry',
+          status: 'applied',
+          result: {},
+        })),
+      ),
     ),
   } satisfies LibrarianStore;
   return store;

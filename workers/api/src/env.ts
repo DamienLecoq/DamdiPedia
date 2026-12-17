@@ -6,4 +6,6 @@ export interface Env {
   GEMINI_MODEL?: string;
   GEMINI_API_KEY?: string;
   AI_RATE_LIMITER: RateLimit;
+  /** The connector for Claude (/mcp), per user. */
+  MCP_RATE_LIMITER: RateLimit;
 }

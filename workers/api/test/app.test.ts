@@ -31,6 +31,7 @@ function makeEnv(overrides: Partial<Env> = {}, allowed = true): Env {
     GEMINI_MODEL: 'gemini-test',
     GEMINI_API_KEY: GEMINI_KEY,
     AI_RATE_LIMITER: { limit: vi.fn(() => Promise.resolve({ success: allowed })) },
+    MCP_RATE_LIMITER: { limit: vi.fn(() => Promise.resolve({ success: allowed })) },
     ...overrides,
   };
 }
@@ -44,6 +45,9 @@ function makeDeps(
     store,
     verifyToken: vi.fn((token: string) =>
       Promise.resolve(token === 'valid-token' && userId ? { id: userId } : null),
+    ),
+    verifyMcpToken: vi.fn((token: string) =>
+      Promise.resolve(token === 'claude-token' && userId ? { id: userId } : null),
     ),
     createAi: () => ({
       generateText: () =>

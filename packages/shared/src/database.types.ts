@@ -822,6 +822,7 @@ export type Database = {
     };
     Functions: {
       ai_usage_today: { Args: Record<PropertyKey, never>; Returns: Json };
+      apply_mcp_proposals: { Args: { p_ids: string[] }; Returns: Json };
       bootstrap_account: {
         Args: { account_email: string; account_id: string };
         Returns: undefined;
@@ -980,6 +981,10 @@ export type Database = {
       store_entry_proposals: {
         Args: { p_entry_id: string; p_kind: string; p_origin?: string; p_proposals?: Json };
         Returns: Json;
+      };
+      store_mcp_proposals: {
+        Args: { p_proposals: Json; p_session_id?: string };
+        Returns: string[];
       };
       undo_decisions: { Args: { p_capture_id: string }; Returns: undefined };
       undo_entry_proposals: { Args: { p_ids: string[] }; Returns: undefined };

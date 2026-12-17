@@ -5,12 +5,17 @@ import { describe, expect, it } from 'vitest';
 import { AuthContext, type AuthState } from '../src/auth/auth-context';
 import { routes } from '../src/routes';
 import { ServicesContext, type Services } from '../src/services';
-import { newRepo, signedIn } from './render';
+import { fakeConnector, newRepo, signedIn } from './render';
 
 // Renders each screen to HTML in one pass, as the browser's first render does: a crash of the
 // render (such as React error 525) shows up here.
 function renderHtml(path: string, auth: AuthState): string {
-  const services = { repo: newRepo(), supabase: {}, api: {} } as unknown as Services;
+  const services = {
+    repo: newRepo(),
+    supabase: {},
+    api: {},
+    connector: fakeConnector(),
+  } as unknown as Services;
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   return renderToString(
     <ServicesContext value={services}>
