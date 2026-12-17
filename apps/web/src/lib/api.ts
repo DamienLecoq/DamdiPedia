@@ -5,6 +5,7 @@ import {
   coachPathResponseSchema,
   entryAiResponseSchema,
   librarianFileResponseSchema,
+  memoryEventSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
   type AiTestResponse,
@@ -14,6 +15,9 @@ import {
   type EntryAiResponse,
   type LibrarianFileRequest,
   type LibrarianFileResponse,
+  type MemoryAskRequest,
+  type MemoryEvent,
+  type MemoryMode,
   type SetupProposal,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
@@ -54,6 +58,16 @@ export interface ApiClient {
   rewriteEntry(entryId: string): Promise<EntryAiResponse>;
   /** The Coach's path for a skill (spec 6.4, mode base_general). Nothing is stored. */
   coachPath(skillId: string): Promise<CoachPathResponse>;
+  /**
+   * The Memory (spec 6.3, 8.6): a question on the base. `onEvent` gets the steps and the sources
+   * as they come, then the answer; a failure, sent by the Worker or not, is thrown as an ApiError.
+   */
+  askMemory(
+    question: string,
+    mode: MemoryMode,
+    onEvent: (event: MemoryEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void>;
 }
 
 /**
@@ -64,10 +78,21 @@ const TIMEOUT_MS = 180_000;
 
 /** Calls the `api` Worker with the user's Supabase access token. */
 export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiClient {
-  async function post(path: string, body?: unknown): Promise<unknown> {
+  async function accessToken(): Promise<string> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new ApiError('unauthorized', apiErrorsText.signInRequired);
+    return token;
+  }
+
+  async function failure(response: Response): Promise<ApiError> {
+    const parsed = apiErrorBodySchema.safeParse(await response.json().catch(() => null));
+    if (parsed.success) return new ApiError(parsed.data.error.code, parsed.data.error.message);
+    return new ApiError('unknown', apiErrorsText.unexpected(response.status));
+  }
+
+  async function post(path: string, body?: unknown): Promise<unknown> {
+    const token = await accessToken();
 
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     let response: Response;
@@ -97,6 +122,34 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       throw new ApiError('unknown', apiErrorsText.unexpected(response.status));
     }
     return answer;
+  }
+
+  /** Reads the Memory's answer, one event per line, until the answer or an error. */
+  async function readEvents(
+    response: Response,
+    onEvent: (event: MemoryEvent) => void,
+  ): Promise<void> {
+    const reader = response.body?.getReader();
+    if (!reader) throw new ApiError('network', apiErrorsText.network);
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const handle = (line: string): boolean => {
+      if (line.trim() === '') return false;
+      const event = memoryEventSchema.parse(JSON.parse(line));
+      if (event.type === 'error') throw new ApiError(event.code, event.message);
+      onEvent(event);
+      return event.type === 'answer';
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split('\n');
+      buffer = done ? '' : (lines.pop() ?? '');
+      for (const line of lines) {
+        if (handle(line)) return;
+      }
+      if (done) throw new ApiError('network', apiErrorsText.network);
+    }
   }
 
   return {
@@ -134,6 +187,28 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async coachPath(skillId) {
       const request: CoachPathRequest = { skill_id: skillId, now: localMoment() };
       return coachPathResponseSchema.parse(await post(API_ROUTES.coachPath, request));
+    },
+
+    async askMemory(question, mode, onEvent, signal) {
+      const token = await accessToken();
+      const request: MemoryAskRequest = { question, mode, now: localMoment() };
+      const timeout = AbortSignal.timeout(TIMEOUT_MS);
+      const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      try {
+        const response = await fetch(`${env.VITE_API_URL}${API_ROUTES.memoryAsk}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+          signal: both,
+        });
+        if (!response.ok) throw await failure(response);
+        await readEvents(response, onEvent);
+      } catch (error) {
+        if (signal?.aborted) throw signal.reason;
+        if (timeout.aborted) throw new ApiError('ai_busy', apiErrorsText.timeout);
+        if (error instanceof ApiError) throw error;
+        throw new ApiError('network', apiErrorsText.network);
+      }
     },
   };
 }

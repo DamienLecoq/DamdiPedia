@@ -1,0 +1,395 @@
+import type {
+  AiProvider,
+  ChatInput,
+  ChatResult,
+  MemoryAskRequest,
+  MemoryEvent,
+} from '@damdipedia/shared';
+import { MEMORY_MAX_STEPS } from '@damdipedia/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { askMemory, cleanAnswer, MemoryError } from '../src/memory/ask';
+import { fakeStore, IDS, KATAKANA_ENTRY, KATAKANA_HIT, KATAKANA_ITEMS, NOW } from './fixtures';
+
+interface Turn {
+  calls?: Array<{ name: string; args: Record<string, unknown> }>;
+  text?: string;
+}
+
+/** A Gemini that plays its turns in order: tool calls, then a text. */
+function scripted(turns: Turn[]) {
+  let next = 0;
+  const chat = vi.fn((input: ChatInput): Promise<ChatResult> => {
+    const turn = input.toolMode === 'none' ? { text: turns.at(-1)?.text ?? '' } : turns[next];
+    next += 1;
+    const calls = turn?.calls ?? [];
+    const text = turn?.text ?? '';
+    return Promise.resolve({
+      parts: [
+        ...calls.map((call) => ({ functionCall: call, thoughtSignature: 'sig' })),
+        ...(text ? [{ text }] : []),
+      ],
+      text,
+      calls,
+      model: 'gemini-test-001',
+      usage: { inputTokens: 100, outputTokens: 20 },
+    });
+  });
+  const ai = {
+    generateText: vi.fn(),
+    generateStructured: vi.fn(),
+    chat,
+  } satisfies AiProvider;
+  return ai;
+}
+
+function katakanaStore() {
+  return fakeStore({
+    entry: KATAKANA_ENTRY,
+    hits: [KATAKANA_HIT],
+    skillItems: { [IDS.katakana]: KATAKANA_ITEMS },
+    links: [
+      {
+        entry_id: '00000000-0000-4000-8000-0000000000c9',
+        kind: 'prerequisite_of',
+        outgoing: false,
+        title: 'Hiragana',
+        type_id: '00000000-0000-4000-8000-0000000000e8',
+        fields: {},
+        excerpt: '',
+      },
+    ],
+    profile: 'Étudiant, j’apprends le japonais pour voyager.',
+  });
+}
+
+const REQUEST: MemoryAskRequest = {
+  question: 'Qu’est-ce que je n’ai pas encore vu en katakana ?',
+  mode: 'base',
+  now: NOW,
+};
+
+async function run(ai: AiProvider, store = katakanaStore(), request = REQUEST) {
+  const events: MemoryEvent[] = [];
+  await askMemory({ ai, store, model: 'gemini-test' }, request, (event) => {
+    events.push(event);
+    return Promise.resolve();
+  });
+  return events;
+}
+
+/** What the tools answered, in the turn sent back to the AI. */
+function responses(input: ChatInput | undefined): Array<Record<string, unknown>> {
+  const last = input?.contents.at(-1);
+  return (last?.parts ?? []).flatMap((part) =>
+    part.functionResponse ? [part.functionResponse.response] : [],
+  );
+}
+
+describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)', () => {
+  it('searches, reads the skill, then answers citing it; each step and source is sent', async () => {
+    const ai = scripted([
+      { calls: [{ name: 'search_entries', args: { query: 'katakana' } }] },
+      { calls: [{ name: 'get_entry', args: { ref: 'e1' } }] },
+      { text: 'Il te reste les règles de katakanisation [[e1]] [[e7]].' },
+    ]);
+    const store = katakanaStore();
+    const events = await run(ai, store);
+
+    expect(events).toEqual([
+      { type: 'step', text: 'Je cherche « katakana »…' },
+      {
+        type: 'source',
+        source: {
+          ref: 'e1',
+          kind: 'entry',
+          entry_id: IDS.katakana,
+          title: 'Katakana',
+          file_id: null,
+          page: null,
+        },
+      },
+      { type: 'step', text: 'Je lis « Katakana »…' },
+      {
+        type: 'source',
+        source: expect.objectContaining({ ref: 'e2', title: 'Hiragana' }) as unknown,
+      },
+      // A citation of a source it was not given is removed.
+      { type: 'answer', text: 'Il te reste les règles de katakanisation [[e1]].', mode: 'base' },
+    ]);
+
+    const [, second, third] = ai.chat.mock.calls.map(([input]) => input);
+    expect(responses(second)).toEqual([
+      {
+        results: [
+          {
+            ref: 'e1',
+            title: 'Katakana',
+            type: 'Compétence',
+            spaces: ['Japonais'],
+            fields: {},
+            excerpt: 'Les katakana servent aux mots étrangers.',
+          },
+        ],
+      },
+    ]);
+    expect(responses(third)[0]).toMatchObject({
+      ref: 'e1',
+      type: 'Compétence',
+      level: 'En cours',
+      known: ['présentation'],
+      to_see: ['règles de katakanisation'],
+      links: [{ relation: 'demande d’abord', ref: 'e2', title: 'Hiragana' }],
+    });
+    // The model's turn goes back as it came, with its thought signature.
+    expect(third?.contents[1]).toEqual({
+      role: 'model',
+      parts: [
+        {
+          functionCall: { name: 'search_entries', args: { query: 'katakana' } },
+          thoughtSignature: 'sig',
+        },
+      ],
+    });
+    expect(store.logUsage).toHaveBeenCalledTimes(3);
+    expect(store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'memory', ok: true }),
+    );
+  });
+
+  it('gives the date, the profile, the spaces and the types, and the rules of the mode', async () => {
+    const base = scripted([{ text: 'Je ne trouve rien là-dessus dans ta base.' }]);
+    await run(base);
+    const input = base.chat.mock.calls[0]?.[0];
+    const first = input?.contents[0]?.parts[0]?.text ?? '';
+    expect(first).toContain('Nous sommes le dimanche 13 décembre 2026, 18 h 42.');
+    expect(first).toContain('j’apprends le japonais pour voyager');
+    expect(first).toContain('- s1 : « Guitare »');
+    expect(first).toContain('- s2 : « Japonais » (Apprendre à lire et parler)');
+    expect(first).toContain('- t1 : « Morceau »');
+    expect(first).toContain('- t3 : « Compétence »');
+    expect(first).toContain(
+      'Sa question :\n<<<\nQu’est-ce que je n’ai pas encore vu en katakana ?',
+    );
+    expect(input?.system).toContain('Réponds seulement à partir de sa base');
+    expect(input?.system).not.toContain('🧠');
+    expect(input?.tools.map((tool) => tool.name)).toEqual([
+      'search_entries',
+      'get_entry',
+      'list_sessions',
+      'get_skill_tree',
+      'search_sources',
+    ]);
+
+    const general = scripted([{ text: 'Les katakana notent les mots étrangers.' }]);
+    const events = await run(general, katakanaStore(), { ...REQUEST, mode: 'base_general' });
+    expect(general.chat.mock.calls[0]?.[0].system).toContain('🧠');
+    expect(events.at(-1)).toEqual({
+      type: 'answer',
+      text: 'Les katakana notent les mots étrangers.',
+      mode: 'base_general',
+    });
+  });
+
+  it(`stops after ${MEMORY_MAX_STEPS} tool calls and makes the AI answer`, async () => {
+    const searching = { calls: [{ name: 'search_entries', args: { query: 'kana' } }] };
+    const ai = scripted([...Array<Turn>(10).fill(searching), { text: 'Voilà ce que j’ai.' }]);
+    const events = await run(ai);
+    expect(events.filter((event) => event.type === 'step')).toHaveLength(MEMORY_MAX_STEPS);
+    expect(ai.chat).toHaveBeenCalledTimes(MEMORY_MAX_STEPS + 1);
+    expect(ai.chat.mock.calls.at(-1)?.[0].toolMode).toBe('none');
+    expect(events.at(-1)).toMatchObject({ type: 'answer', text: 'Voilà ce que j’ai.' });
+  });
+
+  it('lists the sessions and the tree of a space, by its reference', async () => {
+    const store = fakeStore({
+      sessions: [
+        {
+          id: IDS.session,
+          title: 'Séance du 12',
+          fields: { date: '2026-12-12', difficulties: 'ツ et シ\nソ et ン' },
+          content_text: 'Lu la ligne カ.',
+          space_ids: [IDS.japonais],
+          created_at: '2026-12-12T20:00:00Z',
+        },
+      ],
+      tree: {
+        skills: [
+          {
+            id: IDS.kana,
+            title: 'Hiragana',
+            level: 3,
+            space_ids: [IDS.japonais],
+            items: [{ label: 'あ行', done: true }],
+          },
+          {
+            id: IDS.katakana,
+            title: 'Katakana',
+            level: 1,
+            space_ids: [IDS.japonais],
+            items: [{ label: 'ア行', done: false }],
+          },
+        ],
+        links: [{ from_id: IDS.kana, to_id: IDS.katakana, kind: 'prerequisite_of' }],
+      },
+    });
+    const ai = scripted([
+      {
+        calls: [
+          { name: 'list_sessions', args: { space: 's2', from: '2026-12-01', to: 'hier' } },
+          { name: 'get_skill_tree', args: { space: 'Japonais' } },
+        ],
+      },
+      { text: 'Tu bloques sur ツ et シ [[e1]].' },
+    ]);
+    const events = await run(ai, store);
+    expect(events.filter((event) => event.type === 'step')).toEqual([
+      { type: 'step', text: 'Je regarde tes séances dans « Japonais » depuis le 2026-12-01…' },
+      { type: 'step', text: 'Je regarde l’arbre de tes compétences dans « Japonais »…' },
+    ]);
+    expect(store.listSessions).toHaveBeenCalledWith({
+      spaceId: IDS.japonais,
+      from: '2026-12-01',
+      to: null,
+      limit: 20,
+    });
+    expect(store.skillTree).toHaveBeenCalledWith(IDS.japonais);
+    const [sessions, tree] = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(sessions).toEqual({
+      sessions: [
+        {
+          ref: 'e1',
+          date: '2026-12-12',
+          title: 'Séance du 12',
+          spaces: ['Japonais'],
+          excerpt: 'Lu la ligne カ.',
+          difficulties: ['ツ et シ', 'ソ et ン'],
+        },
+      ],
+    });
+    expect(tree).toEqual({
+      skills: [
+        {
+          ref: 'e2',
+          title: 'Hiragana',
+          level: 'À l’aise',
+          spaces: ['Japonais'],
+          known: ['あ行'],
+          to_see: [],
+        },
+        {
+          ref: 'e3',
+          title: 'Katakana',
+          level: 'Découverte',
+          spaces: ['Japonais'],
+          known: [],
+          to_see: ['ア行'],
+        },
+      ],
+      links: ['e2 est un prérequis de e3'],
+    });
+  });
+
+  it('searches the pages of files, each with its own reference', async () => {
+    const store = fakeStore({
+      hits: [
+        KATAKANA_HIT,
+        {
+          ...KATAKANA_HIT,
+          file_id: '00000000-0000-4000-8000-0000000000aa',
+          file_name: 'Manuel.pdf',
+          page: 12,
+          excerpt: 'Tableau des \uE000katakana\uE001',
+        },
+      ],
+    });
+    const ai = scripted([
+      { calls: [{ name: 'search_sources', args: { query: 'katakana' } }] },
+      { text: 'Le tableau est page 12 [[p1]].' },
+    ]);
+    const events = await run(ai, store);
+    expect(events).toContainEqual({
+      type: 'source',
+      source: {
+        ref: 'p1',
+        kind: 'page',
+        entry_id: IDS.katakana,
+        title: 'Manuel.pdf',
+        file_id: '00000000-0000-4000-8000-0000000000aa',
+        page: 12,
+      },
+    });
+    expect(responses(ai.chat.mock.calls[1]?.[0])).toEqual([
+      {
+        pages: [
+          {
+            ref: 'p1',
+            file: 'Manuel.pdf',
+            page: 12,
+            in_entry: 'Katakana',
+            excerpt: 'Tableau des katakana',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('tells the AI what it got wrong, and fails on an empty answer', async () => {
+    const ai = scripted([
+      {
+        calls: [
+          { name: 'get_entry', args: { ref: 'e42' } },
+          { name: 'delete_everything', args: {} },
+        ],
+      },
+      { text: '' },
+    ]);
+    await expect(run(ai)).rejects.toThrow(MemoryError);
+    expect(responses(ai.chat.mock.calls[1]?.[0])).toEqual([
+      { error: 'Référence inconnue : donne une référence e1, e2… reçue.' },
+      { error: 'Outil inconnu : delete_everything.' },
+    ]);
+  });
+
+  it('fails without a chat, and logs a failed call', async () => {
+    await expect(run({ generateText: vi.fn(), generateStructured: vi.fn() })).rejects.toMatchObject(
+      { code: 'no_chat' },
+    );
+
+    const store = katakanaStore();
+    const failing = {
+      generateText: vi.fn(),
+      generateStructured: vi.fn(),
+      chat: vi.fn(() => Promise.reject(new Error('boom'))),
+    } satisfies AiProvider;
+    await expect(run(failing, store)).rejects.toThrow('boom');
+    expect(store.logUsage).toHaveBeenCalledWith({
+      feature: 'memory',
+      model: 'gemini-test',
+      inputTokens: 0,
+      outputTokens: 0,
+      ok: false,
+    });
+  });
+});
+
+describe('cleanAnswer', () => {
+  it('keeps the citations of sources given, and tidies the spaces left', () => {
+    const sources = new Map([
+      [
+        'e1',
+        {
+          ref: 'e1',
+          kind: 'entry' as const,
+          entry_id: IDS.katakana,
+          title: 'Katakana',
+          file_id: null,
+          page: null,
+        },
+      ],
+    ]);
+    expect(cleanAnswer('Ceci [[e1]], cela [[ e9 ]] et [[x]] .', sources)).toBe(
+      'Ceci [[e1]], cela et.',
+    );
+    expect(cleanAnswer('Vu [[ e1 ]].', sources)).toBe('Vu [[e1]].');
+  });
+});

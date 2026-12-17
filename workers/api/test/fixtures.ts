@@ -12,6 +12,9 @@ import type {
   ContextEntry,
   ContextSkill,
   StoredSkillItem,
+  SearchHit,
+  SessionRow,
+  SkillTree,
   EntryProposalsKind,
   ContextSpace,
   ContextType,
@@ -77,6 +80,14 @@ export const TYPES: ContextType[] = [
     space_ids: [IDS.japonais],
   },
 ];
+
+/** The system type of skills (spec 10.2). */
+export const SKILL_TYPE: ContextType = {
+  id: '00000000-0000-4000-8000-0000000000e8',
+  name: 'Compétence',
+  fields: [],
+  space_ids: [],
+};
 
 export const WONDERWALL: ContextEntry = {
   id: IDS.wonderwall,
@@ -263,6 +274,19 @@ export interface FakeStoreOptions {
   skills?: ContextSkill[];
   /** The things to know of a skill, by its id. */
   skillItems?: Record<string, StoredSkillItem[]>;
+  /** What the search of the Memory can find: a hit is found by any word of its title or excerpt. */
+  hits?: SearchHit[];
+  sessions?: SessionRow[];
+  tree?: SkillTree;
+}
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 2);
 }
 
 /** An in-memory store: search by words of the title, `fileWithAi` recorded. */
@@ -281,6 +305,7 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     ),
     listSpaces: vi.fn(() => Promise.resolve(options.spaces ?? SPACES)),
     listTypes: vi.fn(() => Promise.resolve(options.types ?? TYPES)),
+    allTypes: vi.fn(() => Promise.resolve([...(options.types ?? TYPES), SKILL_TYPE])),
     searchEntries: vi.fn((query: string, { any }: { limit: number; any: boolean }) => {
       const words = query.toLowerCase().split(/\W+/u);
       return Promise.resolve(
@@ -317,6 +342,37 @@ export function fakeStore(options: FakeStoreOptions = {}) {
       Promise.resolve((options.skills ?? SKILLS).slice(0, limit)),
     ),
     skillItems: vi.fn((skillId: string) => Promise.resolve(options.skillItems?.[skillId] ?? [])),
+    searchAll: vi.fn(
+      (
+        query: string,
+        { spaceId, limit }: { spaceId: string | null; typeId: string | null; limit: number },
+      ) => {
+        const wanted = words(query);
+        return Promise.resolve(
+          (options.hits ?? [])
+            .filter((hit) => !spaceId || hit.space_ids.includes(spaceId))
+            .filter((hit) => {
+              const found = words(`${hit.title} ${hit.excerpt}`);
+              return wanted.some((word) => found.some((other) => other.startsWith(word)));
+            })
+            .slice(0, limit),
+        );
+      },
+    ),
+    listSessions: vi.fn(({ spaceId, limit }: { spaceId: string | null; limit: number }) =>
+      Promise.resolve(
+        (options.sessions ?? [])
+          .filter((session) => !spaceId || session.space_ids.includes(spaceId))
+          .slice(0, limit),
+      ),
+    ),
+    skillTree: vi.fn((spaceId: string | null) => {
+      const tree = options.tree ?? { skills: [], links: [] };
+      return Promise.resolve({
+        ...tree,
+        skills: tree.skills.filter((skill) => !spaceId || skill.space_ids.includes(spaceId)),
+      });
+    }),
     fileWithAi: vi.fn((input: FileWithAiInput) =>
       Promise.resolve({ sessionId: IDS.session, pending: input.proposals.length }),
     ),
@@ -411,4 +467,37 @@ export const CHORDS_SESSION: StoredLink = {
   type_id: '00000000-0000-4000-8000-0000000000e9',
   fields: { date: '2026-12-12', difficulties: 'le passage Em7 → G' },
   excerpt: 'Séance de 45 min. Je bloque encore sur le passage Em7 → G.',
+};
+
+/** The skill « Katakana » of the Japanese space, as the Memory reads it (step 4 lot 1). */
+export const KATAKANA_ENTRY: StoredEntry = {
+  id: IDS.katakana,
+  type_id: '00000000-0000-4000-8000-0000000000e8',
+  title: 'Katakana',
+  fields: { level: 2 },
+  content: null,
+  content_text: 'Les katakana servent aux mots étrangers.',
+  deleted_at: null,
+  type_name: 'Compétence',
+  system_kind: 'skill',
+  type_fields: [],
+  space_ids: [IDS.japonais],
+};
+
+export const KATAKANA_ITEMS: StoredSkillItem[] = [
+  { id: IDS.presentation, label: 'présentation', done: true },
+  { id: IDS.katakanisation, label: 'règles de katakanisation', done: false },
+];
+
+/** What the search of the palette finds for « katakana ». */
+export const KATAKANA_HIT: SearchHit = {
+  entry_id: IDS.katakana,
+  type_id: '00000000-0000-4000-8000-0000000000e8',
+  title: 'Katakana',
+  fields: { level: 2 },
+  space_ids: [IDS.japonais],
+  excerpt: 'Les \uE000katakana\uE001 servent aux mots étrangers.',
+  file_id: null,
+  file_name: null,
+  page: null,
 };

@@ -1,6 +1,9 @@
 import type {
   AiProvider,
   AiUsage,
+  ChatInput,
+  ChatPart,
+  ChatResult,
   GenerateStructuredInput,
   GenerateStructuredResult,
   GenerateTextInput,
@@ -17,8 +20,20 @@ const geminiResponseSchema = z.object({
       z.object({
         content: z
           .object({
+            // Kept whole: a call carries its thought signature, sent back as it came.
             parts: z
-              .array(z.object({ text: z.string().optional(), thought: z.boolean().optional() }))
+              .array(
+                z.looseObject({
+                  text: z.string().optional(),
+                  thought: z.boolean().optional(),
+                  functionCall: z
+                    .looseObject({
+                      name: z.string(),
+                      args: z.record(z.string(), z.unknown()).optional(),
+                    })
+                    .optional(),
+                }),
+              )
               .optional(),
           })
           .optional(),
@@ -141,24 +156,14 @@ export function toGeminiSchema(schema: JsonSchema): JsonSchema {
 }
 
 /** Gemini adapter (REST `generateContent`). The key travels in a header, never in the URL. */
-export function createGeminiProvider(options: GeminiOptions): AiProvider {
+export function createGeminiProvider(options: GeminiOptions): Required<AiProvider> {
   const doFetch = options.fetch ?? fetch;
   const model = options.model.replace(/^models\//, '');
 
-  async function generate(
-    input: GenerateTextInput,
-    generationConfig: Record<string, unknown>,
-  ): Promise<GenerateTextResult> {
-    const config = {
-      ...generationConfig,
-      ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}),
-    };
-    const body = {
-      ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
-      contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
-      ...(Object.keys(config).length > 0 ? { generationConfig: config } : {}),
-    };
-
+  /** One call to generateContent, tried again after a passing failure; its answer, read. */
+  async function post(
+    body: Record<string, unknown>,
+  ): Promise<z.infer<typeof geminiResponseSchema>> {
     const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
     const init: RequestInit = {
       method: 'POST',
@@ -202,7 +207,35 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
 
     const parsed = geminiResponseSchema.safeParse(payload);
     if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
-    const data = parsed.data;
+    return parsed.data;
+  }
+
+  function usageOf(data: z.infer<typeof geminiResponseSchema>): AiUsage {
+    return {
+      inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
+      outputTokens:
+        (data.usageMetadata?.candidatesTokenCount ?? 0) +
+        (data.usageMetadata?.thoughtsTokenCount ?? 0),
+    };
+  }
+
+  function configOf(
+    maxOutputTokens: number | undefined,
+    generationConfig: Record<string, unknown>,
+  ) {
+    const config = { ...generationConfig, ...(maxOutputTokens ? { maxOutputTokens } : {}) };
+    return Object.keys(config).length > 0 ? { generationConfig: config } : {};
+  }
+
+  async function generate(
+    input: GenerateTextInput,
+    generationConfig: Record<string, unknown>,
+  ): Promise<GenerateTextResult> {
+    const data = await post({
+      ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
+      contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
+      ...configOf(input.maxOutputTokens, generationConfig),
+    });
     const candidate = data.candidates?.[0];
 
     const text = (candidate?.content?.parts ?? [])
@@ -210,12 +243,7 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
       .map((part) => part.text ?? '')
       .join('')
       .trim();
-    const usage: AiUsage = {
-      inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-      outputTokens:
-        (data.usageMetadata?.candidatesTokenCount ?? 0) +
-        (data.usageMetadata?.thoughtsTokenCount ?? 0),
-    };
+    const usage = usageOf(data);
     if (!text) {
       const reason = candidate?.finishReason;
       throw new AiProviderError(`Réponse vide de Gemini${reason ? ` (${reason})` : ''}`);
@@ -241,6 +269,43 @@ export function createGeminiProvider(options: GeminiOptions): AiProvider {
         throw new AiProviderError('Réponse JSON de Gemini illisible');
       }
       return { data, model: result.model, usage: result.usage };
+    },
+
+    async chat(input: ChatInput): Promise<ChatResult> {
+      const data = await post({
+        ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
+        contents: input.contents,
+        tools: [
+          {
+            functionDeclarations: input.tools.map((tool) => ({
+              name: tool.name,
+              description: tool.description,
+              parametersJsonSchema: toGeminiSchema(tool.parameters),
+            })),
+          },
+        ],
+        ...(input.toolMode === 'none'
+          ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } }
+          : {}),
+        ...configOf(input.maxOutputTokens, {}),
+      });
+      const candidate = data.candidates?.[0];
+      const parts = (candidate?.content?.parts ?? []) as ChatPart[];
+      const calls = parts.flatMap((part) =>
+        part.functionCall
+          ? [{ name: part.functionCall.name, args: part.functionCall.args ?? {} }]
+          : [],
+      );
+      const text = parts
+        .filter((part) => !part.thought)
+        .map((part) => part.text ?? '')
+        .join('')
+        .trim();
+      if (calls.length === 0 && !text) {
+        const reason = candidate?.finishReason;
+        throw new AiProviderError(`Réponse vide de Gemini${reason ? ` (${reason})` : ''}`);
+      }
+      return { parts, text, calls, model: data.modelVersion ?? model, usage: usageOf(data) };
     },
   };
 }

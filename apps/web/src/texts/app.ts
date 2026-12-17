@@ -168,6 +168,7 @@ export const settingsText = {
     enrich: 'Étoffer',
     rewrite: 'Réécriture',
     coach_path: 'Parcours (Coach)',
+    memory: 'Questions (Mémoire)',
     ai_test: 'Test de l’IA',
   } as Record<string, string>,
   otherFeature: 'Autre',

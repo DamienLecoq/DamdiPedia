@@ -9,6 +9,7 @@ import {
   CHORDS_ENTRY,
   CHORDS_ITEMS,
   CHORDS_SESSION,
+  KATAKANA_HIT,
   fakeStore,
   IDS,
   NOW,
@@ -798,5 +799,141 @@ describe('POST /coach/path', () => {
 
     const bad = await handleRequest(coachRequest({ skill_id: 'x' }), makeEnv(), makeDeps());
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('POST /memory/ask', () => {
+  const BODY = { question: 'Où j’en suis en katakana ?', mode: 'base', now: NOW };
+
+  function memoryRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/memory/ask', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function lines(response: Response): Promise<unknown[]> {
+    return (await response.text())
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as unknown);
+  }
+
+  const searching: AiProvider['chat'] = (input) =>
+    Promise.resolve(
+      input.contents.length === 1
+        ? {
+            parts: [{ functionCall: { name: 'search_entries', args: { query: 'katakana' } } }],
+            text: '',
+            calls: [{ name: 'search_entries', args: { query: 'katakana' } }],
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          }
+        : {
+            parts: [{ text: 'Tu es en cours [[e1]].' }],
+            text: 'Tu es en cours [[e1]].',
+            calls: [],
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          },
+    );
+
+  it('streams the steps, the sources and the answer, one JSON per line', async () => {
+    const store = fakeStore({ hits: [KATAKANA_HIT] });
+    const response = await handleRequest(
+      memoryRequest(BODY),
+      makeEnv(),
+      makeDeps({ chat: searching }, store),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('application/x-ndjson; charset=utf-8');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(APP_ORIGIN);
+    expect(await lines(response)).toEqual([
+      { type: 'step', text: 'Je cherche « katakana »…' },
+      {
+        type: 'source',
+        source: {
+          ref: 'e1',
+          kind: 'entry',
+          entry_id: IDS.katakana,
+          title: 'Katakana',
+          file_id: null,
+          page: null,
+        },
+      },
+      { type: 'answer', text: 'Tu es en cours [[e1]].', mode: 'base' },
+    ]);
+    expect(store.fileWithAi).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad question before streaming', async () => {
+    const response = await handleRequest(
+      memoryRequest({ ...BODY, question: '   ' }),
+      makeEnv(),
+      makeDeps({ chat: searching }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it('ends the stream with the error: quota, busy, bad answer', async () => {
+    const failing = (error: Error) =>
+      handleRequest(
+        memoryRequest(BODY),
+        makeEnv(),
+        makeDeps({ chat: () => Promise.reject(error) }),
+      ).then(lines);
+    expect(await failing(new AiQuotaError('day'))).toEqual([
+      { type: 'error', code: 'ai_quota', message: 'Quota IA du jour atteint (retour vers 9 h).' },
+    ]);
+    expect(await failing(new AiQuotaError('minute'))).toEqual([
+      {
+        type: 'error',
+        code: 'rate_limited',
+        message: 'Trop de demandes à l’IA en ce moment. Réessaie dans une minute.',
+      },
+    ]);
+    expect(await failing(new AiProviderError('Gemini 503', 503))).toEqual([
+      {
+        type: 'error',
+        code: 'ai_busy',
+        message: 'L’IA est surchargée ou trop lente en ce moment. Réessaie plus tard.',
+      },
+    ]);
+    const empty = await handleRequest(
+      memoryRequest(BODY),
+      makeEnv(),
+      makeDeps({
+        chat: () =>
+          Promise.resolve({
+            parts: [{ text: '[[e9]]' }],
+            text: '[[e9]]',
+            calls: [],
+            model: 'gemini-test-001',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          }),
+      }),
+    ).then(lines);
+    expect(empty).toEqual([
+      { type: 'error', code: 'ai_error', message: 'L’IA a répondu de travers. Réessaie.' },
+    ]);
+    const store = fakeStore();
+    store.listSpaces.mockRejectedValueOnce(new StoreError('unknown', 'down'));
+    const down = await handleRequest(
+      memoryRequest(BODY),
+      makeEnv(),
+      makeDeps({ chat: searching }, store),
+    ).then(lines);
+    expect(down).toEqual([
+      {
+        type: 'error',
+        code: 'server_error',
+        message: 'La recherche a échoué. Réessaie plus tard.',
+      },
+    ]);
   });
 });

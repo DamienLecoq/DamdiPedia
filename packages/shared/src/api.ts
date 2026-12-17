@@ -10,6 +10,7 @@ export const API_ROUTES = {
   enrichEntry: '/entry/enrich',
   rewriteEntry: '/entry/rewrite',
   coachPath: '/coach/path',
+  memoryAsk: '/memory/ask',
 } as const;
 
 export const API_ERROR_CODES = [

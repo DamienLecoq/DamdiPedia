@@ -64,7 +64,7 @@ jobs:
 
   ai-eval:
     name: AI evaluations (real Gemini)
-    # Regression tests of the prompts (spec 8.5): six calls on the free quota of their own key
+    # Regression tests of the prompts (spec 8.5): about fifteen calls on the free quota of their own key
     # (GEMINI_EVAL_API_KEY, from another Google project): the app's quota is never touched. They run only when a push changes what the AI is asked or how its answer is
     # read, or by hand (workflow_dispatch). They inform and never block the deployment; without the
     # key, or with the quota used up, the tests are skipped. Once Gemini says the quota of the day
@@ -94,7 +94,8 @@ jobs:
             packages/shared/src/ai.ts packages/shared/src/api.ts packages/shared/src/content.ts \
             packages/shared/src/entry-ai.ts packages/shared/src/fields.ts \
             packages/shared/src/librarian.ts packages/shared/src/setup.ts \
-            packages/shared/src/coach.ts packages/shared/src/skills.ts)
+            packages/shared/src/coach.ts packages/shared/src/skills.ts \
+            packages/shared/src/memory.ts)
           if [ -n "$changed" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -138,6 +139,13 @@ jobs:
           GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:coach
+      - name: Memory, a question on the base
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
+        run: npm run eval:memory
 
   deploy:
     name: Deploy

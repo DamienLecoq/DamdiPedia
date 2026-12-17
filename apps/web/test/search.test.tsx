@@ -62,7 +62,7 @@ describe('search', () => {
 
     await user.type(input, 'capo');
     const results = within(await palette.findByRole('listbox', { name: 'Résultats' }));
-    await waitFor(() => expect(results.getAllByRole('option')).toHaveLength(4));
+    await waitFor(() => expect(results.getAllByRole('option')).toHaveLength(5));
     const options = results.getAllByRole('option');
     const titles = options.map((option) => option.textContent?.slice(0, 16) ?? '');
     // Best first: here all equal, so the latest changed; all the results last.
@@ -72,6 +72,7 @@ describe('search', () => {
       'WonderwallIntro ',
     ]);
     expect(titles[3]).toBe('Voir tous les ré');
+    expect(titles[4]).toBe('Demander à l’IA ');
     expect(options[0]?.getAttribute('aria-selected')).toBe('true');
     // The words found stand out.
     const hotelAt = titles.indexOf('Hotel California');

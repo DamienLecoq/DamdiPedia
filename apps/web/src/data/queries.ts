@@ -2,6 +2,9 @@ import type {
   AiSettings,
   CoachPathStep,
   LinkPreview,
+  MemoryEvent,
+  MemoryMode,
+  MemorySource,
   PreviewKind,
   SkillLevel,
   View,
@@ -17,6 +20,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractPages } from '../files/extract';
 import { appendBlocks, orderAfterPath, pathToBlocks, type SavedPath } from '../skills/coach-path';
 import { useServices } from '../services';
@@ -1156,4 +1160,82 @@ export function useCreateGoal() {
         queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
       ]),
   });
+}
+
+/** A question to the Memory, as it goes (spec 6.3, 8.6). */
+export interface MemoryAnswer {
+  question: string;
+  mode: MemoryMode;
+  status: 'asking' | 'done' | 'error';
+  /** What it did, in order. */
+  steps: string[];
+  /** The sources it read, by their reference: e3, p2… */
+  sources: Record<string, MemorySource>;
+  answer: string | null;
+  error: unknown;
+}
+
+function withEvent(state: MemoryAnswer, event: MemoryEvent): MemoryAnswer {
+  switch (event.type) {
+    case 'step':
+      return { ...state, steps: [...state.steps, event.text] };
+    case 'source':
+      return { ...state, sources: { ...state.sources, [event.source.ref]: event.source } };
+    case 'answer':
+      return { ...state, status: 'done', answer: event.text, mode: event.mode };
+    default:
+      return state;
+  }
+}
+
+/**
+ * Asks the Memory: started by the user's gesture (not by an effect, which would ask twice), the
+ * question before stopped when another is asked or the screen goes away.
+ */
+export function useMemoryAsk() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<MemoryAnswer | null>(null);
+  const running = useRef<AbortController | null>(null);
+
+  useEffect(() => () => running.current?.abort(), []);
+
+  const ask = useCallback(
+    (question: string, mode: MemoryMode) => {
+      running.current?.abort();
+      const controller = new AbortController();
+      running.current = controller;
+      const update = (change: (current: MemoryAnswer) => MemoryAnswer) => {
+        if (!controller.signal.aborted) setState((current) => current && change(current));
+      };
+      setState({
+        question,
+        mode,
+        status: 'asking',
+        steps: [],
+        sources: {},
+        answer: null,
+        error: null,
+      });
+      api
+        .askMemory(
+          question,
+          mode,
+          (event) => update((current) => withEvent(current, event)),
+          controller.signal,
+        )
+        .then(() => update((current) => ({ ...current, status: 'done' })))
+        .catch((error: unknown) => update((current) => ({ ...current, status: 'error', error })))
+        .finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }));
+    },
+    [api, queryClient],
+  );
+
+  const reset = useCallback(() => {
+    running.current?.abort();
+    running.current = null;
+    setState(null);
+  }, []);
+
+  return { state, ask, reset };
 }

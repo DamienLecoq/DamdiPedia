@@ -5,6 +5,7 @@ import {
   ConfigError,
   entryAiRequestSchema,
   librarianFileRequestSchema,
+  memoryAskRequestSchema,
   parseConfig,
   setupProposalRequestSchema,
   setupQuestionsRequestSchema,
@@ -12,6 +13,7 @@ import {
   type AiTestResponse,
   type ApiConfig,
   type ApiErrorCode,
+  type MemoryEvent,
 } from '@damdipedia/shared';
 import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
@@ -23,6 +25,7 @@ import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
+import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
 import { logUsage } from './usage';
 
@@ -36,9 +39,16 @@ export interface Deps {
 
 type Reply = (status: number, body: unknown) => Response;
 
+interface Failure {
+  status: number;
+  code: ApiErrorCode;
+  message: string;
+}
+
 /** What a route of the AI needs: the user's request, the configuration and the user's base. */
 interface RouteContext {
   request: Request;
+  cors: Record<string, string> | null;
   config: ApiConfig;
   deps: Deps;
   store: LibrarianStore;
@@ -53,6 +63,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.enrichEntry,
   API_ROUTES.rewriteEntry,
   API_ROUTES.coachPath,
+  API_ROUTES.memoryAsk,
 ]);
 
 const AI_TEST_PROMPT =
@@ -64,30 +75,39 @@ const QUOTA = 'Quota IA du jour atteint (retour vers 9 h).';
  * The quota of the day waits for the next morning; the quota of the minute is only "too many
  * calls": the app then offers to try again (code rate_limited, like the Worker's own limit).
  */
-function quotaReply(reply: Reply, error: AiQuotaError, then: string): Response {
+function quotaFailure(error: AiQuotaError, then: string): Failure {
   if (error.period === 'minute') {
-    return reply(
-      429,
-      errorBody(
-        'rate_limited',
-        `Trop de demandes à l’IA en ce moment. Réessaie dans une minute. ${then}`,
-      ),
-    );
+    return {
+      status: 429,
+      code: 'rate_limited',
+      message: `Trop de demandes à l’IA en ce moment. Réessaie dans une minute. ${then}`.trim(),
+    };
   }
-  return reply(429, errorBody('ai_quota', `${QUOTA} ${then}`));
+  return { status: 429, code: 'ai_quota', message: `${QUOTA} ${then}`.trim() };
+}
+
+function quotaReply(reply: Reply, error: AiQuotaError, then: string): Response {
+  const failure = quotaFailure(error, then);
+  return reply(failure.status, errorBody(failure.code, failure.message));
 }
 /**
  * Any other failure of the AI: busy or too slow (503, 504, no answer within 90 s), which passes
  * with time, or a refused call (to look up in the logs). `then` says what to do next.
  */
-function aiFailureReply(reply: Reply, error: unknown, then: string): Response {
+function aiFailure(error: unknown, then: string): Failure {
   if (isTransientAiError(error)) {
-    return reply(
-      503,
-      errorBody('ai_busy', `L’IA est surchargée ou trop lente en ce moment. ${then}`),
-    );
+    return {
+      status: 503,
+      code: 'ai_busy',
+      message: `L’IA est surchargée ou trop lente en ce moment. ${then}`,
+    };
   }
-  return reply(502, errorBody('ai_error', `L’IA n’a pas répondu. ${then}`));
+  return { status: 502, code: 'ai_error', message: `L’IA n’a pas répondu. ${then}` };
+}
+
+function aiFailureReply(reply: Reply, error: unknown, then: string): Response {
+  const failure = aiFailure(error, then);
+  return reply(failure.status, errorBody(failure.code, failure.message));
 }
 
 const KEPT = 'Ta capture est gardée dans « À ranger ».';
@@ -172,6 +192,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
 
   const context: RouteContext = {
     request,
+    cors,
     config,
     deps,
     store: deps.createStore(config, token),
@@ -187,6 +208,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return entryAi(pathname, context);
     case API_ROUTES.coachPath:
       return coachPath(context);
+    case API_ROUTES.memoryAsk:
+      return memoryAsk(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -388,4 +411,66 @@ async function coachPath({ request, config, deps, store, reply }: RouteContext):
     console.error('Coach path call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CHANGED}`);
   }
+}
+
+/** What the Memory says when it fails, as the last event of its answer. */
+function memoryFailure(error: unknown): Failure {
+  if (error instanceof AiQuotaError) return quotaFailure(error, '');
+  if (error instanceof MemoryError && error.code === 'bad_answer') {
+    return { status: 502, code: 'ai_error', message: 'L’IA a répondu de travers. Réessaie.' };
+  }
+  if (error instanceof MemoryError || error instanceof StoreError) {
+    console.error('Memory failed', error.code, error.message);
+    return {
+      status: 500,
+      code: 'server_error',
+      message: 'La recherche a échoué. Réessaie plus tard.',
+    };
+  }
+  console.error('Memory call failed', error instanceof Error ? error.message : error);
+  return aiFailure(error, 'Réessaie plus tard.');
+}
+
+/**
+ * The Memory (spec 6.3 and 8.6): a question on the base, answered with its sources. The answer
+ * is a stream of JSON lines (NDJSON): the steps as they come, the sources, then the answer, or an
+ * error. Once the stream has started, a failure is its last line.
+ */
+async function memoryAsk({
+  request,
+  cors,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = memoryAskRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: MemoryEvent) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        return Promise.resolve();
+      };
+      try {
+        await askMemory(
+          { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
+          input.data,
+          send,
+        );
+      } catch (error) {
+        const failure = memoryFailure(error);
+        await send({ type: 'error', code: failure.code, message: failure.message });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  const headers = new Headers({
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  if (cors) Object.entries(cors).forEach(([key, value]) => headers.set(key, value));
+  return new Response(stream, { status: 200, headers });
 }

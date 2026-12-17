@@ -10,6 +10,8 @@ export interface AiProvider {
    * it; the caller still checks the answer, since values can be wrong even when the shape is right.
    */
   generateStructured(input: GenerateStructuredInput): Promise<GenerateStructuredResult>;
+  /** One turn of a conversation where the AI may call tools (spec 8.6). */
+  chat?(input: ChatInput): Promise<ChatResult>;
 }
 
 export interface GenerateTextInput {
@@ -37,4 +39,49 @@ export interface GenerateStructuredResult {
 export interface AiUsage {
   inputTokens: number;
   outputTokens: number;
+}
+
+// A conversation with tools (function calling), for the Memory (spec 8.6) -------------------------
+
+/**
+ * One part of a turn, as the provider gives it: kept whole when it goes back, since some carry
+ * what the provider needs to read its own call again (Gemini's thought signatures).
+ */
+export interface ChatPart {
+  text?: string;
+  thought?: boolean;
+  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionResponse?: { name: string; response: Record<string, unknown> };
+  [key: string]: unknown;
+}
+
+export interface ChatTurn {
+  role: 'user' | 'model';
+  parts: ChatPart[];
+}
+
+/** A tool the AI may call: its name, what it does, and its arguments as a JSON Schema. */
+export interface ToolDeclaration {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ChatInput {
+  system?: string;
+  contents: ChatTurn[];
+  tools: ToolDeclaration[];
+  /** 'none' forbids calling a tool: the model has to answer in text. Default 'auto'. */
+  toolMode?: 'auto' | 'none';
+  maxOutputTokens?: number;
+}
+
+export interface ChatResult {
+  /** The model's turn, to send back as it is. */
+  parts: ChatPart[];
+  /** Its text, thoughts left out; empty when it only calls tools. */
+  text: string;
+  calls: Array<{ name: string; args: Record<string, unknown> }>;
+  model: string;
+  usage: AiUsage;
 }

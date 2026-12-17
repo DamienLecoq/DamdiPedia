@@ -568,6 +568,109 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('gives the Memory its reads: search, sessions, tree, every type (step 4 lot 1)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const typeOf = async (kind: string) =>
+        ok(await client.from('entry_types').select('id').eq('system_kind', kind).single()).id;
+      const skillType = await typeOf('skill');
+      const sessionType = await typeOf('session');
+      const skill = async (title: string, level: number) =>
+        ok(
+          await client.rpc('create_entry', {
+            p_type_id: skillType,
+            p_space_ids: [ids.japonais],
+            p_title: title,
+            p_fields: { level },
+          }),
+        );
+      const hiragana = await skill('Hiragana', 3);
+      const katakana = await skill('Katakana', 1);
+      noError(
+        await client.from('skill_items').insert([
+          { skill_id: katakana, label: 'ア行', position: 0, done: true },
+          { skill_id: katakana, label: 'règles de katakanisation', position: 1, done: false },
+        ]),
+      );
+      ok(
+        await client.rpc('link_entries', {
+          p_from: hiragana,
+          p_to: katakana,
+          p_kind: 'prerequisite_of',
+        }),
+      );
+      const session = async (day: string, text: string) => {
+        const id = ok(
+          await client.rpc('create_entry', {
+            p_type_id: sessionType,
+            p_space_ids: [ids.japonais],
+            p_title: `Séance du ${day}`,
+            p_fields: { date: day, difficulties: 'ツ et シ' },
+          }),
+        );
+        noError(await client.from('entries').update({ content_text: text }).eq('id', id));
+        return id;
+      };
+      const older = await session('2026-12-01', 'Lu la ligne カ en katakana.');
+      const newer = await session('2026-12-12', 'Révisé les katakana.');
+
+      const types = await store.allTypes();
+      expect(types.map((type) => type.name)).toEqual(
+        expect.arrayContaining(['Morceau', 'Compétence', 'Séance']),
+      );
+
+      const hits = await store.searchAll('katakana', {
+        spaceId: ids.japonais,
+        typeId: null,
+        limit: 10,
+      });
+      expect(hits.map((hit) => hit.entry_id)).toEqual(
+        expect.arrayContaining([katakana, older, newer]),
+      );
+      expect(hits.every((hit) => hit.file_id === null)).toBe(true);
+      expect(
+        await store.searchAll('katakana', { spaceId: ids.guitare, typeId: null, limit: 10 }),
+      ).toEqual([]);
+
+      const sessions = await store.listSessions({
+        spaceId: ids.japonais,
+        from: null,
+        to: null,
+        limit: 10,
+      });
+      expect(sessions.map((row) => row.id)).toEqual([newer, older]);
+      expect(sessions[0]).toMatchObject({
+        title: 'Séance du 2026-12-12',
+        fields: { date: '2026-12-12', difficulties: 'ツ et シ' },
+        content_text: 'Révisé les katakana.',
+        space_ids: [ids.japonais],
+      });
+      const december = await store.listSessions({
+        spaceId: null,
+        from: '2026-12-05',
+        to: '2026-12-31',
+        limit: 10,
+      });
+      expect(december.map((row) => row.id)).toEqual([newer]);
+
+      const tree = await store.skillTree(ids.japonais);
+      expect(tree.skills.map((row) => [row.title, row.level])).toEqual([
+        ['Hiragana', 3],
+        ['Katakana', 1],
+      ]);
+      expect(tree.skills[1]?.items).toEqual([
+        { label: 'ア行', done: true },
+        { label: 'règles de katakanisation', done: false },
+      ]);
+      expect(tree.links).toEqual([{ from_id: hiragana, to_id: katakana, kind: 'prerequisite_of' }]);
+      expect((await store.skillTree(ids.guitare)).skills).toEqual([]);
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();
@@ -576,6 +679,14 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       expect(await other.store.getCapture(ids.capture)).toBeNull();
       expect(await other.store.listSpaces()).toEqual([]);
       expect(await other.store.listTypes()).toEqual([]);
+      expect((await other.store.allTypes()).map((type) => type.id)).not.toContain(ids.morceau);
+      expect(
+        await other.store.searchAll('Wonderwall', { spaceId: null, typeId: null, limit: 5 }),
+      ).toEqual([]);
+      expect(
+        await other.store.listSessions({ spaceId: null, from: null, to: null, limit: 5 }),
+      ).toEqual([]);
+      expect(await other.store.skillTree(null)).toEqual({ skills: [], links: [] });
       expect(await other.store.searchEntries('Wonderwall', { limit: 5, any: false })).toEqual([]);
       expect(await other.store.entrySpaces([ids.wonderwall])).toEqual(new Map());
       expect(await other.store.getEntry(ids.wonderwall)).toBeNull();

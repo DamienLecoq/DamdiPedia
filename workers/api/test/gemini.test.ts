@@ -247,6 +247,93 @@ describe('generateStructured', () => {
   });
 });
 
+describe('chat', () => {
+  const tool = {
+    name: 'search_entries',
+    description: 'Cherche des fiches.',
+    parameters: z.toJSONSchema(z.object({ query: z.string(), space: z.string().nullable() })),
+  };
+
+  it('declares the tools, sends the turns and reads the calls with their signature', async () => {
+    const call = {
+      functionCall: { name: 'search_entries', args: { query: 'katakana' } },
+      thoughtSignature: 'c2ln',
+    };
+    const fetchMock = fakeFetch(200, {
+      candidates: [{ content: { parts: [{ text: 'Je cherche.', thought: true }, call] } }],
+      usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 4 },
+      modelVersion: 'gemini-test-001',
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+    const contents = [{ role: 'user' as const, parts: [{ text: 'Où en suis-je ?' }] }];
+
+    const result = await provider.chat({ system: 'Tu es la Mémoire.', contents, tools: [tool] });
+
+    expect(result).toEqual({
+      parts: [{ text: 'Je cherche.', thought: true }, call],
+      text: '',
+      calls: [{ name: 'search_entries', args: { query: 'katakana' } }],
+      model: 'gemini-test-001',
+      usage: { inputTokens: 30, outputTokens: 4 },
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'Tu es la Mémoire.' }] });
+    expect(body.contents).toEqual(contents);
+    expect(body.tools).toEqual([
+      {
+        functionDeclarations: [
+          {
+            name: 'search_entries',
+            description: 'Cherche des fiches.',
+            parametersJsonSchema: toGeminiSchema(tool.parameters),
+          },
+        ],
+      },
+    ]);
+    expect(body.toolConfig).toBeUndefined();
+  });
+
+  it('forbids the tools when asked to answer, and reads the text', async () => {
+    const fetchMock = fakeFetch(200, {
+      candidates: [{ content: { parts: [{ text: 'Il te reste ' }, { text: 'deux choses.' }] } }],
+      modelVersion: 'gemini-test-001',
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+    const result = await provider.chat({
+      contents: [{ role: 'user', parts: [{ text: 'Et alors ?' }] }],
+      tools: [tool],
+      toolMode: 'none',
+    });
+    expect(result.text).toBe('Il te reste deux choses.');
+    expect(result.calls).toEqual([]);
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(body.toolConfig).toEqual({ functionCallingConfig: { mode: 'NONE' } });
+  });
+
+  it('rejects a turn with neither text nor call', async () => {
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(200, { candidates: [{ content: { parts: [] }, finishReason: 'SAFETY' }] }),
+    });
+    await expect(provider.chat({ contents: [], tools: [] })).rejects.toThrow('(SAFETY)');
+  });
+});
+
 describe('toGeminiSchema', () => {
   it('writes "a value or null" as a list of types, at every depth', () => {
     const schema = z.toJSONSchema(librarianAnswerSchema) as Record<string, unknown>;

@@ -1,16 +1,18 @@
-import type { EntryType } from '@damdipedia/shared';
-import { ArrowRight, FileText } from 'lucide-react';
+import { MEMORY_QUESTION_MAX, type EntryType } from '@damdipedia/shared';
+import { ArrowRight, FileText, Sparkles } from 'lucide-react';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Problem, TypeIcon } from '@/components/common';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { useFindEntries, useSearch, useTypes } from '@/data/queries';
+import { useFindEntries, useMemoryAsk, useSearch, useTypes } from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { useSettled } from '@/lib/useSettled';
 import { paletteText } from '@/texts/app';
 import { describeError } from '@/texts/errors';
+import { memoryText } from '@/texts/memory';
 import { resultFile, resultKey, resultPath, resultTitle } from './describe';
 import { Highlighted } from './Highlighted';
+import { MemoryAnswer } from './MemoryAnswer';
 
 const PALETTE_LIMIT = 8;
 
@@ -26,7 +28,8 @@ function isPaletteKey(event: globalThis.KeyboardEvent): boolean {
 
 /**
  * The search palette (spec 10.5, P7): Ctrl+K, a few letters, Enter. Without anything typed, the
- * entries changed last; then the best results, and the way to all of them.
+ * entries changed last; then the best results, the way to all of them, and the question to the
+ * Memory (spec 6.3), first when what is typed ends with « ? ».
  */
 export function SearchPalette() {
   const [open, setOpen] = useState(false);
@@ -60,13 +63,15 @@ export function SearchPalette() {
 
 interface Item {
   key: string;
-  to: string;
+  to?: string;
   title: string;
   type?: EntryType;
   excerpt?: string;
   /** Found in this file of the entry. */
   file?: string | null;
   seeAll?: boolean;
+  /** Asks the Memory what is typed. */
+  ask?: boolean;
 }
 
 function PaletteBody({ onClose }: { onClose: () => void }) {
@@ -81,6 +86,10 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const found = useSearch(settled, { limit: PALETTE_LIMIT }, typed !== '');
   const typeOf = (id: string) => types.find((type) => type.id === id);
   const toAll = `/chercher?q=${encodeURIComponent(typed)}`;
+  const memory = useMemoryAsk();
+  const question = typed.slice(0, MEMORY_QUESTION_MAX);
+  const askItem: Item = { key: 'ask', title: memoryText.ask(question), ask: true };
+  const isQuestion = typed.endsWith('?');
 
   const items: Item[] =
     typed === ''
@@ -91,6 +100,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           type: typeOf(entry.type_id),
         }))
       : [
+          ...(isQuestion ? [askItem] : []),
           ...(found.data ?? []).map((result) => {
             const type = typeOf(result.type_id);
             return {
@@ -103,6 +113,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             };
           }),
           { key: 'all', to: toAll, title: paletteText.seeAll(typed), seeAll: true },
+          ...(isQuestion ? [] : [askItem]),
         ];
   const current = Math.min(active, items.length - 1);
   const optionId = (index: number) => `${listId}-option-${index}`;
@@ -118,6 +129,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     void navigate(to);
   }
 
+  function choose(item: Item) {
+    if (item.ask) memory.ask(question, 'base');
+    else if (item.to) go(item.to);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -129,12 +145,34 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       // Results not yet those of what is typed: all of them, on the search screen.
       const stale = typed !== '' && (settled !== typed || found.isPlaceholderData);
       const item = items[current];
-      if (stale) go(toAll);
-      else if (item) go(item.to);
+      if (item?.ask) choose(item);
+      else if (stale) go(toAll);
+      else if (item) choose(item);
     }
   }
 
   const empty = !loading && items.length === 0;
+
+  if (memory.state) {
+    const { state } = memory;
+    return (
+      <div className="flex flex-col">
+        <DialogTitle className="sr-only">{memoryText.title}</DialogTitle>
+        <div className="max-h-[min(75vh,36rem)] overflow-y-auto">
+          <MemoryAnswer
+            state={state}
+            onWiden={() => memory.ask(state.question, 'base_general')}
+            onRetry={() => memory.ask(state.question, state.mode)}
+            onBack={memory.reset}
+            onClose={onClose}
+          />
+        </div>
+        <p className="hidden border-t-2 border-border px-6 py-3 text-sm text-muted-foreground sm:block">
+          {memoryText.keys}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col">
@@ -175,7 +213,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               role="listbox"
               aria-label={typed === '' ? paletteText.recent : paletteText.results}
             >
-              {typed !== '' && found.isSuccess && items.length === 1 && (
+              {typed !== '' && found.isSuccess && found.data.length === 0 && (
                 <li role="presentation" className="px-4 py-2 text-muted-foreground">
                   {paletteText.noResult}
                 </li>
@@ -188,14 +226,16 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                   aria-selected={index === current}
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseMove={() => setActive(index)}
-                  onClick={() => go(item.to)}
+                  onClick={() => choose(item)}
                   className={cn(
                     'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-4 py-2',
                     index === current && 'bg-accent',
-                    item.seeAll && 'text-primary',
+                    (item.seeAll || item.ask) && 'text-primary',
                   )}
                 >
-                  {item.seeAll ? (
+                  {item.ask ? (
+                    <Sparkles aria-hidden="true" className="size-5 shrink-0" />
+                  ) : item.seeAll ? (
                     <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
                   ) : (
                     <TypeIcon
@@ -217,7 +257,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                       </span>
                     )}
                   </span>
-                  {item.type && !item.seeAll && (
+                  {item.type && (
                     <span className="shrink-0 text-sm text-muted-foreground">{item.type.name}</span>
                   )}
                 </li>

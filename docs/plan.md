@@ -32,7 +32,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 18 | Étape 3, lot 3 : l'IA et les compétences (création guidée, preuves, cases cochées) | Fait (validé le 2026-12-16) |
 | 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | Fait (validé le 2026-12-17) |
 | 20 | Étape 3, lot 5 : parcours proposé par l'IA | Fait (validé le 2026-12-17) |
-| 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | À faire |
+| 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | Déployé, à valider |
 | 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | À faire |
 | 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | À faire |
 | 24 | Étape 4, lot 4 : transcription des cours MP4 | À faire |

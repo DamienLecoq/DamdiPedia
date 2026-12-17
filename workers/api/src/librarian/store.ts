@@ -50,6 +50,42 @@ export interface ContextEntry extends EntryRow {
 }
 
 /** A skill as the Librarian reads it: its things to know not checked yet, in their order. */
+/** What the search finds (search_all): an entry, or a page of one of its files. */
+export interface SearchHit {
+  entry_id: string;
+  type_id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  space_ids: string[];
+  /** Around the words found, between U+E000 and U+E001; or the beginning of the text. */
+  excerpt: string;
+  file_id: string | null;
+  file_name: string | null;
+  page: number | null;
+}
+
+/** A session, as the Memory lists them. */
+export interface SessionRow {
+  id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  content_text: string;
+  space_ids: string[];
+  created_at: string;
+}
+
+/** The skills of a space with all their things to know, and the links between them. */
+export interface SkillTree {
+  skills: Array<{
+    id: string;
+    title: string;
+    level: number;
+    space_ids: string[];
+    items: Array<{ label: string; done: boolean }>;
+  }>;
+  links: Array<{ from_id: string; to_id: string; kind: string }>;
+}
+
 /** A thing to know of a skill, checked or not (spec 6.4). */
 export interface StoredSkillItem {
   id: string;
@@ -119,6 +155,8 @@ export interface LibrarianStore {
   listSpaces(): Promise<ContextSpace[]>;
   /** The user's own types (not the system ones), with the spaces they are used in. */
   listTypes(): Promise<ContextType[]>;
+  /** Every type, the system ones (Séance, Compétence…) included: what the Memory may filter on. */
+  allTypes(): Promise<ContextType[]>;
   searchEntries(query: string, options: { limit: number; any: boolean }): Promise<EntryRow[]>;
   recentEntries(limit: number): Promise<EntryRow[]>;
   /** Entries of the given types, the most recently changed first: what a link may point to. */
@@ -131,6 +169,20 @@ export interface LibrarianStore {
   listSkills(limit: number, items: number): Promise<ContextSkill[]>;
   /** Every thing to know of a skill, in its order. */
   skillItems(skillId: string): Promise<StoredSkillItem[]>;
+  /** The search of the « Chercher » palette: entries and pages of files, the best first. */
+  searchAll(
+    query: string,
+    options: { spaceId: string | null; typeId: string | null; limit: number },
+  ): Promise<SearchHit[]>;
+  /** Sessions outside the trash, the latest first; dates as YYYY-MM-DD, both included. */
+  listSessions(options: {
+    spaceId: string | null;
+    from: string | null;
+    to: string | null;
+    limit: number;
+  }): Promise<SessionRow[]>;
+  /** The skills of a space (every space when null) and the links between skills. */
+  skillTree(spaceId: string | null): Promise<SkillTree>;
   /**
    * Files the capture: its session at once, the proposals the settings let the AI apply, and the
    * others waiting.
@@ -227,6 +279,18 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
     },
   );
 
+  async function entrySpaces(entryIds: string[]): Promise<Map<string, string[]>> {
+    const spaces = new Map<string, string[]>();
+    if (entryIds.length === 0) return spaces;
+    const rows = data(
+      await supabase.from('entry_spaces').select('entry_id, space_id').in('entry_id', entryIds),
+    );
+    for (const row of rows) {
+      spaces.set(row.entry_id, [...(spaces.get(row.entry_id) ?? []), row.space_id]);
+    }
+    return spaces;
+  }
+
   return {
     async getCapture(id) {
       const result = await supabase
@@ -255,6 +319,21 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           .from('entry_types')
           .select('id, name, fields, type_spaces(space_id)')
           .is('system_kind', null)
+          .order('created_at'),
+      );
+      return types.map((type) => ({
+        id: type.id,
+        name: type.name,
+        fields: parseFieldDefs(type.fields),
+        space_ids: type.type_spaces.map((link) => link.space_id),
+      }));
+    },
+
+    async allTypes() {
+      const types = data(
+        await supabase
+          .from('entry_types')
+          .select('id, name, fields, type_spaces(space_id)')
           .order('created_at'),
       );
       return types.map((type) => ({
@@ -300,17 +379,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       return rows.map(toEntryRow);
     },
 
-    async entrySpaces(entryIds) {
-      const spaces = new Map<string, string[]>();
-      if (entryIds.length === 0) return spaces;
-      const rows = data(
-        await supabase.from('entry_spaces').select('entry_id, space_id').in('entry_id', entryIds),
-      );
-      for (const row of rows) {
-        spaces.set(row.entry_id, [...(spaces.get(row.entry_id) ?? []), row.space_id]);
-      }
-      return spaces;
-    },
+    entrySpaces,
 
     async listSkills(limit, itemsPerSkill) {
       const [skills, spaces] = await Promise.all([
@@ -344,6 +413,93 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           .slice(0, itemsPerSkill)
           .map((item) => ({ id: item.id, label: item.label })),
       }));
+    },
+
+    async searchAll(query, { spaceId, typeId, limit }) {
+      const rows = data(
+        await supabase.rpc('search_all', {
+          p_query: query,
+          p_limit: limit,
+          ...(spaceId ? { p_space_id: spaceId } : {}),
+          ...(typeId ? { p_type_id: typeId } : {}),
+        }),
+      );
+      return rows.map((row) => ({
+        entry_id: row.entry_id,
+        type_id: row.type_id,
+        title: row.title,
+        fields: readFields(row.fields),
+        space_ids: row.space_ids,
+        excerpt: row.excerpt,
+        file_id: row.file_id,
+        file_name: row.file_name,
+        page: row.page,
+      }));
+    },
+
+    async listSessions({ spaceId, from, to, limit }) {
+      let query = supabase
+        .from('entries')
+        .select(
+          'id, title, fields, content_text, created_at, entry_spaces!inner(space_id), entry_types!inner(system_kind)',
+        )
+        .eq('entry_types.system_kind', 'session')
+        .is('deleted_at', null);
+      if (spaceId) query = query.eq('entry_spaces.space_id', spaceId);
+      if (from) query = query.gte('fields->>date', from);
+      if (to) query = query.lte('fields->>date', to);
+      const rows = data(
+        await query
+          .order('fields->>date', { ascending: false })
+          .order('created_at', {
+            ascending: false,
+          })
+          .limit(limit),
+      );
+      // Filtered on one space, the join keeps only it: the spaces are read again.
+      const spaces = await entrySpaces(rows.map((row) => row.id));
+      return rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        fields: readFields(row.fields),
+        content_text: row.content_text,
+        space_ids: spaces.get(row.id) ?? [],
+        created_at: row.created_at,
+      }));
+    },
+
+    async skillTree(spaceId) {
+      const [skills, links] = await Promise.all([
+        supabase.rpc('list_skills'),
+        supabase.rpc('skill_links'),
+      ]);
+      const kept = data(skills).filter((skill) => !spaceId || skill.space_ids.includes(spaceId));
+      const ids = new Set(kept.map((skill) => skill.id));
+      const items =
+        kept.length === 0
+          ? []
+          : data(
+              await supabase
+                .from('skill_items')
+                .select('skill_id, label, done')
+                .in('skill_id', [...ids])
+                .order('position')
+                .order('created_at'),
+            );
+      return {
+        skills: kept.map((skill) => ({
+          id: skill.id,
+          title: skill.title,
+          level: readSkillLevel(readFields(skill.fields)),
+          space_ids: skill.space_ids,
+          items: items
+            .filter((item) => item.skill_id === skill.id)
+            .map((item) => ({ label: item.label, done: item.done })),
+        })),
+        links: data(links)
+          .filter((link) => ids.has(link.from_id) || ids.has(link.to_id))
+          .map((link) => ({ from_id: link.from_id, to_id: link.to_id, kind: link.kind })),
+      };
     },
 
     async skillItems(skillId) {

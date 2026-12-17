@@ -11,6 +11,7 @@ export * from './files';
 export * from './links';
 export * from './model';
 export * from './librarian';
+export * from './memory';
 export * from './setup';
 export * from './skills';
 export * from './views';
