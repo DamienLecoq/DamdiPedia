@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-16.
+**Dernière mise à jour** : 2026-12-17.
 
 ## Ordre de travail
 
@@ -31,11 +31,15 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 17 | Étape 3, lot 2 : prérequis, arbre et chemin, objectifs | Fait (validé le 2026-12-16) |
 | 18 | Étape 3, lot 3 : l'IA et les compétences (création guidée, preuves, cases cochées) | Fait (validé le 2026-12-16) |
 | 19 | Étape 3, lot 4 : la prochaine étape, dans le panneau et sur « Aujourd'hui » | Fait (validé le 2026-12-17) |
-| 20 | Étape 3, lot 5 : parcours proposé par l'IA | Déployé, à valider |
-| 21 | Étape 4 : mémoire et connecteur | À découper |
-| 22 | Étape 5 : entraînement | À découper |
-| 23 | Étape 6 : vues et blocs spéciaux | À découper |
-| 24 | Étape 7 : actions perso et automatisations | À découper |
+| 20 | Étape 3, lot 5 : parcours proposé par l'IA | Fait (validé le 2026-12-17) |
+| 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | À faire |
+| 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | À faire |
+| 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | À faire |
+| 24 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
+| 25 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
+| 26 | Étape 5 : entraînement | À découper |
+| 27 | Étape 6 : vues et blocs spéciaux | À découper |
+| 28 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -61,6 +65,30 @@ Découpée le 2026-12-16 (spec 6.4, 6.7, 8.7 et partie 14). L'étape est finie q
    - Une seule idée à la fois, dans le panneau et en haut d'« Aujourd'hui ».
    - « Autre idée », « Pas maintenant », et un réglage pour la désactiver.
 5. **Parcours proposé par l'IA** (rôle Coach, mode `base_general`), à la demande depuis le panneau d'une compétence.
+
+## Étape 4 : mémoire et connecteur
+
+Découpée le 2026-12-17 (spec 6.3, 8.6, 8.8, 8.9 et partie 9). L'étape est finie quand une séance racontée dans l'application Claude est rangée dans DamdiPedia après confirmation, que « Qu'est-ce que je n'ai pas encore vu en katakana ? » obtient une réponse juste avec ses sources, et qu'un cours MP4 d'une heure est transcrit avec ses horaires.
+
+1. **La Mémoire : questions avec sources** (6.3, 8.6).
+   - Dans la palette « Chercher » (Ctrl+K), « Demander à l'IA » pose la question.
+   - Le Worker fait tourner une boucle d'outils (6 étapes au plus) : chercher des fiches, lire une fiche, lister les séances, lire l'arbre d'un espace, chercher dans les sources (pages de PDF pour l'instant).
+   - La réponse arrive au fil de l'eau, en mode « 📚 Ta base », avec des sources cliquables. « Élargir » passe à la connaissance générale ; le web viendra plus tard (ancrage Google Search à vérifier en gratuit).
+2. **Le connecteur pour Claude** (partie 9).
+   - Un serveur MCP distant sur Cloudflare Workers, avec OAuth 2.1 sur le compte DamdiPedia.
+   - Les outils de lecture, puis `log_session`, `propose_changes` et `apply_proposals` (après accord dans la conversation), sans suppression.
+   - Ce qu'écrit Claude est tracé (acteur `ai_mcp`) ; les accès se révoquent dans les Réglages.
+   - À faire par l'utilisateur : ajouter le connecteur dans claude.ai.
+3. **Sources** (8.8).
+   - PPTX : texte des diapositives et des notes, une diapositive par page. TXT et Markdown indexés tels quels.
+   - Repos GitHub publics : README et arborescence, et lecture d'un fichier sur demande par la Mémoire.
+   - Playlist YouTube : une fiche « Leçon vidéo » par vidéo, dans l'ordre, vue ou pas vue ; la prochaine étape propose la leçon suivante. À faire par l'utilisateur : créer une clé de l'API YouTube Data.
+4. **Transcription des cours MP4** (8.8).
+   - L'audio est extrait dans le navigateur (à prototyper), découpé en morceaux d'environ 10 minutes, puis transcrit avec ses horaires ; la vidéo n'est ni envoyée ni stockée.
+   - Les segments sont cherchables, et la Mémoire les cite à l'horaire près.
+5. **Pont vers Gemini Notebook** (8.9).
+   - Un champ « Lien Gemini Notebook » sur un espace ou une fiche.
+   - « Exporter pour Gemini Notebook » : les fiches choisies en un fichier à ajouter comme source.
 
 ## Lots ajoutés en cours de route
 
