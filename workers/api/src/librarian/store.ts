@@ -35,6 +35,8 @@ export interface ContextType {
   name: string;
   fields: FieldDef[];
   space_ids: string[];
+  /** Given by allTypes only: 'session', 'skill'… for the types of the system. */
+  system_kind?: string | null;
 }
 
 export interface EntryRow {
@@ -333,7 +335,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       const types = data(
         await supabase
           .from('entry_types')
-          .select('id, name, fields, type_spaces(space_id)')
+          .select('id, name, fields, system_kind, type_spaces(space_id)')
           .order('created_at'),
       );
       return types.map((type) => ({
@@ -341,6 +343,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         name: type.name,
         fields: parseFieldDefs(type.fields),
         space_ids: type.type_spaces.map((link) => link.space_id),
+        system_kind: type.system_kind,
       }));
     },
 

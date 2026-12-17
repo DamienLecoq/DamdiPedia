@@ -620,6 +620,8 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       expect(types.map((type) => type.name)).toEqual(
         expect.arrayContaining(['Morceau', 'Compétence', 'Séance']),
       );
+      expect(types.find((type) => type.name === 'Séance')?.system_kind).toBe('session');
+      expect(types.find((type) => type.name === 'Morceau')?.system_kind).toBeNull();
 
       const hits = await store.searchAll('katakana', {
         spaceId: ids.japonais,

@@ -136,6 +136,13 @@ const MONTHS = [
 ];
 
 /** The user's local day, from an ISO date and time with its offset. */
+/** "12 décembre", "1er mars": a day written YYYY-MM-DD, without its year. */
+export function dayAndMonth(date: string): string {
+  const [, month, day] = date.split('-').map(Number);
+  if (!month || !day) return date;
+  return `${day === 1 ? '1er' : day} ${MONTHS[month - 1] ?? ''}`;
+}
+
 export function localDate(now: string): string {
   return now.slice(0, 10);
 }

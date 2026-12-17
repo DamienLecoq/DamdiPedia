@@ -13,7 +13,7 @@ import {
   type ToolDeclaration,
 } from '@damdipedia/shared';
 import { shorten } from '../entry/ask';
-import { describeNow, describeValue } from '../librarian/context';
+import { dayAndMonth, describeNow, describeValue } from '../librarian/context';
 import type {
   ContextSpace,
   ContextType,
@@ -230,6 +230,12 @@ class Refs {
     return [...this.spaces.values()].filter((space) => ids.includes(space.id)).map((s) => s.name);
   }
 
+  /** How an entry is named: its title, or a session by its day. */
+  title(title: string, typeId: string, fields: Record<string, unknown>): string {
+    const kind = [...this.types.values()].find((type) => type.id === typeId)?.system_kind;
+    return entryTitle(title, kind ?? null, fields);
+  }
+
   typeName(id: string): string {
     return [...this.types.values()].find((type) => type.id === id)?.name ?? '';
   }
@@ -243,6 +249,14 @@ class Refs {
     if (typeof ref !== 'string') return null;
     return this.sources.get(ref.trim())?.entry_id ?? null;
   }
+}
+
+function entryTitle(title: string, kind: string | null, fields: Record<string, unknown>): string {
+  const clean = title.trim();
+  if (clean !== '') return clean;
+  if (kind !== 'session') return 'Sans titre';
+  const date = day(fields.date);
+  return date ? `Séance du ${dayAndMonth(date)}` : 'Séance sans date';
 }
 
 function sameText(text: string): string {
@@ -325,14 +339,17 @@ function prepareTool(
           });
           const entries = hits.filter((hit) => hit.file_id === null).slice(0, limit);
           return {
-            results: entries.map((hit) => ({
-              ref: refs.entry(hit.entry_id, hit.title),
-              title: hit.title,
-              type: refs.typeName(hit.type_id),
-              spaces: refs.spaceNames(hit.space_ids),
-              fields: describeFields(hit.fields, refs.typeFields(hit.type_id)),
-              excerpt: plain(hit.excerpt, EXCERPT_LIMIT),
-            })),
+            results: entries.map((hit) => {
+              const title = refs.title(hit.title, hit.type_id, hit.fields);
+              return {
+                ref: refs.entry(hit.entry_id, title),
+                title,
+                type: refs.typeName(hit.type_id),
+                spaces: refs.spaceNames(hit.space_ids),
+                fields: describeFields(hit.fields, refs.typeFields(hit.type_id)),
+                excerpt: plain(hit.excerpt, EXCERPT_LIMIT),
+              };
+            }),
           };
         },
       };
@@ -350,18 +367,22 @@ function prepareTool(
             store.entryLinks(entry.id),
             entry.system_kind === 'skill' ? store.skillItems(entry.id) : Promise.resolve([]),
           ]);
+          const title = entryTitle(entry.title, entry.system_kind, entry.fields);
           const result: Record<string, unknown> = {
-            ref: refs.entry(entry.id, entry.title),
-            title: entry.title,
+            ref: refs.entry(entry.id, title),
+            title,
             type: entry.type_name,
             spaces: refs.spaceNames(entry.space_ids),
             fields: describeFields(entry.fields, entry.type_fields),
             notes: shorten(entry.content_text, NOTES_LIMIT),
-            links: links.map((link: StoredLink) => ({
-              relation: (LINK_WORDS[link.kind] ?? ['liée à', 'liée à'])[link.outgoing ? 0 : 1],
-              ref: refs.entry(link.entry_id, link.title),
-              title: link.title,
-            })),
+            links: links.map((link: StoredLink) => {
+              const linked = refs.title(link.title, link.type_id, link.fields);
+              return {
+                relation: (LINK_WORDS[link.kind] ?? ['liée à', 'liée à'])[link.outgoing ? 0 : 1],
+                ref: refs.entry(link.entry_id, linked),
+                title: linked,
+              };
+            }),
           };
           if (entry.system_kind === 'skill') {
             result.level = LEVEL_NAMES[readSkillLevel(entry.fields)];
@@ -378,11 +399,11 @@ function prepareTool(
       const to = day(args.to);
       const dates =
         from && to
-          ? ` du ${from} au ${to}`
+          ? ` du ${dayAndMonth(from)} au ${dayAndMonth(to)}`
           : from
-            ? ` depuis le ${from}`
+            ? ` depuis le ${dayAndMonth(from)}`
             : to
-              ? ` jusqu’au ${to}`
+              ? ` jusqu’au ${dayAndMonth(to)}`
               : '';
       return {
         step: `Je regarde tes séances${inSpace(space)}${dates}…`,
@@ -394,14 +415,17 @@ function prepareTool(
             limit: SESSIONS_LIMIT,
           });
           return {
-            sessions: sessions.map((session) => ({
-              ref: refs.entry(session.id, session.title),
-              date: day(session.fields.date) ?? session.created_at.slice(0, 10),
-              title: session.title,
-              spaces: refs.spaceNames(session.space_ids),
-              excerpt: shorten(session.content_text, EXCERPT_LIMIT),
-              difficulties: difficultiesOf(session.fields),
-            })),
+            sessions: sessions.map((session) => {
+              const title = entryTitle(session.title, 'session', session.fields);
+              return {
+                ref: refs.entry(session.id, title),
+                date: day(session.fields.date) ?? session.created_at.slice(0, 10),
+                title,
+                spaces: refs.spaceNames(session.space_ids),
+                excerpt: shorten(session.content_text, EXCERPT_LIMIT),
+                difficulties: difficultiesOf(session.fields),
+              };
+            }),
           };
         },
       };
@@ -453,7 +477,7 @@ function prepareTool(
               ref: refs.page(hit),
               file: hit.file_name ?? '',
               page: hit.page,
-              in_entry: hit.title,
+              in_entry: refs.title(hit.title, hit.type_id, hit.fields),
               excerpt: plain(hit.excerpt, EXCERPT_LIMIT),
             })),
           };

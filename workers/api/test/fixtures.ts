@@ -87,6 +87,16 @@ export const SKILL_TYPE: ContextType = {
   name: 'Compétence',
   fields: [],
   space_ids: [],
+  system_kind: 'skill',
+};
+
+/** The system type of sessions. */
+export const SESSION_TYPE: ContextType = {
+  id: '00000000-0000-4000-8000-0000000000e9',
+  name: 'Séance',
+  fields: [],
+  space_ids: [],
+  system_kind: 'session',
 };
 
 export const WONDERWALL: ContextEntry = {
@@ -305,7 +315,7 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     ),
     listSpaces: vi.fn(() => Promise.resolve(options.spaces ?? SPACES)),
     listTypes: vi.fn(() => Promise.resolve(options.types ?? TYPES)),
-    allTypes: vi.fn(() => Promise.resolve([...(options.types ?? TYPES), SKILL_TYPE])),
+    allTypes: vi.fn(() => Promise.resolve([...(options.types ?? TYPES), SKILL_TYPE, SESSION_TYPE])),
     searchEntries: vi.fn((query: string, { any }: { limit: number; any: boolean }) => {
       const words = query.toLowerCase().split(/\W+/u);
       return Promise.resolve(

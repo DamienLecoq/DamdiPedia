@@ -205,7 +205,7 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
       sessions: [
         {
           id: IDS.session,
-          title: 'Séance du 12',
+          title: '',
           fields: { date: '2026-12-12', difficulties: 'ツ et シ\nソ et ン' },
           content_text: 'Lu la ligne カ.',
           space_ids: [IDS.japonais],
@@ -243,7 +243,7 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     ]);
     const events = await run(ai, store);
     expect(events.filter((event) => event.type === 'step')).toEqual([
-      { type: 'step', text: 'Je regarde tes séances dans « Japonais » depuis le 2026-12-01…' },
+      { type: 'step', text: 'Je regarde tes séances dans « Japonais » depuis le 1er décembre…' },
       { type: 'step', text: 'Je regarde l’arbre de tes compétences dans « Japonais »…' },
     ]);
     expect(store.listSessions).toHaveBeenCalledWith({
@@ -259,7 +259,7 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
         {
           ref: 'e1',
           date: '2026-12-12',
-          title: 'Séance du 12',
+          title: 'Séance du 12 décembre',
           spaces: ['Japonais'],
           excerpt: 'Lu la ligne カ.',
           difficulties: ['ツ et シ', 'ソ et ン'],
