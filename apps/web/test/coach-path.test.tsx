@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SkillItem } from '../src/data/repo';
 import { ApiError } from '../src/lib/api';
-import { orderAfterPath } from '../src/skills/coach-path';
+import { appendBlocks, orderAfterPath } from '../src/skills/coach-path';
 import { newRepo, renderApp } from './render';
 
 function item(id: string, done: boolean): SkillItem {
@@ -107,6 +107,41 @@ describe('« Proposer un parcours » in the panel of a skill (role Coach)', () =
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
     expect(within(dialog).getByText(/Quota IA du jour/)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Réessayer' })).toBeTruthy();
+    expect(await repo.listSkillItems(skill)).toHaveLength(3);
+  });
+});
+
+describe('copying a path into the notes of its skill', () => {
+  it('adds it at the end of the notes, an empty paragraph giving way', () => {
+    const empty = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const block = { type: 'paragraph', content: [{ type: 'text', text: 'x' }] };
+    expect(appendBlocks(empty, [block])).toEqual({ type: 'doc', content: [block] });
+    expect(appendBlocks(null, [block])).toEqual({ type: 'doc', content: [block] });
+    const notes = { type: 'doc', content: [block] };
+    expect(appendBlocks(notes, [block]).content).toHaveLength(2);
+  });
+
+  it('keeps the advice and the labels in the notes, from the dialog', async () => {
+    const { repo, space, skill, em7 } = await guitar();
+    const coachPath = vi.fn(() => Promise.resolve(pathFor(em7.id)));
+    const { user } = renderApp(`/espaces/${space.id}?competence=${skill}`, repo, { coachPath });
+
+    const panel = await screen.findByRole('complementary', { name: 'Changements d’accords' });
+    await user.click(within(panel).getByRole('button', { name: 'Proposer un parcours' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Copier dans les notes de la compétence' }),
+    );
+    expect(await within(dialog).findByRole('status')).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Ouvrir la fiche' }).getAttribute('href')).toBe(
+      `/fiches/${skill}`,
+    );
+    const text = (await repo.getEntry(skill))?.content_text ?? '';
+    expect(text).toContain('Parcours du Coach');
+    expect(text).toContain('qui te bloque');
+    expect(text).toContain('Em7 → G — À 70 bpm, puis 80.');
+    expect(text).toContain('G → D — Même méthode. (🧠 Connaissance générale)');
+    // Nothing else changed.
     expect(await repo.listSkillItems(skill)).toHaveLength(3);
   });
 });

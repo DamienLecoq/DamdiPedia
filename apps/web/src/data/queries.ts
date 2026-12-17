@@ -9,6 +9,7 @@ import type {
   SetupProposalRequest,
   SetupQuestionsRequest,
 } from '@damdipedia/shared';
+import { docToText } from '@damdipedia/shared';
 import {
   keepPreviousData,
   useMutation,
@@ -17,10 +18,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { extractPages } from '../files/extract';
-import { orderAfterPath } from '../skills/coach-path';
+import { appendBlocks, orderAfterPath, pathToBlocks, type SavedPath } from '../skills/coach-path';
 import { useServices } from '../services';
 import {
   repoErrorCode,
+  RepoError,
   type EntryFile,
   type FileCaptureInput,
   type LinkPreviewInput,
@@ -982,6 +984,24 @@ export function useKeepPath(skillId: string) {
       return ids;
     },
     onSettled: changed,
+  });
+}
+
+/**
+ * Copies a path into the notes of its skill, at their end, so that its advice stays in the base
+ * (and in the export). `day` and `label`: as the notes show them.
+ */
+export function useCopyPathToNotes(skillId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ saved, day, label }: { saved: SavedPath; day: string; label: string }) => {
+      const entry = await repo.getEntry(skillId);
+      if (!entry) throw new RepoError('not_found');
+      const content = appendBlocks(entry.content, pathToBlocks(saved, day, label));
+      await repo.updateEntry(skillId, { content, content_text: docToText(content) });
+    },
+    onSuccess: () => refreshEntries(queryClient),
   });
 }
 

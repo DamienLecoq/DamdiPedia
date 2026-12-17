@@ -1,6 +1,7 @@
 import type { CoachPathStep } from '@damdipedia/shared';
-import { Sparkles } from 'lucide-react';
+import { NotebookPen, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { Loading, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/form-controls';
-import { useCoachPath, useKeepPath, useSkillItems } from '@/data/queries';
+import { useCoachPath, useCopyPathToNotes, useKeepPath, useSkillItems } from '@/data/queries';
 import type { SkillItem, SkillSummary } from '@/data/repo';
 import { ApiError } from '@/lib/api';
 import { formatCalendarDay, localDay } from '@/lib/dates';
@@ -134,6 +135,7 @@ function PathView({
   );
   const [reorder, setReorder] = useState(true);
   const keepPath = useKeepPath(skillId);
+  const copy = useCopyPathToNotes(skillId);
   const byId = new Map(items.map((item) => [item.id, item]));
   const canReorder = steps.length >= 2;
   const nothing = add.size === 0 && !(reorder && canReorder);
@@ -233,6 +235,31 @@ function PathView({
           </label>
         </div>
       )}
+      <div className="flex flex-col items-start gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={copy.isPending || copy.isSuccess}
+          onClick={() =>
+            copy.mutate({ saved, day: formatCalendarDay(saved.day), label: coachText.general })
+          }
+        >
+          <NotebookPen aria-hidden="true" className="size-[18px]" />
+          {copy.isPending ? coachText.copying : coachText.copy}
+        </Button>
+        {copy.isSuccess && (
+          <p role="status" className="text-[15px] text-muted-foreground">
+            {coachText.copied}{' '}
+            <Link
+              to={`/fiches/${skillId}`}
+              className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
+            >
+              {coachText.openNotes}
+            </Link>
+          </p>
+        )}
+        {copy.isError && <Problem>{describeError(copy.error)}</Problem>}
+      </div>
       {nothing && <p className="text-muted-foreground">{coachText.nothingToKeep}</p>}
       {keepPath.isError && <Problem>{describeError(keepPath.error)}</Problem>}
       <DialogFooter>

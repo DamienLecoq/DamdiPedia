@@ -20,4 +20,8 @@ export const coachText = {
   keeping: 'Enregistrement…',
   close: 'Fermer',
   nothingToKeep: 'Rien à ajouter ni à ranger : tu peux fermer.',
+  copy: 'Copier dans les notes de la compétence',
+  copying: 'Copie…',
+  copied: 'Copié à la fin des notes de la compétence, conseils compris.',
+  openNotes: 'Ouvrir la fiche',
 };
