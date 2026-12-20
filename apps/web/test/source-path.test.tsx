@@ -91,6 +91,16 @@ describe('« Construire un parcours » from a source', () => {
     expect(await within(dialog).findByText('Un parcours pour lire les kana.')).toBeTruthy();
     expect(within(dialog).getByText('Créer « Hiragana »')).toBeTruthy();
     expect(within(dialog).getByText('Compléter « Kana » (déjà là)')).toBeTruthy();
+    // The chapter first, its skills under it.
+    expect(within(dialog).getByText('Chapitre de 2 compétences')).toBeTruthy();
+    const lines = within(dialog)
+      .getAllByRole('listitem')
+      .filter((li) => li.className.includes('border-2'));
+    expect(lines.map((li) => li.querySelector('label')?.textContent)).toEqual([
+      'Compléter « Kana » (déjà là)',
+      'Créer « Hiragana »',
+      'Créer « Katakana »',
+    ]);
     expect(
       within(dialog).getByText('Dans « Kana » · Après « Hiragana » · 1 chose à savoir'),
     ).toBeTruthy();

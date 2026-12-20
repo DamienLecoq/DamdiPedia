@@ -71,6 +71,12 @@ describe.skipIf(noGemini)('Path built from a playlist, real Gemini', () => {
 
     const items = path.skills.flatMap((skill) => skill.items);
     expect(path.skills.length).toBeGreaterThanOrEqual(2);
+    // Chapters (units), then fine skills: about one for one to three lessons.
+    const chapters = new Set(
+      path.skills.flatMap((skill) => (skill.part_of ? [skill.part_of] : [])),
+    );
+    expect(chapters.size).toBeGreaterThanOrEqual(1);
+    expect(path.skills.filter((skill) => !chapters.has(skill.id)).length).toBeGreaterThanOrEqual(4);
     // Every lesson that teaches something serves at least one thing to know.
     const used = new Set(items.flatMap((item) => (item.resource ? [item.resource.entry_id] : [])));
     const teaching = LESSONS.slice(1).map((_, index) => lesson(index + 2));

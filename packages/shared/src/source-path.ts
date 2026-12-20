@@ -8,8 +8,8 @@ import { z } from 'zod';
  */
 
 export const SOURCE_PATH_LIMITS = {
-  /** Skills proposed, existing ones completed included. */
-  skills: 20,
+  /** Skills proposed, chapters (units) and existing ones completed included. */
+  skills: 80,
   /** Things to know of one skill. */
   items: 25,
   /** Lessons or pages read. */
@@ -43,11 +43,17 @@ export const sourcePathAnswerSchema = z.object({
         .describe(
           'La référence de la compétence : s1, s2… pour une compétence déjà là, k1, k2… pour une nouvelle.',
         ),
-      title: z.string().describe('Nom court de la compétence : Hiragana, Particules de base…'),
+      title: z
+        .string()
+        .describe(
+          'Nom court : celui d’un chapitre (Système d’écriture) ou d’une compétence fine (Hiragana : lignes A à SA).',
+        ),
       part_of: z
         .string()
         .nullable()
-        .describe('La référence de la compétence dont elle fait partie (une unité), ou null.'),
+        .describe(
+          'La référence du chapitre (une unité) dont elle fait partie, ou null pour un chapitre.',
+        ),
       after: z
         .array(z.string())
         .describe('Les références des compétences à travailler avant, souvent aucune.'),

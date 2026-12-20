@@ -23,6 +23,8 @@ export const sourcePathText = {
     'La source est très longue : l’IA n’en a lu que le début. Les leçons ou pages suivantes ne sont pas dans le parcours.',
   createSkill: (title: string) => `Créer « ${title} »`,
   completeSkill: (title: string) => `Compléter « ${title} » (déjà là)`,
+  chapter: (count: number) =>
+    count === 1 ? 'Chapitre d’une compétence' : `Chapitre de ${count} compétences`,
   partOf: (title: string) => `Dans « ${title} »`,
   after: (titles: string[]) => `Après ${titles.map((title) => `« ${title} »`).join(', ')}`,
   itemCount: (count: number) =>

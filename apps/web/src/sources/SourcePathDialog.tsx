@@ -26,6 +26,7 @@ import {
   pathHasProblems,
   pathSkillProblem,
   pathSkillSummary,
+  isPart,
   pathToApply,
   reviewOfPath,
   type PathSkillLine,
@@ -169,13 +170,15 @@ function PathReview({
   }
 
   async function create() {
+    const skills = pathToApply(lines);
     try {
-      const applied = await apply.mutateAsync({
-        spaceId,
-        sourceId,
-        skills: pathToApply(lines),
-      });
-      const first = applied.skill_ids[0];
+      const applied = await apply.mutateAsync({ spaceId, sourceId, skills });
+      // The space opens on the first skill with things to know, rather than on its chapter.
+      const index = skills.findIndex((skill) => skill.items.length > 0);
+      const first =
+        applied.skill_ids.length === skills.length && index >= 0
+          ? applied.skill_ids[index]
+          : applied.skill_ids[0];
       await navigate(first ? `/espaces/${spaceId}?competence=${first}` : `/espaces/${spaceId}`);
     } catch {
       // Shown below from the mutation state.
@@ -186,10 +189,13 @@ function PathReview({
     const id = `source-path-${line.key}`;
     const title = line.title.trim() || common.untitled;
     const problem = pathSkillProblem(line);
+    // A chapter already there, without things to know, has nothing to change.
+    const details = line.existingId === null || line.items.length > 0;
     return (
       <LineItem
         key={line.key}
         id={id}
+        className={isPart(lines, line) ? 'ml-6 sm:ml-10' : undefined}
         label={
           line.existingId === null
             ? sourcePathText.createSkill(title)
@@ -208,79 +214,86 @@ function PathReview({
           })
         }
       >
-        {line.existingId === null && (
-          <FormField label={sourcePathText.skillTitle} htmlFor={`${id}-title`}>
-            <Input
-              id={`${id}-title`}
-              maxLength={200}
-              value={line.title}
-              onChange={(event) =>
-                change(line.key, (current) => ({ ...current, title: event.target.value }))
-              }
-            />
-          </FormField>
-        )}
-        {problem && <p className="text-sm font-bold text-destructive">{problem}</p>}
-        {line.items.length > 0 && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
-              {sourcePathText.items}
-            </legend>
-            <ul className="flex flex-col gap-3">
-              {line.items.map((item) => (
-                <li key={item.key} className="flex items-start gap-3">
-                  <Checkbox
-                    className="mt-2.5 size-6"
-                    aria-label={sourcePathText.keepItem(item.label.trim() || common.untitled)}
-                    checked={item.kept}
-                    onChange={(event) =>
-                      change(line.key, (current) => ({
-                        ...current,
-                        items: current.items.map((candidate) =>
-                          candidate.key === item.key
-                            ? { ...candidate, kept: event.target.checked }
-                            : candidate,
-                        ),
-                      }))
-                    }
-                  />
-                  <div
-                    className={cn('flex min-w-0 flex-1 flex-col gap-1', !item.kept && 'opacity-60')}
-                  >
-                    <Input
-                      aria-label={sourcePathText.itemLabel}
-                      className="h-11"
-                      maxLength={300}
-                      disabled={!item.kept}
-                      value={item.label}
-                      onChange={(event) =>
-                        change(line.key, (current) => ({
-                          ...current,
-                          items: current.items.map((candidate) =>
-                            candidate.key === item.key
-                              ? { ...candidate, label: event.target.value }
-                              : candidate,
-                          ),
-                        }))
-                      }
-                    />
-                    {item.resource ? (
-                      <ResourceChip resource={item.resource} />
-                    ) : (
-                      item.general && (
-                        <span
-                          className="text-sm text-muted-foreground"
-                          title={sourcePathText.general}
-                        >
-                          {sourcePathText.generalMark}
-                        </span>
-                      )
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </fieldset>
+        {details && (
+          <>
+            {line.existingId === null && (
+              <FormField label={sourcePathText.skillTitle} htmlFor={`${id}-title`}>
+                <Input
+                  id={`${id}-title`}
+                  maxLength={200}
+                  value={line.title}
+                  onChange={(event) =>
+                    change(line.key, (current) => ({ ...current, title: event.target.value }))
+                  }
+                />
+              </FormField>
+            )}
+            {problem && <p className="text-sm font-bold text-destructive">{problem}</p>}
+            {line.items.length > 0 && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
+                  {sourcePathText.items}
+                </legend>
+                <ul className="flex flex-col gap-3">
+                  {line.items.map((item) => (
+                    <li key={item.key} className="flex items-start gap-3">
+                      <Checkbox
+                        className="mt-2.5 size-6"
+                        aria-label={sourcePathText.keepItem(item.label.trim() || common.untitled)}
+                        checked={item.kept}
+                        onChange={(event) =>
+                          change(line.key, (current) => ({
+                            ...current,
+                            items: current.items.map((candidate) =>
+                              candidate.key === item.key
+                                ? { ...candidate, kept: event.target.checked }
+                                : candidate,
+                            ),
+                          }))
+                        }
+                      />
+                      <div
+                        className={cn(
+                          'flex min-w-0 flex-1 flex-col gap-1',
+                          !item.kept && 'opacity-60',
+                        )}
+                      >
+                        <Input
+                          aria-label={sourcePathText.itemLabel}
+                          className="h-11"
+                          maxLength={300}
+                          disabled={!item.kept}
+                          value={item.label}
+                          onChange={(event) =>
+                            change(line.key, (current) => ({
+                              ...current,
+                              items: current.items.map((candidate) =>
+                                candidate.key === item.key
+                                  ? { ...candidate, label: event.target.value }
+                                  : candidate,
+                              ),
+                            }))
+                          }
+                        />
+                        {item.resource ? (
+                          <ResourceChip resource={item.resource} />
+                        ) : (
+                          item.general && (
+                            <span
+                              className="text-sm text-muted-foreground"
+                              title={sourcePathText.general}
+                            >
+                              {sourcePathText.generalMark}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
+          </>
         )}
       </LineItem>
     );

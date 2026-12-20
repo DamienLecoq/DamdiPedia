@@ -51,13 +51,16 @@ La source
 - Couvre toute la source, dans son ordre : chaque leçon ou partie qui apprend quelque chose sert à au moins une chose à savoir. Laisse de côté ce qui n'apprend rien (présentation de la chaîne, remerciements, publicités, liens).
 - N'invente pas le contenu d'un morceau : un titre seul dit ce qu'il enseigne, pas plus.
 
-Les compétences
-- Regroupe les choses à savoir en compétences de taille raisonnable (3 à 12 choses à savoir chacune), et les compétences proches en unités (part_of) : une unité est une compétence dont d'autres font partie ; elle peut n'avoir aucune chose à savoir à elle.
-- after : les compétences à travailler avant (prérequis), seulement quand l'ordre compte vraiment.
-- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une chose à savoir y a sa place, mets-la dans cette compétence (sa référence, son titre recopié) plutôt que d'en créer une du même nom, et ne répète pas ses choses à savoir déjà notées. Une nouvelle compétence peut aussi faire partie d'une compétence déjà là, ou la suivre.
+Le parcours : des chapitres, puis des compétences
+- Deux niveaux, pas plus. D'abord des chapitres, qui suivent les grandes parties de la source dans son ordre (l'écriture, les bases de la grammaire, les verbes…). Un chapitre est une unité : une compétence sans chose à savoir à elle, dont d'autres font partie (part_of vers lui).
+- Dans chaque chapitre, des compétences fines : une par leçon, ou par petit groupe de 2 à 4 leçons consécutives sur le même sujet ; pour un document, une par section de quelques pages. Vise à peu près une compétence pour une à trois leçons : une playlist de 30 leçons donne une quinzaine de compétences ou plus, pas cinq.
+- Chaque compétence a 2 à 8 choses à savoir, tirées de ses leçons : ce qu'on sait faire après les avoir vues. Ne mets pas une leçon par chose à savoir dans une grosse compétence : découpe plutôt en compétences.
+- Un chapitre d'une ou deux leçons peut rester une seule compétence, sans unité.
+- after : les compétences à travailler avant. Dans un chapitre, une compétence suit la précédente quand l'ordre de la source compte. Un chapitre suit le précédent (after entre les deux unités) quand il s'appuie dessus.
+- Titres : un chapitre porte le nom de sa partie (« Système d'écriture ») ; une compétence, le sujet de ses leçons (« Hiragana : lignes A à SA »). Les choses à savoir sont courtes, comme une case à cocher (« Lire la ligne か », « La particule は »).
+- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une chose à savoir y a sa place, mets-la dans cette compétence (sa référence, son titre recopié) plutôt que d'en créer une du même nom, et ne répète pas ses choses à savoir déjà notées. Une compétence déjà là peut aussi servir de chapitre, ou être suivie par une nouvelle.
 - Les nouvelles compétences ont une référence k1, k2…, chacune la sienne.
-- Au plus ${L.skills} compétences, et ${L.items} choses à savoir par compétence.
-- Intitulés courts, comme une case à cocher (« Lire la ligne か », « La particule は »).
+- Au plus ${L.skills} compétences en tout, chapitres compris, et ${L.items} choses à savoir par compétence.
 
 Ta connaissance générale
 - Tu peux ajouter une chose à savoir qui manque pour que le parcours tienne : general à true et resource à null. Avec parcimonie.
@@ -69,7 +72,8 @@ const PART = (index: number, total: number) =>
   `Tu ne vois que la partie ${index} sur ${total} de la source : propose le parcours de cette partie seulement. Les parties seront réunies ensuite.`;
 
 const MERGE = `Tu as lu la source en plusieurs parties, et proposé un parcours pour chacune. Réunis-les en un seul parcours, avec les mêmes règles :
-- fusionne les compétences qui se recoupent d'une partie à l'autre, en gardant l'ordre de la source ;
+- garde les deux niveaux : fusionne les chapitres qui se suivent d'une partie à l'autre, sans fusionner les compétences fines de leçons différentes ;
+- fusionne seulement les compétences qui portent vraiment sur le même sujet, en gardant l'ordre de la source ;
 - garde les références des morceaux (L…, P…) telles quelles, et celles des compétences déjà là (s…) ;
 - donne aux nouvelles compétences des références k1, k2… uniques ;
 - reprends les liens (part_of, after) avec ces références.`;

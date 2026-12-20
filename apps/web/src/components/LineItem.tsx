@@ -17,6 +17,7 @@ export function LineItem({
   onCheckedChange,
   open,
   onOpenChange,
+  className,
   children,
 }: {
   id: string;
@@ -26,6 +27,8 @@ export function LineItem({
   onCheckedChange: (checked: boolean) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** For the line itself: an indent under the one it belongs to. */
+  className?: string;
   children?: ReactNode;
 }) {
   return (
@@ -33,6 +36,7 @@ export function LineItem({
       className={cn(
         'flex flex-col gap-3 rounded-xl border-2 p-4',
         checked ? 'border-border-strong' : 'border-border',
+        className,
       )}
     >
       <div className="flex items-start gap-3">

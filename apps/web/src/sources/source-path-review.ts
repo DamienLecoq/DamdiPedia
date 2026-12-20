@@ -22,8 +22,9 @@ export interface PathSkillLine {
   kept: boolean;
 }
 
+/** The skills proposed, each chapter followed by its skills, in the order of the source. */
 export function reviewOfPath(path: SourcePath): PathSkillLine[] {
-  return path.skills.map((skill) => ({
+  const lines = path.skills.map((skill): PathSkillLine => ({
     key: skill.id,
     existingId: skill.existing_id,
     title: skill.title,
@@ -38,6 +39,21 @@ export function reviewOfPath(path: SourcePath): PathSkillLine[] {
       general: item.general,
     })),
   }));
+  const keys = new Set(lines.map((line) => line.key));
+  const ordered: PathSkillLine[] = [];
+  const visit = (line: PathSkillLine) => {
+    if (ordered.includes(line)) return;
+    ordered.push(line);
+    for (const child of lines) if (child.partOf === line.key) visit(child);
+  };
+  for (const line of lines) if (line.partOf === null || !keys.has(line.partOf)) visit(line);
+  for (const line of lines) visit(line);
+  return ordered;
+}
+
+/** A skill inside a chapter of the path: shown under it. */
+export function isPart(lines: readonly PathSkillLine[], line: PathSkillLine): boolean {
+  return line.partOf !== null && lines.some((other) => other.key === line.partOf);
 }
 
 export function keptItems(line: PathSkillLine): PathItemLine[] {
@@ -65,6 +81,8 @@ export function pathSkillSummary(lines: readonly PathSkillLine[], line: PathSkil
     keptSkills(lines).map((other) => [other.key, other.title.trim() || common.untitled]),
   );
   const parts: string[] = [];
+  const children = keptSkills(lines).filter((other) => other.partOf === line.key).length;
+  if (children > 0) parts.push(sourcePathText.chapter(children));
   const parent = line.partOf ? kept.get(line.partOf) : undefined;
   if (parent) parts.push(sourcePathText.partOf(parent));
   const before = line.after.flatMap((key) => {
@@ -72,7 +90,8 @@ export function pathSkillSummary(lines: readonly PathSkillLine[], line: PathSkil
     return title === undefined ? [] : [title];
   });
   if (before.length > 0) parts.push(sourcePathText.after(before));
-  parts.push(sourcePathText.itemCount(keptItems(line).length));
+  const items = keptItems(line).length;
+  if (items > 0 || children === 0) parts.push(sourcePathText.itemCount(items));
   return parts.join(' · ');
 }
 
