@@ -31,52 +31,65 @@ export const sourcePathRequestSchema = z.object({
 });
 export type SourcePathRequest = z.infer<typeof sourcePathRequestSchema>;
 
-/** What the AI answers. The Worker checks it before the app sees it. */
+const pathItemAnswerSchema = z.object({
+  label: z.string().describe('La chose à savoir, en quelques mots, comme une case à cocher.'),
+  resource: z
+    .string()
+    .nullable()
+    .describe('La référence de ce qui l’enseigne dans la source (L3, P12…), ou null si rien.'),
+  general: z
+    .boolean()
+    .describe('true si elle vient de ta connaissance générale, pas de la source.'),
+});
+
+/**
+ * What the AI answers: chapters, each with its skills, each with its things to know. The two
+ * levels are in the shape itself: asked in words only, the AI chained skills by prerequisites
+ * instead. The Worker flattens it (a chapter becomes a unit) and checks it before the app sees it.
+ */
 export const sourcePathAnswerSchema = z.object({
   intro: z
     .string()
     .describe('Une ou deux phrases : ce que couvre la source et l’idée du parcours, en tutoyant.'),
-  skills: z.array(
+  chapters: z.array(
     z.object({
       ref: z
         .string()
-        .describe(
-          'La référence de la compétence : s1, s2… pour une compétence déjà là, k1, k2… pour une nouvelle.',
-        ),
-      title: z
-        .string()
-        .describe(
-          'Nom court : celui d’un chapitre (Système d’écriture) ou d’une compétence fine (Hiragana : lignes A à SA).',
-        ),
-      part_of: z
-        .string()
-        .nullable()
-        .describe(
-          'La référence du chapitre (une unité) dont elle fait partie, ou null pour un chapitre.',
-        ),
+        .describe('c1, c2… pour un nouveau chapitre, s1, s2… pour une compétence déjà là.'),
+      title: z.string().describe('Le nom de la partie de la source : Système d’écriture…'),
       after: z
         .array(z.string())
-        .describe('Les références des compétences à travailler avant, souvent aucune.'),
-      items: z.array(
-        z.object({
-          label: z
-            .string()
-            .describe('La chose à savoir, en quelques mots, comme une case à cocher.'),
-          resource: z
-            .string()
-            .nullable()
-            .describe(
-              'La référence de ce qui l’enseigne dans la source (L3, P12…), ou null si rien.',
-            ),
-          general: z
-            .boolean()
-            .describe('true si elle vient de ta connaissance générale, pas de la source.'),
-        }),
-      ),
+        .describe('Les références des chapitres à travailler avant, souvent le précédent.'),
+      skills: z
+        .array(
+          z.object({
+            ref: z
+              .string()
+              .describe('k1, k2… pour une nouvelle compétence, s1, s2… pour une déjà là.'),
+            title: z.string().describe('Le sujet de ses leçons : Hiragana : lignes A à SA…'),
+            after: z
+              .array(z.string())
+              .describe('Les références des compétences du chapitre à travailler avant.'),
+            items: z.array(pathItemAnswerSchema),
+          }),
+        )
+        .describe('Les compétences du chapitre, dans l’ordre de la source.'),
     }),
   ),
 });
 export type SourcePathAnswer = z.infer<typeof sourcePathAnswerSchema>;
+
+/** The answer flattened by the Worker: a chapter is a skill that others are part of. */
+export interface SourcePathDraft {
+  intro: string;
+  skills: {
+    ref: string;
+    title: string;
+    part_of: string | null;
+    after: string[];
+    items: z.infer<typeof pathItemAnswerSchema>[];
+  }[];
+}
 
 /** What teaches a thing to know: a lesson, or a page or slide of a file of an entry. */
 export const pathResourceSchema = z.object({

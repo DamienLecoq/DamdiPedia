@@ -1,9 +1,15 @@
-import { SOURCE_PATH_LIMITS, type AiProvider, type SourcePathAnswer } from '@damdipedia/shared';
+import {
+  SOURCE_PATH_LIMITS,
+  type AiProvider,
+  type SourcePathAnswer,
+  type SourcePathDraft,
+} from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildSourcePath,
   buildSourcePrompt,
   checkSourcePath,
+  flattenAnswer,
   loadSourceContext,
   splitUnits,
   type SourceUnit,
@@ -84,7 +90,7 @@ function deps(ai: AiProvider, store = playlistStore()): EntryAiDeps {
 
 const REQUEST = { source_id: PLAYLIST_ID, space_id: IDS.japonais };
 
-function answer(overrides: Partial<SourcePathAnswer> = {}): SourcePathAnswer {
+function answer(overrides: Partial<SourcePathDraft> = {}): SourcePathDraft {
   return {
     intro: 'La playlist couvre les kana.',
     skills: [
@@ -236,6 +242,48 @@ describe('a path built from a source: what is kept of the answer', () => {
   });
 });
 
+describe('the chapters of the answer', () => {
+  it('makes a chapter the unit of its skills, and a chapter of one skill that skill alone', () => {
+    const items = [{ label: 'La ligne あ', resource: 'L1', general: false }];
+    expect(
+      flattenAnswer({
+        intro: 'Les kana.',
+        chapters: [
+          {
+            ref: 'c1',
+            title: 'Kana',
+            after: [],
+            skills: [
+              { ref: 'k1', title: 'Hiragana', after: [], items },
+              { ref: 'k2', title: 'Katakana', after: ['k1'], items },
+            ],
+          },
+          {
+            ref: 'c2',
+            title: 'Seul',
+            after: ['c1'],
+            skills: [{ ref: 'k3', title: 'Kanji', after: [], items }],
+          },
+          { ref: 'c3', title: 'Vide', after: [], skills: [] },
+          {
+            ref: 'c4',
+            title: 'Après',
+            after: ['c2'],
+            skills: [{ ref: 'k4', title: 'Lire', after: [], items }],
+          },
+        ],
+      }).skills.map((skill) => [skill.ref, skill.part_of, skill.after]),
+    ).toEqual([
+      ['c1', null, []],
+      ['k1', 'c1', []],
+      ['k2', 'c1', ['k1']],
+      ['k3', null, ['c1']],
+      // What pointed to a chapter of one skill points to that skill.
+      ['k4', null, ['k3']],
+    ]);
+  });
+});
+
 describe('a long source', () => {
   function unit(index: number, length: number): SourceUnit {
     return {
@@ -269,39 +317,64 @@ describe('a long source', () => {
       tree: { skills: [], links: [] },
       pages: { [PLAYLIST_ID]: pages },
     });
-    const part = (ref: string) =>
-      answer({
-        skills: [
-          {
-            ref: 'k1',
-            title: `Partie ${ref}`,
-            part_of: null,
-            after: [],
-            items: [{ label: `Ce que dit ${ref}`, resource: ref, general: false }],
-          },
-        ],
-      });
-    const ai = answering(part('P1'), part('P50'), part('P90'), {
-      intro: 'Tout le cours.',
-      skills: [
+    const part = (ref: string): SourcePathAnswer => ({
+      intro: `La partie ${ref}.`,
+      chapters: [
         {
-          ref: 'k1',
-          title: 'Le cours',
-          part_of: null,
+          ref: 'c1',
+          title: `Partie ${ref}`,
           after: [],
-          items: [
-            { label: 'Ce que dit P1', resource: 'P1', general: false },
-            { label: 'Ce que dit P90', resource: 'P90', general: false },
+          skills: [
+            {
+              ref: 'k1',
+              title: `Début ${ref}`,
+              after: [],
+              items: [{ label: `Ce que dit ${ref}`, resource: ref, general: false }],
+            },
+            { ref: 'k2', title: `Suite ${ref}`, after: ['k1'], items: [] },
           ],
         },
       ],
     });
+    const ai = answering(part('P1'), part('P50'), part('P90'), {
+      intro: 'Tout le cours.',
+      chapters: [
+        {
+          ref: 'c1',
+          title: 'Le cours',
+          after: [],
+          skills: [
+            {
+              ref: 'k1',
+              title: 'Le début',
+              after: [],
+              items: [{ label: 'Ce que dit P1', resource: 'P1', general: false }],
+            },
+            {
+              ref: 'k2',
+              title: 'La fin',
+              after: ['k1'],
+              items: [{ label: 'Ce que dit P90', resource: 'P90', general: false }],
+            },
+          ],
+        },
+      ],
+    } satisfies SourcePathAnswer);
     const path = await buildSourcePath(deps(ai, store), REQUEST);
     expect(ai.generateStructured).toHaveBeenCalledTimes(4);
     const merge = ai.generateStructured.mock.calls[3]?.[0].prompt ?? '';
     expect(merge).toContain('Partie 2 : ');
     expect(merge).toContain('« Ce que dit P50 » → P50');
-    expect(path.skills[0]?.items.map((item) => item.resource?.page)).toEqual([1, 90]);
+    // Each part's refs are its own: k1 of part 2 is p2k1.
+    expect(merge).toContain('- chapitre p2c1 « Partie P50 »');
+    expect(merge).toContain('  - p2k2 « Suite P50 » (après p2k1)');
+    const [chapter, first, last] = path.skills;
+    expect(chapter).toMatchObject({ title: 'Le cours', part_of: null, items: [] });
+    expect(first).toMatchObject({ title: 'Le début', part_of: chapter?.id });
+    expect(last).toMatchObject({ part_of: chapter?.id, after: [first?.id] });
+    expect(path.skills.flatMap((skill) => skill.items.map((item) => item.resource?.page))).toEqual([
+      1, 90,
+    ]);
     expect(store.logUsage).toHaveBeenCalledTimes(4);
   });
 });

@@ -5,6 +5,7 @@ import {
   type PathSkill,
   type SourcePath,
   type SourcePathAnswer,
+  type SourcePathDraft,
   type SourcePathRequest,
 } from '@damdipedia/shared';
 import { z } from 'zod';
@@ -52,14 +53,14 @@ La source
 - N'invente pas le contenu d'un morceau : un titre seul dit ce qu'il enseigne, pas plus.
 
 Le parcours : des chapitres, puis des compétences
-- Deux niveaux, pas plus. D'abord des chapitres, qui suivent les grandes parties de la source dans son ordre (l'écriture, les bases de la grammaire, les verbes…). Un chapitre est une unité : une compétence sans chose à savoir à elle, dont d'autres font partie (part_of vers lui).
+- Ta réponse a deux niveaux : chapters, puis dans chaque chapitre ses skills, puis dans chaque compétence ses items.
+- Les chapitres suivent les grandes parties de la source, dans son ordre (l'écriture, les bases de la grammaire, les verbes…). Un chapitre n'a pas de choses à savoir à lui : elles sont dans ses compétences. Prévois plusieurs chapitres dès que la source a plusieurs parties ; une playlist de 100 leçons en compte souvent 5 à 12.
 - Dans chaque chapitre, des compétences fines : une par leçon, ou par petit groupe de 2 à 4 leçons consécutives sur le même sujet ; pour un document, une par section de quelques pages. Vise à peu près une compétence pour une à trois leçons : une playlist de 30 leçons donne une quinzaine de compétences ou plus, pas cinq.
 - Chaque compétence a 2 à 8 choses à savoir, tirées de ses leçons : ce qu'on sait faire après les avoir vues. Ne mets pas une leçon par chose à savoir dans une grosse compétence : découpe plutôt en compétences.
-- Un chapitre d'une ou deux leçons peut rester une seule compétence, sans unité.
-- after : les compétences à travailler avant. Dans un chapitre, une compétence suit la précédente quand l'ordre de la source compte. Un chapitre suit le précédent (after entre les deux unités) quand il s'appuie dessus.
+- after d'un chapitre : les chapitres à travailler avant (souvent le précédent, quand il s'appuie dessus). after d'une compétence : les compétences de son chapitre à travailler avant, quand l'ordre de la source compte.
 - Titres : un chapitre porte le nom de sa partie (« Système d'écriture ») ; une compétence, le sujet de ses leçons (« Hiragana : lignes A à SA »). Les choses à savoir sont courtes, comme une case à cocher (« Lire la ligne か », « La particule は »).
-- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une chose à savoir y a sa place, mets-la dans cette compétence (sa référence, son titre recopié) plutôt que d'en créer une du même nom, et ne répète pas ses choses à savoir déjà notées. Une compétence déjà là peut aussi servir de chapitre, ou être suivie par une nouvelle.
-- Les nouvelles compétences ont une référence k1, k2…, chacune la sienne.
+- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une compétence proposée est l'une d'elles, donne sa référence et recopie son titre, plutôt que d'en créer une du même nom, et ne répète pas ses choses à savoir déjà notées. Une compétence déjà là peut aussi servir de chapitre.
+- Les nouveaux chapitres ont une référence c1, c2…, les nouvelles compétences k1, k2… : chacun la sienne.
 - Au plus ${L.skills} compétences en tout, chapitres compris, et ${L.items} choses à savoir par compétence.
 
 Ta connaissance générale
@@ -72,11 +73,11 @@ const PART = (index: number, total: number) =>
   `Tu ne vois que la partie ${index} sur ${total} de la source : propose le parcours de cette partie seulement. Les parties seront réunies ensuite.`;
 
 const MERGE = `Tu as lu la source en plusieurs parties, et proposé un parcours pour chacune. Réunis-les en un seul parcours, avec les mêmes règles :
-- garde les deux niveaux : fusionne les chapitres qui se suivent d'une partie à l'autre, sans fusionner les compétences fines de leçons différentes ;
+- garde les deux niveaux : fusionne un chapitre coupé entre deux parties, sans fusionner les compétences fines de leçons différentes ;
 - fusionne seulement les compétences qui portent vraiment sur le même sujet, en gardant l'ordre de la source ;
 - garde les références des morceaux (L…, P…) telles quelles, et celles des compétences déjà là (s…) ;
-- donne aux nouvelles compétences des références k1, k2… uniques ;
-- reprends les liens (part_of, after) avec ces références.`;
+- les références des parties sont préfixées par leur partie (p2c1, p2k3) : dans ta réponse, donne aux nouveaux chapitres des références c1, c2… et aux nouvelles compétences k1, k2…, toutes uniques ;
+- reprends les liens after avec ces nouvelles références.`;
 
 function quoted(values: readonly string[]): string {
   return values.map((value) => `« ${value} »`).join(', ');
@@ -221,23 +222,66 @@ export function buildSourcePrompt(
   return { system: SYSTEM, prompt: lines.join('\n\n'), schema: SCHEMA };
 }
 
+/** A ref of a part's path, unique among the parts: k3 of part 2 becomes p2k3; s… stay. */
+function partRef(ref: string, index: number): string {
+  const trimmed = ref.trim();
+  return /^[ck]\d+$/i.test(trimmed) ? `p${index + 1}${trimmed}` : trimmed;
+}
+
 /** The parts' paths, as the last call reads them. */
 function describeAnswer(answer: SourcePathAnswer, index: number): string {
-  const skills = answer.skills.map((skill) => {
-    const links = [
-      skill.part_of ? `partie de ${skill.part_of}` : '',
-      skill.after.length > 0 ? `après ${skill.after.join(', ')}` : '',
-    ].filter(Boolean);
-    const items = skill.items.map(
-      (item) =>
-        `  - « ${item.label} » → ${item.resource ?? 'null'}${item.general ? ' (connaissance générale)' : ''}`,
-    );
+  const after = (refs: string[]) =>
+    refs.length > 0 ? ` (après ${refs.map((ref) => partRef(ref, index)).join(', ')})` : '';
+  const chapters = answer.chapters.map((chapter) => {
+    const skills = chapter.skills.map((skill) => {
+      const items = skill.items.map(
+        (item) =>
+          `    - « ${item.label} » → ${item.resource ?? 'null'}${item.general ? ' (connaissance générale)' : ''}`,
+      );
+      return [
+        `  - ${partRef(skill.ref, index)} « ${skill.title} »${after(skill.after)}`,
+        ...items,
+      ].join('\n');
+    });
     return [
-      `- ${skill.ref} « ${skill.title} »${links.length > 0 ? ` (${links.join(' ; ')})` : ''}`,
-      ...items,
+      `- chapitre ${partRef(chapter.ref, index)} « ${chapter.title} »${after(chapter.after)}`,
+      ...skills,
     ].join('\n');
   });
-  return `Partie ${index + 1} : ${answer.intro}\n${skills.join('\n')}`;
+  return `Partie ${index + 1} : ${answer.intro}\n${chapters.join('\n')}`;
+}
+
+/**
+ * The answer as one list of skills: a chapter of several skills becomes their unit; a chapter of
+ * one skill is that skill alone, and what pointed to the chapter points to it.
+ */
+export function flattenAnswer(answer: SourcePathAnswer): SourcePathDraft {
+  const alias = new Map<string, string>();
+  const skills: SourcePathDraft['skills'] = [];
+  for (const chapter of answer.chapters) {
+    const [only] = chapter.skills;
+    if (chapter.skills.length === 0) continue;
+    if (chapter.skills.length === 1 && only) {
+      alias.set(chapter.ref, only.ref);
+      skills.push({ ...only, part_of: null, after: [...chapter.after, ...only.after] });
+      continue;
+    }
+    skills.push({
+      ref: chapter.ref,
+      title: chapter.title,
+      part_of: null,
+      after: chapter.after,
+      items: [],
+    });
+    for (const skill of chapter.skills) skills.push({ ...skill, part_of: chapter.ref });
+  }
+  return {
+    intro: answer.intro,
+    skills: skills.map((skill) => ({
+      ...skill,
+      after: skill.after.map((ref) => alias.get(ref) ?? ref),
+    })),
+  };
 }
 
 export function buildMergePrompt(
@@ -261,7 +305,7 @@ export function buildMergePrompt(
  * left out; a path without any thing to know is a bad answer.
  */
 export function checkSourcePath(
-  answer: SourcePathAnswer,
+  answer: SourcePathDraft,
   units: SourceUnit[],
   tree: SkillTree,
   newId: () => string,
@@ -364,7 +408,13 @@ export async function buildSourcePath(
   const read = parts.flat();
   const truncated = context.cut || cut;
   const check = (data: unknown) =>
-    checkSourcePath(sourcePathAnswerSchema.parse(data), read, context.tree, deps.newId, truncated);
+    checkSourcePath(
+      flattenAnswer(sourcePathAnswerSchema.parse(data)),
+      read,
+      context.tree,
+      deps.newId,
+      truncated,
+    );
 
   if (parts.length === 1) {
     return askAi(deps, FEATURE, buildSourcePrompt(context, read, 1, 1), check);

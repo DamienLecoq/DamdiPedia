@@ -7,7 +7,8 @@ import { apiKey, model, noGemini, real } from './real';
 
 // Regression test of the path built from a source (step 4, added lot): a playlist of twelve
 // Japanese lessons, its first video a channel trailer, asked of the real Gemini. Run by
-// `npm run eval:source-path`; skipped without GEMINI_API_KEY and GEMINI_MODEL. One call.
+// `npm run eval:source-path`; skipped without GEMINI_API_KEY and GEMINI_MODEL. One call, then
+// three for the long playlist below.
 
 const SOURCE_ID = '00000000-0000-4000-8000-0000000000e1';
 const lesson = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`;
@@ -90,4 +91,125 @@ describe.skipIf(noGemini)('Path built from a playlist, real Gemini', () => {
     expect(first(lesson(2))).toBeLessThan(first(lesson(6)));
     expect(path.intro.trim()).not.toBe('');
   });
+});
+
+// A long playlist: 44 lessons in four parts, each description padded with what channels add under
+// their videos, so that the source is read in two parts and then brought together. Three calls.
+const TOPICS: Array<[string, string[]]> = [
+  [
+    'écriture',
+    [
+      'Hiragana : la ligne あ',
+      'Hiragana : les lignes か et さ',
+      'Hiragana : les lignes た et な',
+      'Hiragana : les lignes は et ま',
+      'Hiragana : les lignes や, ら, わ et ん',
+      'Katakana : la ligne ア',
+      'Katakana : les lignes カ à ナ',
+      'Katakana : les lignes ハ à ン',
+      'Les sons longs et le petit ッ',
+      'Premiers kanji : 一 二 三 人 日',
+      'Les kanji : radicaux et ordre des traits',
+    ],
+  ],
+  [
+    'grammaire',
+    [
+      'La particule は',
+      'La particule が',
+      'La particule を',
+      'Les particules に et へ',
+      'La particule で',
+      'Les particules と et も',
+      'La particule の',
+      'です : la phrase nominale',
+      'Poser une question avec か',
+      'これ, それ, あれ',
+      'Les adjectifs en い et en な',
+    ],
+  ],
+  [
+    'verbes',
+    [
+      'Les trois groupes de verbes',
+      'La forme en ます',
+      'La forme négative ません',
+      'Le passé ました',
+      'La forme en て',
+      'Demander avec てください',
+      'L’action en cours : ている',
+      'La forme du dictionnaire',
+      'La forme en ない',
+      'Vouloir : たい',
+      'Inviter : ましょう',
+    ],
+  ],
+  [
+    'quotidien',
+    [
+      'Les nombres de 1 à 100',
+      'Les grands nombres',
+      'Dire l’heure',
+      'Les jours de la semaine',
+      'Les mois et les dates',
+      'La famille',
+      'Les couleurs',
+      'Au restaurant',
+      'Faire des courses',
+      'Demander son chemin',
+      'Se présenter en entier',
+    ],
+  ],
+];
+const NOISE =
+  ' Mon manuel de japonais est en lien juste en dessous. Abonne-toi et active la cloche pour ne rater aucune leçon ! Retrouve-moi sur Instagram, TikTok et Discord, où la communauté s’entraide chaque jour. Merci aux membres de la chaîne pour leur soutien. Musique libre de droits. Chapitres de la vidéo : 00:00 intro, 01:12 leçon, 12:40 exercices, 15:02 conclusion.'.repeat(
+    8,
+  );
+const LONG = TOPICS.flatMap(([topic, titles]) =>
+  titles.map((title) => ({ topic, title, text: `Dans cette leçon : ${title}.${NOISE}` })),
+);
+
+describe.skipIf(noGemini)('Path built from a long playlist read in parts, real Gemini', () => {
+  it('keeps chapters and fine skills once the parts are brought together', async ({ skip }) => {
+    const store = fakeStore({
+      entry: SOURCE,
+      tree: { skills: [], links: [] },
+      lessons: {
+        [SOURCE_ID]: LONG.map(({ title, text }, index) => ({
+          id: lesson(index + 1),
+          title,
+          order: index + 1,
+          text,
+        })),
+      },
+    });
+    const ai = createGeminiProvider({ apiKey, model });
+    const path = await real(
+      () =>
+        buildSourcePath(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          { source_id: SOURCE_ID, space_id: IDS.japonais },
+        ),
+      skip,
+      'du parcours depuis une longue source',
+    );
+    console.log(JSON.stringify(path, null, 2));
+    // Read in two parts, then brought together.
+    expect(store.logUsage).toHaveBeenCalledTimes(3);
+
+    const chapters = new Set(
+      path.skills.flatMap((skill) => (skill.part_of ? [skill.part_of] : [])),
+    );
+    const fine = path.skills.filter((skill) => !chapters.has(skill.id));
+    expect(chapters.size).toBeGreaterThanOrEqual(3);
+    expect(fine.length).toBeGreaterThanOrEqual(11);
+    const items = fine.flatMap((skill) => skill.items);
+    const used = new Set(items.flatMap((item) => (item.resource ? [item.resource.entry_id] : [])));
+    expect(LONG.filter((_, index) => used.has(lesson(index + 1))).length).toBeGreaterThanOrEqual(
+      35,
+    );
+    // The writing comes before the verbs.
+    const first = (id: string) => items.findIndex((item) => item.resource?.entry_id === id);
+    expect(first(lesson(2))).toBeLessThan(first(lesson(25)));
+  }, 300_000);
 });

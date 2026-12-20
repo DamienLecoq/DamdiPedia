@@ -976,13 +976,19 @@ describe('POST /sources/path', () => {
           Promise.resolve({
             data: {
               intro: 'Le morceau en une compétence.',
-              skills: [
+              chapters: [
                 {
-                  ref: 'k1',
-                  title: 'Wonderwall',
-                  part_of: null,
+                  ref: 'c1',
+                  title: 'Le morceau',
                   after: [],
-                  items: [{ label: 'L’intro en Em7', resource: 'P1', general: false }],
+                  skills: [
+                    {
+                      ref: 'k1',
+                      title: 'Wonderwall',
+                      after: [],
+                      items: [{ label: 'L’intro en Em7', resource: 'P1', general: false }],
+                    },
+                  ],
                 },
               ],
             },
