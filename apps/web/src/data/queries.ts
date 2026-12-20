@@ -5,12 +5,14 @@ import type {
   MemoryEvent,
   MemoryMode,
   MemorySource,
+  PathSkill,
   PreviewKind,
   SkillLevel,
   View,
   ProposalEdit,
   SetupProposalRequest,
   SetupQuestionsRequest,
+  SourcePathRequest,
   YoutubePlaylist,
 } from '@damdipedia/shared';
 import { docToText, LESSON_FIELDS } from '@damdipedia/shared';
@@ -116,6 +118,7 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
     queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
   ]);
 }
 
@@ -429,6 +432,8 @@ function refreshEntries(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSkillEvidence }),
+    // A thing to know shows its lesson: its title, whether it was seen.
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
   ]);
 }
 
@@ -1263,6 +1268,40 @@ export function useImportPlaylist() {
         refreshEntries(queryClient),
         queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons }),
+      ]),
+  });
+}
+
+/** A path of skills proposed from a source (lot added to step 4): asked of the AI, nothing stored. */
+export function useBuildSourcePath() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: SourcePathRequest) => api.sourcePath(request),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
+  });
+}
+
+/** Creates the path kept: its skills, things to know with their resources, and links. */
+export function useApplySourcePath() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      spaceId,
+      sourceId,
+      skills,
+    }: {
+      spaceId: string;
+      sourceId: string;
+      skills: PathSkill[];
+    }) => repo.applySourcePath(spaceId, sourceId, skills),
+    onSuccess: () =>
+      Promise.all([
+        refreshEntries(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
       ]),
   });
 }

@@ -583,6 +583,9 @@ export type Database = {
           label: string;
           owner_id: string;
           position: number;
+          resource_entry_id: string | null;
+          resource_file_id: string | null;
+          resource_page: number | null;
           skill_id: string;
           updated_at: string;
         };
@@ -596,6 +599,9 @@ export type Database = {
           label: string;
           owner_id?: string;
           position?: number;
+          resource_entry_id?: string | null;
+          resource_file_id?: string | null;
+          resource_page?: number | null;
           skill_id: string;
           updated_at?: string;
         };
@@ -608,6 +614,9 @@ export type Database = {
           label?: string;
           owner_id?: string;
           position?: number;
+          resource_entry_id?: string | null;
+          resource_file_id?: string | null;
+          resource_page?: number | null;
           skill_id?: string;
           updated_at?: string;
         };
@@ -617,6 +626,20 @@ export type Database = {
             columns: ['evidence_entry_id', 'owner_id'];
             isOneToOne: false;
             referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_items_resource_entry_fkey';
+            columns: ['resource_entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_items_resource_file_fkey';
+            columns: ['resource_file_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'files';
             referencedColumns: ['id', 'owner_id'];
           },
           {
@@ -823,6 +846,10 @@ export type Database = {
     Functions: {
       ai_usage_today: { Args: Record<PropertyKey, never>; Returns: Json };
       apply_mcp_proposals: { Args: { p_ids: string[] }; Returns: Json };
+      apply_source_path: {
+        Args: { p_skills: Json; p_source_id: string; p_space_id: string };
+        Returns: Json;
+      };
       bootstrap_account: {
         Args: { account_email: string; account_id: string };
         Returns: undefined;

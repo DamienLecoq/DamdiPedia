@@ -15,6 +15,7 @@ function item(id: string, done: boolean): SkillItem {
     done,
     done_at: null,
     evidence_entry_id: null,
+    resource: null,
     created_at: '2026-12-01T10:00:00Z',
   };
 }

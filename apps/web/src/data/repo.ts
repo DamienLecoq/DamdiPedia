@@ -12,9 +12,11 @@ import type {
   GithubPreview,
   ImportMode,
   LinkPreview,
+  PathSkill,
   PlaylistImport,
   PreviewKind,
   SkillLevel,
+  SourcePathApplied,
   ProposalEdit,
   Space,
   View,
@@ -247,6 +249,16 @@ export interface Repo {
   importPlaylist(spaceId: string, playlist: YoutubePlaylist): Promise<PlaylistImport>;
   /** The first lesson not seen of each playlist outside the trash, for the next step. */
   listNextLessons(): Promise<NextLesson[]>;
+  /**
+   * Creates the path built from a source that the user kept: new skills in the space, linked to
+   * the source, things to know added to existing skills, with their resources; parts and
+   * prerequisites, a link that would make a loop left out.
+   */
+  applySourcePath(
+    spaceId: string,
+    sourceId: string,
+    skills: PathSkill[],
+  ): Promise<SourcePathApplied>;
 
   /** What was kept about these links (spec 8.8). */
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
@@ -371,7 +383,22 @@ export interface SkillItem {
   done_at: string | null;
   /** What proves it (step 3 lot 3). */
   evidence_entry_id: string | null;
+  /** What teaches it: a lesson, or a page of a file (a path built from a source). */
+  resource: ItemResource | null;
   created_at: string;
+}
+
+/** The lesson or the page of a file a thing to know points to; null once it is in the trash. */
+export interface ItemResource {
+  entry_id: string;
+  title: string;
+  /** A video lesson: seen or not. Null for any other entry. */
+  seen: boolean | null;
+  file_id: string | null;
+  file_name: string | null;
+  file_kind: string | null;
+  /** The page, or the slide of a PowerPoint. */
+  page: number | null;
 }
 
 export interface SkillItemPatch {

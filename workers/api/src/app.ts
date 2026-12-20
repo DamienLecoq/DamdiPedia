@@ -11,6 +11,7 @@ import {
   parseConfig,
   setupProposalRequestSchema,
   setupQuestionsRequestSchema,
+  sourcePathRequestSchema,
   type AiProvider,
   type AiTestResponse,
   type ApiConfig,
@@ -22,6 +23,7 @@ import type { AuthUser } from './auth';
 import type { RepoReader } from './github/repos';
 import { YoutubeError, type PlaylistReader } from './youtube/playlist';
 import { proposePath } from './coach/path';
+import { buildSourcePath } from './coach/source-path';
 import { EntryAiError } from './entry/ask';
 import { enrichEntry } from './entry/enrich';
 import { rewriteEntry } from './entry/rewrite';
@@ -76,6 +78,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.coachPath,
   API_ROUTES.memoryAsk,
   API_ROUTES.youtubePlaylist,
+  API_ROUTES.sourcePath,
 ]);
 
 const AI_TEST_PROMPT =
@@ -234,6 +237,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return entryAi(pathname, context);
     case API_ROUTES.coachPath:
       return coachPath(context);
+    case API_ROUTES.sourcePath:
+      return sourcePath(context);
     case API_ROUTES.memoryAsk:
       return memoryAsk(context);
     case API_ROUTES.youtubePlaylist:
@@ -438,6 +443,58 @@ async function coachPath({ request, config, deps, store, reply }: RouteContext):
     }
     console.error('Coach path call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CHANGED}`);
+  }
+}
+
+const NOTHING_CREATED = 'Rien n’a été créé.';
+
+/**
+ * A path of skills built from a source (step 4, added lot, mode base_general): proposed, nothing
+ * stored. A long source takes several calls to the AI.
+ */
+async function sourcePath({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = sourcePathRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const missing = () => reply(404, errorBody('not_found', 'Source ou espace introuvable.'));
+  try {
+    const body = await buildSourcePath(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
+      input.data,
+    );
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, NOTHING_CREATED);
+    if (error instanceof EntryAiError) {
+      if (error.code === 'bad_answer') {
+        return reply(
+          502,
+          errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${NOTHING_CREATED}`),
+        );
+      }
+      if (error.code === 'not_enrichable') {
+        return reply(
+          400,
+          errorBody(
+            'bad_request',
+            'Rien à lire ici : il faut une playlist importée, ou un PDF, un PowerPoint ou un texte dont la lecture est finie.',
+          ),
+        );
+      }
+      return missing();
+    }
+    if (error instanceof StoreError) {
+      if (error.code === 'not_found') return missing();
+      console.error('Source path failed', error.code, error.message);
+      return reply(500, errorBody('server_error', 'Le parcours a échoué. Réessaie plus tard.'));
+    }
+    console.error('Source path call failed', error instanceof Error ? error.message : error);
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CREATED}`);
   }
 }
 

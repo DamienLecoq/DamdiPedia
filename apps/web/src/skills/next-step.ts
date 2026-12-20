@@ -12,10 +12,12 @@ import { currentSkill, skillPath, skillTally, type SkillTally } from './graph';
 
 /**
  * What to do next (spec 6.7): one idea at a time, from a simple rule, without the AI. In order:
- * 1. the next thing to know not checked yet (spec rule 2);
- * 2. the next lesson not seen of a playlist imported in the space (spec 8.8);
- * 3. a difficulty noted in a recent session (rule 3);
- * 4. a level suggestion that differs from the level chosen (rule 5).
+ * 1. a thing to know not checked whose lesson was seen: does the user know it now?
+ * 2. the next thing to know not checked yet (spec rule 2);
+ * 3. the next lesson not seen of a playlist imported in the space (spec 8.8), unless the thing to
+ *    know just proposed already points to it;
+ * 4. a difficulty noted in a recent session (rule 3);
+ * 5. a level suggestion that differs from the level chosen (rule 5).
  * Rules 1 (things to know "in progress", the cells of a grid) and 4 (an idea noted "for later" in
  * an entry) wait for what they read: the app has neither yet.
  */
@@ -106,6 +108,23 @@ function pathOrder(spaceSkills: SkillSummary[], links: SkillLink[]): SkillSummar
   return order;
 }
 
+/** A thing to know not checked whose lesson the user marked seen. */
+export function lessonSeen(item: SkillItem): boolean {
+  return !item.done && item.resource?.seen === true;
+}
+
+/** The first thing to know, along the path, whose lesson was seen: worth checking now. */
+function seenLessonItem(order: SkillSummary[], items: SkillItem[]): Idea | null {
+  for (const skill of order) {
+    const seen = items
+      .filter((item) => item.skill_id === skill.id && lessonSeen(item))
+      .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+    const item = seen[0];
+    if (item) return itemIdea(skill, item);
+  }
+  return null;
+}
+
 function itemIdea(skill: SkillSummary, item: SkillItem): Idea {
   return { kind: 'item', key: `item:${item.id}`, skill, item };
 }
@@ -143,14 +162,18 @@ function keep(ideas: Idea[], data: NextStepData): Idea[] {
 }
 
 /**
- * The ideas of one space, by rule: the next thing to know from the skill last worked on (then
- * along the path, and back to its start), the next lesson of its playlists, the difficulties of its
- * recent sessions, the latest first, then the levels to look at again, along the path.
+ * The ideas of one space, by rule: a thing to know whose lesson was seen, the next thing to know
+ * from the skill last worked on (then along the path, and back to its start), the next lesson of
+ * its playlists, the difficulties of its recent sessions, the latest first, then the levels to look
+ * at again, along the path.
  */
 function spaceIdeas(spaceId: string, data: NextStepData, first: Map<string, SkillItem>): Idea[] {
   const spaceSkills = data.skills.filter((skill) => skill.space_ids.includes(spaceId));
   const order = pathOrder(spaceSkills, data.links);
   const ideas: Idea[] = [];
+
+  const seen = seenLessonItem(order, data.openItems);
+  if (seen) ideas.push(seen);
 
   const current = currentSkill(spaceSkills);
   const start = Math.max(
@@ -166,8 +189,12 @@ function spaceIdeas(spaceId: string, data: NextStepData, first: Map<string, Skil
     }
   }
 
+  // A thing to know proposed with its lesson already leads to it.
+  const pointed = new Set(
+    ideas.flatMap((idea) => (idea.kind === 'item' ? [idea.item.resource?.entry_id] : [])),
+  );
   for (const lesson of data.lessons) {
-    if (lesson.space_ids.includes(spaceId))
+    if (lesson.space_ids.includes(spaceId) && !pointed.has(lesson.lesson_id))
       ideas.push({ kind: 'lesson', key: `lesson:${lesson.lesson_id}`, lesson });
   }
 
@@ -240,6 +267,8 @@ export function skillIdeas(
   const first = firstOpenItems(data.openItems);
   const ideas: Idea[] = [];
 
+  const seen = seenLessonItem([skill], data.openItems);
+  if (seen) ideas.push(seen);
   const own = first.get(skill.id);
   if (own) {
     ideas.push(itemIdea(skill, own));

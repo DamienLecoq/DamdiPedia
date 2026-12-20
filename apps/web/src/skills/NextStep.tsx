@@ -18,11 +18,14 @@ import {
   useSpaces,
   useUpdateSkillItem,
 } from '@/data/queries';
+import type { ItemResource } from '@/data/repo';
 import { formatCalendarDay, localDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { nextStepText } from '@/texts/next-step';
+import { resourceHref, resourceLabel } from './item-resource';
 import {
+  lessonSeen,
   setAside,
   skillIdeas,
   snooze,
@@ -196,19 +199,35 @@ function SkillName({
 
 function IdeaReason({ idea, skillId }: { idea: Idea; skillId: string | null }) {
   switch (idea.kind) {
-    case 'item':
+    case 'item': {
+      const skill = (
+        <SkillName
+          id={idea.skill.id}
+          title={idea.skill.title}
+          spaceIds={idea.skill.space_ids}
+          skillId={skillId}
+        />
+      );
+      const resource = idea.item.resource;
+      if (resource && lessonSeen(idea.item))
+        return (
+          <>
+            {nextStepText.itemLessonSeen} <ResourceName resource={resource} />
+            {nextStepText.itemLessonSeenThen} {skill} ?
+          </>
+        );
       return (
         <>
-          {nextStepText.itemReason}{' '}
-          <SkillName
-            id={idea.skill.id}
-            title={idea.skill.title}
-            spaceIds={idea.skill.space_ids}
-            skillId={skillId}
-          />
-          .
+          {nextStepText.itemReason} {skill}.
+          {resource && (
+            <>
+              {' '}
+              {nextStepText.itemWhere} <ResourceName resource={resource} />.
+            </>
+          )}
         </>
       );
+    }
     case 'lesson':
       return (
         <>
@@ -270,17 +289,39 @@ function ActionError({ error }: { error: unknown }) {
   );
 }
 
+/** The lesson or the page of a thing to know, as a link. */
+function ResourceName({ resource }: { resource: ItemResource }) {
+  return (
+    <Link
+      to={resourceHref(resource)}
+      className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
+    >
+      « {resourceLabel(resource)} »
+    </Link>
+  );
+}
+
 function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; variant: Variant }) {
   const update = useUpdateSkillItem(idea.skill.id);
+  const resource = idea.item.resource;
+  const known = lessonSeen(idea.item);
   return (
     <>
+      {resource && !known && (
+        <Link
+          to={resourceHref(resource)}
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          {resource.file_id === null ? nextStepText.itemOpenLesson : nextStepText.itemOpenPage}
+        </Link>
+      )}
       <Button
         variant={variant}
         size="sm"
         disabled={update.isPending}
         onClick={() => update.mutate({ id: idea.item.id, patch: { done: true } })}
       >
-        {nextStepText.itemSeen}
+        {known ? nextStepText.itemKnown : nextStepText.itemSeen}
       </Button>
       {update.isError && <ActionError error={update.error} />}
     </>

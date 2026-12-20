@@ -15,4 +15,5 @@ export * from './memory';
 export * from './playlist';
 export * from './setup';
 export * from './skills';
+export * from './source-path';
 export * from './views';

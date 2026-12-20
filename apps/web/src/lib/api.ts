@@ -8,6 +8,7 @@ import {
   memoryEventSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
+  sourcePathSchema,
   youtubePlaylistSchema,
   type AiTestResponse,
   type CoachPathRequest,
@@ -23,6 +24,8 @@ import {
   type SetupProposalRequest,
   type SetupQuestionsRequest,
   type SetupQuestionsResponse,
+  type SourcePath,
+  type SourcePathRequest,
   type WebEnv,
   type YoutubePlaylist,
   type YoutubePlaylistRequest,
@@ -73,6 +76,8 @@ export interface ApiClient {
   ): Promise<void>;
   /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
+  /** A path of skills built from a source: a playlist or files read. Nothing is stored. */
+  sourcePath(request: SourcePathRequest): Promise<SourcePath>;
 }
 
 /**
@@ -197,6 +202,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async youtubePlaylist(url) {
       const request: YoutubePlaylistRequest = { url };
       return youtubePlaylistSchema.parse(await post(API_ROUTES.youtubePlaylist, request));
+    },
+
+    async sourcePath(request) {
+      return sourcePathSchema.parse(await post(API_ROUTES.sourcePath, request));
     },
 
     async askMemory(question, mode, onEvent, signal) {

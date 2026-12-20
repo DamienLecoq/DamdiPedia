@@ -47,6 +47,7 @@ import {
   type EntryFile,
   type EntryLink,
   type ImportCounts,
+  type LinkKind,
   type NextLesson,
   type NextStepSettings,
   type Repo,
@@ -89,6 +90,13 @@ export interface MemoryRepo extends Repo {
   /** Moves the clock on, as if the person had paused that long. */
   passTime(ms: number): void;
 }
+
+/** A thing to know as the table keeps it: its resource by its ids. */
+type StoredItem = Omit<SkillItem, 'resource'> & {
+  resource_entry_id?: string | null;
+  resource_file_id?: string | null;
+  resource_page?: number | null;
+};
 
 interface StoredRelation {
   id: string;
@@ -179,7 +187,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let proposals = new Map<string, AiProposal>();
   let versions = new Map<string, StoredVersion>();
   let relations = new Map<string, StoredRelation>();
-  let skillItems = new Map<string, SkillItem>();
+  let skillItems = new Map<string, StoredItem>();
   // Entries whose last change kept a version (the AI, a restore, an undo).
   let lastChangeKept = new Set<string>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
@@ -238,7 +246,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   }
 
   /** When a skill was last worked on, as list_skills says it. */
-  function lastWorked(entry: StoredEntry, items: SkillItem[]): string | null {
+  function lastWorked(entry: StoredEntry, items: StoredItem[]): string | null {
     const moments = [
       ...items.map((item) => item.done_at),
       ...[...relations.values()]
@@ -254,6 +262,34 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         : null,
     ].filter((moment): moment is string => moment !== null);
     return moments.length === 0 ? null : moments.reduce((a, b) => (a > b ? a : b));
+  }
+
+  /** A thing to know as the app reads it, its resource found again (null once in the trash). */
+  function itemOf(stored: StoredItem): SkillItem {
+    const {
+      resource_entry_id: entryId,
+      resource_file_id: fileId,
+      resource_page: page,
+      ...item
+    } = clone(stored);
+    const entry = entryId ? entries.get(entryId) : undefined;
+    const file = fileId ? files.get(fileId) : undefined;
+    const seen = entry?.fields[LESSON_FIELDS.seen];
+    return {
+      ...item,
+      resource:
+        entry && entry.deleted_at === null
+          ? {
+              entry_id: entry.id,
+              title: entry.title,
+              seen: typeof seen === 'boolean' ? seen : null,
+              file_id: file?.id ?? null,
+              file_name: file?.name ?? null,
+              file_kind: file?.kind ?? null,
+              page: file ? (page ?? null) : null,
+            }
+          : null,
+    };
   }
 
   /** A thing to know of a skill: some words, as the base checks them. */
@@ -968,7 +1004,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             .map((label) => label.trim())
             .filter((label) => label !== '')
             .forEach((label, position) => {
-              const item: SkillItem = {
+              const item: StoredItem = {
                 id: crypto.randomUUID(),
                 skill_id: id,
                 label,
@@ -1911,6 +1947,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     async importPlaylist(spaceId, playlist) {
       await settle();
+      // The description of a video becomes the lesson's notes.
+      const describe = (lesson: StoredEntry, description = '') => {
+        if (description.trim() === '') return;
+        lesson.content = textToDoc(description);
+        lesson.content_text = docToText(lesson.content);
+      };
       if (!spaces.has(spaceId)) throw new RepoError('not_found');
       if (!/^[\w-]{10,64}$/.test(playlist.id)) throw new RepoError('invalid', 'playlist');
       const url = youtubePlaylistUrl(playlist.id);
@@ -1977,6 +2019,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         let lessonId: string;
         if (lesson) {
           lesson.fields = { ...lesson.fields, [LESSON_FIELDS.order]: video.position };
+          if (lesson.content === null && lesson.content_text === '') {
+            describe(lesson, video.description);
+          }
           lessonId = lesson.id;
           kept += 1;
         } else {
@@ -1990,11 +2035,95 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             [LESSON_FIELDS.order]: video.position,
             [LESSON_FIELDS.seen]: false,
           };
+          describe(found(entries.get(lessonId)), video.description);
           added += 1;
         }
         addRelation(lessonId, source.id, 'part_of');
       }
       return { source_id: source.id, type_id: typeId, added, kept };
+    },
+
+    async applySourcePath(spaceId, sourceId, skills) {
+      await settle();
+      if (!spaces.has(spaceId)) throw new RepoError('not_found');
+      const source = entries.get(sourceId);
+      if (!source || source.deleted_at !== null) throw new RepoError('not_found');
+      const skillType = found(
+        [...types.values()].find((candidate) => candidate.system_kind === 'skill'),
+      );
+      const ids = new Map<string, string>();
+      const order: string[] = [];
+      let created = 0;
+      let added = 0;
+      for (const skill of skills) {
+        let skillId: string;
+        if (skill.existing_id !== null) {
+          const existing = entries.get(skill.existing_id);
+          if (!existing || existing.deleted_at !== null || existing.type_id !== skillType.id)
+            continue;
+          skillId = existing.id;
+        } else {
+          if (skill.title.trim() === '') continue;
+          skillId = await repo.createEntry({
+            typeId: skillType.id,
+            spaceIds: [spaceId],
+            title: skill.title.trim().slice(0, 200),
+          });
+          found(entries.get(skillId)).fields = { level: 0 };
+          addRelation(sourceId, skillId, 'related_to');
+          created += 1;
+        }
+        ids.set(skill.id, skillId);
+        if (!order.includes(skillId)) order.push(skillId);
+        const own = [...skillItems.values()].filter((item) => item.skill_id === skillId);
+        let position = Math.max(-1, ...own.map((item) => item.position)) + 1;
+        for (const proposed of skill.items) {
+          const label = proposed.label.trim().slice(0, 300);
+          const same = (item: StoredItem) =>
+            item.skill_id === skillId && item.label.trim().toLowerCase() === label.toLowerCase();
+          if (label === '' || [...skillItems.values()].some(same)) continue;
+          const entry = proposed.resource ? entries.get(proposed.resource.entry_id) : undefined;
+          const live = entry && entry.deleted_at === null ? entry : undefined;
+          const file =
+            live && proposed.resource?.file_id ? files.get(proposed.resource.file_id) : undefined;
+          const item: StoredItem = {
+            id: crypto.randomUUID(),
+            skill_id: skillId,
+            label,
+            position,
+            done: false,
+            done_at: null,
+            evidence_entry_id: null,
+            resource_entry_id: live?.id ?? null,
+            resource_file_id: file && file.entry_id === live?.id ? file.id : null,
+            resource_page:
+              file && file.entry_id === live?.id ? (proposed.resource?.page ?? null) : null,
+            created_at: now(),
+          };
+          skillItems.set(item.id, item);
+          position += 1;
+          added += 1;
+        }
+      }
+      // The links, once every skill exists; one that would make a loop is left out.
+      const link = async (from: string, to: string, kind: LinkKind) => {
+        try {
+          await repo.linkEntries(from, to, kind);
+        } catch (error) {
+          if (!(error instanceof RepoError && error.code === 'link_loop')) throw error;
+        }
+      };
+      for (const skill of skills) {
+        const id = ids.get(skill.id);
+        if (id === undefined) continue;
+        const parent = skill.part_of === null ? undefined : ids.get(skill.part_of);
+        if (parent !== undefined) await link(id, parent, 'part_of');
+        for (const before of skill.after) {
+          const other = ids.get(before);
+          if (other !== undefined) await link(other, id, 'prerequisite_of');
+        }
+      }
+      return { skill_ids: order, created, items: added };
     },
 
     async listNextLessons() {
@@ -2064,7 +2193,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return [...skillItems.values()]
         .filter((item) => item.skill_id === skillId)
         .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
-        .map((item) => clone(item));
+        .map(itemOf);
     },
 
     async listOpenSkillItems() {
@@ -2077,7 +2206,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             a.position - b.position ||
             a.created_at.localeCompare(b.created_at),
         )
-        .map((item) => clone(item));
+        .map(itemOf);
     },
 
     async addSkillItem(skillId, label) {
@@ -2090,7 +2219,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           0,
           ...[...skillItems.values()].filter((i) => i.skill_id === skillId).map((i) => i.position),
         ) + 1;
-      const item: SkillItem = {
+      const item: StoredItem = {
         id: crypto.randomUUID(),
         skill_id: skillId,
         label: label.trim(),
@@ -2101,7 +2230,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         created_at: now(),
       };
       skillItems.set(item.id, item);
-      return clone(item);
+      return itemOf(item);
     },
 
     async updateSkillItem(id, { label, done }) {
@@ -2115,7 +2244,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         item.done = done;
         item.done_at = done ? now() : null;
       }
-      return clone(item);
+      return itemOf(item);
     },
 
     async deleteSkillItem(id) {

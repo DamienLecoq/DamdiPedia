@@ -32,6 +32,7 @@ export const playlistText = {
         : `${count} leçons ajoutées.`,
   kept: (count: number) =>
     count === 0 ? '' : count === 1 ? '1 était déjà là.' : `${count} étaient déjà là.`,
-  where: 'Elles sont dans la galerie « Leçons vidéo » de l’espace.',
+  where:
+    'Elles sont dans la galerie « Leçons vidéo » de l’espace. Sur la fiche de la playlist, « Construire un parcours » en tire des compétences à acquérir.',
   open: 'Voir la playlist',
 };

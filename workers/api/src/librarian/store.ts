@@ -92,6 +92,25 @@ export interface SkillTree {
   links: Array<{ from_id: string; to_id: string; kind: string }>;
 }
 
+/** A lesson of an imported playlist: part of its Source (step 4 lot 3). */
+export interface SourceLesson {
+  id: string;
+  title: string;
+  /** Its place in the playlist (field « ordre »). */
+  order: number | null;
+  /** Its notes: the description of its video. */
+  text: string;
+}
+
+/** A page (or slide) read from a file of an entry. */
+export interface SourcePage {
+  file_id: string;
+  file_name: string;
+  kind: string;
+  page: number;
+  text: string;
+}
+
 /** A thing to know of a skill, checked or not (spec 6.4). */
 export interface StoredSkillItem {
   id: string;
@@ -234,6 +253,10 @@ export interface LibrarianStore {
   applyMcpProposals(ids: string[]): Promise<AppliedProposal[]>;
   /** The repos the app read details of (found repos only). */
   listRepos(): Promise<StoredRepo[]>;
+  /** The lessons of a playlist's Source, outside the trash, in their order. */
+  sourceLessons(sourceId: string): Promise<SourceLesson[]>;
+  /** The pages read from the files of an entry, file by file, page by page; `limit` at most. */
+  entryPages(entryId: string, limit: number): Promise<SourcePage[]>;
 }
 
 export interface AppliedProposal {
@@ -590,6 +613,77 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         ok: record.ok,
       });
       if (result.error) throw toStoreError(result.error);
+    },
+
+    async sourceLessons(sourceId) {
+      const parts = data(
+        await supabase
+          .from('relations')
+          .select('from_id')
+          .eq('to_id', sourceId)
+          .eq('kind', 'part_of'),
+      );
+      if (parts.length === 0) return [];
+      const rows = data(
+        await supabase
+          .from('entries')
+          .select('id, title, fields, content_text, created_at')
+          .in(
+            'id',
+            parts.map((part) => part.from_id),
+          )
+          .is('deleted_at', null),
+      );
+      const order = (fields: Record<string, unknown>) =>
+        typeof fields.ordre === 'number' ? fields.ordre : null;
+      return rows
+        .map((row) => ({ row, fields: readFields(row.fields) }))
+        .sort(
+          (a, b) =>
+            (order(a.fields) ?? Number.POSITIVE_INFINITY) -
+              (order(b.fields) ?? Number.POSITIVE_INFINITY) ||
+            a.row.created_at.localeCompare(b.row.created_at),
+        )
+        .map(({ row, fields }) => ({
+          id: row.id,
+          title: row.title,
+          order: order(fields),
+          text: row.content_text,
+        }));
+    },
+
+    async entryPages(entryId, limit) {
+      const files = data(
+        await supabase
+          .from('files')
+          .select('id, name, kind, created_at')
+          .eq('entry_id', entryId)
+          .eq('extract_status', 'done')
+          .order('created_at'),
+      );
+      if (files.length === 0) return [];
+      const pages = data(
+        await supabase
+          .from('file_pages')
+          .select('file_id, page, text')
+          .in(
+            'file_id',
+            files.map((file) => file.id),
+          )
+          .order('page')
+          .limit(limit),
+      );
+      return files.flatMap((file) =>
+        pages
+          .filter((page) => page.file_id === file.id && page.text.trim() !== '')
+          .map((page) => ({
+            file_id: file.id,
+            file_name: file.name,
+            kind: file.kind,
+            page: page.page,
+            text: page.text,
+          })),
+      );
     },
 
     async listRepos() {

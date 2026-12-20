@@ -9,7 +9,16 @@ import {
   type Space,
 } from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { History, Link2, Paperclip, Pencil, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import {
+  History,
+  Link2,
+  Paperclip,
+  Pencil,
+  Route,
+  Sparkles,
+  Trash2,
+  WandSparkles,
+} from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Card, LoadError, Loading, Problem, TypeIcon } from '@/components/common';
@@ -23,6 +32,7 @@ import {
   useAiSettings,
   useEntry,
   useEntryAi,
+  useEntryFiles,
   useEntryProposals,
   useRestoreEntry,
   useSpaces,
@@ -43,10 +53,12 @@ import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { VersionsDialog } from '@/entry/VersionsDialog';
 import { formatOnDay, localDay } from '@/lib/dates';
 import { SkillDetails } from '@/skills/SkillDetails';
+import { SourcePathDialog } from '@/sources/SourcePathDialog';
 import { useServices } from '@/services';
 import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
+import { sourcePathText } from '@/texts/source-path';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
 
@@ -166,6 +178,8 @@ function EntryEditor({
   const [linking, setLinking] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [pathOpen, setPathOpen] = useState(false);
+  const files = useEntryFiles(entry.id);
   const [ai, setAi] = useState<EntryAiState>({ name: 'idle' });
   const [offerEnrich, setOfferEnrich] = useState(false);
   const offerTimer = useRef<number | undefined>(undefined);
@@ -190,6 +204,12 @@ function EntryEditor({
   const shownFields = (type?.fields ?? []).filter(
     (def) => !isSkill || !SKILL_FIELD_KEYS.includes(def.key),
   );
+
+  // A path of skills is built from a playlist, or from the files read (lot added to step 4).
+  const isSource = type?.system_kind === 'source';
+  const isPlaylist = isSource && fields.source_kind === 'playlist';
+  const readable = files.data?.some((file) => file.extract_status === 'done') ?? false;
+  const pathOffered = !isSkill && (isPlaylist || readable);
 
   // Sessions and the other system types are not completed by the AI.
   const enrichable = type !== undefined && type.system_kind === null;
@@ -312,6 +332,12 @@ function EntryEditor({
               {entryAiText.rewrite}
             </DropdownMenuItem>
           )}
+          {pathOffered && (
+            <DropdownMenuItem onSelect={() => setPathOpen(true)}>
+              <Route aria-hidden="true" />
+              {sourcePathText.menu}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => setLinking(true)}>
             <Link2 aria-hidden="true" />
             {linksText.add}
@@ -372,6 +398,18 @@ function EntryEditor({
             </span>
           )}
           <SaveIndicator status={status} onRetry={() => void flush()} />
+          {isSource && pathOffered && (
+            // On a Source, the path is what it is there for: offered in sight.
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-3"
+              onClick={() => setPathOpen(true)}
+            >
+              <Route aria-hidden="true" />
+              {sourcePathText.menu}
+            </Button>
+          )}
           {enrichOffered && offerEnrich && status === 'saved' && shown.name === 'idle' && (
             <Button
               variant="outline"
@@ -449,6 +487,16 @@ function EntryEditor({
           setLinksOpen(true);
         }}
       />
+
+      {pathOffered && (
+        <SourcePathDialog
+          sourceId={entry.id}
+          spaceIds={entry.space_ids}
+          spaces={spaces}
+          open={pathOpen}
+          onOpenChange={setPathOpen}
+        />
+      )}
 
       <VersionsDialog
         entryId={entry.id}

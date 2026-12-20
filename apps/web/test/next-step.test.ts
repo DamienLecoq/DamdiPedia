@@ -7,6 +7,7 @@ import type {
   SkillSummary,
 } from '../src/data/repo';
 import {
+  lessonSeen,
   MAX_IDEAS,
   prune,
   setAside,
@@ -44,6 +45,7 @@ function item(id: string, skillId: string, position: number, done = false): Skil
     done,
     done_at: null,
     evidence_entry_id: null,
+    resource: null,
     created_at: '2026-12-01T10:00:00Z',
   };
 }
@@ -147,6 +149,40 @@ describe('the next step, on « Aujourd’hui » (spec 6.7)', () => {
         data({ skills: [hiragana], lessons: [lesson('l1', 'jp')] }),
       ),
     ).toEqual([]);
+  });
+
+  it('asks about a thing to know whose lesson was seen, and leaves out the lesson it points to', () => {
+    const withLesson = (patch: Partial<SkillItem>, id: string, seen: boolean): SkillItem => ({
+      ...item(patch.id ?? '', patch.skill_id ?? '', patch.position ?? 0),
+      ...patch,
+      resource: {
+        entry_id: id,
+        title: id,
+        seen,
+        file_id: null,
+        file_name: null,
+        file_kind: null,
+        page: null,
+      },
+    });
+    const items = [
+      withLesson({ id: 'a', skill_id: 'hira', position: 0 }, 'l1', false),
+      withLesson({ id: 'ka', skill_id: 'hira', position: 1 }, 'l2', true),
+    ];
+    const ideas = todayIdeas(
+      ['jp'],
+      data({ skills: [hiragana], openItems: items, lessons: [lesson('l1', 'jp')] }),
+    );
+    // « Tu as vu l2 » first, then the next thing to know, which leads to l1 already.
+    expect(ideas.map((idea) => idea.key)).toEqual(['item:ka', 'item:a']);
+    const seenItem = items[1] as SkillItem;
+    expect(lessonSeen(seenItem)).toBe(true);
+    expect(lessonSeen({ ...seenItem, done: true })).toBe(false);
+    expect(
+      skillIdeas('hira', 'jp', new Set(), data({ skills: [hiragana], openItems: items })).map(
+        (idea) => idea.key,
+      ),
+    ).toEqual(['item:ka', 'item:a']);
   });
 
   it('picks the thing to know along the path, from the skill last worked on', () => {

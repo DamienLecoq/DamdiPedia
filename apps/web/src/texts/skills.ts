@@ -81,6 +81,10 @@ export const skillsText = {
   evidenceSession: 'Séance',
   removeEvidence: (title: string) => `Retirer la preuve « ${title} »`,
   seeEvidence: (label: string) => `Voir la preuve de « ${label} »`,
+  resourceUntitled: 'Leçon sans titre',
+  resourcePage: (name: string, slides: boolean, page: number) =>
+    `${name}, ${slides ? 'diapo.' : 'p.'} ${page}`,
+  resourceSeen: 'vue',
   linksIntro: 'Prérequis, parties et objectifs : ils dessinent le chemin et l’arbre.',
   groups: {
     requires: 'Demande d’abord',

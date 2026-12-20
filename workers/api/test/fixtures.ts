@@ -15,6 +15,8 @@ import type {
   ContextEntry,
   ContextSkill,
   StoredRepo,
+  SourceLesson,
+  SourcePage,
   StoredSkillItem,
   SearchHit,
   SessionRow,
@@ -297,6 +299,10 @@ export interface FakeStoreOptions {
   /** Things to know by their id, with their skill. */
   items?: Array<StoredSkillItem & { skill_id: string }>;
   repos?: StoredRepo[];
+  /** The lessons of a playlist, by its Source. */
+  lessons?: Record<string, SourceLesson[]>;
+  /** The pages of the files, by entry. */
+  pages?: Record<string, SourcePage[]>;
 }
 
 function words(text: string): string[] {
@@ -424,6 +430,10 @@ export function fakeStore(options: FakeStoreOptions = {}) {
       Promise.resolve(proposals.map((proposal) => proposal.id)),
     ),
     listRepos: vi.fn(() => Promise.resolve(options.repos ?? [])),
+    sourceLessons: vi.fn((id: string) => Promise.resolve(options.lessons?.[id] ?? [])),
+    entryPages: vi.fn((id: string, limit: number) =>
+      Promise.resolve((options.pages?.[id] ?? []).slice(0, limit)),
+    ),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(
         ids.map((id): AppliedProposal => ({

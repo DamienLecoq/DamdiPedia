@@ -21,6 +21,9 @@ export function youtubeVideoUrl(id: string): string {
   return `https://www.youtube.com/watch?v=${id}`;
 }
 
+/** The characters of a video's description kept. */
+export const PLAYLIST_DESCRIPTION_CHARS = 2_000;
+
 /** The most videos read from one playlist. */
 export const PLAYLIST_MAX_VIDEOS = 500;
 
@@ -39,6 +42,8 @@ export const youtubePlaylistSchema = z.object({
         title: z.string(),
         /** 1 for the first video. */
         position: z.number().int().positive(),
+        /** Its description on YouTube, shortened: the AI reads it to build a path. */
+        description: z.string().max(PLAYLIST_DESCRIPTION_CHARS).optional(),
       }),
     )
     .max(PLAYLIST_MAX_VIDEOS),

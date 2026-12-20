@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-17.
+**Dernière mise à jour** : 2026-12-20.
 
 ## Ordre de travail
 
@@ -34,12 +34,13 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 20 | Étape 3, lot 5 : parcours proposé par l'IA | Fait (validé le 2026-12-17) |
 | 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | Fait (validé le 2026-12-17) |
 | 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | Fait (validé le 2026-12-17) |
-| 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | Déployé, à valider |
-| 24 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
-| 25 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
-| 26 | Étape 5 : entraînement | À découper |
-| 27 | Étape 6 : vues et blocs spéciaux | À découper |
-| 28 | Étape 7 : actions perso et automatisations | À découper |
+| 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | Fait (validé le 2026-12-20) |
+| 24 | Étape 4, lot ajouté : un parcours de compétences construit depuis une source | Déployé, à valider |
+| 25 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
+| 26 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
+| 27 | Étape 5 : entraînement | À découper |
+| 28 | Étape 6 : vues et blocs spéciaux | À découper |
+| 29 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -114,3 +115,22 @@ Demandé par l'utilisateur le 2026-12-15, après le lot 7 : la spec (13) prévoi
 ### Pièces jointes des captures
 
 Les photos et les fichiers joints à une capture, puis rattachés à la séance, ne font pas partie du lot 5 : le lot 5 couvre les fichiers des fiches. Ils viendront avec le Bibliothécaire qui sait lire les photos (étape 4 ou 5), ou plus tôt si le besoin se fait sentir à l'usage.
+
+### Étape 4 : un parcours de compétences construit depuis une source
+
+Demandé par l'utilisateur le 2026-12-20, après le lot 3. Une source importée (PDF, PowerPoint, playlist YouTube, plus tard un cours MP4 transcrit) sert surtout à ce que l'app en tire un parcours d'apprentissage. Exemple : une playlist « apprendre le japonais » en 60 leçons donne un arbre de compétences, avec leurs choses à savoir, et chaque chose à savoir renvoie à la vidéo qui l'enseigne. Passé avant le lot 4 : les transcriptions s'y brancheront.
+
+- **Point de départ** : « Construire un parcours » sur la fiche d'une source (une playlist, ou une fiche avec un PDF ou un PowerPoint).
+- **Ce que lit l'IA** :
+  - les pages et diapositives des fichiers, ou les titres et descriptions des vidéos d'une playlist (descriptions gardées à l'import) ;
+  - les compétences déjà là dans l'espace, pour compléter l'arbre au lieu d'en faire un second.
+
+  Une source longue est lue par morceaux, puis les propositions sont réunies.
+- **Ce qu'elle propose** : des compétences (unités et parties), leurs prérequis, des choses à savoir dans l'ordre de la source. Chaque chose à savoir renvoie à sa ressource : une leçon vidéo, ou une page ou une diapositive d'un fichier. Ce qui ne vient pas de la source est marqué « hors source ».
+- **Relecture** : l'arbre proposé s'affiche comme dans la création guidée. Tu retires ou renommes avant d'accepter ; tu déplaces ensuite dans l'arbre de l'espace. Rien n'est créé sans ton accord.
+- **Ensuite, dans l'app** :
+  - le panneau d'une compétence montre la ressource de chaque chose à savoir (la leçon, ou « cours.pdf, p. 34 ») ;
+  - la prochaine étape propose la ressource avec la chose à savoir ;
+  - une leçon marquée vue propose de cocher les choses à savoir qu'elle enseigne, sans les cocher toute seule.
+- **Limite** : pour une playlist, l'IA ne voit que les titres et les descriptions. Faire regarder les vidéos par Gemini à partir de leur lien est possible ; ce que ça coûte sur le quota gratuit est à mesurer avant de compter dessus.
+

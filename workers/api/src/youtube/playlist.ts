@@ -1,4 +1,8 @@
-import { PLAYLIST_MAX_VIDEOS, type YoutubePlaylist } from '@damdipedia/shared';
+import {
+  PLAYLIST_DESCRIPTION_CHARS,
+  PLAYLIST_MAX_VIDEOS,
+  type YoutubePlaylist,
+} from '@damdipedia/shared';
 
 /**
  * Reads a YouTube playlist with the YouTube Data API v3 (spec 8.8, step 4 lot 3): its title, then
@@ -26,6 +30,7 @@ const HIDDEN_TITLES = new Set(['Private video', 'Deleted video']);
 
 interface Snippet {
   title?: unknown;
+  description?: unknown;
   channelTitle?: unknown;
   videoOwnerChannelTitle?: unknown;
   resourceId?: { videoId?: unknown };
@@ -90,7 +95,8 @@ export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistRea
           truncated = true;
           break;
         }
-        videos.push({ video_id: videoId, title: title || videoId, position });
+        const description = text(item.snippet?.description).slice(0, PLAYLIST_DESCRIPTION_CHARS);
+        videos.push({ video_id: videoId, title: title || videoId, position, description });
       }
       pageToken = typeof page.nextPageToken === 'string' ? page.nextPageToken : '';
       if (!pageToken || truncated) break;

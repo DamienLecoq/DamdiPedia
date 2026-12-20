@@ -1926,6 +1926,109 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.importPlaylist(MISSING, playlist))).toBe('not_found');
   });
 
+  it('builds a path from a source: new skills or those already there, resources and links', async () => {
+    const japanese = await space('Japonais');
+    const imported = await repo.importPlaylist(japanese.id, {
+      id: 'PLabcdefghij',
+      title: 'Cours de japonais',
+      channel: 'Sensei',
+      truncated: false,
+      videos: [
+        { video_id: 'aaaaaaaaaa1', title: 'Les hiragana', position: 1, description: 'あ い う' },
+        { video_id: 'aaaaaaaaaa2', title: 'Les katakana', position: 2 },
+      ],
+    });
+    const lessons = await repo.listSpaceEntries(japanese.id);
+    const first = defined(lessons.find((lesson) => lesson.title === 'Les hiragana'));
+    const second = defined(lessons.find((lesson) => lesson.title === 'Les katakana'));
+    // A description becomes the notes of its lesson.
+    expect((await repo.getEntry(first.id))?.content_text).toBe('あ い う');
+    expect((await repo.getEntry(second.id))?.content_text).toBe('');
+
+    const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
+    await repo.addSkillItem(kana, 'Lire les kana');
+    const resource = (entryId: string) => ({
+      entry_id: entryId,
+      file_id: null,
+      page: null,
+      label: '',
+    });
+    const applied = await repo.applySourcePath(japanese.id, imported.source_id, [
+      {
+        id: 'k1',
+        existing_id: null,
+        title: ' Hiragana ',
+        part_of: 's1',
+        after: [],
+        items: [
+          { label: 'Lire あ, い, う', resource: resource(first.id), general: false },
+          { label: '  ', resource: null, general: false },
+          { label: 'Écrire son prénom', resource: null, general: true },
+        ],
+      },
+      {
+        id: 'k2',
+        existing_id: null,
+        title: 'Katakana',
+        part_of: 's1',
+        after: ['k1'],
+        items: [{ label: 'Lire ア', resource: resource(MISSING), general: false }],
+      },
+      {
+        id: 's1',
+        existing_id: kana,
+        title: 'Kana',
+        part_of: 'k1',
+        after: [],
+        items: [
+          { label: 'lire les KANA', resource: null, general: false },
+          { label: 'Les deux tables', resource: resource(second.id), general: false },
+        ],
+      },
+    ]);
+    expect(applied).toMatchObject({ created: 2, items: 4 });
+    const [hiragana, katakana, same] = applied.skill_ids;
+    expect(same).toBe(kana);
+
+    expect(await repo.listSkillItems(defined(hiragana))).toMatchObject([
+      {
+        label: 'Lire あ, い, う',
+        position: 0,
+        resource: { entry_id: first.id, title: 'Les hiragana', seen: false, file_id: null },
+      },
+      { label: 'Écrire son prénom', position: 1, resource: null },
+    ]);
+    expect(await repo.listSkillItems(defined(katakana))).toMatchObject([
+      { label: 'Lire ア', resource: null },
+    ]);
+    // A thing to know already there is not added twice.
+    expect((await repo.listSkillItems(kana)).map((item) => item.label)).toEqual([
+      'Lire les kana',
+      'Les deux tables',
+    ]);
+
+    const links = (await repo.listSkillLinks()).map((l) => [l.from_id, l.to_id, l.kind]);
+    expect(links).toEqual(
+      expect.arrayContaining([
+        [hiragana, kana, 'part_of'],
+        [katakana, kana, 'part_of'],
+        [hiragana, katakana, 'prerequisite_of'],
+      ]),
+    );
+    // Kana in Hiragana would make a loop: it is left out.
+    expect(links).not.toContainEqual([kana, hiragana, 'part_of']);
+    expect(await repo.listSkills()).toHaveLength(3);
+
+    // The lesson seen shows on its thing to know; in the trash, the resource is gone.
+    await repo.updateEntry(first.id, { fields: { ...first.fields, vue: true } });
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resource?.seen).toBe(true);
+    await repo.trashEntry(first.id);
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resource).toBeNull();
+
+    expect(await codeOf(repo.applySourcePath(MISSING, imported.source_id, []))).toBe('not_found');
+    expect(await codeOf(repo.applySourcePath(japanese.id, MISSING, []))).toBe('not_found');
+  });
+
   it('keeps what YouTube and GitHub said about a link, the latest only', async () => {
     expect(await repo.listLinkPreviews('youtube', ['uHGShqcAHlQ'])).toEqual([]);
     await repo.saveLinkPreview({

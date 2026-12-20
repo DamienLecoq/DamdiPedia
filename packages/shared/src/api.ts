@@ -12,6 +12,7 @@ export const API_ROUTES = {
   coachPath: '/coach/path',
   memoryAsk: '/memory/ask',
   youtubePlaylist: '/youtube/playlist',
+  sourcePath: '/sources/path',
 } as const;
 
 export const API_ERROR_CODES = [

@@ -25,6 +25,10 @@ import {
   EXPORT_TABLES,
   readSkillLevel,
   playlistImportSchema,
+  sourcePathAppliedSchema,
+  docToText,
+  textToDoc,
+  LESSON_FIELDS,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -65,7 +69,44 @@ function readSetAt(fields: Record<string, unknown>): string | null {
 }
 
 const SKILL_ITEM_COLUMNS =
-  'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at';
+  'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at, resource_page, ' +
+  'resource:entries!skill_items_resource_entry_fkey(id, title, fields, deleted_at), ' +
+  'resource_file:files!skill_items_resource_file_fkey(id, name, kind)';
+
+/** A thing to know as read with SKILL_ITEM_COLUMNS. */
+interface SkillItemRow {
+  id: string;
+  skill_id: string;
+  label: string;
+  position: number;
+  done: boolean;
+  done_at: string | null;
+  evidence_entry_id: string | null;
+  created_at: string;
+  resource_page: number | null;
+  resource: { id: string; title: string; fields: Json; deleted_at: string | null } | null;
+  resource_file: { id: string; name: string; kind: string } | null;
+}
+
+function readSkillItem(row: SkillItemRow): SkillItem {
+  const { resource, resource_file: file, resource_page: page, ...item } = row;
+  const seen = resource ? readFields(resource.fields)[LESSON_FIELDS.seen] : undefined;
+  return {
+    ...item,
+    resource:
+      resource && resource.deleted_at === null
+        ? {
+            entry_id: resource.id,
+            title: resource.title,
+            seen: typeof seen === 'boolean' ? seen : null,
+            file_id: file?.id ?? null,
+            file_name: file?.name ?? null,
+            file_kind: file?.kind ?? null,
+            page: file ? page : null,
+          }
+        : null,
+  };
+}
 const FILE_BUCKET = 'files';
 /** Signed links to files last this long. */
 const URL_SECONDS = 3600;
@@ -1028,7 +1069,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
     },
 
     async listSkillItems(skillId) {
-      return data(
+      const rows = data(
         await supabase
           .from('skill_items')
           .select(SKILL_ITEM_COLUMNS)
@@ -1036,11 +1077,12 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .order('position')
           .order('created_at'),
         { '22P02': 'not_found' },
-      );
+      ) as unknown as SkillItemRow[];
+      return rows.map(readSkillItem);
     },
 
     async listOpenSkillItems() {
-      return data(
+      const rows = data(
         await supabase
           .from('skill_items')
           .select(SKILL_ITEM_COLUMNS)
@@ -1048,7 +1090,8 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .order('skill_id')
           .order('position')
           .order('created_at'),
-      );
+      ) as unknown as SkillItemRow[];
+      return rows.map(readSkillItem);
     },
 
     async addSkillItem(skillId, label) {
@@ -1060,7 +1103,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .order('position', { ascending: false })
           .limit(1),
       );
-      const item: SkillItem = data(
+      const row = data<SkillItemRow>(
         await supabase
           .from('skill_items')
           .insert({
@@ -1071,14 +1114,14 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .select(SKILL_ITEM_COLUMNS)
           .single(),
       );
-      return item;
+      return readSkillItem(row);
     },
 
     async updateSkillItem(id, patch) {
       const update: TablesUpdate<'skill_items'> = {};
       if (patch.label !== undefined) update.label = patch.label.trim();
       if (patch.done !== undefined) update.done = patch.done;
-      return data(
+      const row = data<SkillItemRow>(
         await supabase
           .from('skill_items')
           .update(update)
@@ -1086,6 +1129,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .select(SKILL_ITEM_COLUMNS)
           .single(),
       );
+      return readSkillItem(row);
     },
 
     async deleteSkillItem(id) {
@@ -1153,7 +1197,39 @@ export function createSupabaseRepo(supabase: Client): Repo {
         data(
           await supabase.rpc('import_playlist', {
             p_space_id: spaceId,
-            p_playlist: toJson(playlist),
+            p_playlist: toJson({
+              ...playlist,
+              // The description becomes the lesson's notes.
+              videos: playlist.videos.map(({ description = '', ...video }) => {
+                if (description.trim() === '') return video;
+                const content = textToDoc(description);
+                return { ...video, content, content_text: docToText(content) };
+              }),
+            }),
+          }),
+        ),
+      );
+    },
+
+    async applySourcePath(spaceId, sourceId, skills) {
+      return sourcePathAppliedSchema.parse(
+        data(
+          await supabase.rpc('apply_source_path', {
+            p_space_id: spaceId,
+            p_source_id: sourceId,
+            p_skills: toJson(
+              skills.map((skill) => ({
+                ...skill,
+                items: skill.items.map(({ label, resource }) => ({
+                  label,
+                  resource: resource && {
+                    entry_id: resource.entry_id,
+                    file_id: resource.file_id,
+                    page: resource.page,
+                  },
+                })),
+              })),
+            ),
           }),
         ),
       );

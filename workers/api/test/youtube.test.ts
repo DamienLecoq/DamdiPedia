@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPlaylistReader, YoutubeError } from '../src/youtube/playlist';
 
-function item(videoId: string, title: string, owner: string | null = 'Cours de japonais !') {
+function item(
+  videoId: string,
+  title: string,
+  owner: string | null = 'Cours de japonais !',
+  description = '',
+) {
   return {
     snippet: {
       title,
+      description,
       resourceId: { videoId },
       ...(owner ? { videoOwnerChannelTitle: owner } : {}),
     },
@@ -28,7 +34,12 @@ describe('reading a YouTube playlist', () => {
         items: [item('aaaaaaaaaaa', 'Leçon 1'), item('bbbbbbbbbbb', 'Private video', null)],
         nextPageToken: 'next',
       },
-      { items: [item('ccccccccccc', 'Leçon 2'), item('aaaaaaaaaaa', 'Leçon 1 encore')] },
+      {
+        items: [
+          item('ccccccccccc', 'Leçon 2', undefined, '  Les katakana.\n' + 'x'.repeat(3000)),
+          item('aaaaaaaaaaa', 'Leçon 1 encore'),
+        ],
+      },
     ]);
     const read = createPlaylistReader(fetcher as unknown as typeof fetch);
     expect(await read('PLabcdefghijkl', 'key-1')).toEqual({
@@ -36,8 +47,14 @@ describe('reading a YouTube playlist', () => {
       title: 'Cours de japonais !',
       channel: 'Julien',
       videos: [
-        { video_id: 'aaaaaaaaaaa', title: 'Leçon 1', position: 1 },
-        { video_id: 'ccccccccccc', title: 'Leçon 2', position: 3 },
+        { video_id: 'aaaaaaaaaaa', title: 'Leçon 1', position: 1, description: '' },
+        {
+          video_id: 'ccccccccccc',
+          title: 'Leçon 2',
+          position: 3,
+          // Its description, shortened.
+          description: ('Les katakana.\n' + 'x'.repeat(3000)).slice(0, 2000),
+        },
       ],
       truncated: false,
     });

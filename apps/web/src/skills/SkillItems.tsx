@@ -22,6 +22,7 @@ import type { SkillItem } from '@/data/repo';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
+import { ItemResourceLink } from './ItemResourceLink';
 
 /**
  * The things to know of a skill (spec 6.4): checked with a click, renamed, put in order or
@@ -78,15 +79,15 @@ export function SkillItems({ skillId }: { skillId: string }) {
                     update.mutate({ id: item.id, patch: { done: event.target.checked } })
                   }
                 />
-                <label
-                  htmlFor={`skill-item-${item.id}`}
-                  className={cn(
-                    'min-w-0 flex-1 py-2 break-words',
-                    item.done && 'text-muted-foreground',
-                  )}
-                >
-                  {item.label}
-                </label>
+                <div className="flex min-w-0 flex-1 flex-col py-2">
+                  <label
+                    htmlFor={`skill-item-${item.id}`}
+                    className={cn('break-words', item.done && 'text-muted-foreground')}
+                  >
+                    {item.label}
+                  </label>
+                  {item.resource && <ItemResourceLink resource={item.resource} />}
+                </div>
                 {item.evidence_entry_id && (
                   <Link
                     to={`/fiches/${item.evidence_entry_id}`}

@@ -7,6 +7,14 @@ export const nextStepText = {
   // The next thing to know.
   itemReason: 'La prochaine chose à savoir de',
   itemSeen: 'C’est vu',
+  // Its lesson or page, from a path built on a source.
+  itemWhere: 'À voir dans',
+  itemOpenLesson: 'Ouvrir la leçon',
+  itemOpenPage: 'Ouvrir la page',
+  // A thing to know whose lesson was seen.
+  itemLessonSeen: 'Tu as vu',
+  itemLessonSeenThen: ' : tu sais maintenant cette chose à savoir de',
+  itemKnown: 'Je le sais',
   // The next lesson of a playlist.
   lessonReason: 'La leçon suivante de la playlist',
   lessonsLeft: (count: number) =>

@@ -95,7 +95,7 @@ jobs:
             packages/shared/src/entry-ai.ts packages/shared/src/fields.ts \
             packages/shared/src/librarian.ts packages/shared/src/setup.ts \
             packages/shared/src/coach.ts packages/shared/src/skills.ts \
-            packages/shared/src/memory.ts)
+            packages/shared/src/memory.ts packages/shared/src/source-path.ts)
           if [ -n "$changed" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -148,6 +148,13 @@ jobs:
         # Up to seven calls in a row: a minute's pause first, so that the quota of the minute,
         # spent by the evaluations before, is back.
         run: sleep 60 && npm run eval:memory
+      - name: Path built from a playlist
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
+        run: npm run eval:source-path
 
   deploy:
     name: Deploy

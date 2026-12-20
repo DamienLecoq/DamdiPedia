@@ -946,6 +946,84 @@ describe('POST /memory/ask', () => {
   });
 });
 
+describe('POST /sources/path', () => {
+  const SOURCE = { ...WONDERWALL_ENTRY, fields: {} };
+  const BODY = { source_id: SOURCE.id, space_id: IDS.guitare };
+
+  function pathRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/sources/path', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const pages = {
+    [SOURCE.id]: [
+      { file_id: IDS.session, file_name: 'tab.pdf', kind: 'pdf', page: 2, text: 'Intro en Em7' },
+    ],
+  };
+
+  it('proposes a path from the pages of an entry, and stores nothing', async () => {
+    const store = fakeStore({ entry: SOURCE, pages });
+    const deps = makeDeps(
+      {
+        generateStructured: () =>
+          Promise.resolve({
+            data: {
+              intro: 'Le morceau en une compétence.',
+              skills: [
+                {
+                  ref: 'k1',
+                  title: 'Wonderwall',
+                  part_of: null,
+                  after: [],
+                  items: [{ label: 'L’intro en Em7', resource: 'P1', general: false }],
+                },
+              ],
+            },
+            model: 'gemini-test-001',
+            usage: { inputTokens: 10, outputTokens: 5 },
+          }),
+      },
+      store,
+    );
+    const response = await handleRequest(pathRequest(BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    const body = await response.json<{ skills: Array<{ items: unknown[] }> }>();
+    expect(body.skills[0]?.items).toEqual([
+      {
+        label: 'L’intro en Em7',
+        general: false,
+        resource: { entry_id: SOURCE.id, file_id: IDS.session, page: 2, label: 'tab.pdf, p. 2' },
+      },
+    ]);
+    expect(store.fileWithAi).not.toHaveBeenCalled();
+  });
+
+  it('says when there is nothing to read, or no such space', async () => {
+    const empty = await handleRequest(
+      pathRequest(BODY),
+      makeEnv(),
+      makeDeps({}, fakeStore({ entry: SOURCE })),
+    );
+    expect(empty.status).toBe(400);
+    expect((await empty.json<{ error: { message: string } }>()).error.message).toContain(
+      'Rien à lire ici',
+    );
+    const missing = await handleRequest(
+      pathRequest({ ...BODY, space_id: IDS.session }),
+      makeEnv(),
+      makeDeps({}, fakeStore({ entry: SOURCE, pages })),
+    );
+    expect(missing.status).toBe(404);
+  });
+});
+
 describe('POST /youtube/playlist', () => {
   function playlistRequest(body: unknown) {
     return new Request('https://api.example.workers.dev/youtube/playlist', {
