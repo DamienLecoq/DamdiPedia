@@ -201,6 +201,21 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect((await repo.updateSpace(guitar.id, { archived: false })).archived_at).toBeNull();
   });
 
+  it('keeps the link from a space to its Gemini Notebook, an https address', async () => {
+    const japanese = await space('Japonais');
+    expect(japanese.notebook_url).toBeNull();
+    const url = 'https://notebooklm.google.com/notebook/abc-123';
+    expect(await repo.updateSpace(japanese.id, { notebook_url: url })).toMatchObject({
+      name: 'Japonais',
+      notebook_url: url,
+    });
+    expect((await repo.listSpaces())[0]?.notebook_url).toBe(url);
+    for (const bad of ['http://notebooklm.google.com/x', 'https://a b', 'notebooklm']) {
+      expect(await codeOf(repo.updateSpace(japanese.id, { notebook_url: bad }))).toBe('invalid');
+    }
+    expect((await repo.updateSpace(japanese.id, { notebook_url: null })).notebook_url).toBeNull();
+  });
+
   it('refuses a space without a name, and changes to a missing space', async () => {
     expect(await codeOf(repo.createSpace({ name: '  ', color: null, description: null }))).toBe(
       'invalid',

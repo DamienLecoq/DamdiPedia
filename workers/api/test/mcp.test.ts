@@ -368,8 +368,18 @@ describe('the reading tools', () => {
           },
         ],
       }),
-      expect.objectContaining({ id: IDS.japonais, description: 'Apprendre à lire et parler' }),
+      expect.objectContaining({
+        id: IDS.japonais,
+        description: 'Apprendre à lire et parler',
+        gemini_notebook_url: 'https://notebooklm.google.com/notebook/japonais',
+      }),
     ]);
+    expect(result.spaces).not.toContainEqual(
+      expect.objectContaining({
+        id: IDS.guitare,
+        gemini_notebook_url: expect.anything() as unknown,
+      }),
+    );
   });
 
   it('get_skill: the things to know with their ids; another entry is refused', async () => {

@@ -706,6 +706,7 @@ export type Database = {
           icon: string | null;
           id: string;
           name: string;
+          notebook_url: string | null;
           owner_id: string;
           position: number;
           settings: NonNullable<Json>;
@@ -720,6 +721,7 @@ export type Database = {
           icon?: string | null;
           id?: string;
           name: string;
+          notebook_url?: string | null;
           owner_id?: string;
           position?: number;
           settings?: NonNullable<Json>;
@@ -733,6 +735,7 @@ export type Database = {
           icon?: string | null;
           id?: string;
           name?: string;
+          notebook_url?: string | null;
           owner_id?: string;
           position?: number;
           settings?: NonNullable<Json>;

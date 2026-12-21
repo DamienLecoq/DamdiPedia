@@ -1,4 +1,4 @@
-import type { Space } from '@damdipedia/shared';
+import { isNotebookUrl, NOTEBOOK_URL_MAX, type Space } from '@damdipedia/shared';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -29,6 +29,7 @@ import {
 import { isSpaceColor, type SpaceColor } from '@/lib/space-colors';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
+import { notebookText } from '@/texts/notebook';
 import { spacesText } from '@/texts/spaces';
 import { typesText } from '@/texts/types';
 
@@ -62,20 +63,26 @@ function GeneralCard({ space }: { space: Space }) {
   const [name, setName] = useState(space.name);
   const [color, setColor] = useState<SpaceColor>(isSpaceColor(space.color) ? space.color : 'slate');
   const [description, setDescription] = useState(space.description ?? '');
+  const [notebook, setNotebook] = useState(space.notebook_url ?? '');
+  const [notebookTouched, setNotebookTouched] = useState(false);
 
   const changes = {
     name: name.trim(),
     color,
     description: description.trim() || null,
+    notebook_url: notebook.trim() || null,
   };
+  const badNotebook = changes.notebook_url !== null && !isNotebookUrl(changes.notebook_url);
   const dirty =
     changes.name !== space.name ||
     changes.color !== space.color ||
-    changes.description !== space.description;
+    changes.description !== space.description ||
+    changes.notebook_url !== space.notebook_url;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!changes.name) return;
+    setNotebookTouched(true);
+    if (!changes.name || badNotebook) return;
     updateSpace.mutate({ id: space.id, patch: changes });
   }
 
@@ -113,6 +120,27 @@ function GeneralCard({ space }: { space: Space }) {
             maxLength={400}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
+          />
+        </FormField>
+        <FormField
+          label={
+            <>
+              {notebookText.link}{' '}
+              <span className="font-bold text-muted-foreground">({common.optional})</span>
+            </>
+          }
+          htmlFor="space-notebook"
+          hint={notebookText.linkHint}
+          problem={notebookTouched && badNotebook ? notebookText.badLink : undefined}
+        >
+          <Input
+            id="space-notebook"
+            inputMode="url"
+            maxLength={NOTEBOOK_URL_MAX}
+            placeholder={notebookText.linkPlaceholder}
+            value={notebook}
+            onChange={(event) => setNotebook(event.target.value)}
+            onBlur={() => setNotebookTouched(true)}
           />
         </FormField>
         {updateSpace.isError && <Problem>{describeError(updateSpace.error)}</Problem>}

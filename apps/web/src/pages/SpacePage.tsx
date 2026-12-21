@@ -1,5 +1,5 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, ListVideo, Plus, Settings } from 'lucide-react';
+import { BookOpen, ExternalLink, FileDown, ListVideo, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
@@ -10,11 +10,13 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useGoals, useSkillLinks, useSkills, useSpaces } from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
+import { NotebookExportDialog } from '@/export/NotebookExportDialog';
 import { GoalList } from '@/skills/GoalList';
 import { NewSkillDialog } from '@/skills/NewSkillDialog';
 import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
 import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
+import { notebookText } from '@/texts/notebook';
 import { playlistText } from '@/texts/playlist';
 import { spacesText } from '@/texts/spaces';
 import { goalsText, skillsText } from '@/texts/skills';
@@ -33,8 +35,18 @@ export function SpacePage() {
   return <SpaceView key={space.id} space={space} spaces={spaces.data} />;
 }
 
-/** The header of a space: its name, its colour, its sessions at hand, and « Plus ». */
-function SpaceHeader({ space, onImport }: { space: Space; onImport: () => void }) {
+/**
+ * The header of a space: its name, its colour, its sessions and its notebook at hand, and « Plus ».
+ */
+function SpaceHeader({
+  space,
+  onImport,
+  onExport,
+}: {
+  space: Space;
+  onImport: () => void;
+  onExport: () => void;
+}) {
   return (
     <header className="flex items-start gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -56,10 +68,26 @@ function SpaceHeader({ space, onImport }: { space: Space; onImport: () => void }
         <BookOpen aria-hidden="true" className="size-5" />
         {spacesText.sessions}
       </Link>
+      {space.notebook_url && (
+        <a
+          href={space.notebook_url}
+          target="_blank"
+          rel="noreferrer noopener"
+          title={notebookText.openTitle}
+          className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
+        >
+          <ExternalLink aria-hidden="true" className="size-5" />
+          {notebookText.open}
+        </a>
+      )}
       <MoreMenu>
         <DropdownMenuItem onSelect={onImport}>
           <ListVideo aria-hidden="true" />
           {playlistText.menu}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onExport}>
+          <FileDown aria-hidden="true" />
+          {notebookText.menu}
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to={`/espaces/${space.id}/reglages`}>
@@ -83,6 +111,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [kind, setKind] = useState<'skill' | 'goal'>('skill');
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const create = (next: 'skill' | 'goal') => {
     setKind(next);
     setCreating(true);
@@ -169,10 +198,15 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
 
   return (
     <>
-      <SpaceHeader space={space} onImport={() => setImporting(true)} />
+      <SpaceHeader
+        space={space}
+        onImport={() => setImporting(true)}
+        onExport={() => setExporting(true)}
+      />
       {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
       <PlaylistImportDialog spaceId={space.id} open={importing} onOpenChange={setImporting} />
+      <NotebookExportDialog space={space} open={exporting} onOpenChange={setExporting} />
       <NewSkillDialog
         kind={kind}
         spaceId={space.id}

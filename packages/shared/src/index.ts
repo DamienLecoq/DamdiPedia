@@ -11,6 +11,7 @@ export * from './files';
 export * from './links';
 export * from './model';
 export * from './mp4-audio';
+export * from './notebook';
 export * from './librarian';
 export * from './memory';
 export * from './playlist';

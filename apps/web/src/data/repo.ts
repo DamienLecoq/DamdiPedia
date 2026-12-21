@@ -603,6 +603,8 @@ export interface NewSpaceSkill {
 
 export interface SpacePatch extends Partial<SpaceInput> {
   archived?: boolean;
+  /** The link to the space's Gemini Notebook (spec 8.9): see isNotebookUrl; null to remove it. */
+  notebook_url?: string | null;
 }
 
 export interface TypeInput {

@@ -37,8 +37,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | Fait (validé le 2026-12-20) |
 | 24 | Étape 4, lot ajouté : un parcours de compétences construit depuis une source | Fait (validé le 2026-12-21) |
 | 25 | Étape 4, lot ajouté : plusieurs ressources par chose à savoir, un parcours étendu par une autre source | Fait (validé le 2026-12-21) |
-| 26 | Étape 4, lot 4 : transcription des cours MP4 | Déployé, à valider |
-| 27 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
+| 26 | Étape 4, lot 4 : transcription des cours MP4 | Fait (validé le 2026-12-21) |
+| 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Déployé, à valider |
 | 28 | Étape 5 : entraînement | À découper |
 | 29 | Étape 6 : vues et blocs spéciaux | À découper |
 | 30 | Étape 7 : actions perso et automatisations | À découper |

@@ -242,7 +242,7 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'list_spaces',
     title: 'Lister les espaces',
     description:
-      "Liste les espaces, avec les types de fiches de chacun et leurs champs (clé, genre, choix possibles) : ce qu'il faut pour proposer une fiche.",
+      "Liste les espaces, avec les types de fiches de chacun et leurs champs (clé, genre, choix possibles) : ce qu'il faut pour proposer une fiche. Un espace peut avoir un carnet Gemini Notebook (gemini_notebook_url), où se font les révisions et les examens blancs sur ses documents de cours.",
     annotations: READ,
   },
   {
@@ -530,6 +530,7 @@ async function listSpaces(base: Base): Promise<Record<string, unknown>> {
       name: space.name,
       url: base.spaceUrl(space.id),
       ...(space.description ? { description: space.description } : {}),
+      ...(space.notebook_url ? { gemini_notebook_url: space.notebook_url } : {}),
       types: types
         .filter((type) => !type.system_kind && type.space_ids.includes(space.id))
         .map((type) => ({ id: type.id, name: type.name, fields: base.describeDefs(type.fields) })),

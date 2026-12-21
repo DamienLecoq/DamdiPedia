@@ -10,6 +10,7 @@ import {
 } from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  FileDown,
   History,
   Link2,
   Paperclip,
@@ -56,6 +57,8 @@ import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { useTranscription, useTranscriptionGuard } from '@/entry/transcription';
 import { VersionsDialog } from '@/entry/VersionsDialog';
+import { useEntryNotebookExport } from '@/export/entry-notebook';
+import { EntryNotebookNotice } from '@/export/EntryNotebookNotice';
 import { formatOnDay, localDay } from '@/lib/dates';
 import { SkillDetails } from '@/skills/SkillDetails';
 import { SourcePathDialog } from '@/sources/SourcePathDialog';
@@ -63,6 +66,7 @@ import { useServices } from '@/services';
 import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
+import { notebookText } from '@/texts/notebook';
 import { sourcePathText } from '@/texts/source-path';
 import { transcriptsText } from '@/texts/transcripts';
 
@@ -172,6 +176,7 @@ function EntryEditor({
   const settings = useAiSettings();
   const waiting = useEntryProposals(entry.id);
   const { status, queue, flush } = useAutosave(entry.id);
+  const notebook = useEntryNotebookExport(flush);
   const [title, setTitle] = useState(entry.title);
   const [fields, setFields] = useState<Record<string, unknown>>(entry.fields);
   // The editor opens on this content; a new version remounts it (after the AI changed the text).
@@ -373,6 +378,13 @@ function EntryEditor({
             <Video aria-hidden="true" />
             {transcriptsText.menu}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={notebook.state.step === 'running'}
+            onSelect={() => void notebook.run(entry.id, title)}
+          >
+            <FileDown aria-hidden="true" />
+            {notebookText.menu}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
             <History aria-hidden="true" />
             {historyText.menu}
@@ -396,6 +408,11 @@ function EntryEditor({
           </DropdownMenuItem>
         </MoreMenu>
       </div>
+      <EntryNotebookNotice
+        state={notebook.state}
+        onRetry={() => void notebook.run(entry.id, title)}
+        onDismiss={notebook.dismiss}
+      />
 
       <div className="flex flex-col gap-3">
         <textarea

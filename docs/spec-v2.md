@@ -335,7 +335,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
 
 - **Décidé** : les révisions et les examens blancs sur les documents de cours se font dans Gemini Notebook. L'app ne les reconstruit pas.
 - Un genre de champ `notebook_link` relie un espace ou une fiche à son carnet (par exemple un module de cours, ou la chaîne « Cours de japonais ! »).
-- « Exporter pour Gemini Notebook » produit un fichier contenant les fiches choisies (par exemple toutes les notions d'un module), à ajouter comme source. Format : Markdown, ou PDF si nécessaire (**à vérifier** : formats acceptés).
+- « Exporter pour Gemini Notebook » produit un fichier contenant les fiches choisies (par exemple toutes les notions d'un module), à ajouter comme source. Format : Markdown, que Gemini Notebook accepte comme source (vérifié, voir docs/decisions.md, 2026-12-21).
 - Au retour, l'utilisateur raconte son résultat (« examen blanc du chapitre 3 sur Gemini Notebook : 14/20 »), qui devient une séance et une preuve.
 
 ### 8.10 Entraînement : génération et correction
@@ -709,7 +709,7 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 2. Quotas gratuits réels de Gemini 4 Hydrogen, et choix du modèle de transcription.
 3. Fiabilité de la correction de kana manuscrits sur photo : à tester tôt.
 4. Prise en charge des URL YouTube par l'API Gemini.
-5. Formats de source acceptés par Gemini Notebook, pour l'export.
+5. Formats de source acceptés par Gemini Notebook, pour l'export : réglé, le Markdown est accepté (2026-12-21).
 6. Widgets du tableau de bord global.
 
 ## Annexe A — Exemples de référence

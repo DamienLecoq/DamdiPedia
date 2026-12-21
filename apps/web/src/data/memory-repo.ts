@@ -2,6 +2,7 @@ import {
   aiPreferencesSchema,
   docToText,
   entryTypeSchema,
+  isNotebookUrl,
   mentionedIds,
   referencedIds,
   textToDoc,
@@ -388,6 +389,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     const space: Space = {
       id: crypto.randomUUID(),
       icon: null,
+      notebook_url: null,
       ...input,
       position,
       archived_at: null,
@@ -1020,6 +1022,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       requireName(patch.name);
       const space = found(spaces.get(id));
+      if (patch.notebook_url != null && !isNotebookUrl(patch.notebook_url))
+        throw new RepoError('invalid', 'notebook link');
       Object.assign(space, patch, { updated_at: now() });
       if (archived !== undefined) space.archived_at = archived ? now() : null;
       return clone(space);

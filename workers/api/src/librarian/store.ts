@@ -30,6 +30,8 @@ export interface ContextSpace {
   id: string;
   name: string;
   description: string | null;
+  /** The link to its Gemini Notebook (spec 8.9), when the store reads it. */
+  notebook_url?: string | null;
 }
 
 export interface ContextType {
@@ -412,7 +414,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       return data(
         await supabase
           .from('spaces')
-          .select('id, name, description')
+          .select('id, name, description, notebook_url')
           .is('archived_at', null)
           .order('position')
           .order('created_at'),

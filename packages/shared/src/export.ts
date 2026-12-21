@@ -228,7 +228,8 @@ function percent(char: string): string {
   return `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`;
 }
 
-function escapeText(text: string): string {
+/** Text written as it is in Markdown: its marks and brackets escaped. */
+export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_[\]<>|~]/g, '\\$&');
 }
 
@@ -288,6 +289,8 @@ interface MarkdownContext {
   linkOf: MentionTarget;
   /** In a table cell, line breaks become `<br>`. */
   inTable?: boolean;
+  /** Levels added to every heading (at most 6), for a document set under a heading. */
+  headingShift?: number;
 }
 
 /** Inline content: text with its marks, line breaks and mentions. */
@@ -312,7 +315,7 @@ function inlineMarkdown(nodes: readonly Node[], context: MarkdownContext): strin
     if (node.type === 'text') {
       const raw = typeof node.text === 'string' ? node.text : '';
       const inCode = marks.some((mark) => mark.type === 'code');
-      text = inCode ? raw.replace(/`/g, 'ˋ') : escapeText(raw);
+      text = inCode ? raw.replace(/`/g, 'ˋ') : escapeMarkdown(raw);
     } else if (node.type === 'hardBreak') {
       text = context.inTable ? '<br>' : '\\\n';
     } else if (node.type === 'mention') {
@@ -320,8 +323,8 @@ function inlineMarkdown(nodes: readonly Node[], context: MarkdownContext): strin
       const label = typeof node.attrs?.label === 'string' ? node.attrs.label : '';
       const target = id ? context.linkOf(id.toLowerCase()) : null;
       text = target
-        ? `[${escapeText(target.title || label)}](${target.href})`
-        : `@${escapeText(label)}`;
+        ? `[${escapeMarkdown(target.title || label)}](${target.href})`
+        : `@${escapeMarkdown(label)}`;
     } else {
       text = inlineMarkdown(children(node), context);
     }
@@ -385,7 +388,10 @@ function blockMarkdown(node: Node, context: MarkdownContext): string {
     case 'paragraph':
       return inlineMarkdown(children(node), context).split('\n').map(escapeLineStart).join('\n');
     case 'heading': {
-      const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 2));
+      const level = Math.min(
+        6,
+        Math.max(1, Number(node.attrs?.level) || 2) + (context.headingShift ?? 0),
+      );
       const text = inlineMarkdown(children(node), context);
       return text === '' ? '' : `${'#'.repeat(level)} ${text}`;
     }
@@ -443,9 +449,13 @@ function blocksMarkdown(nodes: readonly Node[], context: MarkdownContext, tight 
  * Markdown of a stored document (Tiptap JSON): headings, lists, task lists, quotes, callouts (as
  * `> [!NOTE]`), code, tables, links, bold, italic and @ mentions as links to the entries.
  */
-export function docToMarkdown(doc: unknown, linkOf: MentionTarget = () => null): string {
+export function docToMarkdown(
+  doc: unknown,
+  linkOf: MentionTarget = () => null,
+  options: { headingShift?: number } = {},
+): string {
   if (typeof doc !== 'object' || doc === null) return '';
-  return blocksMarkdown(children(doc), { linkOf })
+  return blocksMarkdown(children(doc), { linkOf, headingShift: options.headingShift })
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -732,7 +742,7 @@ function entryMarkdown(entry: PlannedEntry, context: EntryContext): string {
     (context.type?.system_kind === 'session'
       ? EXPORT_TEXT.sessionOf(sessionDay(row))
       : EXPORT_TEXT.untitled);
-  const parts = [yamlHeader(header), `# ${escapeText(title)}`];
+  const parts = [yamlHeader(header), `# ${escapeMarkdown(title)}`];
   const body = docToMarkdown(row.content, linkOf);
   if (body !== '') parts.push(body);
 
@@ -746,7 +756,7 @@ function entryMarkdown(entry: PlannedEntry, context: EntryContext): string {
           Number(a.position ?? 0) - Number(b.position ?? 0) ||
           text(a.created_at).localeCompare(text(b.created_at)),
       )
-      .map((item) => `- [${item.done === true ? 'x' : ' '}] ${escapeText(text(item.label))}`);
+      .map((item) => `- [${item.done === true ? 'x' : ' '}] ${escapeMarkdown(text(item.label))}`);
     parts.push(`## ${EXPORT_TEXT.skillItems}`, lines.join('\n'));
   }
 
@@ -756,7 +766,7 @@ function entryMarkdown(entry: PlannedEntry, context: EntryContext): string {
       if (typeof fileRow.page_count === 'number' && fileRow.kind !== 'image')
         details.push(EXPORT_TEXT.pages(fileRow.page_count));
       const name = file.path.split('/').pop() ?? '';
-      return `- [${escapeText(name)}](${relativeLink(entry.path, file.path)}) · ${details.join(' · ')}`;
+      return `- [${escapeMarkdown(name)}](${relativeLink(entry.path, file.path)}) · ${details.join(' · ')}`;
     });
     parts.push(`## ${EXPORT_TEXT.files}`, lines.join('\n'));
   }
@@ -766,7 +776,7 @@ function entryMarkdown(entry: PlannedEntry, context: EntryContext): string {
     const target = context.planned.get(id);
     if (!label || !target) return;
     const title = text(target.row.title).trim() || EXPORT_TEXT.untitled;
-    const link = `[${escapeText(title)}](${relativeLink(entry.path, target.path)})`;
+    const link = `[${escapeMarkdown(title)}](${relativeLink(entry.path, target.path)})`;
     groups.set(label, [...(groups.get(label) ?? []), link]);
   };
   for (const relation of context.from)
@@ -791,7 +801,7 @@ export function exportReadme(plan: ExportPlan, exportedAt: string, missing: stri
     readme.reading,
   ];
   if (missing.length > 0)
-    parts.push(readme.missing, missing.map((path) => `- ${escapeText(path)}`).join('\n'));
+    parts.push(readme.missing, missing.map((path) => `- ${escapeMarkdown(path)}`).join('\n'));
   return `${parts.join('\n\n')}\n`;
 }
 

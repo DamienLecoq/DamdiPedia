@@ -14,6 +14,8 @@ export const spaceSchema = z.object({
   icon: z.string().nullable(),
   color: z.string().nullable(),
   description: z.string().nullable(),
+  /** The link to the space's Gemini Notebook (spec 8.9), an https address. */
+  notebook_url: z.string().nullable(),
   position: z.number(),
   archived_at: timestamp.nullable(),
   created_at: timestamp,

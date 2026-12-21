@@ -76,7 +76,12 @@ export const MORCEAU_FIELDS: FieldDef[] = [
 
 export const SPACES: ContextSpace[] = [
   { id: IDS.guitare, name: 'Guitare', description: null },
-  { id: IDS.japonais, name: 'Japonais', description: 'Apprendre à lire et parler' },
+  {
+    id: IDS.japonais,
+    name: 'Japonais',
+    description: 'Apprendre à lire et parler',
+    notebook_url: 'https://notebooklm.google.com/notebook/japonais',
+  },
 ];
 
 export const TYPES: ContextType[] = [

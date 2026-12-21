@@ -57,7 +57,7 @@ import {
 type Client = SupabaseClient<Database>;
 
 const SPACE_COLUMNS =
-  'id, name, icon, color, description, position, archived_at, created_at, updated_at';
+  'id, name, icon, color, description, notebook_url, position, archived_at, created_at, updated_at';
 const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';

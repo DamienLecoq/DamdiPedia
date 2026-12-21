@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 295 passed | 53 skipped » (app : les 53 tests d'intégration attendent la base locale, voir 0.3), « 220 passed | 9 skipped » (API : 9 tests d'intégration, de même), « 90 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 299 passed | 54 skipped » (app : les 54 tests d'intégration attendent la base locale, voir 0.3), « 220 passed | 9 skipped » (API : 9 tests d'intégration, de même), « 94 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=400 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=406 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 53 passed » (app), « 9 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 54 passed » (app), « 9 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -404,7 +404,7 @@ En local, l'app utilise le projet Supabase de production pour la connexion, avec
 
 Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run build`.
 
-Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, deux appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) `npm run eval:source-path` (un parcours depuis une playlist, un appel) ou `npm run eval:transcribe` (un cours enregistré de 74 s, transcrit en deux morceaux, deux appels), sur le quota gratuit.
+Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, quatre appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) `npm run eval:source-path` (un parcours depuis une playlist, un appel) ou `npm run eval:transcribe` (un cours enregistré de 74 s, transcrit en deux morceaux, deux appels), sur le quota gratuit.
 
 Banc d’essai des modèles (comparer des modèles Gemini sur les tâches de l’IA) : GitHub → Actions → **Model benchmark** → **Run workflow**, avec la liste des modèles (par défaut `gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash`). Il tourne sur la clé des évaluations, 17 appels par modèle, et donne la liste des modèles que la clé peut appeler dans le résumé du job. Le résultat est un artefact `bench-…` : `bench-results.json` et la page `bench-report.html`. Un modèle arrêté par son quota du jour se relance seul le lendemain ; `npm run bench:report --workspace @damdipedia/api -- a.json b.json --out page.html` réunit les fichiers de plusieurs lancements.
 
