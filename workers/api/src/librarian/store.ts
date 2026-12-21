@@ -68,6 +68,14 @@ export interface SearchHit {
   /** 'pdf', 'pptx', 'txt'… for a page of a file: a page of a PPTX is a slide. */
   file_kind?: string | null;
   page: number | null;
+  /** For a moment of a transcript: the transcript, and when it starts in seconds (file_name: the recording). */
+  transcript_id?: string | null;
+  start_s?: number | null;
+}
+
+/** An entry found by the search, not a page of its files nor a moment of its transcripts. */
+export function isEntryHit(hit: SearchHit): boolean {
+  return hit.file_id === null && !hit.transcript_id;
 }
 
 /** A session, as the Memory lists them. */
@@ -103,6 +111,24 @@ export interface SourceLesson {
 }
 
 /** A page (or slide) read from a file of an entry. */
+/** A transcript of a recording of an entry (step 4 lot 4). */
+export interface StoredTranscript {
+  id: string;
+  entry_id: string;
+  name: string;
+  duration_s: number;
+  /** 'pending' while it is not done: it then goes as far as done_s. */
+  status: string;
+  done_s: number;
+  language: string | null;
+}
+
+export interface StoredSegment {
+  start_s: number;
+  end_s: number;
+  text: string;
+}
+
 export interface SourcePage {
   file_id: string;
   file_name: string;
@@ -257,6 +283,11 @@ export interface LibrarianStore {
   sourceLessons(sourceId: string): Promise<SourceLesson[]>;
   /** The pages read from the files of an entry, file by file, page by page; `limit` at most. */
   entryPages(entryId: string, limit: number): Promise<SourcePage[]>;
+  /** The transcripts of an entry, oldest first. */
+  entryTranscripts(entryId: string): Promise<StoredTranscript[]>;
+  getTranscript(id: string): Promise<StoredTranscript | null>;
+  /** The segments of a transcript, in their order; `limit` at most. */
+  transcriptSegments(transcriptId: string, limit: number): Promise<StoredSegment[]>;
 }
 
 export interface AppliedProposal {
@@ -308,6 +339,10 @@ function toStoreError(error: DbError): StoreError {
   if (error.code === '22023') return new StoreError('invalid', error.message);
   return new StoreError('unknown', error.message);
 }
+
+const TRANSCRIPT_COLUMNS = 'id, entry_id, name, duration_s, status, done_s, language';
+/** Rows read at once from the API, its limit. */
+const SEGMENT_PAGE = 1000;
 
 function data<T>(result: { data: T | null; error: DbError | null }): T {
   if (result.error) throw toStoreError(result.error);
@@ -507,6 +542,8 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         file_name: row.file_name,
         file_kind: row.file_kind,
         page: row.page,
+        transcript_id: row.transcript_id,
+        start_s: row.start_s,
       }));
     },
 
@@ -684,6 +721,41 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
             text: page.text,
           })),
       );
+    },
+
+    async entryTranscripts(entryId) {
+      return data(
+        await supabase
+          .from('transcripts')
+          .select(TRANSCRIPT_COLUMNS)
+          .eq('entry_id', entryId)
+          .order('created_at'),
+      );
+    },
+
+    async getTranscript(id) {
+      const rows = data(await supabase.from('transcripts').select(TRANSCRIPT_COLUMNS).eq('id', id));
+      return rows[0] ?? null;
+    },
+
+    async transcriptSegments(transcriptId, limit) {
+      // The API gives at most 1 000 rows at a time: an hour of course holds about as many.
+      const segments: StoredSegment[] = [];
+      while (segments.length < limit) {
+        const from = segments.length;
+        const rows = data(
+          await supabase
+            .from('transcript_segments')
+            .select('start_s, end_s, text')
+            .eq('transcript_id', transcriptId)
+            .order('start_s')
+            .order('id')
+            .range(from, Math.min(from + SEGMENT_PAGE, limit) - 1),
+        );
+        segments.push(...rows);
+        if (rows.length < Math.min(SEGMENT_PAGE, limit - from)) break;
+      }
+      return segments;
     },
 
     async listRepos() {

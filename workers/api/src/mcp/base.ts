@@ -1,4 +1,4 @@
-import { LEVEL_NAMES, readSkillLevel, type FieldDef } from '@damdipedia/shared';
+import { formatClock, LEVEL_NAMES, readSkillLevel, type FieldDef } from '@damdipedia/shared';
 import {
   day,
   describeFields,
@@ -54,6 +54,25 @@ export class Base {
 
   spaceUrl(id: string): string {
     return `${this.appUrl}/espaces/${id}`;
+  }
+
+  /** A moment of a transcript: the entry opens on the transcript, at that time. */
+  momentUrl(entryId: string, transcriptId: string, startS: number): string {
+    return `${this.entryUrl(entryId)}?transcription=${transcriptId}&t=${Math.floor(startS)}`;
+  }
+
+  async describeMoment(
+    hit: SearchHit & { transcript_id: string; start_s: number },
+  ): Promise<Record<string, unknown>> {
+    return {
+      entry_id: hit.entry_id,
+      entry_title: await this.title(hit.title, hit.type_id, hit.fields),
+      transcript_id: hit.transcript_id,
+      recording: hit.file_name ?? '',
+      at: formatClock(hit.start_s),
+      url: this.momentUrl(hit.entry_id, hit.transcript_id, hit.start_s),
+      excerpt: plain(hit.excerpt, EXCERPT_LIMIT),
+    };
   }
 
   pageUrl(entryId: string, fileId: string, page: number | null): string {
@@ -128,9 +147,10 @@ export class Base {
   /** An entry in full: fields, notes, links, and for a skill its level and things to know. */
   async describeEntry(entry: StoredEntry): Promise<Record<string, unknown>> {
     const skill = entry.system_kind === 'skill';
-    const [links, items] = await Promise.all([
+    const [links, items, transcripts] = await Promise.all([
       this.store.entryLinks(entry.id),
       skill ? this.store.skillItems(entry.id) : Promise.resolve([]),
+      this.store.entryTranscripts(entry.id),
     ]);
     const described: Record<string, unknown> = {
       id: entry.id,
@@ -154,6 +174,16 @@ export class Base {
         })),
       ),
     };
+    if (transcripts.length > 0) {
+      described.transcripts = transcripts.map((transcript) => ({
+        id: transcript.id,
+        recording: transcript.name,
+        duration: formatClock(transcript.duration_s),
+        ...(transcript.status === 'done'
+          ? {}
+          : { unfinished: `transcrite jusqu'à ${formatClock(transcript.done_s)}` }),
+      }));
+    }
     if (skill) {
       described.level = LEVEL_NAMES[readSkillLevel(entry.fields)];
       described.things_to_know = items.map((item) => ({

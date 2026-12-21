@@ -21,6 +21,7 @@ import {
   type SessionInput,
   type Space,
   type SystemKind,
+  type TranscriptSegment,
   type View,
   type ViewConfig,
   type ViewLayout,
@@ -55,6 +56,7 @@ import {
   type SkillItem,
   type SpaceEntry,
   type SearchResult,
+  type Transcript,
   type VersionActor,
   type SpaceInput,
   type TypeInput,
@@ -98,9 +100,14 @@ interface StoredResource {
   entry_id: string;
   file_id: string | null;
   page: number | null;
+  transcript_id?: string | null;
+  start_s?: number | null;
   position: number;
   created_at: string;
 }
+
+/** A segment of a transcript, as transcript_segments keeps it. */
+type StoredSegment = TranscriptSegment & { id: string };
 
 /** A thing to know as the table keeps it, with its resources by their ids. */
 type StoredItem = Omit<SkillItem, 'resources'> & { resources?: StoredResource[] };
@@ -187,6 +194,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
   const files = new Map<string, EntryFile & { pages: string[] }>();
+  const transcripts = new Map<string, Transcript & { segments: StoredSegment[] }>();
   const storedFiles = new Map<string, Blob>();
   let cleanup: string[] = [];
   const previews = new Map<string, LinkPreview>();
@@ -271,6 +279,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return moments.length === 0 ? null : moments.reduce((a, b) => (a > b ? a : b));
   }
 
+  /** A transcript as the app reads it, without its segments. */
+  function transcriptOf(stored: Transcript & { segments: StoredSegment[] }): Transcript {
+    const { id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at } =
+      stored;
+    return { id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at };
+  }
+
   /**
    * A thing to know as the app reads it, its resources found again: one whose entry or file went
    * for good is gone, as in the base; one in the trash is hidden.
@@ -284,7 +299,14 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         .flatMap((resource): SkillItem['resources'] => {
           const entry = entries.get(resource.entry_id);
           const file = resource.file_id === null ? undefined : files.get(resource.file_id);
-          if (!entry || entry.deleted_at !== null || (resource.file_id !== null && !file))
+          const transcriptId = resource.transcript_id ?? null;
+          const transcript = transcriptId === null ? undefined : transcripts.get(transcriptId);
+          if (
+            !entry ||
+            entry.deleted_at !== null ||
+            (resource.file_id !== null && !file) ||
+            (transcriptId !== null && !transcript)
+          )
             return [];
           const seen = entry.fields[LESSON_FIELDS.seen];
           return [
@@ -296,6 +318,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
               file_name: file?.name ?? null,
               file_kind: file?.kind ?? null,
               page: file ? resource.page : null,
+              transcript_id: transcript?.id ?? null,
+              transcript_name: transcript?.name ?? null,
+              start_s: transcript ? (resource.start_s ?? null) : null,
             },
           ];
         }),
@@ -315,9 +340,21 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const file = resource.file_id === null ? undefined : files.get(resource.file_id);
       const fileId = file && file.entry_id === entry.id ? file.id : null;
       const page = fileId !== null ? resource.page : null;
+      const transcript =
+        fileId !== null || resource.transcript_id === null
+          ? undefined
+          : transcripts.get(resource.transcript_id);
+      const transcriptId = transcript && transcript.entry_id === entry.id ? transcript.id : null;
+      const startS =
+        transcriptId !== null && resource.start_s !== null ? Math.floor(resource.start_s) : null;
       if (
         resources.some(
-          (other) => other.entry_id === entry.id && other.file_id === fileId && other.page === page,
+          (other) =>
+            other.entry_id === entry.id &&
+            other.file_id === fileId &&
+            other.page === page &&
+            (other.transcript_id ?? null) === transcriptId &&
+            (other.start_s ?? null) === startS,
         )
       )
         continue;
@@ -326,6 +363,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         entry_id: entry.id,
         file_id: fileId,
         page,
+        transcript_id: transcriptId,
+        start_s: startS,
         position: Math.max(-1, ...resources.map((other) => other.position)) + 1,
         created_at: now(),
       });
@@ -462,6 +501,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     entries.delete(id);
     for (const file of [...files.values()]) {
       if (file.entry_id === id) dropFile(file.id);
+    }
+    for (const transcript of [...transcripts.values()]) {
+      if (transcript.entry_id === id) transcripts.delete(transcript.id);
     }
     lastChangeKept.delete(id);
     for (const [key, version] of versions) {
@@ -1709,6 +1751,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           file_name: null,
           file_kind: null,
           page: null,
+          transcript_id: null,
+          start_s: null,
         });
       }
       for (const file of files.values()) {
@@ -1749,6 +1793,46 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
               file_name: file.name,
               file_kind: file.kind,
               page,
+              transcript_id: null,
+              start_s: null,
+            });
+          });
+      }
+      const score = (text: string) =>
+        0.01 *
+        words.reduce(
+          (sum, word) =>
+            sum +
+            (foldText(text).match(WORD) ?? []).filter((token) => wordMatches(word, token)).length,
+          0,
+        );
+      for (const transcript of transcripts.values()) {
+        const entry = entries.get(transcript.entry_id);
+        if (!entry || entry.deleted_at !== null) continue;
+        if (typeId !== undefined && entry.type_id !== typeId) continue;
+        if (spaceId !== undefined && !entry.space_ids.has(spaceId)) continue;
+        // The moments, like the pages of a file: the best three of each transcript.
+        transcript.segments
+          .filter((segment) => matches(segment.text))
+          .map((segment) => ({ segment, rank: score(segment.text) }))
+          .sort((a, b) => b.rank - a.rank || a.segment.start_s - b.segment.start_s)
+          .slice(0, 3)
+          .forEach(({ segment, rank }) => {
+            results.push({
+              entry_id: entry.id,
+              type_id: entry.type_id,
+              title: entry.title,
+              fields: clone(entry.fields),
+              space_ids: [...entry.space_ids],
+              excerpt: excerptOf(segment.text, words),
+              rank,
+              updated_at: entry.updated_at,
+              file_id: null,
+              file_name: transcript.name,
+              file_kind: 'transcript',
+              page: null,
+              transcript_id: transcript.id,
+              start_s: segment.start_s,
             });
           });
       }
@@ -1758,7 +1842,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             b.rank - a.rank ||
             b.updated_at.localeCompare(a.updated_at) ||
             a.entry_id.localeCompare(b.entry_id) ||
-            (a.page ?? 0) - (b.page ?? 0),
+            (a.page ?? 0) - (b.page ?? 0) ||
+            (a.start_s ?? 0) - (b.start_s ?? 0),
         )
         .slice(0, Math.min(Math.max(limit, 1), 50));
     },
@@ -1855,6 +1940,70 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       found(files.get(fileId));
       dropFile(fileId);
       cleanStoredFiles();
+    },
+
+    async listTranscripts(entryId) {
+      await settle();
+      return [...transcripts.values()]
+        .filter((transcript) => transcript.entry_id === entryId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+        .map(transcriptOf);
+    },
+
+    async transcriptLines(transcriptId) {
+      await settle();
+      return found(transcripts.get(transcriptId))
+        .segments.slice()
+        .sort((a, b) => a.start_s - b.start_s || a.id.localeCompare(b.id))
+        .map(({ start_s, end_s, text }) => ({ start_s, end_s, text }));
+    },
+
+    async startTranscript({ entryId, name, kind, durationS }) {
+      await settle();
+      found(entries.get(entryId));
+      const trimmed = name.trim().slice(0, 255);
+      if (trimmed === '' || durationS < 0) throw new RepoError('invalid', 'transcript');
+      const transcript = {
+        id: crypto.randomUUID(),
+        entry_id: entryId,
+        name: trimmed,
+        source_kind: kind,
+        language: null,
+        duration_s: durationS,
+        done_s: 0,
+        status: 'pending' as const,
+        created_at: now(),
+        segments: [],
+      };
+      transcripts.set(transcript.id, transcript);
+      return transcriptOf(transcript);
+    },
+
+    async saveTranscriptPart(transcriptId, { fromS, segments, doneS, last, language }) {
+      await settle();
+      const transcript = found(transcripts.get(transcriptId));
+      if (fromS < 0 || doneS < fromS) throw new RepoError('invalid', 'times');
+      // As save_transcript_part: what was kept from fromS is replaced.
+      transcript.segments = [
+        ...transcript.segments.filter((segment) => segment.start_s < fromS),
+        ...segments
+          .filter((segment) => segment.start_s >= fromS && segment.text.trim() !== '')
+          .map((segment) => ({
+            id: crypto.randomUUID(),
+            start_s: segment.start_s,
+            end_s: Math.max(segment.end_s, segment.start_s),
+            text: segment.text.trim().slice(0, 5000),
+          })),
+      ];
+      transcript.done_s = doneS;
+      transcript.status = last ? 'done' : 'pending';
+      transcript.language ??= language?.trim().slice(0, 20) || null;
+    },
+
+    async deleteTranscript(transcriptId) {
+      await settle();
+      found(transcripts.get(transcriptId));
+      transcripts.delete(transcriptId);
     },
 
     async fileUrl(file, { download = false } = {}) {
@@ -2370,6 +2519,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.file_pages = [...files.values()].flatMap((file) =>
         file.pages.map((text, index) => ({ file_id: file.id, page: index + 1, text })),
       );
+      tables.transcripts = rows([...transcripts.values()].map(transcriptOf));
+      tables.transcript_segments = [...transcripts.values()].flatMap((transcript) =>
+        transcript.segments.map((segment) => ({
+          ...clone(segment),
+          transcript_id: transcript.id,
+        })),
+      );
       tables.views = rows(views.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
@@ -2388,6 +2544,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         types = new Map();
         typeSpaces = new Map();
         for (const id of [...files.keys()]) dropFile(id);
+        transcripts.clear();
         entries = new Map();
         relations = new Map();
         skillItems = new Map();
@@ -2463,6 +2620,20 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         fileCount += 1;
       }
       counts.files = fileCount;
+      let transcriptCount = 0;
+      for (const row of tables.transcripts) {
+        if (transcripts.has(id(row))) continue;
+        const segments = tables.transcript_segments
+          .filter((segment) => segment.transcript_id === row.id)
+          .map((segment) => {
+            const kept = clone(segment);
+            delete kept.transcript_id;
+            return kept as unknown as StoredSegment;
+          });
+        transcripts.set(id(row), { ...(clone(row) as unknown as Transcript), segments });
+        transcriptCount += 1;
+      }
+      counts.transcripts = transcriptCount;
       add('views', views, tables.views, id);
       add('captures', captures, tables.captures, id);
       add('ai_proposals', proposals, tables.ai_proposals, id);

@@ -19,6 +19,8 @@ import type {
   SourcePathApplied,
   ProposalEdit,
   Space,
+  TranscriptKind,
+  TranscriptSegment,
   View,
   ViewConfig,
   ViewLayout,
@@ -202,6 +204,19 @@ export interface Repo {
    * see public.storage_cleanup). Returns how many.
    */
   cleanUpFiles(): Promise<number>;
+
+  /** The transcripts of an entry's recordings (spec 8.8), oldest first. */
+  listTranscripts(entryId: string): Promise<Transcript[]>;
+  /** What a transcript says, segment by segment, in order. */
+  transcriptLines(transcriptId: string): Promise<TranscriptSegment[]>;
+  /** A transcript begins, before its first chunk: it keeps what each chunk gives. */
+  startTranscript(input: NewTranscript): Promise<Transcript>;
+  /**
+   * The segments of a chunk, from `fromS` (the segments kept from there are replaced: a chunk sent
+   * again is not written twice). `last` marks the transcript done.
+   */
+  saveTranscriptPart(transcriptId: string, part: TranscriptPart): Promise<void>;
+  deleteTranscript(transcriptId: string): Promise<void>;
 
   /**
    * Every skill outside the trash (spec 6.4), the first created first, with its things to know
@@ -402,6 +417,10 @@ export interface ItemResource {
   file_kind: string | null;
   /** The page, or the slide of a PowerPoint. */
   page: number | null;
+  /** A moment of a transcript of the entry: the recording, and when the moment starts. */
+  transcript_id: string | null;
+  transcript_name: string | null;
+  start_s: number | null;
 }
 
 export interface SkillItemPatch {
@@ -430,6 +449,35 @@ export interface EntryFile {
   /** Pages of text saved, once `done`. */
   page_count: number | null;
   created_at: string;
+}
+
+export interface Transcript {
+  id: string;
+  entry_id: string;
+  /** The recording's name, as the person's file is named. */
+  name: string;
+  source_kind: TranscriptKind;
+  language: string | null;
+  duration_s: number;
+  /** How far it goes: the whole recording once done. */
+  done_s: number;
+  status: 'pending' | 'done';
+  created_at: string;
+}
+
+export interface NewTranscript {
+  entryId: string;
+  name: string;
+  kind: TranscriptKind;
+  durationS: number;
+}
+
+export interface TranscriptPart {
+  fromS: number;
+  segments: TranscriptSegment[];
+  doneS: number;
+  last: boolean;
+  language: string | null;
 }
 
 export interface NewView {
@@ -471,6 +519,9 @@ export interface SearchResult {
   file_name: string | null;
   file_kind: string | null;
   page: number | null;
+  /** For a moment of a transcript: the transcript and when it starts; file_name is the recording's. */
+  transcript_id: string | null;
+  start_s: number | null;
 }
 
 /** The links a person makes by hand (spec 5). The system also makes `mentions` and `evidence_for`. */

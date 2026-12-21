@@ -1,4 +1,8 @@
-import { ACCEPTED_FILE_EXTENSIONS } from '@damdipedia/shared';
+import {
+  ACCEPTED_FILE_EXTENSIONS,
+  ACCEPTED_RECORDING_EXTENSIONS,
+  recordingKind,
+} from '@damdipedia/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAddFile, useExtractFile } from '@/data/queries';
 import { describeError } from '@/texts/errors';
@@ -16,15 +20,25 @@ export interface FileUploads {
   picker: ReactNode;
 }
 
-/** Adding files to an entry: from the picker, the menu or a drop on the page. */
-export function useFileUploads(entryId: string): FileUploads {
+/**
+ * Adding files to an entry: from the picker, the menu or a drop on the page. Recorded courses
+ * are not kept but transcribed: they go to `onRecordings`.
+ */
+export function useFileUploads(
+  entryId: string,
+  onRecordings?: (files: File[]) => void,
+): FileUploads {
   const add = useAddFile();
   const extract = useExtractFile();
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState<{ key: string; name: string }[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
 
-  async function upload(files: File[]) {
+  async function upload(all: File[]) {
+    const recordings = onRecordings ? all.filter((file) => recordingKind(file.name)) : [];
+    if (recordings.length > 0) onRecordings?.(recordings);
+    const files = all.filter((file) => !recordings.includes(file));
+    if (files.length === 0) return;
     setProblems([]);
     const queued = files.map((file) => ({ key: crypto.randomUUID(), file }));
     setSending((current) => [
@@ -57,7 +71,10 @@ export function useFileUploads(entryId: string): FileUploads {
         type="file"
         multiple
         hidden
-        accept={ACCEPTED_FILE_EXTENSIONS.join(',')}
+        accept={[
+          ...ACCEPTED_FILE_EXTENSIONS,
+          ...(onRecordings ? ACCEPTED_RECORDING_EXTENSIONS : []),
+        ].join(',')}
         aria-label={filesText.add}
         onChange={(event) => {
           const chosen = [...(event.target.files ?? [])];

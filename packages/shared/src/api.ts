@@ -13,6 +13,7 @@ export const API_ROUTES = {
   memoryAsk: '/memory/ask',
   youtubePlaylist: '/youtube/playlist',
   sourcePath: '/sources/path',
+  transcribe: '/transcribe',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -33,6 +34,7 @@ export const API_ERROR_CODES = [
   'not_rewritable',
   'youtube_unavailable',
   'youtube_quota',
+  'too_large',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

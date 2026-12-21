@@ -1,7 +1,6 @@
 /**
  * Single entry point for every AI call (spec 8.1). Providers are adapters behind this interface;
- * the model id always comes from configuration. `stream` and `transcribe` arrive with the steps
- * that need them.
+ * the model id always comes from configuration. `stream` arrives with the step that needs it.
  */
 export interface AiProvider {
   generateText(input: GenerateTextInput): Promise<GenerateTextResult>;
@@ -12,6 +11,16 @@ export interface AiProvider {
   generateStructured(input: GenerateStructuredInput): Promise<GenerateStructuredResult>;
   /** One turn of a conversation where the AI may call tools (spec 8.6). */
   chat?(input: ChatInput): Promise<ChatResult>;
+  /**
+   * An answer in JSON about a piece of sound (spec 8.8): its transcript. The sound is sent as it
+   * is, in a format the provider plays (AAC with ADTS headers, MP3).
+   */
+  transcribe?(input: TranscribeInput): Promise<GenerateStructuredResult>;
+}
+
+export interface TranscribeInput extends GenerateStructuredInput {
+  audio: ArrayBuffer;
+  mimeType: string;
 }
 
 export interface GenerateTextInput {

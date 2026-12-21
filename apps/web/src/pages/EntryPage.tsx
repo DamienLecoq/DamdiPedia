@@ -17,6 +17,7 @@ import {
   Route,
   Sparkles,
   Trash2,
+  Video,
   WandSparkles,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,6 +36,7 @@ import {
   useEntryFiles,
   useEntryProposals,
   useRestoreEntry,
+  useTranscripts,
   useSpaces,
   useTrashEntry,
   useTypes,
@@ -45,11 +47,14 @@ import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { DropFrame, EntryFiles } from '@/entry/EntryFiles';
 import { useFileDrop, useFileUploads } from '@/entry/file-uploads';
 import { EntryLinks } from '@/entry/EntryLinks';
+import { EntryTranscripts } from '@/entry/EntryTranscripts';
+import { useRecordingPicker } from '@/entry/recording-picker';
 import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
 import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
+import { useTranscription, useTranscriptionGuard } from '@/entry/transcription';
 import { VersionsDialog } from '@/entry/VersionsDialog';
 import { formatOnDay, localDay } from '@/lib/dates';
 import { SkillDetails } from '@/skills/SkillDetails';
@@ -59,6 +64,7 @@ import { entriesText, entryAiText, historyText, linksText } from '@/texts/entrie
 import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
 import { sourcePathText } from '@/texts/source-path';
+import { transcriptsText } from '@/texts/transcripts';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
 
@@ -184,7 +190,11 @@ function EntryEditor({
   const [offerEnrich, setOfferEnrich] = useState(false);
   const offerTimer = useRef<number | undefined>(undefined);
   const focusTitle = (location.state as EntryPageState | null)?.focusTitle === true;
-  const uploads = useFileUploads(entry.id);
+  const transcripts = useTranscripts(entry.id);
+  const transcription = useTranscription();
+  useTranscriptionGuard();
+  const recordings = useRecordingPicker(entry.id);
+  const uploads = useFileUploads(entry.id, (chosen) => void transcription.start(entry.id, chosen));
   const dragging = useFileDrop((dropped) => void uploads.upload(dropped));
   // A search result found in a file points to it, and to the page.
   const [params] = useSearchParams();
@@ -194,6 +204,18 @@ function EntryEditor({
     ? {
         fileId: focusedFile,
         page: Number.isInteger(focusedPage) && focusedPage > 0 ? focusedPage : null,
+      }
+    : undefined;
+  // A moment of a transcript: the recording, and when.
+  const focusedTranscript = params.get('transcription');
+  const focusedAt = Number(params.get('t'));
+  const transcriptFocus = focusedTranscript
+    ? {
+        transcriptId: focusedTranscript,
+        at:
+          params.get('t') !== null && Number.isFinite(focusedAt) && focusedAt >= 0
+            ? focusedAt
+            : null,
       }
     : undefined;
 
@@ -209,7 +231,8 @@ function EntryEditor({
   const isSource = type?.system_kind === 'source';
   const isPlaylist = isSource && fields.source_kind === 'playlist';
   const readable = files.data?.some((file) => file.extract_status === 'done') ?? false;
-  const pathOffered = !isSkill && (isPlaylist || readable);
+  const transcribed = transcripts.data?.some((transcript) => transcript.done_s > 0) ?? false;
+  const pathOffered = !isSkill && (isPlaylist || readable || transcribed);
 
   // Sessions and the other system types are not completed by the AI.
   const enrichable = type !== undefined && type.system_kind === null;
@@ -346,6 +369,10 @@ function EntryEditor({
             <Paperclip aria-hidden="true" />
             {filesText.add}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={recordings.pick}>
+            <Video aria-hidden="true" />
+            {transcriptsText.menu}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
             <History aria-hidden="true" />
             {historyText.menu}
@@ -466,6 +493,8 @@ function EntryEditor({
 
       <EntryFiles entryId={entry.id} uploads={uploads} focus={fileFocus} />
       {uploads.picker}
+      <EntryTranscripts entryId={entry.id} picker={recordings} focus={transcriptFocus} />
+      {recordings.input}
       {dragging && <DropFrame />}
 
       <EntryLinks

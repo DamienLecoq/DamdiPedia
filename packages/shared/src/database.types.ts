@@ -583,6 +583,8 @@ export type Database = {
           owner_id: string;
           page: number | null;
           position: number;
+          start_s: number | null;
+          transcript_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -594,6 +596,8 @@ export type Database = {
           owner_id?: string;
           page?: number | null;
           position?: number;
+          start_s?: number | null;
+          transcript_id?: string | null;
         };
         Update: {
           created_at?: string;
@@ -604,6 +608,8 @@ export type Database = {
           owner_id?: string;
           page?: number | null;
           position?: number;
+          start_s?: number | null;
+          transcript_id?: string | null;
         };
         Relationships: [
           {
@@ -625,6 +631,13 @@ export type Database = {
             columns: ['item_id', 'owner_id'];
             isOneToOne: false;
             referencedRelation: 'skill_items';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_item_resources_transcript_fkey';
+            columns: ['transcript_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'transcripts';
             referencedColumns: ['id', 'owner_id'];
           },
         ];
@@ -751,6 +764,99 @@ export type Database = {
           path?: string;
         };
         Relationships: [];
+      };
+      transcript_segments: {
+        Row: {
+          created_at: string;
+          end_s: number;
+          id: string;
+          owner_id: string;
+          search: unknown;
+          start_s: number;
+          text: string;
+          transcript_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          end_s: number;
+          id?: string;
+          owner_id?: string;
+          search?: never;
+          start_s: number;
+          text: string;
+          transcript_id: string;
+        };
+        Update: {
+          created_at?: string;
+          end_s?: number;
+          id?: string;
+          owner_id?: string;
+          search?: never;
+          start_s?: number;
+          text?: string;
+          transcript_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'transcript_segments_transcript_id_owner_id_fkey';
+            columns: ['transcript_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'transcripts';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      transcripts: {
+        Row: {
+          created_at: string;
+          done_s: number;
+          duration_s: number;
+          entry_id: string;
+          id: string;
+          language: string | null;
+          name: string;
+          owner_id: string;
+          source_kind: string;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          done_s?: number;
+          duration_s: number;
+          entry_id: string;
+          id?: string;
+          language?: string | null;
+          name: string;
+          owner_id?: string;
+          source_kind: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          done_s?: number;
+          duration_s?: number;
+          entry_id?: string;
+          id?: string;
+          language?: string | null;
+          name?: string;
+          owner_id?: string;
+          source_kind?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'transcripts_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
       };
       type_spaces: {
         Row: {
@@ -994,6 +1100,17 @@ export type Database = {
         Args: { p_file_id: string; p_last: boolean; p_pages: string[]; p_start: number };
         Returns: undefined;
       };
+      save_transcript_part: {
+        Args: {
+          p_done_s: number;
+          p_from_s: number;
+          p_language?: string;
+          p_last: boolean;
+          p_segments: Json;
+          p_transcript_id: string;
+        };
+        Returns: number;
+      };
       save_ui_settings: { Args: { p_ui: Json }; Returns: undefined };
       search_all: {
         Args: { p_limit?: number; p_query: string; p_space_id?: string; p_type_id?: string };
@@ -1007,7 +1124,9 @@ export type Database = {
           page: number;
           rank: number;
           space_ids: string[];
+          start_s: number;
           title: string;
+          transcript_id: string;
           type_id: string;
           updated_at: string;
         }[];

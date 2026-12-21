@@ -9,6 +9,7 @@ import {
   setupProposalSchema,
   setupQuestionsResponseSchema,
   sourcePathSchema,
+  transcribeResponseSchema,
   youtubePlaylistSchema,
   type AiTestResponse,
   type CoachPathRequest,
@@ -26,6 +27,7 @@ import {
   type SetupQuestionsResponse,
   type SourcePath,
   type SourcePathRequest,
+  type TranscribeResponse,
   type WebEnv,
   type YoutubePlaylist,
   type YoutubePlaylistRequest,
@@ -42,6 +44,15 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.code = code;
   }
+}
+
+export interface TranscribeChunk {
+  bytes: Uint8Array<ArrayBuffer>;
+  mimeType: string;
+  startS: number;
+  durationS: number;
+  /** The language the first chunk was found in, to keep the next ones in it. */
+  language: string | null;
 }
 
 export interface ApiClient {
@@ -78,6 +89,11 @@ export interface ApiClient {
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
   /** A path of skills built from a source: a playlist or files read. Nothing is stored. */
   sourcePath(request: SourcePathRequest): Promise<SourcePath>;
+  /**
+   * The transcript of a chunk of a recording (spec 8.8): its sound, cut by the app, and where it
+   * starts. Nothing is stored: the segments come back timed from the start of the recording.
+   */
+  transcribe(chunk: TranscribeChunk): Promise<TranscribeResponse>;
 }
 
 /**
@@ -101,8 +117,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     return new ApiError('unknown', apiErrorsText.unexpected(response.status));
   }
 
+  /** `body` is sent as JSON, unless it is a Blob, sent as it is with its own type. */
   async function post(path: string, body?: unknown): Promise<unknown> {
     const token = await accessToken();
+    const raw = body instanceof Blob;
 
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     let response: Response;
@@ -112,9 +130,9 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined ? {} : { 'Content-Type': raw ? body.type : 'application/json' }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
         signal,
       });
       answer = await response.json().catch(() => {
@@ -206,6 +224,20 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async sourcePath(request) {
       return sourcePathSchema.parse(await post(API_ROUTES.sourcePath, request));
+    },
+
+    async transcribe({ bytes, mimeType, startS, durationS, language }) {
+      const query = new URLSearchParams({
+        start: String(startS),
+        duration: String(durationS),
+        ...(language ? { language } : {}),
+      });
+      return transcribeResponseSchema.parse(
+        await post(
+          `${API_ROUTES.transcribe}?${query.toString()}`,
+          new Blob([bytes], { type: mimeType }),
+        ),
+      );
     },
 
     async askMemory(question, mode, onEvent, signal) {

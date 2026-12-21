@@ -1,5 +1,5 @@
 import type { MemorySource } from '@damdipedia/shared';
-import { ArrowLeft, Check, FileText, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, Check, FileText, LoaderCircle, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Problem } from '@/components/common';
@@ -8,6 +8,7 @@ import type { MemoryAnswer as Answer } from '@/data/queries';
 import { ApiError } from '@/lib/api';
 import { describeError } from '@/texts/errors';
 import { memoryText } from '@/texts/memory';
+import { transcriptsText } from '@/texts/transcripts';
 import { resultPath } from './describe';
 
 /**
@@ -93,7 +94,7 @@ export function MemoryAnswer({
   );
 }
 
-const CITATION = /(\[\[[ep]\d+\]\])/;
+const CITATION = /(\[\[[epm]\d+\]\])/;
 const BULLET = /^[-*•]\s+/;
 
 /** Paragraphs and lists of the answer, its citations as chips. */
@@ -145,14 +146,16 @@ function Inline({
   onOpen: () => void;
 }) {
   const parts: ReactNode[] = line.split(CITATION).map((part, index) => {
-    const ref = /^\[\[([ep]\d+)\]\]$/.exec(part)?.[1];
+    const ref = /^\[\[([epm]\d+)\]\]$/.exec(part)?.[1];
     if (ref === undefined) return <Bold key={index} text={part} />;
     const source = sources[ref];
     if (!source) return null;
     const label =
       source.kind === 'page'
         ? memoryText.page(source.title, source.page, source.slide === true)
-        : source.title;
+        : source.kind === 'moment'
+          ? transcriptsText.moment(source.title, source.start_s ?? 0)
+          : source.title;
     return (
       <Link
         key={index}
@@ -161,6 +164,7 @@ function Inline({
         className="mx-0.5 inline-flex max-w-[16rem] items-center gap-1 rounded-full border-2 border-border px-2.5 align-middle text-sm font-bold text-info hover:bg-secondary"
       >
         {source.kind === 'page' && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
+        {source.kind === 'moment' && <Video aria-hidden="true" className="size-3.5 shrink-0" />}
         <span className="truncate">{label}</span>
       </Link>
     );

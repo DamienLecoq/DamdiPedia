@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * A path of skills built from a source (step 4, added lot, docs/plan.md): the AI reads the lessons
- * of a playlist or the pages of the files of an entry, and proposes skills with their things to
+ * of a playlist, the pages of the files of an entry, or the transcripts of its recordings, and proposes skills with their things to
  * know, each pointing to what teaches it. The user keeps, renames or leaves out each one before
  * anything is created. Shared by the `api` Worker and the app.
  */
@@ -14,9 +14,9 @@ export const SOURCE_PATH_LIMITS = {
   items: 25,
   /** Resources of one thing to know, in one path. */
   resources: 3,
-  /** Lessons or pages read. */
+  /** Lessons, pages or moments read. */
   units: 600,
-  /** Characters of one lesson or page. */
+  /** Characters of one lesson, page or moment (a few minutes of a recording). */
   unitChars: 2_500,
   /** Characters read in one call to the AI: a longer source is read in parts. */
   chunkChars: 100_000,
@@ -105,7 +105,10 @@ export const pathResourceSchema = z.object({
   entry_id: z.uuid(),
   file_id: z.uuid().nullable(),
   page: z.number().int().positive().nullable(),
-  /** « Leçon 12 : les particules », « kana.pdf, p. 3 ». */
+  /** A moment of a transcript of the entry: the transcript, and when it starts, in seconds. */
+  transcript_id: z.uuid().nullable(),
+  start_s: z.number().int().nonnegative().nullable(),
+  /** « Leçon 12 : les particules », « kana.pdf, p. 3 », « cours-3.mp4, 12:40 ». */
   label: z.string(),
 });
 export type PathResource = z.infer<typeof pathResourceSchema>;

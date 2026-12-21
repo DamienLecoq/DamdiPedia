@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 289 passed | 52 skipped » (app : les 52 tests d'intégration attendent la base locale, voir 0.3), « 196 passed | 8 skipped » (API : 8 tests d'intégration, de même), « 85 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 295 passed | 53 skipped » (app : les 53 tests d'intégration attendent la base locale, voir 0.3), « 220 passed | 9 skipped » (API : 9 tests d'intégration, de même), « 88 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=378 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=400 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 52 passed » (app), « 8 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 53 passed » (app), « 9 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -300,7 +300,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 378 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 52 pour l'app, 8 pour le Worker `api`, 1 pour la sauvegarde |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 400 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 53 pour l'app, 9 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; six appels, sur le quota gratuit de la clé `GEMINI_EVAL_API_KEY`, séparé de celui de l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota épuisé ou Gemini surchargé : le test est sauté, avec un avertissement ; après « quota du jour atteint », les évaluations suivantes du job sont sautées sans appeler Gemini |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
@@ -404,7 +404,7 @@ En local, l'app utilise le projet Supabase de production pour la connexion, avec
 
 Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run build`.
 
-Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, deux appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) ou `npm run eval:source-path` (un parcours depuis une playlist, un appel), sur le quota gratuit.
+Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, deux appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) `npm run eval:source-path` (un parcours depuis une playlist, un appel) ou `npm run eval:transcribe` (un cours enregistré de 74 s, transcrit en deux morceaux, deux appels), sur le quota gratuit.
 
 Banc d’essai des modèles (comparer des modèles Gemini sur les tâches de l’IA) : GitHub → Actions → **Model benchmark** → **Run workflow**, avec la liste des modèles (par défaut `gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash`). Il tourne sur la clé des évaluations, 17 appels par modèle, et donne la liste des modèles que la clé peut appeler dans le résumé du job. Le résultat est un artefact `bench-…` : `bench-results.json` et la page `bench-report.html`. Un modèle arrêté par son quota du jour se relance seul le lendemain ; `npm run bench:report --workspace @damdipedia/api -- a.json b.json --out page.html` réunit les fichiers de plusieurs lancements.
 

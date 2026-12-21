@@ -12,6 +12,9 @@ import {
   setupProposalRequestSchema,
   setupQuestionsRequestSchema,
   sourcePathRequestSchema,
+  TRANSCRIBE_MAX_BYTES,
+  TRANSCRIBE_MAX_S,
+  TRANSCRIBE_MIME_TYPES,
   type AiProvider,
   type AiTestResponse,
   type ApiConfig,
@@ -34,6 +37,7 @@ import { StoreError, type LibrarianStore } from './librarian/store';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
+import { transcribeChunk, TranscribeError } from './transcribe/transcribe';
 import { logUsage } from './usage';
 
 export interface Deps {
@@ -79,6 +83,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.memoryAsk,
   API_ROUTES.youtubePlaylist,
   API_ROUTES.sourcePath,
+  API_ROUTES.transcribe,
 ]);
 
 const AI_TEST_PROMPT =
@@ -243,6 +248,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return memoryAsk(context);
     case API_ROUTES.youtubePlaylist:
       return youtubePlaylist(context);
+    case API_ROUTES.transcribe:
+      return transcribe(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -482,7 +489,7 @@ async function sourcePath({
           400,
           errorBody(
             'bad_request',
-            'Rien à lire ici : il faut une playlist importée, ou un PDF, un PowerPoint ou un texte dont la lecture est finie.',
+            'Rien à lire ici : il faut une playlist importée, un PDF, un PowerPoint ou un texte dont la lecture est finie, ou un cours transcrit.',
           ),
         );
       }
@@ -495,6 +502,69 @@ async function sourcePath({
     }
     console.error('Source path call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CREATED}`);
+  }
+}
+
+const TRANSCRIPT_KEPT = 'Ce qui est déjà transcrit est gardé.';
+const TOO_LARGE = errorBody('too_large', 'Ce morceau de son est trop gros.');
+const MIME_TYPES: ReadonlySet<string> = new Set(TRANSCRIBE_MIME_TYPES);
+
+/**
+ * A chunk of a recorded course to transcribe (step 4 lot 4): its sound in the body (AAC or MP3),
+ * where it starts in the recording and how long it lasts in the query. Nothing is stored.
+ */
+async function transcribe({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const query = new URL(request.url).searchParams;
+  const startS = Number(query.get('start'));
+  const durationS = Number(query.get('duration'));
+  const language = query.get('language');
+  const mimeType = (request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase();
+  if (
+    !query.has('start') ||
+    !Number.isFinite(startS) ||
+    startS < 0 ||
+    startS > 86_400 ||
+    !Number.isFinite(durationS) ||
+    durationS <= 0 ||
+    durationS > TRANSCRIBE_MAX_S ||
+    !mimeType ||
+    !MIME_TYPES.has(mimeType) ||
+    (language !== null && !/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(language))
+  ) {
+    return reply(400, BAD_REQUEST);
+  }
+  if (Number(request.headers.get('Content-Length') ?? 0) > TRANSCRIBE_MAX_BYTES) {
+    return reply(413, TOO_LARGE);
+  }
+  const audio = await request.arrayBuffer();
+  if (audio.byteLength === 0) return reply(400, BAD_REQUEST);
+  if (audio.byteLength > TRANSCRIBE_MAX_BYTES) return reply(413, TOO_LARGE);
+
+  try {
+    const body = await transcribeChunk(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
+      { audio, mimeType, startS, durationS, language },
+    );
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, TRANSCRIPT_KEPT);
+    if (error instanceof TranscribeError) {
+      if (error.code === 'bad_answer') {
+        return reply(
+          502,
+          errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${TRANSCRIPT_KEPT}`),
+        );
+      }
+      return reply(500, errorBody('server_error', 'La transcription n’est pas disponible.'));
+    }
+    console.error('Transcribe call failed', error instanceof Error ? error.message : error);
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${TRANSCRIPT_KEPT}`);
   }
 }
 

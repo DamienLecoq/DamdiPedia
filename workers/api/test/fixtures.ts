@@ -17,6 +17,8 @@ import type {
   StoredRepo,
   SourceLesson,
   SourcePage,
+  StoredSegment,
+  StoredTranscript,
   StoredSkillItem,
   SearchHit,
   SessionRow,
@@ -303,6 +305,8 @@ export interface FakeStoreOptions {
   lessons?: Record<string, SourceLesson[]>;
   /** The pages of the files, by entry. */
   pages?: Record<string, SourcePage[]>;
+  /** The transcripts of an entry, each with its segments. */
+  transcripts?: Record<string, Array<StoredTranscript & { segments: StoredSegment[] }>>;
 }
 
 function words(text: string): string[] {
@@ -315,6 +319,11 @@ function words(text: string): string[] {
 }
 
 /** An in-memory store: search by words of the title, `fileWithAi` recorded. */
+function transcriptOf(transcript: StoredTranscript): StoredTranscript {
+  const { id, entry_id, name, duration_s, status, done_s, language } = transcript;
+  return { id, entry_id, name, duration_s, status, done_s, language };
+}
+
 export function fakeStore(options: FakeStoreOptions = {}) {
   const entries = options.entries ?? [WONDERWALL, KANA];
   const searchable = new Set(options.searchable ?? entries.map((entry) => entry.id));
@@ -433,6 +442,23 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     sourceLessons: vi.fn((id: string) => Promise.resolve(options.lessons?.[id] ?? [])),
     entryPages: vi.fn((id: string, limit: number) =>
       Promise.resolve((options.pages?.[id] ?? []).slice(0, limit)),
+    ),
+    entryTranscripts: vi.fn((id: string) =>
+      Promise.resolve((options.transcripts?.[id] ?? []).map(transcriptOf)),
+    ),
+    getTranscript: vi.fn((id: string) => {
+      const found = Object.values(options.transcripts ?? {})
+        .flat()
+        .find((transcript) => transcript.id === id);
+      return Promise.resolve(found ? transcriptOf(found) : null);
+    }),
+    transcriptSegments: vi.fn((id: string, limit: number) =>
+      Promise.resolve(
+        Object.values(options.transcripts ?? {})
+          .flat()
+          .find((transcript) => transcript.id === id)
+          ?.segments.slice(0, limit) ?? [],
+      ),
     ),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(

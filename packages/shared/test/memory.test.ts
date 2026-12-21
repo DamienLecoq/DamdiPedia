@@ -3,9 +3,10 @@ import { citedRefs, memoryAskRequestSchema, memoryEventSchema } from '../src/mem
 
 describe('the Memory’s contract', () => {
   it('reads the citations of an answer, in order, each once', () => {
-    expect(citedRefs('Vu [[e3]] et [[p2]], puis [[e3]] ; pas [[x1]] ni [e4].')).toEqual([
+    expect(citedRefs('Vu [[e3]] et [[p2]], puis [[e3]] et [[m1]] ; pas [[x1]] ni [e4].')).toEqual([
       'e3',
       'p2',
+      'm1',
     ]);
   });
 

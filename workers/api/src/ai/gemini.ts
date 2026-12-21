@@ -8,11 +8,20 @@ import type {
   GenerateStructuredResult,
   GenerateTextInput,
   GenerateTextResult,
+  TranscribeInput,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { AiProviderError, AiQuotaError, TRANSIENT_STATUSES, type QuotaPeriod } from './errors';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_UPLOAD_URL = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
+
+/** A file sent to Gemini's Files API: its name (files/…), its address, and whether it is ready. */
+const uploadedFileSchema = z.object({
+  name: z.string(),
+  uri: z.string(),
+  state: z.string().optional(),
+});
 
 const geminiResponseSchema = z.object({
   candidates: z
@@ -70,6 +79,18 @@ const RETRY_DELAYS: readonly number[] = [1000, 3000];
  * counts as a timeout (504), not tried again: the person has waited long enough.
  */
 const TIMEOUT_MS = 90_000;
+
+/**
+ * Transcribing ten minutes of sound writes a long answer: up to 150 seconds, still within the
+ * three minutes the app waits.
+ */
+const TRANSCRIBE_TIMEOUT_MS = 150_000;
+
+/** Sending a chunk of sound (a few megabytes) to the Files API. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** How long a file sent may stay "being processed" before the call is given up. */
+const PROCESSING_WAITS: readonly number[] = [500, 1000, 1500, 2000, 3000, 4000];
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
@@ -163,6 +184,7 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
   /** One call to generateContent, tried again after a passing failure; its answer, read. */
   async function post(
     body: Record<string, unknown>,
+    timeoutOverride?: number,
   ): Promise<z.infer<typeof geminiResponseSchema>> {
     const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
     const init: RequestInit = {
@@ -170,7 +192,7 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
       body: JSON.stringify(body),
     };
-    const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+    const timeoutMs = options.timeoutMs ?? timeoutOverride ?? TIMEOUT_MS;
     // Each attempt has its own deadline, reading the answer included.
     let signal: AbortSignal | undefined;
     const attempt = async () => {
@@ -236,20 +258,132 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
       contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
       ...configOf(input.maxOutputTokens, generationConfig),
     });
-    const candidate = data.candidates?.[0];
+    return answerOf(data);
+  }
 
+  function answerOf(data: z.infer<typeof geminiResponseSchema>): GenerateTextResult {
+    const candidate = data.candidates?.[0];
     const text = (candidate?.content?.parts ?? [])
       .filter((part) => !part.thought)
       .map((part) => part.text ?? '')
       .join('')
       .trim();
-    const usage = usageOf(data);
     if (!text) {
       const reason = candidate?.finishReason;
       throw new AiProviderError(`Réponse vide de Gemini${reason ? ` (${reason})` : ''}`);
     }
+    return { text, model: data.modelVersion ?? model, usage: usageOf(data) };
+  }
 
-    return { text, model: data.modelVersion ?? model, usage };
+  function parseJson(result: GenerateTextResult): GenerateStructuredResult {
+    let data: unknown;
+    try {
+      data = JSON.parse(result.text);
+    } catch {
+      throw new AiProviderError('Réponse JSON de Gemini illisible');
+    }
+    return { data, model: result.model, usage: result.usage };
+  }
+
+  /**
+   * A call to the Files API, tried again after a passing failure; a refused one throws like a
+   * call to generateContent.
+   */
+  async function send(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+    const late = () => new AiProviderError('Gemini n’a pas répondu à temps', 504);
+    let response: Response;
+    try {
+      response = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      for (const delay of options.retryDelays ?? RETRY_DELAYS) {
+        if (!TRANSIENT_STATUSES.has(response.status)) break;
+        await response.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        response = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      }
+    } catch (error) {
+      if (isAbort(error)) throw late();
+      throw error;
+    }
+    if (response.status === 429) {
+      throw new AiQuotaError(quotaPeriod(await response.json().catch(() => null)));
+    }
+    if (!response.ok) {
+      const detail = await errorDetail(response, options.apiKey);
+      throw new AiProviderError(
+        `Gemini a répondu ${response.status}${detail ? ` : ${detail}` : ''}`,
+        response.status,
+      );
+    }
+    return response;
+  }
+
+  /** Sends the sound to the Files API (resumable upload, in one go), and waits until it is ready. */
+  async function upload(audio: ArrayBuffer, mimeType: string) {
+    const start = await send(
+      GEMINI_UPLOAD_URL,
+      {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': options.apiKey,
+          'X-Goog-Upload-Protocol': 'resumable',
+          'X-Goog-Upload-Command': 'start',
+          'X-Goog-Upload-Header-Content-Length': String(audio.byteLength),
+          'X-Goog-Upload-Header-Content-Type': mimeType,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ file: { display_name: 'damdipedia-transcript' } }),
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
+    const uploadUrl = start.headers.get('x-goog-upload-url');
+    await start.body?.cancel();
+    if (!uploadUrl) throw new AiProviderError('Envoi du son à Gemini refusé');
+
+    const sent = await send(
+      uploadUrl,
+      {
+        method: 'POST',
+        headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
+        body: audio,
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
+    const parsed = z
+      .object({ file: uploadedFileSchema })
+      .safeParse(await sent.json().catch(() => null));
+    if (!parsed.success) throw new AiProviderError('Envoi du son à Gemini illisible');
+    let file = parsed.data.file;
+
+    for (const wait of PROCESSING_WAITS) {
+      if (file.state !== 'PROCESSING') break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      const checked = await send(
+        `${GEMINI_API_BASE}/${file.name}`,
+        { headers: { 'x-goog-api-key': options.apiKey } },
+        UPLOAD_TIMEOUT_MS,
+      );
+      const read = uploadedFileSchema.safeParse(await checked.json().catch(() => null));
+      if (!read.success) throw new AiProviderError('Envoi du son à Gemini illisible');
+      file = read.data;
+    }
+    if (file.state === 'PROCESSING' || file.state === 'FAILED') {
+      throw new AiProviderError('Gemini n’a pas pu lire ce son');
+    }
+    return file;
+  }
+
+  /** The sound is deleted once heard; Gemini would keep it 48 hours. A failure only waits for that. */
+  async function forget(name: string): Promise<void> {
+    try {
+      const response = await doFetch(`${GEMINI_API_BASE}/${name}`, {
+        method: 'DELETE',
+        headers: { 'x-goog-api-key': options.apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      await response.body?.cancel();
+    } catch {
+      // Deleted by Gemini after 48 hours.
+    }
   }
 
   return {
@@ -262,13 +396,35 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
         responseMimeType: 'application/json',
         responseJsonSchema: toGeminiSchema(input.schema),
       });
-      let data: unknown;
+      return parseJson(result);
+    },
+
+    async transcribe(input: TranscribeInput): Promise<GenerateStructuredResult> {
+      const file = await upload(input.audio, input.mimeType);
       try {
-        data = JSON.parse(result.text);
-      } catch {
-        throw new AiProviderError('Réponse JSON de Gemini illisible');
+        const data = await post(
+          {
+            ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { fileData: { mimeType: input.mimeType, fileUri: file.uri } },
+                  { text: input.prompt },
+                ],
+              },
+            ],
+            ...configOf(input.maxOutputTokens, {
+              responseMimeType: 'application/json',
+              responseJsonSchema: toGeminiSchema(input.schema),
+            }),
+          },
+          TRANSCRIBE_TIMEOUT_MS,
+        );
+        return parseJson(answerOf(data));
+      } finally {
+        await forget(file.name);
       }
-      return { data, model: result.model, usage: result.usage };
     },
 
     async chat(input: ChatInput): Promise<ChatResult> {

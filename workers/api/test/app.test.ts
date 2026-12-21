@@ -1013,7 +1013,16 @@ describe('POST /sources/path', () => {
         label: 'L’intro en Em7',
         existing_item_id: null,
         general: false,
-        resources: [{ entry_id: SOURCE.id, file_id: IDS.session, page: 2, label: 'tab.pdf, p. 2' }],
+        resources: [
+          {
+            entry_id: SOURCE.id,
+            file_id: IDS.session,
+            page: 2,
+            transcript_id: null,
+            start_s: null,
+            label: 'tab.pdf, p. 2',
+          },
+        ],
       },
     ]);
     expect(store.fileWithAi).not.toHaveBeenCalled();
@@ -1088,5 +1097,106 @@ describe('POST /youtube/playlist', () => {
     const spent = await handleRequest(playlistRequest(url), env, deps);
     expect(spent.status).toBe(429);
     expect(await spent.json()).toMatchObject({ error: { code: 'youtube_quota' } });
+  });
+});
+
+describe('transcribe', () => {
+  function transcribeRequest(
+    query: string,
+    body: BodyInit | null = new Uint8Array([0xff, 0xf1, 1, 2, 3]),
+    type = 'audio/aac',
+  ): Request {
+    return new Request(`https://api.example.workers.dev/transcribe?${query}`, {
+      method: 'POST',
+      headers: { Origin: APP_ORIGIN, Authorization: 'Bearer valid-token', 'Content-Type': type },
+      body,
+    });
+  }
+
+  const transcribed = {
+    data: {
+      language: 'fr',
+      segments: [{ start: '00:02', end: '00:06', text: 'Bonjour et bienvenue.' }],
+    },
+    model: 'gemini-test-001',
+    usage: { inputTokens: 19_200, outputTokens: 40 },
+  };
+
+  it('sends the sound to the AI and answers its segments, at the time of the recording', async () => {
+    const transcribe = vi.fn<NonNullable<AiProvider['transcribe']>>(() =>
+      Promise.resolve(transcribed),
+    );
+    const deps = makeDeps({ transcribe });
+    const response = await handleRequest(
+      transcribeRequest('start=600&duration=598.5&language=fr'),
+      makeEnv(),
+      deps,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      language: 'fr',
+      segments: [{ start_s: 602, end_s: 606, text: 'Bonjour et bienvenue.' }],
+    });
+    const input = transcribe.mock.calls[0]?.[0];
+    expect(input?.mimeType).toBe('audio/aac');
+    expect(new Uint8Array(input?.audio ?? new ArrayBuffer(0))).toEqual(
+      new Uint8Array([0xff, 0xf1, 1, 2, 3]),
+    );
+    expect(input?.prompt).toContain('Cet extrait dure 9:59.');
+    expect(input?.prompt).toContain('« fr »');
+    expect(deps.store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'transcribe', ok: true, inputTokens: 19_200 }),
+    );
+  });
+
+  it('refuses a request it cannot read, and a chunk too long or too big', async () => {
+    const deps = makeDeps({ transcribe: () => Promise.resolve(transcribed) });
+    const status = async (request: Request) =>
+      (await handleRequest(request, makeEnv(), deps)).status;
+    expect(await status(transcribeRequest('duration=60'))).toBe(400);
+    expect(await status(transcribeRequest('start=0&duration=0'))).toBe(400);
+    expect(await status(transcribeRequest('start=0&duration=900'))).toBe(400);
+    expect(await status(transcribeRequest('start=-1&duration=60'))).toBe(400);
+    expect(await status(transcribeRequest('start=0&duration=60', null))).toBe(400);
+    expect(await status(transcribeRequest('start=0&duration=60', undefined, 'video/mp4'))).toBe(
+      400,
+    );
+    expect(await status(transcribeRequest('start=0&duration=60&language=<x>'))).toBe(400);
+    expect(
+      await status(transcribeRequest('start=0&duration=60', new Uint8Array(24 * 1024 * 1024 + 1))),
+    ).toBe(413);
+    expect(await status(transcribeRequest('start=0&duration=60', undefined, 'audio/mpeg'))).toBe(
+      200,
+    );
+  });
+
+  it('says when the AI answers wrong or is out of quota, and that what was done is kept', async () => {
+    const wrong = await handleRequest(
+      transcribeRequest('start=0&duration=60'),
+      makeEnv(),
+      makeDeps({ transcribe: () => Promise.resolve({ ...transcribed, data: { segments: 3 } }) }),
+    );
+    expect(wrong.status).toBe(502);
+    expect(await wrong.json()).toMatchObject({
+      error: { code: 'ai_error', message: expect.stringContaining('déjà transcrit') as string },
+    });
+
+    const spent = await handleRequest(
+      transcribeRequest('start=0&duration=60'),
+      makeEnv(),
+      makeDeps({ transcribe: () => Promise.reject(new AiQuotaError()) }),
+    );
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toMatchObject({ error: { code: 'ai_quota' } });
+
+    const busy = await handleRequest(
+      transcribeRequest('start=0&duration=60'),
+      makeEnv(),
+      makeDeps({
+        transcribe: () => Promise.reject(new AiProviderError('Gemini a répondu 503', 503)),
+      }),
+    );
+    expect(busy.status).toBe(503);
   });
 });

@@ -46,6 +46,7 @@ import {
   type SkillItemPatch,
   type SpaceInput,
   type SpacePatch,
+  type Transcript,
   type TypeInput,
   type ViewPatch,
 } from './repo';
@@ -83,6 +84,9 @@ export const queryKeys = {
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
   fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
+  allTranscripts: ['transcripts'] as const,
+  transcripts: (entryId: string) => ['transcripts', entryId] as const,
+  transcriptLines: (transcriptId: string) => ['transcript-lines', transcriptId] as const,
   allPictures: ['entry-pictures'] as const,
   pictures: (entryIds: readonly string[]) => ['entry-pictures', ...entryIds] as const,
   skills: ['skills'] as const,
@@ -886,6 +890,39 @@ export function useDeleteFile() {
   return useMutation({
     mutationFn: (file: EntryFile) => repo.deleteFile(file.id),
     onSettled: (_result, _error, file) => refreshFiles(queryClient, file.entry_id),
+  });
+}
+
+/** The transcripts of an entry's recordings (spec 8.8). */
+export function useTranscripts(entryId: string) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.transcripts(entryId),
+    queryFn: () => repo.listTranscripts(entryId),
+  });
+}
+
+/** What a transcript says, read when it is opened. */
+export function useTranscriptLines(transcriptId: string, enabled: boolean) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.transcriptLines(transcriptId),
+    queryFn: () => repo.transcriptLines(transcriptId),
+    enabled,
+  });
+}
+
+export function useDeleteTranscript() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (transcript: Transcript) => repo.deleteTranscript(transcript.id),
+    onSettled: (_result, _error, transcript) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.transcripts(transcript.entry_id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
+      ]),
   });
 }
 

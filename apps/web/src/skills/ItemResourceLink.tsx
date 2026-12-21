@@ -1,4 +1,4 @@
-import { FileText, PlayCircle } from 'lucide-react';
+import { FileText, PlayCircle, Video } from 'lucide-react';
 import { Link } from 'react-router';
 import type { ItemResource } from '@/data/repo';
 import { skillsText } from '@/texts/skills';
@@ -6,7 +6,8 @@ import { resourceHref, resourceLabel } from './item-resource';
 
 /** The lesson or the page of a thing to know, under it. */
 export function ItemResourceLink({ resource }: { resource: ItemResource }) {
-  const Icon = resource.file_id === null ? PlayCircle : FileText;
+  const Icon =
+    resource.transcript_id !== null ? Video : resource.file_id === null ? PlayCircle : FileText;
   return (
     <Link
       to={resourceHref(resource)}

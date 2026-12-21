@@ -30,6 +30,8 @@ function proposal(lessonId: (title: string) => string, kana: string): SourcePath
     entry_id: lessonId(title),
     file_id: null,
     page: null,
+    transcript_id: null,
+    start_s: null,
     label,
   });
   return {
@@ -163,6 +165,8 @@ describe('« Construire un parcours » from a source', () => {
                     entry_id: lessonId('Les katakana'),
                     file_id: null,
                     page: null,
+                    transcript_id: null,
+                    start_s: null,
                     label: 'Leçon 2 : Les katakana',
                   },
                 ],

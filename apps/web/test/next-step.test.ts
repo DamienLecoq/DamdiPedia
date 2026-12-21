@@ -164,6 +164,9 @@ describe('the next step, on « Aujourd’hui » (spec 6.7)', () => {
           file_name: null,
           file_kind: null,
           page: null,
+          transcript_id: null,
+          transcript_name: null,
+          start_s: null,
         },
       ],
     });

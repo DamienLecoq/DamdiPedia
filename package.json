@@ -26,6 +26,7 @@
     "eval:coach": "npm run eval --workspace @damdipedia/api -- coach",
     "eval:memory": "npm run eval --workspace @damdipedia/api -- memory",
     "eval:source-path": "npm run eval --workspace @damdipedia/api -- source-path",
+    "eval:transcribe": "npm run eval --workspace @damdipedia/api -- transcribe",
     "check:bundle": "node scripts/check-bundle-secrets.mjs apps/web/dist",
     "db:start": "supabase db start",
     "db:start:api": "supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor",

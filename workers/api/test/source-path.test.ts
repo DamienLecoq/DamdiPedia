@@ -152,7 +152,55 @@ describe('a path built from a source: what the AI reads', () => {
       ref: 'P1',
       label: 'kana.pptx, diapo. 3',
       text: 'Tableau',
-      resource: { entry_id: PLAYLIST_ID, file_id: FILE_ID, page: 3, label: 'kana.pptx, diapo. 3' },
+      resource: {
+        entry_id: PLAYLIST_ID,
+        file_id: FILE_ID,
+        page: 3,
+        transcript_id: null,
+        start_s: null,
+        label: 'kana.pptx, diapo. 3',
+      },
+    });
+  });
+
+  it('gives the transcripts of the recordings of an entry, in moments of a few minutes', async () => {
+    const TRANSCRIPT_ID = '00000000-0000-4000-8000-0000000000f7';
+    const long = 'Les particules は et が. '.repeat(60);
+    const store = fakeStore({
+      entry: { ...PLAYLIST, fields: { source_kind: 'mp4' } },
+      tree: TREE,
+      transcripts: {
+        [PLAYLIST_ID]: [
+          {
+            id: TRANSCRIPT_ID,
+            entry_id: PLAYLIST_ID,
+            name: 'cours-4.mp4',
+            duration_s: 1500,
+            status: 'done',
+            done_s: 1500,
+            language: 'fr',
+            segments: [
+              { start_s: 0, end_s: 5, text: 'Bonjour.' },
+              { start_s: 5.4, end_s: 30, text: long },
+              { start_s: 754.6, end_s: 760, text: long },
+              { start_s: 761, end_s: 765, text: 'À bientôt.' },
+            ],
+          },
+        ],
+      },
+    });
+    const context = await loadSourceContext(deps(answering(), store), REQUEST);
+    expect(context.units.map((unit) => [unit.ref, unit.label, unit.text.length])).toEqual([
+      ['M1', 'cours-4.mp4, 0:00', 9 + long.trim().length],
+      ['M2', 'cours-4.mp4, 12:34', long.trim().length + 11],
+    ]);
+    expect(context.units[1]?.resource).toEqual({
+      entry_id: PLAYLIST_ID,
+      file_id: null,
+      page: null,
+      transcript_id: TRANSCRIPT_ID,
+      start_s: 754,
+      label: 'cours-4.mp4, 12:34',
     });
   });
 
@@ -176,13 +224,27 @@ describe('a path built from a source: what is kept of the answer', () => {
       ref: 'L1',
       label: 'Leçon 1 : Les hiragana',
       text: '',
-      resource: { entry_id: LESSON(1), file_id: null, page: null, label: 'Leçon 1 : Les hiragana' },
+      resource: {
+        entry_id: LESSON(1),
+        file_id: null,
+        page: null,
+        transcript_id: null,
+        start_s: null,
+        label: 'Leçon 1 : Les hiragana',
+      },
     },
     {
       ref: 'L2',
       label: 'Leçon 2 : les katakana',
       text: '',
-      resource: { entry_id: LESSON(2), file_id: null, page: null, label: 'Leçon 2 : les katakana' },
+      resource: {
+        entry_id: LESSON(2),
+        file_id: null,
+        page: null,
+        transcript_id: null,
+        start_s: null,
+        label: 'Leçon 2 : les katakana',
+      },
     },
   ];
 
@@ -259,6 +321,8 @@ describe('a path built from a source: what is kept of the answer', () => {
         entry_id: PLAYLIST_ID,
         file_id: FILE_ID,
         page,
+        transcript_id: null,
+        start_s: null,
         label: `exercices.pdf, p. ${page}`,
       },
     }));
@@ -370,7 +434,14 @@ describe('a long source', () => {
       ref: `P${index}`,
       label: `cours.pdf, p. ${index}`,
       text: 'x'.repeat(length),
-      resource: { entry_id: PLAYLIST_ID, file_id: FILE_ID, page: index, label: '' },
+      resource: {
+        entry_id: PLAYLIST_ID,
+        file_id: FILE_ID,
+        page: index,
+        transcript_id: null,
+        start_s: null,
+        label: '',
+      },
     };
   }
 

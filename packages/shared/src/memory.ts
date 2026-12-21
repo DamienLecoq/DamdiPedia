@@ -26,16 +26,19 @@ export const memoryAskRequestSchema = z.object({
 export type MemoryAskRequest = z.infer<typeof memoryAskRequestSchema>;
 
 export const memorySourceSchema = z.object({
-  /** "e3" for an entry, "p2" for a page of a file. */
-  ref: z.string().regex(/^[ep]\d+$/),
-  kind: z.enum(['entry', 'page']),
+  /** "e3" for an entry, "p2" for a page of a file, "m4" for a moment of a transcript. */
+  ref: z.string().regex(/^[epm]\d+$/),
+  kind: z.enum(['entry', 'page', 'moment']),
   entry_id: z.uuid(),
-  /** The entry's title; for a page, the file's name. */
+  /** The entry's title; for a page, the file's name; for a moment, the recording's. */
   title: z.string(),
   file_id: z.uuid().nullable(),
   page: z.number().int().positive().nullable(),
   /** A page of a PPTX is a slide. */
   slide: z.boolean().optional(),
+  /** A moment: its transcript, and when it starts in the recording, in seconds. */
+  transcript_id: z.uuid().nullable().optional(),
+  start_s: z.number().nonnegative().nullable().optional(),
 });
 export type MemorySource = z.infer<typeof memorySourceSchema>;
 
@@ -51,10 +54,10 @@ export const memoryEventSchema = z.discriminatedUnion('type', [
 ]);
 export type MemoryEvent = z.infer<typeof memoryEventSchema>;
 
-/** The citations of an answer, in order, each once: "e3", "p2"… */
+/** The citations of an answer, in order, each once: "e3", "p2", "m1"… */
 export function citedRefs(text: string): string[] {
   const refs: string[] = [];
-  for (const match of text.matchAll(/\[\[([ep]\d+)\]\]/g)) {
+  for (const match of text.matchAll(/\[\[([epm]\d+)\]\]/g)) {
     const ref = match[1];
     if (ref && !refs.includes(ref)) refs.push(ref);
   }

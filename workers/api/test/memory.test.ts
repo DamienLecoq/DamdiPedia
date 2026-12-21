@@ -344,6 +344,59 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     ]);
   });
 
+  it('finds the moments of the transcripts of recorded courses, with their time', async () => {
+    const TRANSCRIPT = '00000000-0000-4000-8000-0000000000ab';
+    const store = fakeStore({
+      hits: [
+        KATAKANA_HIT,
+        {
+          ...KATAKANA_HIT,
+          file_name: 'cours-2.mp4',
+          file_kind: 'transcript',
+          transcript_id: TRANSCRIPT,
+          start_s: 754.5,
+          excerpt: 'Les \uE000katakana\uE001 servent aux mots étrangers.',
+        },
+      ],
+    });
+    const ai = scripted([
+      { calls: [{ name: 'search_sources', args: { query: 'katakana' } }] },
+      { text: 'Ton cours en parle à 12:34 [[m1]].' },
+    ]);
+    const events = await run(ai, store);
+    expect(events).toContainEqual({
+      type: 'source',
+      source: {
+        ref: 'm1',
+        kind: 'moment',
+        entry_id: IDS.katakana,
+        title: 'cours-2.mp4',
+        file_id: null,
+        page: null,
+        transcript_id: TRANSCRIPT,
+        start_s: 754.5,
+      },
+    });
+    expect(responses(ai.chat.mock.calls[1]?.[0])).toEqual([
+      {
+        pages: [],
+        moments: [
+          {
+            ref: 'm1',
+            recording: 'cours-2.mp4',
+            at: '12:34',
+            in_entry: 'Katakana',
+            excerpt: 'Les katakana servent aux mots étrangers.',
+          },
+        ],
+      },
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      type: 'answer',
+      text: 'Ton cours en parle à 12:34 [[m1]].',
+    });
+  });
+
   it('reads a repo of the base and one of its files, and nothing else', async () => {
     const store = fakeStore({ repos: [DAMDIPEDIA_REPO] });
     const repos = fakeRepos();

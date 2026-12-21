@@ -10,6 +10,7 @@ import {
   type Json,
   type ProposalEdit,
   type TablesUpdate,
+  type TranscriptSegment,
   validationPolicySchema,
   addedFileType,
   readLinkPreview,
@@ -49,6 +50,7 @@ import {
   type Repo,
   type RepoErrorCode,
   type SpacePatch,
+  type Transcript,
   type TypeInput,
 } from './repo';
 
@@ -71,9 +73,13 @@ function readSetAt(fields: Record<string, unknown>): string | null {
 
 const SKILL_ITEM_COLUMNS =
   'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at, ' +
-  'resources:skill_item_resources(position, page, ' +
+  'resources:skill_item_resources(position, page, start_s, ' +
   'entry:entries!skill_item_resources_entry_fkey(id, title, fields, deleted_at), ' +
-  'file:files!skill_item_resources_file_fkey(id, name, kind))';
+  'file:files!skill_item_resources_file_fkey(id, name, kind), ' +
+  'transcript:transcripts!skill_item_resources_transcript_fkey(id, name))';
+
+const TRANSCRIPT_COLUMNS =
+  'id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at';
 
 /** A thing to know as read with SKILL_ITEM_COLUMNS. */
 interface SkillItemRow {
@@ -88,9 +94,29 @@ interface SkillItemRow {
   resources: {
     position: number;
     page: number | null;
+    start_s: number | null;
     entry: { id: string; title: string; fields: Json; deleted_at: string | null } | null;
     file: { id: string; name: string; kind: string } | null;
+    transcript: { id: string; name: string } | null;
   }[];
+}
+
+function readTranscript(row: {
+  id: string;
+  entry_id: string;
+  name: string;
+  source_kind: string;
+  language: string | null;
+  duration_s: number;
+  done_s: number;
+  status: string;
+  created_at: string;
+}): Transcript {
+  return {
+    ...row,
+    source_kind: row.source_kind === 'audio' ? 'audio' : 'mp4',
+    status: row.status === 'done' ? 'done' : 'pending',
+  };
 }
 
 function readSkillItem(row: SkillItemRow): SkillItem {
@@ -99,7 +125,7 @@ function readSkillItem(row: SkillItemRow): SkillItem {
     ...item,
     resources: [...resources]
       .sort((a, b) => a.position - b.position)
-      .flatMap(({ entry, file, page }): ItemResource[] => {
+      .flatMap(({ entry, file, page, transcript, start_s }): ItemResource[] => {
         if (!entry || entry.deleted_at !== null) return [];
         const seen = readFields(entry.fields)[LESSON_FIELDS.seen];
         return [
@@ -111,6 +137,9 @@ function readSkillItem(row: SkillItemRow): SkillItem {
             file_name: file?.name ?? null,
             file_kind: file?.kind ?? null,
             page: file ? page : null,
+            transcript_id: transcript?.id ?? null,
+            transcript_name: transcript?.name ?? null,
+            start_s: transcript ? start_s : null,
           },
         ];
       }),
@@ -119,6 +148,8 @@ function readSkillItem(row: SkillItemRow): SkillItem {
 const FILE_BUCKET = 'files';
 /** Signed links to files last this long. */
 const URL_SECONDS = 3600;
+/** Segments of a transcript read per call: the API's limit. */
+const SEGMENTS_PER_READ = 1000;
 /** Pages of a file saved per call: a long PDF goes in parts. */
 const PAGES_PER_CALL = 200;
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
@@ -1007,6 +1038,78 @@ export function createSupabaseRepo(supabase: Client): Repo {
       await cleanUpFiles().catch(() => 0);
     },
 
+    async listTranscripts(entryId) {
+      const rows = data(
+        await supabase
+          .from('transcripts')
+          .select(TRANSCRIPT_COLUMNS)
+          .eq('entry_id', entryId)
+          .order('created_at')
+          .order('id'),
+        { '22P02': 'not_found' },
+      );
+      return rows.map(readTranscript);
+    },
+
+    async transcriptLines(transcriptId) {
+      // The API gives at most 1 000 rows at a time: an hour of course holds about as many.
+      const lines: TranscriptSegment[] = [];
+      for (;;) {
+        const rows = data(
+          await supabase
+            .from('transcript_segments')
+            .select('start_s, end_s, text')
+            .eq('transcript_id', transcriptId)
+            .order('start_s')
+            .order('id')
+            .range(lines.length, lines.length + SEGMENTS_PER_READ - 1),
+          { '22P02': 'not_found' },
+        );
+        lines.push(...rows);
+        if (rows.length < SEGMENTS_PER_READ) return lines;
+      }
+    },
+
+    async startTranscript({ entryId, name, kind, durationS }) {
+      return readTranscript(
+        data(
+          await supabase
+            .from('transcripts')
+            .insert({
+              entry_id: entryId,
+              name: name.trim().slice(0, 255),
+              source_kind: kind,
+              duration_s: durationS,
+            })
+            .select(TRANSCRIPT_COLUMNS)
+            .single(),
+          { '23503': 'not_found' },
+        ),
+      );
+    },
+
+    async saveTranscriptPart(transcriptId, part) {
+      data(
+        await supabase.rpc('save_transcript_part', {
+          p_transcript_id: transcriptId,
+          p_from_s: part.fromS,
+          p_segments: toJson(part.segments),
+          p_done_s: part.doneS,
+          p_last: part.last,
+          ...(part.language ? { p_language: part.language } : {}),
+        }),
+        { P0002: 'not_found', '22P02': 'not_found' },
+      );
+    },
+
+    async deleteTranscript(transcriptId) {
+      found(
+        data(await supabase.from('transcripts').delete().eq('id', transcriptId).select('id'), {
+          '22P02': 'not_found',
+        }),
+      );
+    },
+
     async fileUrl(file, { download = false } = {}) {
       const signed = await supabase.storage
         .from(FILE_BUCKET)
@@ -1232,11 +1335,15 @@ export function createSupabaseRepo(supabase: Client): Repo {
                 items: skill.items.map(({ label, existing_item_id, resources }) => ({
                   label,
                   existing_item_id,
-                  resources: resources.map(({ entry_id, file_id, page }) => ({
-                    entry_id,
-                    file_id,
-                    page,
-                  })),
+                  resources: resources.map(
+                    ({ entry_id, file_id, page, transcript_id, start_s }) => ({
+                      entry_id,
+                      file_id,
+                      page,
+                      transcript_id,
+                      start_s,
+                    }),
+                  ),
                 })),
               })),
             ),

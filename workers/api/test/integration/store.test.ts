@@ -797,6 +797,66 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('reads the transcripts of an entry, every segment, and finds their moments (step 4 lot 4)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const transcript = ok(
+        await client
+          .from('transcripts')
+          .insert({
+            entry_id: ids.wonderwall,
+            name: 'cours.mp4',
+            source_kind: 'mp4',
+            duration_s: 3600,
+          })
+          .select('id')
+          .single(),
+      ).id;
+      // More segments than the API gives at once.
+      const segments = Array.from({ length: 1201 }, (_, i) => ({
+        start_s: i * 3,
+        end_s: i * 3 + 2,
+        text: i === 1000 ? 'Les katakana servent aux mots étrangers.' : `Phrase ${i + 1}.`,
+      }));
+      ok(
+        await client.rpc('save_transcript_part', {
+          p_transcript_id: transcript,
+          p_from_s: 0,
+          p_segments: segments,
+          p_done_s: 3600,
+          p_last: true,
+          p_language: 'fr',
+        }),
+      );
+
+      expect(await store.entryTranscripts(ids.wonderwall)).toEqual([
+        {
+          id: transcript,
+          entry_id: ids.wonderwall,
+          name: 'cours.mp4',
+          duration_s: 3600,
+          status: 'done',
+          done_s: 3600,
+          language: 'fr',
+        },
+      ]);
+      expect((await store.getTranscript(transcript))?.name).toBe('cours.mp4');
+      const read = await store.transcriptSegments(transcript, 5000);
+      expect(read).toHaveLength(1201);
+      expect(read[1000]).toEqual({ start_s: 3000, end_s: 3002, text: segments[1000]?.text });
+      expect(await store.transcriptSegments(transcript, 10)).toHaveLength(10);
+
+      const found = await store.searchAll('étrangers', { spaceId: null, typeId: null, limit: 10 });
+      expect(found.map((hit) => [hit.file_name, hit.transcript_id, hit.start_s])).toEqual([
+        ['cours.mp4', transcript, 3000],
+      ]);
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();

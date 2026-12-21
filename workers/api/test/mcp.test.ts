@@ -142,6 +142,7 @@ describe('the MCP protocol', () => {
       'get_skill',
       'get_profile',
       'search_sources',
+      'get_transcript',
       'read_repo',
       'read_repo_file',
       'log_session',
@@ -283,7 +284,7 @@ describe('the /mcp route', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'damdipedia' });
     expect(client.getInstructions()).toContain('apply_proposals');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(15);
     const result = await client.callTool({ name: 'search', arguments: { query: 'katakana' } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({
@@ -382,6 +383,85 @@ describe('the reading tools', () => {
       ],
     });
     expect((await mcp.call('get_skill', { id: IDS.wonderwall })).isError).toBe(true);
+  });
+});
+
+describe('the transcripts', () => {
+  const TRANSCRIPT = '00000000-0000-4000-8000-0000000000ab';
+  const transcripts = {
+    [IDS.wonderwall]: [
+      {
+        id: TRANSCRIPT,
+        entry_id: IDS.wonderwall,
+        name: 'cours-2.mp4',
+        duration_s: 1500,
+        status: 'pending',
+        done_s: 1200,
+        language: 'fr',
+        segments: Array.from({ length: 450 }, (_, i) => ({
+          start_s: i * 2.5,
+          end_s: i * 2.5 + 2,
+          text: `Phrase ${i + 1}.`,
+        })),
+      },
+    ],
+  };
+
+  it('finds moments of recorded courses, with their time and a link to them', async () => {
+    const { mcp } = server({
+      transcripts,
+      hits: [
+        {
+          ...KATAKANA_HIT,
+          file_name: 'cours-2.mp4',
+          file_kind: 'transcript',
+          transcript_id: TRANSCRIPT,
+          start_s: 754.5,
+          excerpt: 'Les \uE000katakana\uE001 servent aux mots étrangers.',
+        },
+      ],
+    });
+    expect(data(await mcp.call('search_sources', { query: 'katakana' }))).toEqual({
+      pages: [],
+      moments: [
+        {
+          entry_id: IDS.katakana,
+          entry_title: 'Katakana',
+          transcript_id: TRANSCRIPT,
+          recording: 'cours-2.mp4',
+          at: '12:34',
+          url: `${APP}/fiches/${IDS.katakana}?transcription=${TRANSCRIPT}&t=754`,
+          excerpt: 'Les katakana servent aux mots étrangers.',
+        },
+      ],
+    });
+  });
+
+  it('get_entry lists the transcripts; get_transcript reads one, in parts', async () => {
+    const { mcp } = server({ transcripts });
+    const entry = data(await mcp.call('get_entry', { id: IDS.wonderwall }));
+    expect(entry.entry).toMatchObject({
+      transcripts: [
+        {
+          id: TRANSCRIPT,
+          recording: 'cours-2.mp4',
+          duration: '25:00',
+          unfinished: "transcrite jusqu'à 20:00",
+        },
+      ],
+    });
+
+    const first = data(await mcp.call('get_transcript', { id: TRANSCRIPT }));
+    expect(first.transcript).toMatchObject({ recording: 'cours-2.mp4', language: 'fr' });
+    expect(first.segments).toHaveLength(400);
+    expect((first.segments as unknown[])[1]).toEqual({ at: '0:02', start_s: 2, text: 'Phrase 2.' });
+    expect(first.more).toBe('La suite : get_transcript avec from = 1000.');
+
+    const rest = data(await mcp.call('get_transcript', { id: TRANSCRIPT, from: 1000 }));
+    expect(rest.segments).toHaveLength(50);
+    expect(rest.more).toBeUndefined();
+
+    expect((await mcp.call('get_transcript', { id: 'pas-un-id' })).isError).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  formatClock,
   SOURCE_PATH_LIMITS,
   sourcePathAnswerSchema,
   type PathResource,
@@ -10,7 +11,7 @@ import {
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { askAi, EntryAiError, shorten, type EntryAiDeps } from '../entry/ask';
-import type { SkillTree, StoredEntry } from '../librarian/store';
+import type { SkillTree, StoredEntry, StoredSegment } from '../librarian/store';
 import { profileSection } from '../profile';
 
 /**
@@ -23,10 +24,10 @@ import { profileSection } from '../profile';
 
 export const FEATURE = 'source_path';
 
-/** A lesson or a page, as the AI sees it: L3, P12. */
+/** A lesson, a page or a moment of a recording, as the AI sees it: L3, P12, M4. */
 export interface SourceUnit {
   ref: string;
-  /** « Leçon 3 : les particules », « kana.pdf, p. 3 ». */
+  /** « Leçon 3 : les particules », « kana.pdf, p. 3 », « cours-1.mp4, 12:40 ». */
   label: string;
   text: string;
   resource: PathResource;
@@ -37,7 +38,7 @@ export interface SourceContext {
   spaceName: string;
   profile: string;
   units: SourceUnit[];
-  /** The source has more than SOURCE_PATH_LIMITS.units lessons or pages. */
+  /** The source has more than SOURCE_PATH_LIMITS.units lessons, pages or moments. */
   cut: boolean;
   tree: SkillTree;
 }
@@ -47,7 +48,7 @@ const L = SOURCE_PATH_LIMITS;
 const SYSTEM = `Tu es le Coach de DamdiPedia, le journal de bord personnel d'une seule personne. Elle a importé une source (une playlist de vidéos, ou un document) et te demande d'en tirer un parcours d'apprentissage complet : des compétences, avec leurs choses à savoir, chacune renvoyant à ce qui l'enseigne dans la source.
 
 La source
-- Elle est découpée en morceaux référencés : L1, L2… pour les leçons d'une playlist, dans leur ordre ; P1, P2… pour les pages ou diapositives d'un fichier.
+- Elle est découpée en morceaux référencés : L1, L2… pour les leçons d'une playlist, dans leur ordre ; P1, P2… pour les pages ou diapositives d'un fichier ; M1, M2… pour les moments d'un cours enregistré (sa transcription, quelques minutes chacun, avec leur horaire), dans leur ordre.
 - Chaque chose à savoir donne dans resources les références des morceaux qui l'enseignent ou la font pratiquer (une à trois, la principale d'abord) ; une liste vide seulement si rien dans la source n'en parle.
 - Couvre toute la source, dans son ordre : chaque leçon ou partie qui apprend quelque chose sert à au moins une chose à savoir. Laisse de côté ce qui n'apprend rien (présentation de la chaîne, remerciements, publicités, liens).
 - N'invente pas le contenu d'un morceau : un titre seul dit ce qu'il enseigne, pas plus.
@@ -80,6 +81,16 @@ const MERGE = `Tu as lu la source en plusieurs parties, et proposé un parcours 
 - les références des parties sont préfixées par leur partie (p2c1, p2k3) : dans ta réponse, donne aux nouveaux chapitres des références c1, c2… et aux nouvelles compétences k1, k2…, toutes uniques ;
 - reprends les liens after avec ces nouvelles références.`;
 
+function resourceKey(resource: PathResource): string {
+  return [
+    resource.entry_id,
+    resource.file_id,
+    resource.page,
+    resource.transcript_id,
+    resource.start_s,
+  ].join('|');
+}
+
 /** Two labels for the same thing: case, spaces and width set aside. */
 function same(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -89,6 +100,26 @@ function lessonLabel(title: string, order: number | null, index: number): string
   const name = shorten(title, 120) || 'Sans titre';
   return /^le[çc]on\b/i.test(name) ? name : `Leçon ${order ?? index + 1} : ${name}`;
 }
+
+/** The segments of a transcript, gathered in moments of at most unitChars characters. */
+export function momentsOf(segments: StoredSegment[]): { start_s: number; text: string }[] {
+  const moments: { start_s: number; text: string }[] = [];
+  let current: { start_s: number; text: string } | null = null;
+  for (const segment of segments) {
+    const text = segment.text.trim();
+    if (text === '') continue;
+    if (current && current.text.length + 1 + text.length <= L.unitChars) {
+      current.text += ` ${text}`;
+    } else {
+      current = { start_s: segment.start_s, text: shorten(text, L.unitChars) };
+      moments.push(current);
+    }
+  }
+  return moments;
+}
+
+/** Segments read of one transcript: about ten hours of course. */
+const SEGMENTS_READ = 10_000;
 
 export async function loadSourceContext(
   deps: EntryAiDeps,
@@ -103,12 +134,16 @@ export async function loadSourceContext(
   if (!source || source.deleted_at !== null || !space) throw new EntryAiError('not_found');
 
   const playlist = source.system_kind === 'source' && source.fields.source_kind === 'playlist';
-  const [lessons, pages, tree, profile] = await Promise.all([
+  const [lessons, pages, transcripts, tree, profile] = await Promise.all([
     playlist ? store.sourceLessons(source.id) : Promise.resolve([]),
     store.entryPages(source.id, L.units + 1),
+    store.entryTranscripts(source.id),
     store.skillTree(space.id),
     store.getProfile(),
   ]);
+  const segments = await Promise.all(
+    transcripts.map((transcript) => store.transcriptSegments(transcript.id, SEGMENTS_READ)),
+  );
 
   const units: SourceUnit[] = [];
   lessons.forEach((lesson, index) => {
@@ -117,7 +152,14 @@ export async function loadSourceContext(
       ref: `L${index + 1}`,
       label,
       text: shorten(lesson.text, L.unitChars),
-      resource: { entry_id: lesson.id, file_id: null, page: null, label },
+      resource: {
+        entry_id: lesson.id,
+        file_id: null,
+        page: null,
+        transcript_id: null,
+        start_s: null,
+        label,
+      },
     });
   });
   pages.forEach((page, index) => {
@@ -126,8 +168,35 @@ export async function loadSourceContext(
       ref: `P${index + 1}`,
       label,
       text: shorten(page.text, L.unitChars),
-      resource: { entry_id: source.id, file_id: page.file_id, page: page.page, label },
+      resource: {
+        entry_id: source.id,
+        file_id: page.file_id,
+        page: page.page,
+        transcript_id: null,
+        start_s: null,
+        label,
+      },
     });
+  });
+  let moment = 0;
+  transcripts.forEach((transcript, index) => {
+    for (const { start_s, text } of momentsOf(segments[index] ?? [])) {
+      moment += 1;
+      const label = `${shorten(transcript.name, 120)}, ${formatClock(start_s)}`;
+      units.push({
+        ref: `M${moment}`,
+        label,
+        text,
+        resource: {
+          entry_id: source.id,
+          file_id: null,
+          page: null,
+          transcript_id: transcript.id,
+          start_s: Math.floor(start_s),
+          label,
+        },
+      });
+    }
   });
   if (units.length === 0) throw new EntryAiError('not_enrichable');
 
@@ -141,7 +210,7 @@ export async function loadSourceContext(
   };
 }
 
-/** The lessons or pages, in parts the AI reads in one call each; the last ones may be left out. */
+/** The lessons, pages or moments, in parts the AI reads in one call each; the last ones may be left out. */
 export function splitUnits(units: SourceUnit[]): { parts: SourceUnit[][]; cut: boolean } {
   const parts: SourceUnit[][] = [];
   let current: SourceUnit[] = [];
@@ -380,7 +449,7 @@ export function checkSourcePath(
     const resources: PathResource[] = [];
     for (const ref of refs) {
       const resource = byRef.get(ref.trim());
-      const key = resource && `${resource.entry_id}|${resource.file_id}|${resource.page}`;
+      const key = resource && resourceKey(resource);
       if (!resource || !key || seen.has(key) || resources.length >= L.resources) continue;
       seen.add(key);
       resources.push(resource);
@@ -396,12 +465,7 @@ export function checkSourcePath(
     const item = draft.attached.get(target.id);
     if (item) {
       for (const resource of add) {
-        const known = item.resources.some(
-          (other) =>
-            other.entry_id === resource.entry_id &&
-            other.file_id === resource.file_id &&
-            other.page === resource.page,
-        );
+        const known = item.resources.some((other) => resourceKey(other) === resourceKey(resource));
         if (!known && item.resources.length < L.resources) item.resources.push(resource);
       }
       return;

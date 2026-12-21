@@ -1,0 +1,60 @@
+import { formatClock } from '@damdipedia/shared';
+
+/** Transcripts of recorded courses (spec 8.8). */
+export const transcriptsText = {
+  section: (count: number) => `Transcriptions (${count})`,
+  add: 'Transcrire un cours',
+  menu: 'Transcrire un cours (MP4)',
+  accepted:
+    'Une vidéo MP4 (ou .mov, .m4v) ou un son .m4a : seul le son est lu, dans ton navigateur, puis transcrit par morceaux de dix minutes. La vidéo n’est ni envoyée ni gardée.',
+  duration: (seconds: number) => formatClock(seconds),
+  waiting: 'En attente…',
+  running: (done: number, total: number) =>
+    total <= 1 ? 'Transcription…' : `Transcription : morceau ${done + 1} sur ${total}…`,
+  stoppedAt: (doneS: number, durationS: number) =>
+    doneS <= 0
+      ? 'Transcription interrompue avant le premier morceau.'
+      : `Transcription interrompue à ${formatClock(doneS)} sur ${formatClock(durationS)}.`,
+  resumeHint:
+    'Choisis à nouveau le même fichier : la transcription reprend là où elle s’est arrêtée.',
+  resume: 'Reprendre',
+  retry: 'Réessayer',
+  failed: (done: number, total: number) =>
+    total <= 1 ? 'La transcription a échoué.' : `Le morceau ${done + 1} sur ${total} a échoué.`,
+  kept: 'Ce qui est déjà transcrit est gardé.',
+  language: (code: string) => LANGUAGES[code] ?? code,
+  show: (name: string) => `Lire la transcription de « ${name} »`,
+  hide: 'Replier',
+  loading: 'Chargement de la transcription…',
+  empty: 'Rien n’a été entendu dans ce qui est transcrit.',
+  at: (seconds: number) => formatClock(seconds),
+  remove: (name: string) => `Supprimer la transcription de « ${name} »`,
+  removeTitle: (name: string) => `Supprimer la transcription de « ${name} » ?`,
+  removeBody:
+    'La transcription est supprimée pour de bon, et les choses à savoir ne renvoient plus à ses moments. Ta vidéo, elle, n’a jamais quitté ton appareil.',
+  removeConfirm: 'Supprimer',
+  dismiss: 'Fermer',
+  noSound: (name: string) => `« ${name} » n’a pas de son à transcrire.`,
+  unsupported: (name: string) =>
+    `Le son de « ${name} » est dans un format que l’app ne lit pas (Opus, par exemple). Les vidéos dont le son est en AAC ou en MP3, comme la plupart des MP4, sont lues.`,
+  unreadable: (name: string) => `« ${name} » n’est pas une vidéo MP4 lisible.`,
+  startFailed: (name: string) => `La transcription de « ${name} » n’a pas commencé.`,
+  notTheSame: (expected: number, chosen: number) =>
+    `Ce n’est pas le même enregistrement : la transcription porte sur ${formatClock(expected)}, ce fichier dure ${formatClock(chosen)}.`,
+  leaveWarning:
+    'Garde cet onglet ouvert : la transcription s’arrête s’il se ferme (ce qui est fait est gardé).',
+  /** In the search results and the links of things to know. */
+  moment: (name: string, seconds: number) => `${name}, ${formatClock(seconds)}`,
+};
+
+const LANGUAGES: Record<string, string> = {
+  fr: 'français',
+  en: 'anglais',
+  ja: 'japonais',
+  es: 'espagnol',
+  de: 'allemand',
+  it: 'italien',
+  zh: 'chinois',
+  ko: 'coréen',
+  pt: 'portugais',
+};

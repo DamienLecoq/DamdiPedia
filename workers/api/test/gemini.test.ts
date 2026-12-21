@@ -396,3 +396,144 @@ describe('quotaPeriod', () => {
     expect(quotaPeriod('not json')).toBe('day');
   });
 });
+
+describe('transcribe', () => {
+  const schema = z.toJSONSchema(z.object({ text: z.string() })) as Record<string, unknown>;
+  const audio = new Uint8Array([0xff, 0xf1, 9, 8, 7]).buffer;
+  const FILE = {
+    name: 'files/abc123',
+    uri: 'https://generativelanguage.googleapis.com/v1beta/files/abc123',
+  };
+
+  /** The address a fetch was called with. */
+  function urlOf(input: string | URL | Request): string {
+    return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  }
+
+  function filesApi(state = 'ACTIVE', answer: unknown = { text: 'Bonjour' }) {
+    return vi.fn<typeof fetch>((input, init) => {
+      const url = urlOf(input);
+      if (url.includes('/upload/v1beta/files')) {
+        return Promise.resolve(
+          new Response('{}', {
+            status: 200,
+            headers: { 'x-goog-upload-url': 'https://upload.example/session-1' },
+          }),
+        );
+      }
+      if (url === 'https://upload.example/session-1') {
+        return Promise.resolve(jsonResponse(200, { file: { ...FILE, state } }));
+      }
+      if (url.endsWith(':generateContent')) {
+        return Promise.resolve(
+          jsonResponse(200, {
+            candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }],
+            usageMetadata: { promptTokenCount: 1920, candidatesTokenCount: 12 },
+          }),
+        );
+      }
+      if (url.endsWith('/files/abc123') && init?.method === 'DELETE') {
+        return Promise.resolve(new Response('{}', { status: 200 }));
+      }
+      if (url.endsWith('/files/abc123')) {
+        return Promise.resolve(jsonResponse(200, { ...FILE, state: 'ACTIVE' }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: { message: 'unknown' } }));
+    });
+  }
+
+  it('sends the sound to the Files API, asks for its transcript, then deletes it', async () => {
+    const fetchMock = filesApi();
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+
+    const result = await provider.transcribe({
+      audio,
+      mimeType: 'audio/aac',
+      prompt: 'Transcris-le.',
+      system: 'Tu transcris.',
+      schema,
+    });
+
+    expect(result.data).toEqual({ text: 'Bonjour' });
+    expect(result.usage).toEqual({ inputTokens: 1920, outputTokens: 12 });
+    const calls = fetchMock.mock.calls.map(([url, init]) => [urlOf(url), init?.method ?? 'GET']);
+    expect(calls).toEqual([
+      ['https://generativelanguage.googleapis.com/upload/v1beta/files', 'POST'],
+      ['https://upload.example/session-1', 'POST'],
+      [
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent',
+        'POST',
+      ],
+      ['https://generativelanguage.googleapis.com/v1beta/files/abc123', 'DELETE'],
+    ]);
+    const start = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(start['X-Goog-Upload-Header-Content-Length']).toBe('5');
+    expect(start['X-Goog-Upload-Header-Content-Type']).toBe('audio/aac');
+    expect(start['x-goog-api-key']).toBe(API_KEY);
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(audio);
+    const body = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string) as {
+      contents: { parts: unknown[] }[];
+      generationConfig: Record<string, unknown>;
+    };
+    expect(body.contents[0]?.parts).toEqual([
+      { fileData: { mimeType: 'audio/aac', fileUri: FILE.uri } },
+      { text: 'Transcris-le.' },
+    ]);
+    expect(body.generationConfig.responseMimeType).toBe('application/json');
+  });
+
+  it('waits for a file being processed', async () => {
+    const fetchMock = filesApi('PROCESSING');
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+    await provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema });
+    expect(fetchMock.mock.calls.map(([url]) => urlOf(url))).toContain(
+      'https://generativelanguage.googleapis.com/v1beta/files/abc123',
+    );
+  });
+
+  it('deletes the sound even when the answer is unreadable', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = urlOf(input);
+      if (url.includes('/upload/v1beta/files')) {
+        return Promise.resolve(
+          new Response('{}', { headers: { 'x-goog-upload-url': 'https://upload.example/s' } }),
+        );
+      }
+      if (url === 'https://upload.example/s') {
+        return Promise.resolve(jsonResponse(200, { file: { ...FILE, state: 'ACTIVE' } }));
+      }
+      if (init?.method === 'DELETE') return Promise.resolve(new Response('{}'));
+      return Promise.resolve(
+        jsonResponse(200, { candidates: [{ content: { parts: [{ text: 'non' }] } }] }),
+      );
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+    await expect(
+      provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema }),
+    ).rejects.toBeInstanceOf(AiProviderError);
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
+  });
+
+  it('says the quota is used up when the Files API refuses', async () => {
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(429, minuteQuota),
+    });
+    await expect(
+      provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema }),
+    ).rejects.toBeInstanceOf(AiQuotaError);
+  });
+});

@@ -3,6 +3,7 @@ import { formatCalendarDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
 import { filesText } from '@/texts/files';
+import { transcriptsText } from '@/texts/transcripts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -25,17 +26,22 @@ export function searchableTypes(types: EntryType[]): EntryType[] {
   return types.filter((type) => type.system_kind === null || type.system_kind === 'session');
 }
 
-/** A result: an entry, or a page of one of its files. */
+/** A result: an entry, a page of one of its files, or a moment of one of its recordings. */
 interface Found {
   entry_id: string;
   file_id: string | null;
   file_name: string | null;
   file_kind: string | null;
   page: number | null;
+  transcript_id?: string | null;
+  start_s?: number | null;
 }
 
 /** One key per result: an entry can come once, and once per page of its files. */
 export function resultKey(result: Found): string {
+  if (result.transcript_id) {
+    return `${result.entry_id}:${result.transcript_id}:${result.start_s ?? 0}`;
+  }
   return result.file_id
     ? `${result.entry_id}:${result.file_id}:${result.page ?? 0}`
     : result.entry_id;
@@ -43,13 +49,23 @@ export function resultKey(result: Found): string {
 
 /** Where a result leads: its entry, with the file and the page when found in a file. */
 export function resultPath(result: Found): string {
+  if (result.transcript_id) {
+    const at = result.start_s == null ? '' : `&t=${Math.floor(result.start_s)}`;
+    return `/fiches/${result.entry_id}?transcription=${result.transcript_id}${at}`;
+  }
   if (!result.file_id) return `/fiches/${result.entry_id}`;
   const page = result.page === null ? '' : `&page=${result.page}`;
   return `/fiches/${result.entry_id}?fichier=${result.file_id}${page}`;
 }
 
-/** "Cours 3.pdf, page 12" for a result found in a file; null for the entry itself. */
+/**
+ * "Cours 3.pdf, page 12" for a result found in a file, "Cours 3.mp4, 12:34" in a recording; null
+ * for the entry itself.
+ */
 export function resultFile(result: Found): string | null {
+  if (result.transcript_id && result.file_name) {
+    return transcriptsText.moment(result.file_name, result.start_s ?? 0);
+  }
   if (!result.file_id || !result.file_name) return null;
   return filesText.foundIn(result.file_name, result.page, result.file_kind);
 }

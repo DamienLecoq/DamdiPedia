@@ -1,5 +1,5 @@
 import type { PathResource, SourcePath, Space } from '@damdipedia/shared';
-import { FileText, LoaderCircle, PlayCircle } from 'lucide-react';
+import { FileText, LoaderCircle, PlayCircle, Video } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { FormField, Problem } from '@/components/common';
@@ -288,7 +288,7 @@ function PathReview({
                         {item.resources.length > 0
                           ? item.resources.map((resource) => (
                               <ResourceChip
-                                key={`${resource.entry_id}-${resource.file_id}-${resource.page}`}
+                                key={`${resource.entry_id}-${resource.file_id}-${resource.page}-${resource.transcript_id}-${resource.start_s}`}
                                 resource={resource}
                               />
                             ))
@@ -344,8 +344,12 @@ function PathReview({
 }
 
 /** Where a thing to know is learned: a lesson of the playlist, or a page of a file. */
-export function ResourceChip({ resource }: { resource: Pick<PathResource, 'file_id' | 'label'> }) {
-  const Icon = resource.file_id === null ? PlayCircle : FileText;
+export function ResourceChip({
+  resource,
+}: {
+  resource: Pick<PathResource, 'file_id' | 'label'> & { transcript_id?: string | null };
+}) {
+  const Icon = resource.transcript_id ? Video : resource.file_id === null ? PlayCircle : FileText;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
       <Icon aria-hidden="true" className="size-4 shrink-0" />

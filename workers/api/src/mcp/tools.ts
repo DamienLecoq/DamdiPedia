@@ -1,6 +1,7 @@
 import {
   docToText,
   fieldValueFromText,
+  formatClock,
   LEVEL_NAMES,
   normalizeWords,
   readFieldValue,
@@ -16,6 +17,7 @@ import { day, difficultiesOf, entryTitle } from '../base/describe';
 import { shorten } from '../entry/ask';
 import { librarianFields } from '../librarian/context';
 import {
+  isEntryHit,
   StoreError,
   type ContextSpace,
   type ContextType,
@@ -86,7 +88,18 @@ const inputs = {
   get_skill: z.object({ id: id.describe("L'id d'une compétence.") }),
   get_profile: z.object({}),
   search_sources: z.object({
-    query: z.string().trim().min(1).describe('Les mots à chercher dans les fichiers.'),
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .describe('Les mots à chercher dans les fichiers et les transcriptions.'),
+  }),
+  get_transcript: z.object({
+    id: z
+      .string()
+      .trim()
+      .describe("L'id d'une transcription, tel que get_entry ou search_sources le donne."),
+    from: z.number().min(0).optional().describe('Depuis cet horaire, en secondes.'),
   }),
   read_repo: z.object({
     repo: z.string().trim().min(1).describe('« propriétaire/nom », tel que la fiche le donne.'),
@@ -271,7 +284,14 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'search_sources',
     title: 'Chercher dans les fichiers',
     description:
-      'Cherche dans le texte des fichiers joints aux fiches (PDF, PowerPoint, texte) : rend les pages ou diapositives trouvées et leur lien.',
+      'Cherche dans le texte des fichiers joints aux fiches (PDF, PowerPoint, texte) et dans les transcriptions des cours enregistrés : rend les pages ou diapositives trouvées, et les moments de cours avec leur horaire, chacun avec son lien.',
+    annotations: READ,
+  },
+  {
+    name: 'get_transcript',
+    title: 'Lire une transcription',
+    description:
+      "La transcription d'un cours enregistré (vidéo ou audio d'une fiche) : ce qui est dit, segment par segment, avec l'horaire de chacun et son lien.",
     annotations: READ,
   },
   {
@@ -416,6 +436,8 @@ async function run(
       return { profile: (await deps.store.getProfile()) || '(vide)' };
     case 'search_sources':
       return searchSources(inputs.search_sources.parse(args).query, base);
+    case 'get_transcript':
+      return getTranscript(inputs.get_transcript.parse(args), base);
     case 'read_repo': {
       const value = inputs.read_repo.parse(args).repo;
       const repo = await findRepo(deps.store, value);
@@ -496,7 +518,7 @@ async function search(
     typeId: type?.id ?? null,
     limit: limit * 2,
   });
-  const entries = hits.filter((hit) => hit.file_id === null).slice(0, limit);
+  const entries = hits.filter(isEntryHit).slice(0, limit);
   return { results: await Promise.all(entries.map((hit) => base.describeHit(hit))) };
 }
 
@@ -647,10 +669,54 @@ async function searchSources(query: string, base: Base): Promise<Record<string, 
     typeId: null,
     limit: SEARCH_MAX * 2,
   });
-  const pages = hits
-    .filter((hit): hit is SearchHit & { file_id: string } => hit.file_id !== null)
-    .slice(0, SEARCH_LIMIT);
-  return { pages: await Promise.all(pages.map((hit) => base.describePage(hit))) };
+  const found = hits.filter((hit) => !isEntryHit(hit)).slice(0, SEARCH_LIMIT);
+  const pages = found.filter((hit): hit is SearchHit & { file_id: string } => hit.file_id !== null);
+  const moments = found.filter(
+    (hit): hit is SearchHit & { transcript_id: string; start_s: number } =>
+      typeof hit.transcript_id === 'string' && typeof hit.start_s === 'number',
+  );
+  return {
+    pages: await Promise.all(pages.map((hit) => base.describePage(hit))),
+    ...(moments.length > 0
+      ? { moments: await Promise.all(moments.map((hit) => base.describeMoment(hit))) }
+      : {}),
+  };
+}
+
+/** Segments given at once: about an hour of course. */
+const TRANSCRIPT_SEGMENTS = 400;
+
+async function getTranscript(
+  { id: value, from }: z.infer<(typeof inputs)['get_transcript']>,
+  base: Base,
+): Promise<Record<string, unknown>> {
+  const transcript = UUID.test(value) ? await base.store.getTranscript(value) : null;
+  if (!transcript) {
+    throw new Refused([`Transcription introuvable : ${value}. Son id est dans get_entry.`]);
+  }
+  const all = await base.store.transcriptSegments(transcript.id, 10_000);
+  const after = all.filter((segment) => segment.start_s >= (from ?? 0));
+  const shown = after.slice(0, TRANSCRIPT_SEGMENTS);
+  const next = after[TRANSCRIPT_SEGMENTS];
+  return {
+    transcript: {
+      id: transcript.id,
+      entry_id: transcript.entry_id,
+      recording: transcript.name,
+      duration: formatClock(transcript.duration_s),
+      language: transcript.language,
+      ...(transcript.status === 'done'
+        ? {}
+        : { unfinished: `transcrite jusqu'à ${formatClock(transcript.done_s)}` }),
+      url: base.entryUrl(transcript.entry_id),
+    },
+    segments: shown.map((segment) => ({
+      at: formatClock(segment.start_s),
+      start_s: Math.floor(segment.start_s),
+      text: segment.text,
+    })),
+    ...(next ? { more: `La suite : get_transcript avec from = ${Math.floor(next.start_s)}.` } : {}),
+  };
 }
 
 // Writing -----------------------------------------------------------------------------------------
@@ -836,7 +902,7 @@ async function checkCreate(
   });
   const existing = found.find(
     (hit) =>
-      hit.file_id === null &&
+      isEntryHit(hit) &&
       hit.type_id === type.id &&
       normalizeWords(hit.title) === normalizeWords(title),
   );

@@ -1496,6 +1496,139 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.cleanUpFiles()).toBe(0);
   });
 
+  it('keeps the transcripts of an entry chunk by chunk, finds their moments, and deletes them', async () => {
+    const japanese = await space('Japonais');
+    const course = await type('Cours');
+    const entry = await repo.createEntry({
+      typeId: course.id,
+      spaceIds: [japanese.id],
+      title: 'Cours enregistré',
+    });
+
+    const transcript = await repo.startTranscript({
+      entryId: entry,
+      name: ' cours-1.mp4 ',
+      kind: 'mp4',
+      durationS: 1250.5,
+    });
+    expect(transcript).toMatchObject({
+      entry_id: entry,
+      name: 'cours-1.mp4',
+      source_kind: 'mp4',
+      duration_s: 1250.5,
+      done_s: 0,
+      status: 'pending',
+      language: null,
+    });
+    expect(
+      await codeOf(
+        repo.startTranscript({ entryId: MISSING, name: 'x.mp4', kind: 'mp4', durationS: 1 }),
+      ),
+    ).toBe('not_found');
+
+    const first = [
+      { start_s: 0, end_s: 4.5, text: 'Bonjour et bienvenue.' },
+      { start_s: 4.5, end_s: 9, text: 'Les hiragana, puis les katakana.' },
+    ];
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 0,
+      segments: first,
+      doneS: 600,
+      last: false,
+      language: 'fr',
+    });
+    // The same chunk sent again replaces the first sending.
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 0,
+      segments: [...first, { start_s: 12, end_s: 20, text: 'La ligne K : ka, ki, ku.' }],
+      doneS: 600,
+      last: false,
+      language: 'en',
+    });
+    expect(await repo.listTranscripts(entry)).toEqual([
+      expect.objectContaining({
+        id: transcript.id,
+        done_s: 600,
+        status: 'pending',
+        language: 'fr',
+      }),
+    ]);
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 600,
+      segments: [{ start_s: 640, end_s: 650, text: 'Les katakana servent aux mots étrangers.' }],
+      doneS: 1250.5,
+      last: true,
+      language: 'fr',
+    });
+    expect(await repo.transcriptLines(transcript.id)).toEqual([
+      ...first,
+      { start_s: 12, end_s: 20, text: 'La ligne K : ka, ki, ku.' },
+      { start_s: 640, end_s: 650, text: 'Les katakana servent aux mots étrangers.' },
+    ]);
+    expect((await repo.listTranscripts(entry))[0]).toMatchObject({
+      status: 'done',
+      done_s: 1250.5,
+    });
+
+    const found = await repo.searchAll('étrangers');
+    expect(found).toEqual([
+      expect.objectContaining({
+        entry_id: entry,
+        file_id: null,
+        file_name: 'cours-1.mp4',
+        file_kind: 'transcript',
+        page: null,
+        transcript_id: transcript.id,
+        start_s: 640,
+      }),
+    ]);
+    expect(found[0]?.excerpt).toContain(`${MARK_START}étrangers${MARK_END}`);
+
+    // A thing to know can point to a moment of it.
+    const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
+    await repo.applySourcePath(japanese.id, entry, [
+      {
+        id: crypto.randomUUID(),
+        existing_id: kana,
+        title: 'Kana',
+        part_of: null,
+        after: [],
+        items: [
+          {
+            label: 'La ligne K',
+            existing_item_id: null,
+            resources: [
+              {
+                entry_id: entry,
+                file_id: null,
+                page: null,
+                transcript_id: transcript.id,
+                start_s: 12,
+                label: '',
+              },
+            ],
+            general: false,
+          },
+        ],
+      },
+    ]);
+    expect((await repo.listSkillItems(kana))[0]?.resources).toEqual([
+      expect.objectContaining({
+        entry_id: entry,
+        file_id: null,
+        transcript_id: transcript.id,
+        transcript_name: 'cours-1.mp4',
+        start_s: 12,
+      }),
+    ]);
+
+    await repo.deleteTranscript(transcript.id);
+    expect(await repo.listTranscripts(entry)).toEqual([]);
+    expect(await repo.searchAll('étrangers')).toEqual([]);
+    expect((await repo.listSkillItems(kana))[0]?.resources).toEqual([]);
+    expect(await codeOf(repo.deleteTranscript(transcript.id))).toBe('not_found');
+  });
+
   it('exports every row of the account, ready to be written as Markdown', async () => {
     const guitar = await space('Guitare');
     const song = await type('Morceau', [STATUS, CAPO]);
@@ -1951,6 +2084,8 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       entry_id: entryId,
       file_id: null,
       page: null,
+      transcript_id: null,
+      start_s: null,
       label: '',
     });
     const applied = await repo.applySourcePath(japanese.id, imported.source_id, [
@@ -2067,7 +2202,14 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
             existing_item_id: defined(reading).id,
             resources: [
               resource(first.id),
-              { entry_id: exercises, file_id: pdf.id, page: 4, label: '' },
+              {
+                entry_id: exercises,
+                file_id: pdf.id,
+                page: 4,
+                transcript_id: null,
+                start_s: null,
+                label: '',
+              },
             ],
             general: false,
           },

@@ -6,6 +6,7 @@ import { newRepo, renderApp } from './render';
 
 const KATAKANA = '00000000-0000-4000-8000-0000000000f2';
 const FILE = '00000000-0000-4000-8000-0000000000aa';
+const TRANSCRIPT = '00000000-0000-4000-8000-0000000000bb';
 
 function pressPaletteKey() {
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k', ctrlKey: true });
@@ -43,10 +44,23 @@ const FROM_BASE: MemoryEvent[] = [
       page: 12,
     },
   },
+  {
+    type: 'source',
+    source: {
+      ref: 'm1',
+      kind: 'moment',
+      entry_id: KATAKANA,
+      title: 'Cours 2.mp4',
+      file_id: null,
+      page: null,
+      transcript_id: TRANSCRIPT,
+      start_s: 754.4,
+    },
+  },
   { type: 'step', text: 'Je lis « Katakana »…' },
   {
     type: 'answer',
-    text: 'Il te reste :\n- les **règles** de katakanisation [[e1]]\n- le tableau [[p1]]',
+    text: 'Il te reste :\n- les **règles** de katakanisation [[e1]]\n- le tableau [[p1]], expliqué en vidéo [[m1]]',
     mode: 'base',
   },
 ];
@@ -87,6 +101,9 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     expect(answer.getByText('règles').tagName).toBe('STRONG');
     expect(answer.getByRole('link', { name: 'Manuel.pdf, p. 12' }).getAttribute('href')).toBe(
       `/fiches/${KATAKANA}?fichier=${FILE}&page=12`,
+    );
+    expect(answer.getByRole('link', { name: 'Cours 2.mp4, 12:34' }).getAttribute('href')).toBe(
+      `/fiches/${KATAKANA}?transcription=${TRANSCRIPT}&t=754`,
     );
     expect(answer.getByText('Cette réponse vient seulement de ce que tu as noté.')).toBeTruthy();
 
