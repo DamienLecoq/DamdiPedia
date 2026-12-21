@@ -37,6 +37,8 @@ export const transcriptsText = {
   noSound: (name: string) => `« ${name} » n’a pas de son à transcrire.`,
   unsupported: (name: string) =>
     `Le son de « ${name} » est dans un format que l’app ne lit pas (Opus, par exemple). Les vidéos dont le son est en AAC ou en MP3, comme la plupart des MP4, sont lues.`,
+  notDecoded:
+    'Ton navigateur n’a pas pu lire le son de ce morceau. Essaie avec Chrome ou Edge à jour.',
   unreadable: (name: string) => `« ${name} » n’est pas une vidéo MP4 lisible.`,
   startFailed: (name: string) => `La transcription de « ${name} » n’a pas commencé.`,
   notTheSame: (expected: number, chosen: number) =>

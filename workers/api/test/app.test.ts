@@ -1104,7 +1104,7 @@ describe('transcribe', () => {
   function transcribeRequest(
     query: string,
     body: BodyInit | null = new Uint8Array([0xff, 0xf1, 1, 2, 3]),
-    type = 'audio/aac',
+    type = 'audio/wav',
   ): Request {
     return new Request(`https://api.example.workers.dev/transcribe?${query}`, {
       method: 'POST',
@@ -1139,7 +1139,7 @@ describe('transcribe', () => {
       segments: [{ start_s: 602, end_s: 606, text: 'Bonjour et bienvenue.' }],
     });
     const input = transcribe.mock.calls[0]?.[0];
-    expect(input?.mimeType).toBe('audio/aac');
+    expect(input?.mimeType).toBe('audio/wav');
     expect(new Uint8Array(input?.audio ?? new ArrayBuffer(0))).toEqual(
       new Uint8Array([0xff, 0xf1, 1, 2, 3]),
     );
@@ -1166,8 +1166,9 @@ describe('transcribe', () => {
     expect(
       await status(transcribeRequest('start=0&duration=60', new Uint8Array(24 * 1024 * 1024 + 1))),
     ).toBe(413);
-    expect(await status(transcribeRequest('start=0&duration=60', undefined, 'audio/mpeg'))).toBe(
-      200,
+    // A compressed stream has no length the AI can trust: only WAV is taken.
+    expect(await status(transcribeRequest('start=0&duration=60', undefined, 'audio/aac'))).toBe(
+      400,
     );
   });
 

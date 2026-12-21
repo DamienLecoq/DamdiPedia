@@ -30,13 +30,64 @@ export const ACCEPTED_RECORDING_EXTENSIONS = Object.keys(RECORDINGS).map(
 /** About ten minutes of sound per call to the AI. */
 export const TRANSCRIBE_CHUNK_S = 600;
 
-/** The most a chunk may weigh: ten minutes at 320 kbit/s, far more than a course's sound. */
-export const TRANSCRIBE_MAX_BYTES = 24 * 1024 * 1024;
+/**
+ * The sound is sent as WAV, mono, 16 bits at 16 kHz: the rate the AI hears at. A compressed stream
+ * (AAC in ADTS, MP3) has no length written in it: the AI guesses one from its first frames, and
+ * stops there (a chunk of 40 s was heard for 27). A WAV says how long it lasts.
+ */
+export const TRANSCRIBE_SAMPLE_RATE = 16_000;
 
 /** The longest chunk the Worker takes, a little more than TRANSCRIBE_CHUNK_S. */
 export const TRANSCRIBE_MAX_S = 660;
 
-export const TRANSCRIBE_MIME_TYPES = ['audio/aac', 'audio/mpeg'] as const;
+/** The most a chunk may weigh: TRANSCRIBE_MAX_S of WAV (21 MB), and a little more. */
+export const TRANSCRIBE_MAX_BYTES = 24 * 1024 * 1024;
+
+export const TRANSCRIBE_MIME_TYPES = ['audio/wav'] as const;
+
+/** A WAV of 16-bit samples, mono, from samples between -1 and 1. */
+export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array<ArrayBuffer> {
+  const header = 44;
+  const bytes = new Uint8Array(header + samples.length * 2);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+  text(0, 'RIFF');
+  view.setUint32(4, bytes.length - 8, true);
+  text(8, 'WAVE');
+  text(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[index] ?? 0));
+    view.setInt16(header + index * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+  return bytes;
+}
+
+/** The channels of a sound, mixed into one. */
+export function mixDown(channels: readonly Float32Array[]): Float32Array {
+  const [first] = channels;
+  if (!first) return new Float32Array(0);
+  if (channels.length === 1) return first;
+  const mixed = new Float32Array(first.length);
+  for (const channel of channels) {
+    for (let index = 0; index < mixed.length; index += 1) {
+      mixed[index] = (mixed[index] ?? 0) + (channel[index] ?? 0) / channels.length;
+    }
+  }
+  return mixed;
+}
 
 export const transcriptSegmentSchema = z.object({
   /** From the start of the recording, in seconds. */

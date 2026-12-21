@@ -452,7 +452,7 @@ describe('transcribe', () => {
 
     const result = await provider.transcribe({
       audio,
-      mimeType: 'audio/aac',
+      mimeType: 'audio/wav',
       prompt: 'Transcris-le.',
       system: 'Tu transcris.',
       schema,
@@ -472,7 +472,7 @@ describe('transcribe', () => {
     ]);
     const start = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
     expect(start['X-Goog-Upload-Header-Content-Length']).toBe('5');
-    expect(start['X-Goog-Upload-Header-Content-Type']).toBe('audio/aac');
+    expect(start['X-Goog-Upload-Header-Content-Type']).toBe('audio/wav');
     expect(start['x-goog-api-key']).toBe(API_KEY);
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(audio);
     const body = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string) as {
@@ -480,7 +480,7 @@ describe('transcribe', () => {
       generationConfig: Record<string, unknown>;
     };
     expect(body.contents[0]?.parts).toEqual([
-      { fileData: { mimeType: 'audio/aac', fileUri: FILE.uri } },
+      { fileData: { mimeType: 'audio/wav', fileUri: FILE.uri } },
       { text: 'Transcris-le.' },
     ]);
     expect(body.generationConfig.responseMimeType).toBe('application/json');
@@ -493,7 +493,7 @@ describe('transcribe', () => {
       model: 'gemini-test',
       fetch: fetchMock,
     });
-    await provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema });
+    await provider.transcribe({ audio, mimeType: 'audio/wav', prompt: 'p', schema });
     expect(fetchMock.mock.calls.map(([url]) => urlOf(url))).toContain(
       'https://generativelanguage.googleapis.com/v1beta/files/abc123',
     );
@@ -521,7 +521,7 @@ describe('transcribe', () => {
       fetch: fetchMock,
     });
     await expect(
-      provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema }),
+      provider.transcribe({ audio, mimeType: 'audio/wav', prompt: 'p', schema }),
     ).rejects.toBeInstanceOf(AiProviderError);
     expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
   });
@@ -533,7 +533,7 @@ describe('transcribe', () => {
       fetch: fakeFetch(429, minuteQuota),
     });
     await expect(
-      provider.transcribe({ audio, mimeType: 'audio/aac', prompt: 'p', schema }),
+      provider.transcribe({ audio, mimeType: 'audio/wav', prompt: 'p', schema }),
     ).rejects.toBeInstanceOf(AiQuotaError);
   });
 });

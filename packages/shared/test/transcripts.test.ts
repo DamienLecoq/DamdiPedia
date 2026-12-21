@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, parseClock, recordingKind } from '../src/transcripts';
+import { encodeWav, formatClock, mixDown, parseClock, recordingKind } from '../src/transcripts';
 
 describe('transcripts', () => {
   it('reads the times the AI writes', () => {
@@ -26,5 +26,31 @@ describe('transcripts', () => {
     expect(recordingKind('podcast.m4a')).toBe('audio');
     expect(recordingKind('cours.mkv')).toBeNull();
     expect(recordingKind('cours.pdf')).toBeNull();
+  });
+
+  it('writes the sound as a WAV that says how long it lasts', () => {
+    const wav = encodeWav(new Float32Array([0, 1, -1, 2, 0.5]), 16_000);
+    const view = new DataView(wav.buffer);
+    const text = (offset: number) => String.fromCharCode(...wav.slice(offset, offset + 4));
+    expect([text(0), text(8), text(12), text(36)]).toEqual(['RIFF', 'WAVE', 'fmt ', 'data']);
+    expect(wav.length).toBe(44 + 10);
+    expect(view.getUint32(4, true)).toBe(wav.length - 8);
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(16_000);
+    expect(view.getUint32(28, true)).toBe(32_000);
+    expect(view.getUint32(40, true)).toBe(10);
+    // Samples past ±1 are clipped.
+    expect([0, 1, 2, 3, 4].map((index) => view.getInt16(44 + index * 2, true))).toEqual([
+      0, 32767, -32768, 32767, 16383,
+    ]);
+  });
+
+  it('mixes the channels into one', () => {
+    expect([...mixDown([new Float32Array([1, 0]), new Float32Array([0, -1])])]).toEqual([
+      0.5, -0.5,
+    ]);
+    const mono = new Float32Array([0.25]);
+    expect(mixDown([mono])).toBe(mono);
+    expect(mixDown([]).length).toBe(0);
   });
 });

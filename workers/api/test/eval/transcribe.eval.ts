@@ -1,5 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { audioChunks, readMp4Audio, type TranscriptSegment } from '@damdipedia/shared';
+import {
+  audioChunks,
+  encodeWav,
+  readMp4Audio,
+  TRANSCRIBE_SAMPLE_RATE,
+  type TranscriptSegment,
+} from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { transcribeChunk } from '../../src/transcribe/transcribe';
@@ -9,7 +15,9 @@ import { apiKey, model, noGemini, real } from './real';
 // Regression test of the transcripts (step 4 lot 4): a course of 74 seconds in French, read by a
 // synthetic voice, its paragraphs apart by two seconds of silence (test/fixtures/cours-hiragana.mp4,
 // a video with AAC sound). Its sound is cut as the app cuts it, in chunks of 40 seconds here (ten
-// minutes in the app), each transcribed by the real Gemini. Run by `npm run eval:transcribe`;
+// minutes in the app), and sent as the app sends it: decoded, as a WAV at 16 kHz (the browser
+// decodes it; here, cours-hiragana.wav, decoded by ffmpeg from the video). Each chunk is
+// transcribed by the real Gemini. Run by `npm run eval:transcribe`;
 // skipped without GEMINI_API_KEY and GEMINI_MODEL. Two calls.
 
 /** When each paragraph starts, in seconds (from the synthetic voice's files). */
@@ -24,6 +32,20 @@ const PARAGRAPHS = {
 };
 /** How far a time may be from the paragraph's. */
 const SLACK_S = 8;
+
+/** The samples of a WAV, 16 bits mono, between -1 and 1. */
+function samplesOf(wav: Buffer): Float32Array {
+  let offset = 12;
+  while (offset + 8 <= wav.length && wav.toString('latin1', offset, offset + 4) !== 'data') {
+    offset += 8 + wav.readUInt32LE(offset + 4);
+  }
+  const count = Math.floor(wav.readUInt32LE(offset + 4) / 2);
+  const samples = new Float32Array(count);
+  for (let index = 0; index < count; index += 1) {
+    samples[index] = wav.readInt16LE(offset + 8 + index * 2) / 0x8000;
+  }
+  return samples;
+}
 
 const plain = (text: string) =>
   text
@@ -54,19 +76,27 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
         Promise.resolve(new Uint8Array(buffer.subarray(offset, offset + length))),
     };
     const audio = await readMp4Audio(source);
+    const sound = samplesOf(
+      readFileSync(new URL('../fixtures/cours-hiragana.wav', import.meta.url)),
+    );
     const ai = createGeminiProvider({ apiKey, model });
     const store = fakeStore();
 
     const segments: TranscriptSegment[] = [];
     const languages: (string | null)[] = [];
     for await (const chunk of audioChunks(source, audio, 40)) {
+      const at = (seconds: number) => Math.round(seconds * TRANSCRIBE_SAMPLE_RATE);
+      const wav = encodeWav(
+        sound.subarray(at(chunk.startS), at(chunk.startS + chunk.durationS)),
+        TRANSCRIBE_SAMPLE_RATE,
+      );
       const answer = await real(
         () =>
           transcribeChunk(
             { ai, store, model },
             {
-              audio: chunk.bytes.buffer,
-              mimeType: audio.mimeType,
+              audio: wav.buffer,
+              mimeType: 'audio/wav',
               startS: chunk.startS,
               durationS: chunk.durationS,
               language: languages[0] ?? null,

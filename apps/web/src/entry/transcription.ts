@@ -5,7 +5,6 @@ import {
   readMp4Audio,
   recordingKind,
   TRANSCRIBE_CHUNK_S,
-  TRANSCRIBE_MAX_BYTES,
   type ByteSource,
   type Mp4Audio,
 } from '@damdipedia/shared';
@@ -17,6 +16,7 @@ import { ApiError, type ApiClient } from '@/lib/api';
 import { useServices } from '@/services';
 import { describeError } from '@/texts/errors';
 import { transcriptsText } from '@/texts/transcripts';
+import { SoundError, toWav } from './to-wav';
 
 /**
  * Transcribing recordings (spec 8.8): the sound is read from the file in the browser, cut in
@@ -87,18 +87,6 @@ function blobSource(blob: Blob): ByteSource {
   };
 }
 
-/**
- * The length of a chunk: ten minutes, unless that weighs more than the Worker takes (a sound kept
- * at a very high quality); always the same for a file, so a transcript goes on where it stopped.
- */
-export function chunkSecondsFor(audio: Mp4Audio): number {
-  const bytes = audio.frames.sizes.reduce((total, size) => total + size, 0);
-  const perSecond = audio.durationS > 0 ? bytes / audio.durationS : 0;
-  const most = (TRANSCRIBE_MAX_BYTES * 0.9) / Math.max(perSecond, 1);
-  if (most >= TRANSCRIBE_CHUNK_S) return TRANSCRIBE_CHUNK_S;
-  return Math.max(60, Math.floor(most / 60) * 60);
-}
-
 /** The chunks already saved, from how far the transcript goes. */
 function chunksDone(doneS: number, chunkS: number): number {
   return Math.floor((doneS + 0.5) / chunkS);
@@ -137,7 +125,7 @@ function refresh({ queryClient }: Deps, entryId: string, transcriptId?: string) 
 async function run(deps: Deps, job: Job) {
   if (job.dropped) return;
   const { repo, api } = deps;
-  const chunkS = chunkSecondsFor(job.audio);
+  const chunkS = TRANSCRIBE_CHUNK_S;
   const total = audioChunkCount(job.audio, chunkS);
   let done = Math.min(chunksDone(job.savedS, chunkS), total);
   setState(job, { status: 'running', done, total });
@@ -145,8 +133,8 @@ async function run(deps: Deps, job: Job) {
     for await (const chunk of audioChunks(blobSource(job.file), job.audio, chunkS, done)) {
       const language = job.language;
       const answer = await api.transcribe({
-        bytes: chunk.bytes,
-        mimeType: job.audio.mimeType,
+        bytes: await toWav(chunk.bytes),
+        mimeType: 'audio/wav',
         startS: chunk.startS,
         durationS: chunk.durationS,
         language,
@@ -171,7 +159,12 @@ async function run(deps: Deps, job: Job) {
     changed();
   } catch (error) {
     if (job.dropped) return;
-    const problem = error instanceof ApiError ? error.message : describeError(error);
+    const problem =
+      error instanceof ApiError
+        ? error.message
+        : error instanceof SoundError
+          ? transcriptsText.notDecoded
+          : describeError(error);
     setState(job, { status: 'failed', done, total, problem });
   } finally {
     void refresh(deps, job.entryId);
@@ -180,7 +173,7 @@ async function run(deps: Deps, job: Job) {
 
 function enqueue(deps: Deps, job: Job) {
   jobs.set(job.transcriptId, job);
-  const chunkS = chunkSecondsFor(job.audio);
+  const chunkS = TRANSCRIBE_CHUNK_S;
   const total = audioChunkCount(job.audio, chunkS);
   setState(job, {
     status: 'waiting',

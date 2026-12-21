@@ -15,6 +15,13 @@ vi.mock('@damdipedia/shared', async (original) => ({
   TRANSCRIBE_CHUNK_S: 30,
 }));
 
+// jsdom decodes no sound: the chunk is "decoded" as it is, with a mark.
+vi.mock('../src/entry/to-wav', () => ({
+  SoundError: class SoundError extends Error {},
+  toWav: (bytes: Uint8Array<ArrayBuffer>) =>
+    Promise.resolve(new Uint8Array([...bytes.slice(0, 4), 0x57])),
+}));
+
 const FIXTURES = join(import.meta.dirname, '../../../workers/api/test/fixtures');
 
 function recording(name = 'cours-hiragana.mp4', fixture = 'cours-hiragana.mp4') {
@@ -68,8 +75,9 @@ describe('transcripts of recorded courses', () => {
     expect(await within(section).findByText('1:13 · français')).toBeTruthy();
     await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(3));
     expect(transcribe.mock.calls.map(([chunk]) => Math.round(chunk.startS))).toEqual([0, 30, 60]);
-    // Only the sound is sent, as AAC; the language heard first is kept for the next chunks.
-    expect(transcribe.mock.calls[0]?.[0]).toMatchObject({ mimeType: 'audio/aac', language: null });
+    // Only the sound is sent, decoded as a WAV; the language heard first is kept for the next ones.
+    expect(transcribe.mock.calls[0]?.[0]).toMatchObject({ mimeType: 'audio/wav', language: null });
+    expect(transcribe.mock.calls[0]?.[0].bytes.at(-1)).toBe(0x57);
     expect(transcribe.mock.calls[2]?.[0].language).toBe('fr');
     await waitFor(async () => expect((await repo.listTranscripts(id))[0]?.status).toBe('done'));
 
