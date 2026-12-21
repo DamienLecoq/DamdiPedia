@@ -15,6 +15,7 @@ import {
   TRANSCRIBE_MAX_BYTES,
   TRANSCRIBE_MAX_S,
   TRANSCRIBE_MIME_TYPES,
+  TRANSCRIBE_TOPIC_MAX,
   type AiProvider,
   type AiTestResponse,
   type ApiConfig,
@@ -510,8 +511,9 @@ const TOO_LARGE = errorBody('too_large', 'Ce morceau de son est trop gros.');
 const MIME_TYPES: ReadonlySet<string> = new Set(TRANSCRIBE_MIME_TYPES);
 
 /**
- * A chunk of a recorded course to transcribe (step 4 lot 4): its sound in the body (AAC or MP3),
- * where it starts in the recording and how long it lasts in the query. Nothing is stored.
+ * A chunk of a recorded course to transcribe (step 4 lot 4): its sound in the body (WAV), where it
+ * starts in the recording, how long it lasts and the topic of the course in the query. Nothing is
+ * stored.
  */
 async function transcribe({
   request,
@@ -524,6 +526,7 @@ async function transcribe({
   const startS = Number(query.get('start'));
   const durationS = Number(query.get('duration'));
   const language = query.get('language');
+  const topic = query.get('topic')?.replace(/\s+/g, ' ').trim() || null;
   const mimeType = (request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase();
   if (
     !query.has('start') ||
@@ -535,7 +538,8 @@ async function transcribe({
     durationS > TRANSCRIBE_MAX_S ||
     !mimeType ||
     !MIME_TYPES.has(mimeType) ||
-    (language !== null && !/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(language))
+    (language !== null && !/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(language)) ||
+    (topic !== null && topic.length > TRANSCRIBE_TOPIC_MAX)
   ) {
     return reply(400, BAD_REQUEST);
   }
@@ -549,7 +553,7 @@ async function transcribe({
   try {
     const body = await transcribeChunk(
       { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
-      { audio, mimeType, startS, durationS, language },
+      { audio, mimeType, startS, durationS, language, topic },
     );
     return reply(200, body);
   } catch (error) {

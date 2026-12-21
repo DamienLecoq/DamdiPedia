@@ -55,5 +55,8 @@ describe('readTranscribeAnswer', () => {
     expect(transcribePrompt(42, 'fr')).toBe(
       'Cet extrait dure 0:42. Le cours est surtout en « fr ». Transcris-le.',
     );
+    expect(transcribePrompt(42, 'fr', 'Les hiragana')).toBe(
+      'Cet extrait dure 0:42. Le cours porte sur « Les hiragana » : écris ses termes comme ce sujet les écrit. Le cours est surtout en « fr ». Transcris-le.',
+    );
   });
 });

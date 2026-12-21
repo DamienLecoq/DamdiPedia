@@ -100,6 +100,8 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
               startS: chunk.startS,
               durationS: chunk.durationS,
               language: languages[0] ?? null,
+              // The title of its fiche, as the app gives it.
+              topic: 'Les hiragana',
             },
           ),
         skip,

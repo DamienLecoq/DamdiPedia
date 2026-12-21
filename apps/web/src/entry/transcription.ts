@@ -11,7 +11,7 @@ import {
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 import { queryKeys } from '@/data/queries';
-import type { Repo, Transcript } from '@/data/repo';
+import type { EntryDetail, Repo, Transcript } from '@/data/repo';
 import { ApiError, type ApiClient } from '@/lib/api';
 import { useServices } from '@/services';
 import { describeError } from '@/texts/errors';
@@ -138,6 +138,7 @@ async function run(deps: Deps, job: Job) {
         startS: chunk.startS,
         durationS: chunk.durationS,
         language,
+        topic: topicOf(deps, job.entryId),
       });
       if (job.dropped) return;
       const last = chunk.index === total - 1;
@@ -169,6 +170,12 @@ async function run(deps: Deps, job: Job) {
   } finally {
     void refresh(deps, job.entryId);
   }
+}
+
+/** The title of the entry, as the page read it: the topic of the course. */
+function topicOf({ queryClient }: Deps, entryId: string): string | null {
+  const entry = queryClient.getQueryData<EntryDetail | null>(queryKeys.entry(entryId));
+  return entry?.title.trim() || null;
 }
 
 function enqueue(deps: Deps, job: Job) {

@@ -10,6 +10,7 @@ import {
   setupQuestionsResponseSchema,
   sourcePathSchema,
   transcribeResponseSchema,
+  TRANSCRIBE_TOPIC_MAX,
   youtubePlaylistSchema,
   type AiTestResponse,
   type CoachPathRequest,
@@ -53,6 +54,8 @@ export interface TranscribeChunk {
   durationS: number;
   /** The language the first chunk was found in, to keep the next ones in it. */
   language: string | null;
+  /** The title of the course's fiche: the AI writes its terms right. */
+  topic: string | null;
 }
 
 export interface ApiClient {
@@ -226,11 +229,12 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       return sourcePathSchema.parse(await post(API_ROUTES.sourcePath, request));
     },
 
-    async transcribe({ bytes, mimeType, startS, durationS, language }) {
+    async transcribe({ bytes, mimeType, startS, durationS, language, topic }) {
       const query = new URLSearchParams({
         start: String(startS),
         duration: String(durationS),
         ...(language ? { language } : {}),
+        ...(topic ? { topic: topic.slice(0, TRANSCRIBE_TOPIC_MAX) } : {}),
       });
       return transcribeResponseSchema.parse(
         await post(

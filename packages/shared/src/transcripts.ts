@@ -45,6 +45,9 @@ export const TRANSCRIBE_MAX_BYTES = 24 * 1024 * 1024;
 
 export const TRANSCRIBE_MIME_TYPES = ['audio/wav'] as const;
 
+/** The topic of the course (the title of its fiche), to write its terms right. */
+export const TRANSCRIBE_TOPIC_MAX = 200;
+
 /** A WAV of 16-bit samples, mono, from samples between -1 and 1. */
 export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array<ArrayBuffer> {
   const header = 44;

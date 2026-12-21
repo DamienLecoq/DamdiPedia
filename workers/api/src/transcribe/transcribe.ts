@@ -40,9 +40,14 @@ export const SYSTEM = `Tu transcris le son d'un cours enregistré, pour DamdiPed
 /** Ten minutes of speech in segments: a few thousand words, with their times. */
 const MAX_OUTPUT_TOKENS = 32_768;
 
-export function transcribePrompt(durationS: number, language: string | null): string {
+export function transcribePrompt(
+  durationS: number,
+  language: string | null,
+  topic: string | null = null,
+): string {
   return [
     `Cet extrait dure ${formatClock(Math.ceil(durationS))}.`,
+    topic ? `Le cours porte sur « ${topic} » : écris ses termes comme ce sujet les écrit.` : '',
     language ? `Le cours est surtout en « ${language} ».` : '',
     'Transcris-le.',
   ]
@@ -99,6 +104,8 @@ export async function transcribeChunk(
     startS: number;
     durationS: number;
     language: string | null;
+    /** The title of the course's fiche, or null. */
+    topic?: string | null;
   },
 ): Promise<TranscribeResponse> {
   if (!deps.ai.transcribe) throw new TranscribeError('unavailable');
@@ -108,7 +115,7 @@ export async function transcribeChunk(
       audio: chunk.audio,
       mimeType: chunk.mimeType,
       system: SYSTEM,
-      prompt: transcribePrompt(chunk.durationS, chunk.language),
+      prompt: transcribePrompt(chunk.durationS, chunk.language, chunk.topic ?? null),
       schema: z.toJSONSchema(transcribeAnswerSchema),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     });

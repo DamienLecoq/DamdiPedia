@@ -76,7 +76,11 @@ describe('transcripts of recorded courses', () => {
     await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(3));
     expect(transcribe.mock.calls.map(([chunk]) => Math.round(chunk.startS))).toEqual([0, 30, 60]);
     // Only the sound is sent, decoded as a WAV; the language heard first is kept for the next ones.
-    expect(transcribe.mock.calls[0]?.[0]).toMatchObject({ mimeType: 'audio/wav', language: null });
+    expect(transcribe.mock.calls[0]?.[0]).toMatchObject({
+      mimeType: 'audio/wav',
+      language: null,
+      topic: 'Les hiragana',
+    });
     expect(transcribe.mock.calls[0]?.[0].bytes.at(-1)).toBe(0x57);
     expect(transcribe.mock.calls[2]?.[0].language).toBe('fr');
     await waitFor(async () => expect((await repo.listTranscripts(id))[0]?.status).toBe('done'));

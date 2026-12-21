@@ -1128,7 +1128,7 @@ describe('transcribe', () => {
     );
     const deps = makeDeps({ transcribe });
     const response = await handleRequest(
-      transcribeRequest('start=600&duration=598.5&language=fr'),
+      transcribeRequest('start=600&duration=598.5&language=fr&topic=Les%20%20hiragana%20'),
       makeEnv(),
       deps,
     );
@@ -1145,6 +1145,7 @@ describe('transcribe', () => {
     );
     expect(input?.prompt).toContain('Cet extrait dure 9:59.');
     expect(input?.prompt).toContain('« fr »');
+    expect(input?.prompt).toContain('« Les hiragana »');
     expect(deps.store.logUsage).toHaveBeenCalledWith(
       expect.objectContaining({ feature: 'transcribe', ok: true, inputTokens: 19_200 }),
     );
@@ -1163,6 +1164,9 @@ describe('transcribe', () => {
       400,
     );
     expect(await status(transcribeRequest('start=0&duration=60&language=<x>'))).toBe(400);
+    expect(await status(transcribeRequest(`start=0&duration=60&topic=${'a'.repeat(201)}`))).toBe(
+      400,
+    );
     expect(
       await status(transcribeRequest('start=0&duration=60', new Uint8Array(24 * 1024 * 1024 + 1))),
     ).toBe(413);
