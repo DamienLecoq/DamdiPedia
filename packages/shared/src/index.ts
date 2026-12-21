@@ -20,3 +20,4 @@ export * from './skills';
 export * from './source-path';
 export * from './transcripts';
 export * from './views';
+export * from './training';

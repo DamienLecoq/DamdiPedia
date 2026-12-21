@@ -18,6 +18,7 @@ const repoErrors: Record<RepoErrorCode, string> = {
     'Ce fichier n’est pas accepté : PDF, PowerPoint (.pptx), texte (.txt, .md) ou image, jusqu’à 50 Mo.',
   other_account:
     'Cette sauvegarde vient d’un autre compte : elle ne peut revenir que dans le compte qui l’a faite.',
+  training_done: 'Cet entraînement est déjà terminé : recharge la page pour voir son bilan.',
   invalid: 'Ces informations ne sont pas valides.',
   unknown: 'Une erreur inattendue est survenue. Réessaie dans un instant.',
 };

@@ -5,11 +5,13 @@ import type {
   AiUsageToday,
   Capture,
   EntryType,
+  ExerciseKind,
   ExportTable,
   ExportTables,
   ExtractStatus,
   FieldDef,
   GithubPreview,
+  NewTrainingItem,
   ImportMode,
   LinkPreview,
   PathSkill,
@@ -21,6 +23,7 @@ import type {
   Space,
   TranscriptKind,
   TranscriptSegment,
+  TrainingResult,
   View,
   ViewConfig,
   ViewLayout,
@@ -274,6 +277,26 @@ export interface Repo {
     sourceId: string,
     skills: PathSkill[],
   ): Promise<SourcePathApplied>;
+
+  /**
+   * Starts a training (spec 6.6): an entry of the system type, in the space, mentioning what it
+   * aims at, with its exercises in order. Returns its id.
+   */
+  startTraining(input: NewTraining): Promise<string>;
+  /** A training with its exercises, in order; null when there is none of that id. */
+  getTraining(id: string): Promise<Training | null>;
+  /** The answer to an exercise, and how it went. Fails with `training_done` once it is finished. */
+  answerTrainingItem(id: string, answer: TrainingAnswer, result: TrainingResult): Promise<void>;
+  /**
+   * Ends a training: the exercises left count as skipped, the score is kept, and a session of the
+   * day tells it in the Journal. Fails with `training_done` the second time. Returns the session.
+   */
+  finishTraining(id: string, input: FinishTrainingInput): Promise<string>;
+  /**
+   * What the person kept of the review: the session proves these skills, and these things to
+   * know, now checked. Once only: fails with `training_done` the second time.
+   */
+  reviewTraining(id: string, review: TrainingReview): Promise<void>;
 
   /** What was kept about these links (spec 8.8). */
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
@@ -708,6 +731,135 @@ export function readActor(raw: string): VersionActor {
   return (VERSION_ACTORS as readonly string[]).includes(raw) ? (raw as VersionActor) : 'user';
 }
 
+/** A training to start (spec 6.6), with its exercises. */
+export interface NewTraining {
+  spaceId: string;
+  title: string;
+  format: ExerciseKind;
+  /** 'local' when the app made it without the AI. */
+  generator: 'ai' | 'local';
+  knowledge: 'base' | 'base_general';
+  /** What it aims at: skills, entries. */
+  targetIds: string[];
+  items: NewTrainingItem[];
+}
+
+export interface TrainingAnswer {
+  text: string;
+}
+
+export interface FinishTrainingInput {
+  /** The user's day, YYYY-MM-DD. */
+  date: string;
+  /** Minutes spent, or null when it is not known (a training taken up again later). */
+  durationMin: number | null;
+}
+
+export interface TrainingReview {
+  skillIds: string[];
+  itemIds: string[];
+}
+
+export interface TrainingItem {
+  id: string;
+  position: number;
+  kind: ExerciseKind;
+  prompt: NewTrainingItem['prompt'];
+  expected: NewTrainingItem['expected'];
+  /** The things to know aimed at. */
+  targets: string[];
+  answer: TrainingAnswer | null;
+  result: TrainingResult | null;
+  answered_at: string | null;
+}
+
+export interface Training {
+  id: string;
+  title: string;
+  space_ids: string[];
+  format: string | null;
+  generator: string | null;
+  knowledge: string | null;
+  status: 'in_progress' | 'done';
+  /** In percent, once done. */
+  score: number | null;
+  /** The session that tells it, once done. */
+  session_id: string | null;
+  /** The review is kept. */
+  reviewed: boolean;
+  /** What it aims at. */
+  target_ids: string[];
+  /** In the trash. */
+  deleted: boolean;
+  created_at: string;
+  items: TrainingItem[];
+}
+
+/** A training from its stored rows: what is missing or damaged reads as empty. */
+export function readTraining(
+  entry: {
+    id: string;
+    title: string;
+    fields: Record<string, unknown>;
+    deleted_at: string | null;
+    created_at: string;
+  },
+  spaceIds: string[],
+  targetIds: string[],
+  items: Array<{
+    id: string;
+    position: number;
+    kind: string;
+    prompt: unknown;
+    expected: unknown;
+    targets: unknown;
+    answer: unknown;
+    result: string | null;
+    answered_at: string | null;
+  }>,
+): Training {
+  const { fields } = entry;
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
+  const object = (value: unknown): Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    id: entry.id,
+    title: entry.title,
+    space_ids: spaceIds,
+    format: text(fields.format),
+    generator: text(fields.generator),
+    knowledge: text(fields.knowledge),
+    status: fields.status === 'done' ? 'done' : 'in_progress',
+    score: typeof fields.score === 'number' ? fields.score : null,
+    session_id: text(fields.session_id),
+    reviewed: fields.reviewed === true,
+    target_ids: targetIds,
+    deleted: entry.deleted_at !== null,
+    created_at: entry.created_at,
+    items: [...items]
+      .sort((a, b) => a.position - b.position)
+      .map((item) => {
+        const prompt = object(item.prompt);
+        const answer = object(item.answer);
+        return {
+          id: item.id,
+          position: item.position,
+          kind: item.kind as ExerciseKind,
+          prompt: { ...prompt, text: typeof prompt.text === 'string' ? prompt.text : '' },
+          expected: object(item.expected),
+          targets: Array.isArray(item.targets)
+            ? item.targets.filter((id): id is string => typeof id === 'string')
+            : [],
+          answer: typeof answer.text === 'string' ? { text: answer.text } : null,
+          result: (item.result as TrainingResult | null) ?? null,
+          answered_at: item.answered_at,
+        };
+      }),
+  };
+}
+
 export interface NewEntry {
   typeId: string;
   spaceIds: string[];
@@ -733,6 +885,7 @@ export type RepoErrorCode =
   | 'link_loop'
   | 'file_refused'
   | 'other_account'
+  | 'training_done'
   | 'invalid'
   | 'unknown';
 

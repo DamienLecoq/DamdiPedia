@@ -2284,4 +2284,201 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       { data: { status: 'not_found' } },
     ]);
   });
+
+  async function trainingOf(id: string) {
+    const training = await repo.getTraining(id);
+    if (!training) throw new Error('Expected a training');
+    return training;
+  }
+
+  /** A skill « Katakana » with ア and カ to know, and a reading training on them. */
+  async function katakanaTraining() {
+    const japanese = await space('Japonais');
+    const skill = await repo.createSkill({ spaceId: japanese.id, title: 'Katakana' });
+    const a = await repo.addSkillItem(skill, 'ア');
+    const ka = await repo.addSkillItem(skill, 'カ');
+    const trainingId = await repo.startTraining({
+      spaceId: japanese.id,
+      title: 'Reconnaissance : Katakana',
+      format: 'recognition',
+      generator: 'local',
+      knowledge: 'base',
+      targetIds: [skill],
+      items: [
+        {
+          kind: 'recognition',
+          prompt: { text: 'ア' },
+          expected: { answers: ['a'] },
+          targets: [a.id],
+        },
+        {
+          kind: 'recognition',
+          prompt: { text: 'カ' },
+          expected: { answers: ['ka'] },
+          targets: [ka.id],
+        },
+        { kind: 'recognition', prompt: { text: 'サ' }, expected: { answers: ['sa'] }, targets: [] },
+      ],
+    });
+    return { japanese, skill, a, ka, trainingId };
+  }
+
+  it('starts a training with its exercises, and keeps the answers', async () => {
+    const { japanese, skill, a, trainingId } = await katakanaTraining();
+    const training = await trainingOf(trainingId);
+    expect(training).toMatchObject({
+      title: 'Reconnaissance : Katakana',
+      space_ids: [japanese.id],
+      format: 'recognition',
+      generator: 'local',
+      knowledge: 'base',
+      status: 'in_progress',
+      score: null,
+      session_id: null,
+      reviewed: false,
+      target_ids: [skill],
+      deleted: false,
+    });
+    expect(training.items.map((item) => [item.position, item.kind, item.prompt.text])).toEqual([
+      [1, 'recognition', 'ア'],
+      [2, 'recognition', 'カ'],
+      [3, 'recognition', 'サ'],
+    ]);
+    expect(training.items[0]).toMatchObject({
+      expected: { answers: ['a'] },
+      targets: [a.id],
+      answer: null,
+      result: null,
+      answered_at: null,
+    });
+
+    await repo.answerTrainingItem(defined(training.items[0]).id, { text: 'a' }, 'correct');
+    const answered = (await trainingOf(trainingId)).items[0];
+    expect(answered).toMatchObject({ answer: { text: 'a' }, result: 'correct' });
+    expect(answered?.answered_at).not.toBeNull();
+
+    // Not in the lists of the space: it is a system entry.
+    expect(await repo.listSpaceEntries(japanese.id)).toEqual([]);
+    expect(await repo.getTraining(MISSING)).toBeNull();
+    expect(await repo.getTraining(skill)).toBeNull();
+    expect(await repo.getTraining('pas-un-id')).toBeNull();
+  });
+
+  it('refuses a training without exercises or in a missing space', async () => {
+    const japanese = await space('Japonais');
+    const input = {
+      spaceId: japanese.id,
+      title: 'Vide',
+      format: 'recognition' as const,
+      generator: 'local' as const,
+      knowledge: 'base' as const,
+      targetIds: [],
+      items: [],
+    };
+    expect(await codeOf(repo.startTraining(input))).toBe('invalid');
+    const item = {
+      kind: 'recognition' as const,
+      prompt: { text: 'ア' },
+      expected: {},
+      targets: [],
+    };
+    expect(await codeOf(repo.startTraining({ ...input, items: [item], title: ' ' }))).toBe(
+      'invalid',
+    );
+    expect(await codeOf(repo.startTraining({ ...input, items: [item], spaceId: MISSING }))).toBe(
+      'invalid',
+    );
+  });
+
+  it('finishes a training once: the score, and a session that tells it', async () => {
+    const { japanese, skill, trainingId } = await katakanaTraining();
+    const [first, second] = (await trainingOf(trainingId)).items;
+    await repo.answerTrainingItem(defined(first).id, { text: 'a' }, 'correct');
+    await repo.answerTrainingItem(defined(second).id, { text: 'ta' }, 'wrong');
+
+    const sessionId = await repo.finishTraining(trainingId, { date: '2026-12-21', durationMin: 4 });
+    const training = await trainingOf(trainingId);
+    expect(training).toMatchObject({ status: 'done', score: 33, session_id: sessionId });
+    expect(training.items.map((item) => item.result)).toEqual(['correct', 'wrong', 'skipped']);
+
+    const session = defined(await repo.getEntry(sessionId));
+    expect(session).toMatchObject({
+      fields: { date: '2026-12-21', duration_min: 4 },
+      content_text: 'Entraînement Reconnaissance : Katakana : 1 sur 3 juste.',
+      space_ids: [japanese.id],
+    });
+    expect(await repo.listSessions()).toMatchObject([
+      { id: sessionId, date: '2026-12-21', duration_min: 4 },
+    ]);
+    expect(
+      (await repo.listEntryLinks(sessionId)).some(
+        (link) => link.entry_id === trainingId && link.kind === 'mentions',
+      ),
+    ).toBe(true);
+
+    expect(
+      await codeOf(repo.finishTraining(trainingId, { date: '2026-12-21', durationMin: 4 })),
+    ).toBe('training_done');
+    expect(
+      await codeOf(repo.answerTrainingItem(defined(second).id, { text: 'ka' }, 'correct')),
+    ).toBe('training_done');
+    expect(await repo.listSkillEvidence(skill)).toEqual([]);
+  });
+
+  it('keeps the review once: the session proves the skill and the things to know checked', async () => {
+    const { skill, a, ka, trainingId } = await katakanaTraining();
+    const [first] = (await trainingOf(trainingId)).items;
+    await repo.answerTrainingItem(defined(first).id, { text: 'a' }, 'correct');
+    const sessionId = await repo.finishTraining(trainingId, {
+      date: '2026-12-21',
+      durationMin: null,
+    });
+    expect(await fieldsOf(sessionId)).toEqual({ date: '2026-12-21' });
+
+    await repo.reviewTraining(trainingId, { skillIds: [skill], itemIds: [a.id] });
+    expect(await repo.listSkillEvidence(skill)).toMatchObject([
+      {
+        entry_id: sessionId,
+        system_kind: 'session',
+        day: '2026-12-21',
+        note: 'Entraînement : 1 sur 3 juste.',
+      },
+    ]);
+    expect(
+      (await repo.listSkillItems(skill)).map((item) => [
+        item.id,
+        item.done,
+        item.evidence_entry_id,
+      ]),
+    ).toEqual([
+      [a.id, true, sessionId],
+      [ka.id, false, null],
+    ]);
+    expect((await trainingOf(trainingId)).reviewed).toBe(true);
+    expect(await codeOf(repo.reviewTraining(trainingId, { skillIds: [], itemIds: [] }))).toBe(
+      'training_done',
+    );
+  });
+
+  it('lets the training prove the skill when its session went to the trash', async () => {
+    const { skill, trainingId } = await katakanaTraining();
+    const sessionId = await repo.finishTraining(trainingId, { date: '2026-12-21', durationMin: 2 });
+    await repo.trashEntry(sessionId);
+    await repo.reviewTraining(trainingId, { skillIds: [skill], itemIds: [] });
+    expect(await repo.listSkillEvidence(skill)).toMatchObject([
+      { entry_id: trainingId, note: 'Entraînement : 0 sur 3 juste.' },
+    ]);
+  });
+
+  it('exports the exercises and brings them back with an import', async () => {
+    const { trainingId } = await katakanaTraining();
+    const tables = await repo.exportTables();
+    expect(tables.training_items).toHaveLength(3);
+    await repo.importBackup('replace', tables);
+    expect((await trainingOf(trainingId)).items.map((item) => item.prompt.text)).toEqual([
+      'ア',
+      'カ',
+      'サ',
+    ]);
+  });
 }

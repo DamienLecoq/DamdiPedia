@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatPoints,
+  isRightReading,
+  kanaExercises,
+  kanaReadings,
+  kanaWordCount,
+  kanaWords,
+  normalizeRomaji,
+  trainingScore,
+} from '../src/training';
+
+describe('kanaReadings', () => {
+  it('reads katakana and hiragana alike, the Hepburn reading first', () => {
+    expect(kanaReadings('ア')).toEqual(['a']);
+    expect(kanaReadings('シ')).toEqual(['shi', 'si']);
+    expect(kanaReadings('つ')).toEqual(['tsu', 'tu']);
+    expect(kanaReadings('ン')).toEqual(['n', 'nn']);
+    expect(kanaReadings('ヲ')).toEqual(['wo', 'o']);
+  });
+
+  it('joins the small kana to the one before', () => {
+    expect(kanaReadings('キャ')).toEqual(['kya']);
+    expect(kanaReadings('しゃ')).toEqual(['sha', 'sya']);
+    expect(kanaReadings('チョ')).toEqual(['cho', 'cyo', 'tyo']);
+    expect(kanaReadings('じゅ')).toEqual(['ju', 'jyu', 'zyu']);
+    expect(kanaReadings('ファ')).toEqual(['fa']);
+    expect(kanaReadings('ティ')).toEqual(['ti']);
+    expect(kanaReadings('ウィ')).toEqual(['wi']);
+    expect(kanaReadings('シェ')).toEqual(['she']);
+  });
+
+  it('doubles after a small tsu and lengthens after ー', () => {
+    expect(kanaReadings('ロック')).toContain('rokku');
+    expect(kanaReadings('まっちゃ')).toEqual(
+      expect.arrayContaining(['matcha', 'maccha', 'mattya']),
+    );
+    expect(kanaReadings('コーヒー')?.[0]).toBe('koohii');
+    expect(kanaReadings('とうきょう')).toEqual(expect.arrayContaining(['toukyou', 'tookyoo']));
+  });
+
+  it('refuses what is not only kana', () => {
+    expect(kanaReadings('a')).toBeNull();
+    expect(kanaReadings('漢字')).toBeNull();
+    expect(kanaReadings('アa')).toBeNull();
+    expect(kanaReadings('ー')).toBeNull();
+    expect(kanaReadings('ッ')).toBeNull();
+    expect(kanaReadings('')).toBeNull();
+  });
+});
+
+describe('isRightReading', () => {
+  it('accepts the usual spellings', () => {
+    const shi = kanaReadings('シ') ?? [];
+    expect(isRightReading('shi', shi)).toBe(true);
+    expect(isRightReading(' SI ', shi)).toBe(true);
+    expect(isRightReading('chi', shi)).toBe(false);
+    expect(isRightReading('', shi)).toBe(false);
+    expect(isRightReading('tōkyō', kanaReadings('とうきょう') ?? [])).toBe(true);
+    expect(isRightReading("kan'i", kanaReadings('かんい') ?? [])).toBe(true);
+  });
+
+  it('normalizes case, spaces, hyphens and macrons', () => {
+    expect(normalizeRomaji(' Ko-Hī ')).toBe('kohii');
+  });
+});
+
+describe('kanaWords', () => {
+  it('finds the words in kana of a thing to know', () => {
+    expect(kanaWords('ア')).toEqual(['ア']);
+    expect(kanaWords('ア (a)')).toEqual(['ア']);
+    expect(kanaWords('ア イ ウ エ オ')).toEqual(['ア', 'イ', 'ウ', 'エ', 'オ']);
+    expect(kanaWords('か、き、か')).toEqual(['か', 'き']);
+    expect(kanaWords('règles de katakanisation')).toEqual([]);
+    expect(kanaWords('Em7 → G')).toEqual([]);
+  });
+});
+
+describe('kanaExercises', () => {
+  const items = [
+    { id: 'a', label: 'ア', done: true },
+    { id: 'ka', label: 'カ キ', done: false },
+    { id: 'rules', label: 'règles de katakanisation', done: false },
+    { id: 'sa', label: 'サ', done: false },
+  ];
+
+  it('takes the things not checked first, one exercise per word', () => {
+    expect(kanaWordCount(items)).toBe(4);
+    const exercises = kanaExercises(items, 3, () => 0.5);
+    expect(exercises).toHaveLength(3);
+    expect(exercises.map((exercise) => exercise.prompt.text).sort()).toEqual(['カ', 'キ', 'サ']);
+    const ka = exercises.find((exercise) => exercise.prompt.text === 'カ');
+    expect(ka).toEqual({
+      kind: 'recognition',
+      prompt: { text: 'カ' },
+      expected: { answers: ['ka'] },
+      targets: ['ka'],
+    });
+  });
+
+  it('gives as many as there are words, at most', () => {
+    expect(kanaExercises(items, 20)).toHaveLength(4);
+    expect(kanaExercises([], 10)).toEqual([]);
+  });
+});
+
+describe('trainingScore', () => {
+  it('counts a right answer 1 and a partial one ½', () => {
+    expect(trainingScore(['correct', 'correct', 'wrong', 'skipped'])).toBe(50);
+    expect(trainingScore(['correct', 'partial'])).toBe(75);
+    expect(trainingScore([])).toBe(0);
+    expect(formatPoints(['correct', 'partial', 'wrong'])).toBe('1,5');
+  });
+});

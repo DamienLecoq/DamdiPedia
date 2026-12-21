@@ -38,10 +38,13 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 24 | Étape 4, lot ajouté : un parcours de compétences construit depuis une source | Fait (validé le 2026-12-21) |
 | 25 | Étape 4, lot ajouté : plusieurs ressources par chose à savoir, un parcours étendu par une autre source | Fait (validé le 2026-12-21) |
 | 26 | Étape 4, lot 4 : transcription des cours MP4 | Fait (validé le 2026-12-21) |
-| 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Déployé, à valider |
-| 28 | Étape 5 : entraînement | À découper |
-| 29 | Étape 6 : vues et blocs spéciaux | À découper |
-| 30 | Étape 7 : actions perso et automatisations | À découper |
+| 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Fait (validé le 2026-12-21) : l'étape 4 est finie |
+| 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
+| 29 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | À faire |
+| 30 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
+| 31 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
+| 32 | Étape 6 : vues et blocs spéciaux | À découper |
+| 33 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -91,6 +94,25 @@ Découpée le 2026-12-17 (spec 6.3, 8.6, 8.8, 8.9 et partie 9). L'étape est fin
 5. **Pont vers Gemini Notebook** (8.9).
    - Un champ « Lien Gemini Notebook » sur un espace ou une fiche.
    - « Exporter pour Gemini Notebook » : les fiches choisies en un fichier à ajouter comme source.
+
+## Étape 5 : entraînement
+
+Découpée le 2026-12-21 (spec 6.6, 8.10 et annexe A7). L'étape est finie quand un entraînement de reconnaissance de katakana est généré et corrigé sans aucun appel IA, que « 10 phrases à traduire » est généré en mode `base` à partir des seules leçons vues, avec des citations, et qu'une photo de réponses manuscrites est corrigée, et qu'un défi de guitare auto-évalué devient une preuve pour « Changements d'accords » après validation.
+
+1. **L'écran d'entraînement, la reconnaissance des kana sans IA, le bilan.**
+   - « S'entraîner » dans le panneau d'une compétence dont les choses à savoir contiennent des kana : on choisit le nombre d'exercices, en visant d'abord ce qui n'est pas coché.
+   - L'écran plein : un exercice à la fois, réponse au clavier, correction immédiate et sans IA, avec les variantes du romaji (« shi » ou « si »).
+   - Le bilan : le score, une séance créée d'office, puis en lignes cochées par défaut une preuve pour la compétence et les choses à savoir réussies, et une idée pour la suite.
+   - L'entraînement et ses exercices sont gardés (table `training_items`) ; la séance apparaît dans le Journal avec son score.
+2. **Entraînements générés par l'IA, formats de l'espace, défis pratiques.**
+   - Les formats d'entraînement d'un espace, dans ses réglages ; la création guidée les propose.
+   - « S'entraîner » depuis une compétence, une fiche ou la prochaine étape, avec le format, le nombre, la difficulté ou une demande libre.
+   - Génération en un appel, en mode `base` (notions de la base, citées) ou `base_general` (signalé) ; QCM et flashcards corrigés sans IA ; défis pratiques auto-évalués (Réussi, Presque, Pas encore), avec une note, un lien ou une capture d'écran.
+   - Le connecteur pour Claude gagne `list_trainings`.
+3. **Correction par l'IA : réponses ouvertes et photos.**
+   - Traductions, questions ouvertes, code, explication inverse : corrigés par lot à la fin, en un appel (`correct`, `partial` ou `wrong`, un retour court et la notion citée).
+   - Réponses manuscrites en photo, lues par l'IA (à tester tôt sur des kana).
+4. **Entraînements à partir d'exercices importés en PDF.** L'IA extrait les exercices d'une fiche d'exercices en PDF, puis l'entraînement suit le même chemin, correction sur photo comprise.
 
 ## Lots ajoutés en cours de route
 

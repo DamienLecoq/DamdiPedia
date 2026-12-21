@@ -13,6 +13,7 @@ import { SpacePage } from './pages/SpacePage';
 import { SpaceSettingsPage } from './pages/SpaceSettingsPage';
 import { TodayPage } from './pages/TodayPage';
 import { TrashPage } from './pages/TrashPage';
+import { TrainingPage } from './training/TrainingPage';
 import { TypeEditorPage } from './pages/TypeEditorPage';
 import { TypesPage } from './pages/TypesPage';
 
@@ -23,6 +24,8 @@ export const routes: RouteObject[] = [
     children: [
       // Asked by the OAuth server when Claude signs in (spec 9): outside the app's layout.
       { path: 'oauth/consent', element: <ConsentPage /> },
+      // A training takes the whole screen (spec 7), outside the app's layout.
+      { path: 'entrainements/:trainingId', element: <TrainingPage /> },
       {
         element: <AppLayout />,
         children: [

@@ -18,6 +18,7 @@ import { SkillLevelPicker } from './SkillLevelPicker';
 import { SkillLinks } from './SkillLinks';
 import { CoachPath } from './CoachPath';
 import { SkillNextStep } from './NextStep';
+import { StartTraining } from '../training/StartTraining';
 import { useSkillTally } from './useSkillTally';
 
 type Section = 'items' | 'level' | 'evidence' | 'links';
@@ -123,6 +124,7 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
         <SkillProgress done={tally.done} total={tally.total} />
       </div>
 
+      <StartTraining skill={skill} spaceId={spaceId} />
       <SkillNextStep skillId={skill.id} spaceId={spaceId} />
       <CoachPath skill={skill} />
 

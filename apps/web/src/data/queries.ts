@@ -13,6 +13,7 @@ import type {
   SetupProposalRequest,
   SetupQuestionsRequest,
   SourcePathRequest,
+  TrainingResult,
   YoutubePlaylist,
 } from '@damdipedia/shared';
 import { docToText, LESSON_FIELDS } from '@damdipedia/shared';
@@ -32,11 +33,13 @@ import {
   RepoError,
   type EntryFile,
   type FileCaptureInput,
+  type FinishTrainingInput,
   type LinkPreviewInput,
   type LinkKind,
   type NewEntry,
   type NewSkill,
   type NewSpaceWithTypes,
+  type NewTraining,
   type NewView,
   type NextLesson,
   type NextStepSettings,
@@ -46,6 +49,9 @@ import {
   type SkillItemPatch,
   type SpaceInput,
   type SpacePatch,
+  type Training,
+  type TrainingAnswer,
+  type TrainingReview,
   type Transcript,
   type TypeInput,
   type ViewPatch,
@@ -100,6 +106,7 @@ export const queryKeys = {
   nextStep: ['next-step'] as const,
   goals: ['goals'] as const,
   nextLessons: ['next-lessons'] as const,
+  training: (id: string) => ['training', id] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
 };
@@ -1363,5 +1370,81 @@ export function useMarkLessonSeen() {
         fields: { ...lesson.lesson_fields, [LESSON_FIELDS.seen]: true },
       }),
     onSuccess: () => refreshEntries(queryClient),
+  });
+}
+
+/** A training with its exercises (spec 6.6). */
+export function useTraining(id: string) {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.training(id), queryFn: () => repo.getTraining(id) });
+}
+
+export function useStartTraining() {
+  const { repo } = useServices();
+  return useMutation({ mutationFn: (input: NewTraining) => repo.startTraining(input) });
+}
+
+/** The answer kept, and shown at once in the training read before. */
+export function useAnswerTrainingItem(trainingId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      itemId,
+      answer,
+      result,
+    }: {
+      itemId: string;
+      answer: TrainingAnswer;
+      result: TrainingResult;
+    }) => repo.answerTrainingItem(itemId, answer, result),
+    onSuccess: (_nothing, { itemId, answer, result }) =>
+      queryClient.setQueryData<Training | null>(queryKeys.training(trainingId), (old) =>
+        old
+          ? {
+              ...old,
+              items: old.items.map((item) =>
+                item.id === itemId
+                  ? { ...item, answer, result, answered_at: new Date().toISOString() }
+                  : item,
+              ),
+            }
+          : old,
+      ),
+  });
+}
+
+/** The end of a training: its score, and a new session in the Journal. */
+export function useFinishTraining(trainingId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FinishTrainingInput) => repo.finishTraining(trainingId, input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.training(trainingId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.entry(trainingId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+      ]),
+  });
+}
+
+/** The review kept: the skills and their things to know show it. */
+export function useReviewTraining(trainingId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (review: TrainingReview) => repo.reviewTraining(trainingId, review),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.training(trainingId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allSkillEvidence }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.nextStep }),
+      ]),
   });
 }

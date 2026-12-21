@@ -38,6 +38,7 @@ import {
   readSnapshot,
   readGoal,
   readNextStepSettings,
+  readTraining,
   RepoError,
   sessionSummary,
   type EntryDetail,
@@ -173,6 +174,7 @@ const DB_CODES: Record<string, RepoErrorCode> = {
   entry_changed: 'entry_changed',
   link_loop: 'link_loop',
   other_account: 'other_account',
+  training_done: 'training_done',
   capture_not_filed: 'invalid',
   '23514': 'invalid',
   '23503': 'invalid',
@@ -192,6 +194,7 @@ const RULE_HINTS = new Set([
   'entry_changed',
   'link_loop',
   'other_account',
+  'training_done',
 ]);
 
 /**
@@ -1363,6 +1366,81 @@ export function createSupabaseRepo(supabase: Client): Repo {
         lesson_fields: readFields(row.lesson_fields),
         remaining: row.remaining,
       }));
+    },
+
+    async startTraining({ spaceId, title, format, generator, knowledge, targetIds, items }) {
+      return data(
+        await supabase.rpc('start_training', {
+          p_space_id: spaceId,
+          p_title: title,
+          p_fields: { format, generator, knowledge },
+          p_target_ids: targetIds,
+          p_items: items as unknown as Json,
+        }),
+      );
+    },
+
+    async getTraining(id) {
+      const [entry, items, targets] = await Promise.all([
+        supabase
+          .from('entries')
+          .select(
+            'id, title, fields, deleted_at, created_at, entry_spaces(space_id), entry_types!inner(system_kind)',
+          )
+          .eq('id', id)
+          .eq('entry_types.system_kind', 'training')
+          .maybeSingle(),
+        supabase
+          .from('training_items')
+          .select('id, position, kind, prompt, expected, targets, answer, result, answered_at')
+          .eq('training_id', id)
+          .order('position'),
+        supabase.from('relations').select('to_id').eq('from_id', id).eq('kind', 'mentions'),
+      ]);
+      // A malformed id in the address reads as a missing training.
+      if (entry.error?.code === '22P02') return null;
+      ok(entry);
+      if (!entry.data) return null;
+      const { entry_spaces, fields, ...rest } = entry.data;
+      return readTraining(
+        { ...rest, fields: readFields(fields) },
+        entry_spaces.map((link) => link.space_id),
+        data(targets).map((relation) => relation.to_id),
+        data(items),
+      );
+    },
+
+    async answerTrainingItem(id, answer, result) {
+      found(
+        data(
+          await supabase
+            .from('training_items')
+            .update({ answer: { ...answer }, result })
+            .eq('id', id)
+            .select('id'),
+        ),
+      );
+    },
+
+    async finishTraining(id, { date, durationMin }) {
+      return data(
+        await supabase.rpc('finish_training', {
+          p_training_id: id,
+          p_date: date,
+          // The generated types know no null for an argument: the function takes it.
+          p_duration_min: durationMin as number,
+        }),
+      );
+    },
+
+    async reviewTraining(id, { skillIds, itemIds }) {
+      ok(
+        await supabase.rpc('review_training', {
+          p_training_id: id,
+          p_skill_ids: skillIds,
+          p_item_ids: itemIds,
+        }),
+      );
     },
 
     async listLinkPreviews(kind, refs) {

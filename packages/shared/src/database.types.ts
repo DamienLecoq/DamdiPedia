@@ -768,6 +768,85 @@ export type Database = {
         };
         Relationships: [];
       };
+      training_items: {
+        Row: {
+          answer: Json | null;
+          answer_file_id: string | null;
+          answered_at: string | null;
+          citations: NonNullable<Json>;
+          created_at: string;
+          expected: NonNullable<Json>;
+          feedback: string | null;
+          id: string;
+          kind: string;
+          owner_id: string;
+          position: number;
+          prompt: NonNullable<Json>;
+          result: string | null;
+          rubric: string | null;
+          self_assessed: boolean;
+          targets: NonNullable<Json>;
+          training_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer?: Json | null;
+          answer_file_id?: string | null;
+          answered_at?: string | null;
+          citations?: NonNullable<Json>;
+          created_at?: string;
+          expected?: NonNullable<Json>;
+          feedback?: string | null;
+          id?: string;
+          kind: string;
+          owner_id?: string;
+          position: number;
+          prompt: NonNullable<Json>;
+          result?: string | null;
+          rubric?: string | null;
+          self_assessed?: boolean;
+          targets?: NonNullable<Json>;
+          training_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          answer?: Json | null;
+          answer_file_id?: string | null;
+          answered_at?: string | null;
+          citations?: NonNullable<Json>;
+          created_at?: string;
+          expected?: NonNullable<Json>;
+          feedback?: string | null;
+          id?: string;
+          kind?: string;
+          owner_id?: string;
+          position?: number;
+          prompt?: NonNullable<Json>;
+          result?: string | null;
+          rubric?: string | null;
+          self_assessed?: boolean;
+          targets?: NonNullable<Json>;
+          training_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'training_items_answer_file_id_owner_id_fkey';
+            columns: ['answer_file_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'files';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'training_items_training_id_owner_id_fkey';
+            columns: ['training_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       transcript_segments: {
         Row: {
           created_at: string;
@@ -1055,6 +1134,10 @@ export type Database = {
           updated_at: string;
         }[];
       };
+      finish_training: {
+        Args: { p_date: string; p_duration_min: number; p_training_id: string };
+        Returns: string;
+      };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       import_playlist: { Args: { p_playlist: Json; p_space_id: string }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
@@ -1098,6 +1181,10 @@ export type Database = {
       };
       reorder_skill_items: { Args: { p_ids: string[]; p_skill_id: string }; Returns: undefined };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
+      review_training: {
+        Args: { p_item_ids: string[]; p_skill_ids: string[]; p_training_id: string };
+        Returns: undefined;
+      };
       save_ai_settings: { Args: { p_ai?: Json; p_validation?: Json }; Returns: undefined };
       save_file_pages: {
         Args: { p_file_id: string; p_last: boolean; p_pages: string[]; p_start: number };
@@ -1172,6 +1259,16 @@ export type Database = {
           kind: string;
           to_id: string;
         }[];
+      };
+      start_training: {
+        Args: {
+          p_fields: Json;
+          p_items: Json;
+          p_space_id: string;
+          p_target_ids: string[];
+          p_title: string;
+        };
+        Returns: string;
       };
       store_entry_proposals: {
         Args: { p_entry_id: string; p_kind: string; p_origin?: string; p_proposals?: Json };

@@ -28,6 +28,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   queryKeys,
@@ -60,6 +61,7 @@ import { VersionsDialog } from '@/entry/VersionsDialog';
 import { useEntryNotebookExport } from '@/export/entry-notebook';
 import { EntryNotebookNotice } from '@/export/EntryNotebookNotice';
 import { formatOnDay, localDay } from '@/lib/dates';
+import { cn } from '@/lib/utils';
 import { SkillDetails } from '@/skills/SkillDetails';
 import { SourcePathDialog } from '@/sources/SourcePathDialog';
 import { useServices } from '@/services';
@@ -68,6 +70,7 @@ import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
 import { notebookText } from '@/texts/notebook';
 import { sourcePathText } from '@/texts/source-path';
+import { trainingText } from '@/texts/training';
 import { transcriptsText } from '@/texts/transcripts';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
@@ -494,6 +497,14 @@ function EntryEditor({
       )}
 
       {isSkill && <SkillDetails skillId={entry.id} fields={fields} onChooseLevel={chooseLevel} />}
+      {type?.system_kind === 'training' && (
+        <Link
+          to={`/entrainements/${entry.id}`}
+          className={cn(buttonVariants({ variant: 'outline' }), 'self-start')}
+        >
+          {fields.status === 'done' ? trainingText.openTraining : trainingText.resume}
+        </Link>
+      )}
 
       <Suspense fallback={<Loading />}>
         <ContentEditor

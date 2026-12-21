@@ -1,6 +1,9 @@
 import {
   aiPreferencesSchema,
   docToText,
+  formatPoints,
+  trainingScore,
+  TRAINING_MAX_ITEMS,
   entryTypeSchema,
   isNotebookUrl,
   mentionedIds,
@@ -22,6 +25,7 @@ import {
   type SessionInput,
   type Space,
   type SystemKind,
+  type TrainingResult,
   type TranscriptSegment,
   type View,
   type ViewConfig,
@@ -43,6 +47,7 @@ import {
   MARK_END,
   MARK_START,
   readGoal,
+  readTraining,
   RepoError,
   sessionSummary,
   VERSION_PAUSE_MS,
@@ -112,6 +117,26 @@ type StoredSegment = TranscriptSegment & { id: string };
 
 /** A thing to know as the table keeps it, with its resources by their ids. */
 type StoredItem = Omit<SkillItem, 'resources'> & { resources?: StoredResource[] };
+
+/** An exercise as training_items keeps it. */
+interface StoredTrainingItem {
+  id: string;
+  training_id: string;
+  position: number;
+  kind: string;
+  prompt: Record<string, unknown>;
+  expected: Record<string, unknown>;
+  rubric: string | null;
+  targets: string[];
+  citations: unknown[];
+  answer: Record<string, unknown> | null;
+  answer_file_id: string | null;
+  result: TrainingResult | null;
+  self_assessed: boolean;
+  feedback: string | null;
+  answered_at: string | null;
+  created_at: string;
+}
 
 interface StoredRelation {
   id: string;
@@ -204,6 +229,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let versions = new Map<string, StoredVersion>();
   let relations = new Map<string, StoredRelation>();
   let skillItems = new Map<string, StoredItem>();
+  let trainingItems = new Map<string, StoredTrainingItem>();
   // Entries whose last change kept a version (the AI, a restore, an undo).
   let lastChangeKept = new Set<string>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
@@ -470,6 +496,32 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return capture;
   }
 
+  /** A training outside the trash, as finish_training and review_training find it. */
+  function liveTraining(id: string): StoredEntry {
+    const entry = entries.get(id);
+    if (
+      !entry ||
+      entry.deleted_at !== null ||
+      types.get(entry.type_id)?.system_kind !== 'training'
+    ) {
+      throw new RepoError('not_found');
+    }
+    return entry;
+  }
+
+  function itemsOf(trainingId: string): StoredTrainingItem[] {
+    return [...trainingItems.values()]
+      .filter((item) => item.training_id === trainingId)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  /** « 8 sur 10 justes », as private.training_tally writes it. */
+  function tallyOf(trainingId: string): string {
+    const results = itemsOf(trainingId).map((item) => item.result);
+    const points = formatPoints(results);
+    return `${points} sur ${results.length} ${Number(points.replace(',', '.')) >= 2 ? 'justes' : 'juste'}`;
+  }
+
   /** All or nothing, like a database function: on an error, nothing has changed. */
   function transaction<T>(work: () => T): T {
     const saved = structuredClone({
@@ -480,13 +532,25 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       proposals,
       versions,
       relations,
+      skillItems,
+      trainingItems,
       lastChangeKept,
     });
     try {
       return work();
     } catch (error) {
-      ({ types, typeSpaces, entries, captures, proposals, versions, relations, lastChangeKept } =
-        saved);
+      ({
+        types,
+        typeSpaces,
+        entries,
+        captures,
+        proposals,
+        versions,
+        relations,
+        skillItems,
+        trainingItems,
+        lastChangeKept,
+      } = saved);
       throw error;
     }
   }
@@ -520,6 +584,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     for (const [key, item] of skillItems) {
       if (item.skill_id === id) skillItems.delete(key);
       else if (item.evidence_entry_id === id) item.evidence_entry_id = null;
+    }
+    for (const [key, item] of trainingItems) {
+      if (item.training_id === id) trainingItems.delete(key);
     }
     for (const [key, proposal] of proposals) {
       if (proposal.subject_entry_id === id || proposal.target_entry_id === id) {
@@ -2475,6 +2542,159 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       changeEntry(skill, { fields, updated_at: now() });
     },
 
+    async startTraining({ spaceId, title, format, generator, knowledge, targetIds, items }) {
+      await settle();
+      if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
+      if (title.trim() === '' || title.length > 300) throw new RepoError('invalid', 'title');
+      if (items.length === 0 || items.length > TRAINING_MAX_ITEMS) {
+        throw new RepoError('invalid', 'items');
+      }
+      const type = found(
+        [...types.values()].find((candidate) => candidate.system_kind === 'training'),
+      );
+      for (const id of targetIds) if (!entries.has(id)) throw new RepoError('invalid', 'target');
+      const at = now();
+      const training: StoredEntry = {
+        id: crypto.randomUUID(),
+        type_id: type.id,
+        title: title.trim(),
+        fields: { format, generator, knowledge, status: 'in_progress' },
+        content: null,
+        content_text: '',
+        raw_text: null,
+        deleted_at: null,
+        created_at: at,
+        updated_at: at,
+        space_ids: new Set([spaceId]),
+      };
+      entries.set(training.id, training);
+      for (const id of new Set(targetIds)) addRelation(training.id, id, 'mentions');
+      items.forEach((item, index) => {
+        const id = crypto.randomUUID();
+        trainingItems.set(id, {
+          id,
+          training_id: training.id,
+          position: index + 1,
+          kind: item.kind,
+          prompt: clone(item.prompt),
+          expected: clone(item.expected),
+          rubric: item.rubric?.trim() || null,
+          targets: [...item.targets],
+          citations: [],
+          answer: null,
+          answer_file_id: null,
+          result: null,
+          self_assessed: false,
+          feedback: null,
+          answered_at: null,
+          created_at: at,
+        });
+      });
+      return training.id;
+    },
+
+    async getTraining(id) {
+      await settle();
+      const entry = entries.get(id);
+      if (!entry || types.get(entry.type_id)?.system_kind !== 'training') return null;
+      const targets = [...relations.values()]
+        .filter((relation) => relation.from_id === id && relation.kind === 'mentions')
+        .map((relation) => relation.to_id);
+      return clone(readTraining(entry, [...entry.space_ids], targets, itemsOf(id)));
+    },
+
+    async answerTrainingItem(id, answer, result) {
+      await settle();
+      const item = found(trainingItems.get(id));
+      if (entries.get(item.training_id)?.fields.status === 'done') {
+        throw new RepoError('training_done');
+      }
+      Object.assign(item, {
+        answer: { ...answer },
+        result,
+        answered_at: item.answered_at ?? now(),
+      });
+    },
+
+    async finishTraining(id, { date, durationMin }) {
+      await settle();
+      return transaction(() => {
+        const training = liveTraining(id);
+        if (training.fields.status === 'done') throw new RepoError('training_done');
+        if (durationMin !== null && (durationMin < 0 || durationMin > 1440)) {
+          throw new RepoError('invalid', 'duration');
+        }
+        const at = now();
+        for (const item of itemsOf(id)) {
+          if (item.result === null) Object.assign(item, { result: 'skipped', answered_at: at });
+        }
+        const summary = tallyOf(id);
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Entraînement ' },
+                { type: 'mention', attrs: { id, label: training.title } },
+                { type: 'text', text: ` : ${summary}.` },
+              ],
+            },
+          ],
+        };
+        const session: StoredEntry = {
+          id: crypto.randomUUID(),
+          type_id: sessionType().id,
+          title: '',
+          fields: { date, ...(durationMin !== null && { duration_min: durationMin }) },
+          content,
+          content_text: `Entraînement ${training.title} : ${summary}.`,
+          raw_text: null,
+          deleted_at: null,
+          created_at: at,
+          updated_at: at,
+          space_ids: new Set(training.space_ids),
+        };
+        entries.set(session.id, session);
+        syncMentions(session, []);
+        training.fields = {
+          ...training.fields,
+          status: 'done',
+          score: trainingScore(itemsOf(id).map((item) => item.result)),
+          session_id: session.id,
+        };
+        training.updated_at = at;
+        return session.id;
+      });
+    },
+
+    async reviewTraining(id, { skillIds, itemIds }) {
+      await settle();
+      transaction(() => {
+        const training = liveTraining(id);
+        if (training.fields.status !== 'done') throw new RepoError('invalid', 'not finished');
+        if (training.fields.reviewed === true) throw new RepoError('training_done');
+        const sessionId = training.fields.session_id;
+        const session = typeof sessionId === 'string' ? entries.get(sessionId) : undefined;
+        const proof = session && session.deleted_at === null ? session.id : id;
+        const note = `Entraînement : ${tallyOf(id)}.`;
+        for (const skillId of new Set(skillIds)) {
+          const skill = entries.get(skillId);
+          if (!skill || skill.deleted_at !== null) continue;
+          if (types.get(skill.type_id)?.system_kind !== 'skill') continue;
+          const relation = found(relations.get(addRelation(proof, skillId, 'evidence_for')));
+          relation.note = note;
+        }
+        for (const itemId of itemIds) {
+          const item = skillItems.get(itemId);
+          if (item && !item.done) {
+            Object.assign(item, { done: true, done_at: now(), evidence_entry_id: proof });
+          }
+        }
+        training.fields = { ...training.fields, reviewed: true };
+      });
+    },
+
     async listLinkPreviews(kind, refs) {
       await settle();
       return refs.flatMap((ref) => {
@@ -2530,6 +2750,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           transcript_id: transcript.id,
         })),
       );
+      tables.training_items = rows(trainingItems.values());
       tables.views = rows(views.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
@@ -2552,6 +2773,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         entries = new Map();
         relations = new Map();
         skillItems = new Map();
+        trainingItems = new Map();
         versions = new Map();
         captures = new Map();
         proposals = new Map();
@@ -2638,6 +2860,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         transcriptCount += 1;
       }
       counts.transcripts = transcriptCount;
+      add('training_items', trainingItems, tables.training_items, id);
       add('views', views, tables.views, id);
       add('captures', captures, tables.captures, id);
       add('ai_proposals', proposals, tables.ai_proposals, id);
