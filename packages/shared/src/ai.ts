@@ -16,6 +16,19 @@ export interface AiProvider {
    * is, in a format the provider plays (AAC with ADTS headers, MP3).
    */
   transcribe?(input: TranscribeInput): Promise<GenerateStructuredResult>;
+  /**
+   * The same about a stretch of a public YouTube video, which the provider watches from its link
+   * (lot added to step 4: transcripts of YouTube lessons).
+   */
+  transcribeVideo?(input: TranscribeVideoInput): Promise<GenerateStructuredResult>;
+}
+
+export interface TranscribeVideoInput extends GenerateStructuredInput {
+  /** https://www.youtube.com/watch?v=… */
+  url: string;
+  /** The stretch to watch, in seconds from the start of the video; the whole video without it. */
+  startS?: number;
+  endS?: number;
 }
 
 export interface TranscribeInput extends GenerateStructuredInput {

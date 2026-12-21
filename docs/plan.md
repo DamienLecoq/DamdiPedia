@@ -40,11 +40,12 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 26 | Étape 4, lot 4 : transcription des cours MP4 | Fait (validé le 2026-12-21) |
 | 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Fait (validé le 2026-12-21) : l'étape 4 est finie |
 | 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
-| 29 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | À faire |
-| 30 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
-| 31 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
-| 32 | Étape 6 : vues et blocs spéciaux | À découper |
-| 33 | Étape 7 : actions perso et automatisations | À découper |
+| 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import | En cours (essai sur une vraie vidéo) |
+| 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | À faire |
+| 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
+| 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
+| 33 | Étape 6 : vues et blocs spéciaux | À découper |
+| 34 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -166,3 +167,13 @@ Demandé par l'utilisateur le 2026-12-21. Après une playlist, il ajoutera des P
 - **Relecture** : « Ajouter « exercices.pdf, p. 4 » à « La particule は » » est une ligne qu'on garde ou qu'on décoche, comme le reste.
 - **Les sauvegardes** (export et import) gardent les ressources.
 - **Hors lot** : un exercice reste une ressource, sans suivi des réussites ; c'est l'étape 5 (entraînement).
+
+### Transcription des vidéos YouTube, choisie à l’import
+
+Demandé par l’utilisateur le 2026-12-21, placé avant l’étape 5, lot 2 : les exercices générés par l’IA s’appuieront aussi sur ce que disent les leçons vidéo, comme les parcours et la Mémoire.
+
+- Gemini regarde une vidéo YouTube publique à partir de son lien et la transcrit avec ses temps. L’API YouTube ne donne pas les sous-titres d’une vidéo dont on n’est pas l’auteur, et lire youtube.com depuis le Worker est bloqué : c’est la seule voie fiable. Un essai sur une vraie vidéo vérifie d’abord que le modèle de l’app l’accepte, ce que coûte une minute en jetons, et comment se comptent les temps d’un extrait.
+- À l’import d’une vidéo seule ou d’une playlist, une case « Transcrire » par vidéo, avec « Tout cocher » ; on décoche vidéo par vidéo. Sur une fiche « Leçon vidéo » déjà là, un bouton fait la même chose plus tard.
+- Les transcriptions vont dans les tables des MP4 (genre « youtube ») : elles sont cherchables, la Mémoire les cite au temps près, et « Construire un parcours » les lit. Elles avancent par extraits de 10 minutes, reprennent là où elles s’étaient arrêtées, et attendent le lendemain quand le quota du jour est atteint.
+- Hors lot : les vidéos privées ou non répertoriées, que Gemini ne peut pas regarder.
+

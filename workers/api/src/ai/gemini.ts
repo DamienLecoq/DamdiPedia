@@ -9,6 +9,7 @@ import type {
   GenerateTextInput,
   GenerateTextResult,
   TranscribeInput,
+  TranscribeVideoInput,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { AiProviderError, AiQuotaError, TRANSIENT_STATUSES, type QuotaPeriod } from './errors';
@@ -425,6 +426,32 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
       } finally {
         await forget(file.name);
       }
+    },
+
+    async transcribeVideo(input: TranscribeVideoInput): Promise<GenerateStructuredResult> {
+      const clip =
+        input.startS !== undefined && input.endS !== undefined
+          ? { videoMetadata: { startOffset: `${input.startS}s`, endOffset: `${input.endS}s` } }
+          : {};
+      const data = await post(
+        {
+          ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
+          contents: [
+            {
+              role: 'user',
+              parts: [{ fileData: { fileUri: input.url }, ...clip }, { text: input.prompt }],
+            },
+          ],
+          ...configOf(input.maxOutputTokens, {
+            responseMimeType: 'application/json',
+            responseJsonSchema: toGeminiSchema(input.schema),
+            // The words matter, not the picture: a few tokens per frame.
+            mediaResolution: 'MEDIA_RESOLUTION_LOW',
+          }),
+        },
+        TRANSCRIBE_TIMEOUT_MS,
+      );
+      return parseJson(answerOf(data));
     },
 
     async chat(input: ChatInput): Promise<ChatResult> {
