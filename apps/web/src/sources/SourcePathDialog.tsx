@@ -239,7 +239,11 @@ function PathReview({
                     <li key={item.key} className="flex items-start gap-3">
                       <Checkbox
                         className="mt-2.5 size-6"
-                        aria-label={sourcePathText.keepItem(item.label.trim() || common.untitled)}
+                        aria-label={
+                          item.existingItemId === null
+                            ? sourcePathText.keepItem(item.label.trim() || common.untitled)
+                            : sourcePathText.keepAttach(item.label)
+                        }
                         checked={item.kept}
                         onChange={(event) =>
                           change(line.key, (current) => ({
@@ -258,35 +262,44 @@ function PathReview({
                           !item.kept && 'opacity-60',
                         )}
                       >
-                        <Input
-                          aria-label={sourcePathText.itemLabel}
-                          className="h-11"
-                          maxLength={300}
-                          disabled={!item.kept}
-                          value={item.label}
-                          onChange={(event) =>
-                            change(line.key, (current) => ({
-                              ...current,
-                              items: current.items.map((candidate) =>
-                                candidate.key === item.key
-                                  ? { ...candidate, label: event.target.value }
-                                  : candidate,
-                              ),
-                            }))
-                          }
-                        />
-                        {item.resource ? (
-                          <ResourceChip resource={item.resource} />
+                        {item.existingItemId !== null ? (
+                          <p className="py-2.5 break-words">
+                            {sourcePathText.attachTo(item.label)}
+                          </p>
                         ) : (
-                          item.general && (
-                            <span
-                              className="text-sm text-muted-foreground"
-                              title={sourcePathText.general}
-                            >
-                              {sourcePathText.generalMark}
-                            </span>
-                          )
+                          <Input
+                            aria-label={sourcePathText.itemLabel}
+                            className="h-11"
+                            maxLength={300}
+                            disabled={!item.kept}
+                            value={item.label}
+                            onChange={(event) =>
+                              change(line.key, (current) => ({
+                                ...current,
+                                items: current.items.map((candidate) =>
+                                  candidate.key === item.key
+                                    ? { ...candidate, label: event.target.value }
+                                    : candidate,
+                                ),
+                              }))
+                            }
+                          />
                         )}
+                        {item.resources.length > 0
+                          ? item.resources.map((resource) => (
+                              <ResourceChip
+                                key={`${resource.entry_id}-${resource.file_id}-${resource.page}`}
+                                resource={resource}
+                              />
+                            ))
+                          : item.general && (
+                              <span
+                                className="text-sm text-muted-foreground"
+                                title={sourcePathText.general}
+                              >
+                                {sourcePathText.generalMark}
+                              </span>
+                            )}
                       </div>
                     </li>
                   ))}

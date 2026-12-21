@@ -87,7 +87,7 @@ export interface SkillTree {
     title: string;
     level: number;
     space_ids: string[];
-    items: Array<{ label: string; done: boolean }>;
+    items: Array<{ id: string; label: string; done: boolean }>;
   }>;
   links: Array<{ from_id: string; to_id: string; kind: string }>;
 }
@@ -554,7 +554,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           : data(
               await supabase
                 .from('skill_items')
-                .select('skill_id, label, done')
+                .select('id, skill_id, label, done')
                 .in('skill_id', [...ids])
                 .order('position')
                 .order('created_at'),
@@ -567,7 +567,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           space_ids: skill.space_ids,
           items: items
             .filter((item) => item.skill_id === skill.id)
-            .map((item) => ({ label: item.label, done: item.done })),
+            .map((item) => ({ id: item.id, label: item.label, done: item.done })),
         })),
         links: data(links)
           .filter((link) => ids.has(link.from_id) || ids.has(link.to_id))

@@ -45,7 +45,7 @@ function item(id: string, skillId: string, position: number, done = false): Skil
     done,
     done_at: null,
     evidence_entry_id: null,
-    resource: null,
+    resources: [],
     created_at: '2026-12-01T10:00:00Z',
   };
 }
@@ -155,15 +155,17 @@ describe('the next step, on « Aujourd’hui » (spec 6.7)', () => {
     const withLesson = (patch: Partial<SkillItem>, id: string, seen: boolean): SkillItem => ({
       ...item(patch.id ?? '', patch.skill_id ?? '', patch.position ?? 0),
       ...patch,
-      resource: {
-        entry_id: id,
-        title: id,
-        seen,
-        file_id: null,
-        file_name: null,
-        file_kind: null,
-        page: null,
-      },
+      resources: [
+        {
+          entry_id: id,
+          title: id,
+          seen,
+          file_id: null,
+          file_name: null,
+          file_kind: null,
+          page: null,
+        },
+      ],
     });
     const items = [
       withLesson({ id: 'a', skill_id: 'hira', position: 0 }, 'l1', false),

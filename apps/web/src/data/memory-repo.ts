@@ -15,6 +15,7 @@ import {
   type EntryAiResponse,
   type EntryType,
   type FieldDef,
+  type PathSkill,
   type ProposalEdit,
   type ProposalInput,
   type SessionInput,
@@ -91,12 +92,18 @@ export interface MemoryRepo extends Repo {
   passTime(ms: number): void;
 }
 
-/** A thing to know as the table keeps it: its resource by its ids. */
-type StoredItem = Omit<SkillItem, 'resource'> & {
-  resource_entry_id?: string | null;
-  resource_file_id?: string | null;
-  resource_page?: number | null;
-};
+/** A resource of a thing to know, as skill_item_resources keeps it. */
+interface StoredResource {
+  id: string;
+  entry_id: string;
+  file_id: string | null;
+  page: number | null;
+  position: number;
+  created_at: string;
+}
+
+/** A thing to know as the table keeps it, with its resources by their ids. */
+type StoredItem = Omit<SkillItem, 'resources'> & { resources?: StoredResource[] };
 
 interface StoredRelation {
   id: string;
@@ -264,32 +271,67 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return moments.length === 0 ? null : moments.reduce((a, b) => (a > b ? a : b));
   }
 
-  /** A thing to know as the app reads it, its resource found again (null once in the trash). */
+  /**
+   * A thing to know as the app reads it, its resources found again: one whose entry or file went
+   * for good is gone, as in the base; one in the trash is hidden.
+   */
   function itemOf(stored: StoredItem): SkillItem {
-    const {
-      resource_entry_id: entryId,
-      resource_file_id: fileId,
-      resource_page: page,
-      ...item
-    } = clone(stored);
-    const entry = entryId ? entries.get(entryId) : undefined;
-    const file = fileId ? files.get(fileId) : undefined;
-    const seen = entry?.fields[LESSON_FIELDS.seen];
+    const { resources = [], ...item } = clone(stored);
     return {
       ...item,
-      resource:
-        entry && entry.deleted_at === null
-          ? {
+      resources: [...resources]
+        .sort((a, b) => a.position - b.position)
+        .flatMap((resource): SkillItem['resources'] => {
+          const entry = entries.get(resource.entry_id);
+          const file = resource.file_id === null ? undefined : files.get(resource.file_id);
+          if (!entry || entry.deleted_at !== null || (resource.file_id !== null && !file))
+            return [];
+          const seen = entry.fields[LESSON_FIELDS.seen];
+          return [
+            {
               entry_id: entry.id,
               title: entry.title,
               seen: typeof seen === 'boolean' ? seen : null,
               file_id: file?.id ?? null,
               file_name: file?.name ?? null,
               file_kind: file?.kind ?? null,
-              page: file ? (page ?? null) : null,
-            }
-          : null,
+              page: file ? resource.page : null,
+            },
+          ];
+        }),
     };
+  }
+
+  /** Adds resources to a thing to know, as add_item_resources does. Returns how many. */
+  function addResources(
+    item: StoredItem,
+    proposed: PathSkill['items'][number]['resources'],
+  ): number {
+    const resources = (item.resources ??= []);
+    let added = 0;
+    for (const resource of proposed) {
+      const entry = entries.get(resource.entry_id);
+      if (!entry || entry.deleted_at !== null) continue;
+      const file = resource.file_id === null ? undefined : files.get(resource.file_id);
+      const fileId = file && file.entry_id === entry.id ? file.id : null;
+      const page = fileId !== null ? resource.page : null;
+      if (
+        resources.some(
+          (other) => other.entry_id === entry.id && other.file_id === fileId && other.page === page,
+        )
+      )
+        continue;
+      resources.push({
+        id: crypto.randomUUID(),
+        entry_id: entry.id,
+        file_id: fileId,
+        page,
+        position: Math.max(-1, ...resources.map((other) => other.position)) + 1,
+        created_at: now(),
+      });
+      added += 1;
+    }
+    return added;
   }
 
   /** A thing to know of a skill: some words, as the base checks them. */
@@ -2055,6 +2097,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const order: string[] = [];
       let created = 0;
       let added = 0;
+      let resourceCount = 0;
       for (const skill of skills) {
         let skillId: string;
         if (skill.existing_id !== null) {
@@ -2078,31 +2121,38 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         const own = [...skillItems.values()].filter((item) => item.skill_id === skillId);
         let position = Math.max(-1, ...own.map((item) => item.position)) + 1;
         for (const proposed of skill.items) {
-          const label = proposed.label.trim().slice(0, 300);
-          const same = (item: StoredItem) =>
-            item.skill_id === skillId && item.label.trim().toLowerCase() === label.toLowerCase();
-          if (label === '' || [...skillItems.values()].some(same)) continue;
-          const entry = proposed.resource ? entries.get(proposed.resource.entry_id) : undefined;
-          const live = entry && entry.deleted_at === null ? entry : undefined;
-          const file =
-            live && proposed.resource?.file_id ? files.get(proposed.resource.file_id) : undefined;
-          const item: StoredItem = {
-            id: crypto.randomUUID(),
-            skill_id: skillId,
-            label,
-            position,
-            done: false,
-            done_at: null,
-            evidence_entry_id: null,
-            resource_entry_id: live?.id ?? null,
-            resource_file_id: file && file.entry_id === live?.id ? file.id : null,
-            resource_page:
-              file && file.entry_id === live?.id ? (proposed.resource?.page ?? null) : null,
-            created_at: now(),
-          };
-          skillItems.set(item.id, item);
-          position += 1;
-          added += 1;
+          let target: StoredItem | undefined;
+          if (proposed.existing_item_id !== null) {
+            // A thing to know already there, of a skill outside the trash: it gets the resources.
+            target = skillItems.get(proposed.existing_item_id);
+            if (!target || entries.get(target.skill_id)?.deleted_at !== null) continue;
+          } else {
+            const label = proposed.label.trim().slice(0, 300);
+            if (label === '') continue;
+            target = [...skillItems.values()]
+              .filter(
+                (item) =>
+                  item.skill_id === skillId &&
+                  item.label.trim().toLowerCase() === label.toLowerCase(),
+              )
+              .sort((a, b) => a.position - b.position)[0];
+            if (!target) {
+              target = {
+                id: crypto.randomUUID(),
+                skill_id: skillId,
+                label,
+                position,
+                done: false,
+                done_at: null,
+                evidence_entry_id: null,
+                created_at: now(),
+              };
+              skillItems.set(target.id, target);
+              position += 1;
+              added += 1;
+            }
+          }
+          resourceCount += addResources(target, proposed.resources);
         }
       }
       // The links, once every skill exists; one that would make a loop is left out.
@@ -2123,7 +2173,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           if (other !== undefined) await link(other, id, 'prerequisite_of');
         }
       }
-      return { skill_ids: order, created, items: added };
+      return { skill_ids: order, created, items: added, resources: resourceCount };
     },
 
     async listNextLessons() {
@@ -2306,7 +2356,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         [...entry.space_ids].map((space_id) => ({ entry_id: entry.id, space_id })),
       );
       tables.relations = rows(relations.values());
-      tables.skill_items = rows(skillItems.values());
+      tables.skill_items = [...skillItems.values()].map(({ resources: _resources, ...item }) =>
+        clone(item),
+      );
+      tables.skill_item_resources = [...skillItems.values()].flatMap((item) =>
+        (item.resources ?? []).map((resource) => ({ ...clone(resource), item_id: item.id })),
+      );
       tables.entry_versions = rows(versions.values());
       tables.files = [...files.values()].map(({ pages: _pages, ...file }) => ({
         ...clone(file),
@@ -2383,6 +2438,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       counts.entries = entryCount;
       add('relations', relations, tables.relations, id);
       add('skill_items', skillItems, tables.skill_items, id);
+      let resourceRows = 0;
+      for (const row of tables.skill_item_resources) {
+        const item = skillItems.get(String(row.item_id));
+        const resource = clone(row) as unknown as StoredResource & { item_id?: string };
+        delete resource.item_id;
+        if (!item || item.resources?.some((other) => other.id === resource.id)) continue;
+        (item.resources ??= []).push(resource);
+        resourceRows += 1;
+      }
+      counts.skill_item_resources = resourceRows;
       add('entry_versions', versions, tables.entry_versions, id);
       let fileCount = 0;
       for (const row of tables.files) {

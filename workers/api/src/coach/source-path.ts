@@ -48,7 +48,7 @@ const SYSTEM = `Tu es le Coach de DamdiPedia, le journal de bord personnel d'une
 
 La source
 - Elle est découpée en morceaux référencés : L1, L2… pour les leçons d'une playlist, dans leur ordre ; P1, P2… pour les pages ou diapositives d'un fichier.
-- Chaque chose à savoir donne dans resource la référence du morceau qui l'enseigne (le premier, s'il y en a plusieurs) ; null seulement si rien dans la source ne l'enseigne.
+- Chaque chose à savoir donne dans resources les références des morceaux qui l'enseignent ou la font pratiquer (une à trois, la principale d'abord) ; une liste vide seulement si rien dans la source n'en parle.
 - Couvre toute la source, dans son ordre : chaque leçon ou partie qui apprend quelque chose sert à au moins une chose à savoir. Laisse de côté ce qui n'apprend rien (présentation de la chaîne, remerciements, publicités, liens).
 - N'invente pas le contenu d'un morceau : un titre seul dit ce qu'il enseigne, pas plus.
 
@@ -59,12 +59,13 @@ Le parcours : des chapitres, puis des compétences
 - Chaque compétence a 2 à 8 choses à savoir, tirées de ses leçons : ce qu'on sait faire après les avoir vues. Ne mets pas une leçon par chose à savoir dans une grosse compétence : découpe plutôt en compétences.
 - after d'un chapitre : les chapitres à travailler avant (souvent le précédent, quand il s'appuie dessus). after d'une compétence : les compétences de son chapitre à travailler avant, quand l'ordre de la source compte.
 - Titres : un chapitre porte le nom de sa partie (« Système d'écriture ») ; une compétence, le sujet de ses leçons (« Hiragana : lignes A à SA »). Les choses à savoir sont courtes, comme une case à cocher (« Lire la ligne か », « La particule は »).
-- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une compétence proposée est l'une d'elles, donne sa référence et recopie son titre, plutôt que d'en créer une du même nom, et ne répète pas ses choses à savoir déjà notées. Une compétence déjà là peut aussi servir de chapitre.
+- Les compétences déjà là dans l'espace ont une référence s1, s2… Si une compétence proposée est l'une d'elles, donne sa référence et recopie son titre, plutôt que d'en créer une du même nom. Une compétence déjà là peut aussi servir de chapitre.
+- Leurs choses à savoir déjà notées ont une référence s1.1, s1.2… Quand un morceau enseigne ou fait pratiquer l'une d'elles (une vidéo de plus, une page d'exercices, un autre cours), ne l'écris pas de nouveau : mets dans la compétence un item avec existing à sa référence, son intitulé recopié, et resources. C'est ainsi qu'une nouvelle source étend un parcours déjà là. existing est null pour une nouvelle chose à savoir.
 - Les nouveaux chapitres ont une référence c1, c2…, les nouvelles compétences k1, k2… : chacun la sienne.
 - Au plus ${L.skills} compétences en tout, chapitres compris, et ${L.items} choses à savoir par compétence.
 
 Ta connaissance générale
-- Tu peux ajouter une chose à savoir qui manque pour que le parcours tienne : general à true et resource à null. Avec parcimonie.
+- Tu peux ajouter une chose à savoir qui manque pour que le parcours tienne : general à true et resources vide. Avec parcimonie.
 - general à false pour tout ce qui vient de la source.
 
 intro : une ou deux phrases sur ce que couvre la source et l'idée du parcours. En français, en tutoyant.`;
@@ -75,13 +76,9 @@ const PART = (index: number, total: number) =>
 const MERGE = `Tu as lu la source en plusieurs parties, et proposé un parcours pour chacune. Réunis-les en un seul parcours, avec les mêmes règles :
 - garde les deux niveaux : fusionne un chapitre coupé entre deux parties, sans fusionner les compétences fines de leçons différentes ;
 - fusionne seulement les compétences qui portent vraiment sur le même sujet, en gardant l'ordre de la source ;
-- garde les références des morceaux (L…, P…) telles quelles, et celles des compétences déjà là (s…) ;
+- garde les références des morceaux (L…, P…) telles quelles, et celles des compétences et choses à savoir déjà là (s1, s1.3) ;
 - les références des parties sont préfixées par leur partie (p2c1, p2k3) : dans ta réponse, donne aux nouveaux chapitres des références c1, c2… et aux nouvelles compétences k1, k2…, toutes uniques ;
 - reprends les liens after avec ces nouvelles références.`;
-
-function quoted(values: readonly string[]): string {
-  return values.map((value) => `« ${value} »`).join(', ');
-}
 
 /** Two labels for the same thing: case, spaces and width set aside. */
 function same(text: string): string {
@@ -163,6 +160,22 @@ export function splitUnits(units: SourceUnit[]): { parts: SourceUnit[][]; cut: b
   return { parts: parts.slice(0, L.chunks), cut: parts.length > L.chunks };
 }
 
+/** Things to know of a skill already there that the AI sees, each with its reference (s1.3). */
+const ITEMS_SHOWN = 40;
+
+/** The things to know already there, by their reference: s1.3, the third of s1. */
+export function existingItemRefs(
+  tree: SkillTree,
+): Map<string, { id: string; label: string; skillId: string }> {
+  const refs = new Map<string, { id: string; label: string; skillId: string }>();
+  for (const [ref, skill] of existingRefs(tree)) {
+    skill.items.slice(0, ITEMS_SHOWN).forEach((item, index) => {
+      refs.set(`${ref}.${index + 1}`, { id: item.id, label: item.label, skillId: skill.id });
+    });
+  }
+  return refs;
+}
+
 /** The skills already in the space: s1, s2… */
 export function existingRefs(tree: SkillTree): Map<string, SkillTree['skills'][number]> {
   const refs = new Map<string, SkillTree['skills'][number]>();
@@ -188,9 +201,11 @@ function contextLines(context: SourceContext): string[] {
             (link) => link.kind === 'part_of' && link.from_id === skill.id,
           );
           const parentTitle = parent ? titles.get(parent.to_id) : undefined;
-          const items = skill.items.map((item) => item.label);
+          const items = skill.items
+            .slice(0, ITEMS_SHOWN)
+            .map((item, index) => `${ref}.${index + 1} « ${item.label} »`);
           return `- ${ref} : « ${skill.title} »${parentTitle ? `, partie de « ${parentTitle} »` : ''}${
-            items.length > 0 ? ` ; déjà notées : ${quoted(items.slice(0, 30))}` : ''
+            items.length > 0 ? ` ; déjà notées : ${items.join(', ')}` : ''
           }`;
         })
         .join('\n')}`,
@@ -236,7 +251,7 @@ function describeAnswer(answer: SourcePathAnswer, index: number): string {
     const skills = chapter.skills.map((skill) => {
       const items = skill.items.map(
         (item) =>
-          `    - « ${item.label} » → ${item.resource ?? 'null'}${item.general ? ' (connaissance générale)' : ''}`,
+          `    - ${item.existing ? `${item.existing} ` : ''}« ${item.label} » → ${item.resources.length > 0 ? item.resources.join(', ') : 'rien'}${item.general ? ' (connaissance générale)' : ''}`,
       );
       return [
         `  - ${partRef(skill.ref, index)} « ${skill.title} »${after(skill.after)}`,
@@ -313,11 +328,17 @@ export function checkSourcePath(
 ): SourcePath {
   const byRef = new Map(units.map((unit) => [unit.ref, unit.resource]));
   const existing = existingRefs(tree);
+  const existingById = new Map(tree.skills.map((skill) => [skill.id, skill]));
   const existingByTitle = new Map(tree.skills.map((skill) => [same(skill.title), skill]));
+  const itemRefs = existingItemRefs(tree);
 
+  type Item = PathSkill['items'][number];
   interface Draft {
     skill: PathSkill;
-    known: Set<string>;
+    /** The labels of the things to know already there, and of the new ones. */
+    known: Map<string, { id: string; label: string } | null>;
+    /** The items that add resources to a thing to know already there, by its id. */
+    attached: Map<string, Item>;
     partOf: string | null;
     after: string[];
   }
@@ -325,6 +346,76 @@ export function checkSourcePath(
   const byAnswerRef = new Map<string, Draft>();
   const byExisting = new Map<string, Draft>();
   const byNewTitle = new Map<string, Draft>();
+
+  function draftOf(
+    old: SkillTree['skills'][number] | undefined,
+    title: string,
+    proposed: { part_of: string | null; after: string[] } | null,
+  ): Draft {
+    const draft: Draft = {
+      skill: {
+        id: newId(),
+        existing_id: old?.id ?? null,
+        title: old ? old.title : title,
+        part_of: null,
+        after: [],
+        items: [],
+      },
+      known: new Map(
+        (old?.items ?? []).map((item) => [same(item.label), { id: item.id, label: item.label }]),
+      ),
+      attached: new Map(),
+      partOf: proposed?.part_of?.trim() || null,
+      after: (proposed?.after ?? []).map((value) => value.trim()),
+    };
+    drafts.push(draft);
+    if (old) byExisting.set(old.id, draft);
+    else byNewTitle.set(same(title), draft);
+    return draft;
+  }
+
+  /** The resources named, each once, as many as a thing to know can get. */
+  function resourcesOf(refs: string[]): PathResource[] {
+    const seen = new Set<string>();
+    const resources: PathResource[] = [];
+    for (const ref of refs) {
+      const resource = byRef.get(ref.trim());
+      const key = resource && `${resource.entry_id}|${resource.file_id}|${resource.page}`;
+      if (!resource || !key || seen.has(key) || resources.length >= L.resources) continue;
+      seen.add(key);
+      resources.push(resource);
+    }
+    return resources;
+  }
+
+  /** Resources for a thing to know already there: in the draft of its own skill. */
+  function attach(skillId: string, target: { id: string; label: string }, add: PathResource[]) {
+    const old = existingById.get(skillId);
+    const draft = byExisting.get(skillId) ?? (old ? draftOf(old, old.title, null) : undefined);
+    if (!draft) return;
+    const item = draft.attached.get(target.id);
+    if (item) {
+      for (const resource of add) {
+        const known = item.resources.some(
+          (other) =>
+            other.entry_id === resource.entry_id &&
+            other.file_id === resource.file_id &&
+            other.page === resource.page,
+        );
+        if (!known && item.resources.length < L.resources) item.resources.push(resource);
+      }
+      return;
+    }
+    if (draft.skill.items.length >= L.items) return;
+    const created: Item = {
+      label: target.label,
+      existing_item_id: target.id,
+      resources: [...add],
+      general: false,
+    };
+    draft.attached.set(target.id, created);
+    draft.skill.items.push(created);
+  }
 
   for (const proposed of answer.skills) {
     const ref = proposed.ref.trim();
@@ -336,34 +427,39 @@ export function checkSourcePath(
     if (!draft) {
       if (!old && title === '') continue;
       if (!old && drafts.filter((d) => d.skill.existing_id === null).length >= L.skills) continue;
-      draft = {
-        skill: {
-          id: newId(),
-          existing_id: old?.id ?? null,
-          title: old ? old.title : title,
-          part_of: null,
-          after: [],
-          items: [],
-        },
-        known: new Set((old?.items ?? []).map((item) => same(item.label))),
-        partOf: proposed.part_of?.trim() || null,
-        after: proposed.after.map((value) => value.trim()),
-      };
-      drafts.push(draft);
-      if (old) byExisting.set(old.id, draft);
-      else byNewTitle.set(same(title), draft);
+      draft = draftOf(old, title, proposed);
+    } else if (draft.partOf === null && draft.after.length === 0) {
+      // A skill first met through a thing to know of it: its links come with the skill itself.
+      draft.partOf = proposed.part_of?.trim() || null;
+      draft.after = proposed.after.map((value) => value.trim());
     }
     if (ref !== '') byAnswerRef.set(ref, draft);
 
     for (const item of proposed.items) {
+      const resources = resourcesOf(item.resources);
+      const named = item.existing ? itemRefs.get(item.existing.trim()) : undefined;
       const label = shorten(item.label, L.label);
-      if (label === '' || draft.known.has(same(label)) || draft.skill.items.length >= L.items) {
+      const known = label === '' ? undefined : draft.known.get(same(label));
+      if (named) {
+        if (resources.length > 0) attach(named.skillId, named, resources);
         continue;
       }
-      draft.known.add(same(label));
-      const resource = item.resource === null ? null : (byRef.get(item.resource.trim()) ?? null);
+      if (known !== undefined) {
+        // A thing to know already there, under its own words: it gets the resources.
+        if (known !== null && draft.skill.existing_id !== null && resources.length > 0) {
+          attach(draft.skill.existing_id, known, resources);
+        }
+        continue;
+      }
+      if (label === '' || draft.skill.items.length >= L.items) continue;
+      draft.known.set(same(label), null);
       // A thing to know nothing in the source teaches comes from general knowledge.
-      draft.skill.items.push({ label, resource, general: item.general || resource === null });
+      draft.skill.items.push({
+        label,
+        existing_item_id: null,
+        resources,
+        general: item.general || resources.length === 0,
+      });
     }
   }
 

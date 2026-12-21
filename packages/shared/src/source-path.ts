@@ -12,6 +12,8 @@ export const SOURCE_PATH_LIMITS = {
   skills: 80,
   /** Things to know of one skill. */
   items: 25,
+  /** Resources of one thing to know, in one path. */
+  resources: 3,
   /** Lessons or pages read. */
   units: 600,
   /** Characters of one lesson or page. */
@@ -32,11 +34,18 @@ export const sourcePathRequestSchema = z.object({
 export type SourcePathRequest = z.infer<typeof sourcePathRequestSchema>;
 
 const pathItemAnswerSchema = z.object({
-  label: z.string().describe('La chose à savoir, en quelques mots, comme une case à cocher.'),
-  resource: z
+  existing: z
     .string()
     .nullable()
-    .describe('La référence de ce qui l’enseigne dans la source (L3, P12…), ou null si rien.'),
+    .describe(
+      'La référence d’une chose à savoir déjà notée (s1.3) à laquelle ajouter ces ressources, ou null pour une nouvelle.',
+    ),
+  label: z.string().describe('La chose à savoir, en quelques mots, comme une case à cocher.'),
+  resources: z
+    .array(z.string())
+    .describe(
+      'Les références de ce qui l’enseigne ou la fait pratiquer dans la source (L3, P12…), une à trois ; vide si rien.',
+    ),
   general: z
     .boolean()
     .describe('true si elle vient de ta connaissance générale, pas de la source.'),
@@ -116,7 +125,9 @@ export const pathSkillSchema = z.object({
     .array(
       z.object({
         label: z.string().min(1).max(SOURCE_PATH_LIMITS.label),
-        resource: pathResourceSchema.nullable(),
+        /** A thing to know already there that gets the resources; its label is shown only. */
+        existing_item_id: z.uuid().nullable(),
+        resources: z.array(pathResourceSchema).max(SOURCE_PATH_LIMITS.resources),
         /** From the AI's general knowledge, not from the source. */
         general: z.boolean(),
       }),
@@ -138,5 +149,7 @@ export const sourcePathAppliedSchema = z.object({
   skill_ids: z.array(z.uuid()),
   created: z.number().int().min(0),
   items: z.number().int().min(0),
+  /** Resources added, to new things to know and to those already there. */
+  resources: z.number().int().min(0),
 });
 export type SourcePathApplied = z.infer<typeof sourcePathAppliedSchema>;

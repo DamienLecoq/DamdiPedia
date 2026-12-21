@@ -2,12 +2,16 @@ import type { PathResource, PathSkill, SourcePath } from '@damdipedia/shared';
 import { common } from '@/texts/common';
 import { sourcePathText } from '@/texts/source-path';
 
-/** A thing to know proposed: kept by default, its words can change. */
+/**
+ * A thing to know proposed, kept by default: a new one, whose words can change, or one already
+ * there (existingItemId) that gets resources.
+ */
 export interface PathItemLine {
   key: string;
+  existingItemId: string | null;
   label: string;
   kept: boolean;
-  resource: PathResource | null;
+  resources: PathResource[];
   general: boolean;
 }
 
@@ -33,9 +37,10 @@ export function reviewOfPath(path: SourcePath): PathSkillLine[] {
     kept: true,
     items: skill.items.map((item, index) => ({
       key: `${skill.id}-${index}`,
+      existingItemId: item.existing_item_id,
       label: item.label,
       kept: true,
-      resource: item.resource,
+      resources: item.resources,
       general: item.general,
     })),
   }));
@@ -90,8 +95,11 @@ export function pathSkillSummary(lines: readonly PathSkillLine[], line: PathSkil
     return title === undefined ? [] : [title];
   });
   if (before.length > 0) parts.push(sourcePathText.after(before));
-  const items = keptItems(line).length;
-  if (items > 0 || children === 0) parts.push(sourcePathText.itemCount(items));
+  const items = keptItems(line);
+  const fresh = items.filter((item) => item.existingItemId === null).length;
+  const attached = items.length - fresh;
+  if (fresh > 0 || (children === 0 && attached === 0)) parts.push(sourcePathText.itemCount(fresh));
+  if (attached > 0) parts.push(sourcePathText.attachedCount(attached));
   return parts.join(' · ');
 }
 
@@ -107,7 +115,8 @@ export function pathToApply(lines: readonly PathSkillLine[]): PathSkill[] {
     after: line.after.filter((key) => keys.has(key)),
     items: keptItems(line).map((item) => ({
       label: item.label.trim(),
-      resource: item.resource,
+      existing_item_id: item.existingItemId,
+      resources: item.resources,
       general: item.general,
     })),
   }));

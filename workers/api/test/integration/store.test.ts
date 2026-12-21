@@ -663,10 +663,13 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
         ['Hiragana', 3],
         ['Katakana', 1],
       ]);
-      expect(tree.skills[1]?.items).toEqual([
+      // Each with its id: a path from a source adds resources to it (step 4, added lot).
+      const items = tree.skills[1]?.items ?? [];
+      expect(items.map(({ label, done }) => ({ label, done }))).toEqual([
         { label: 'ア行', done: true },
         { label: 'règles de katakanisation', done: false },
       ]);
+      expect(items.every((item) => typeof item.id === 'string')).toBe(true);
       expect(tree.links).toEqual([{ from_id: hiragana, to_id: katakana, kind: 'prerequisite_of' }]);
       expect((await store.skillTree(ids.guitare)).skills).toEqual([]);
     } finally {

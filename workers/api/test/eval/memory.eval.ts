@@ -33,7 +33,11 @@ describe.skipIf(noGemini)('Memory, a question on the base, real Gemini', () => {
             title: 'Katakana',
             level: 2,
             space_ids: [IDS.japonais],
-            items: KATAKANA_ITEMS.map(({ label, done }) => ({ label, done })),
+            items: KATAKANA_ITEMS.map(({ label, done }, index) => ({
+              id: `item-${index}`,
+              label,
+              done,
+            })),
           },
         ],
         links: [],

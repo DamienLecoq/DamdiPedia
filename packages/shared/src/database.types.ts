@@ -573,6 +573,62 @@ export type Database = {
           },
         ];
       };
+      skill_item_resources: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          file_id: string | null;
+          id: string;
+          item_id: string;
+          owner_id: string;
+          page: number | null;
+          position: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          file_id?: string | null;
+          id?: string;
+          item_id: string;
+          owner_id?: string;
+          page?: number | null;
+          position?: number;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          file_id?: string | null;
+          id?: string;
+          item_id?: string;
+          owner_id?: string;
+          page?: number | null;
+          position?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'skill_item_resources_entry_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_item_resources_file_fkey';
+            columns: ['file_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'files';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'skill_item_resources_item_fkey';
+            columns: ['item_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'skill_items';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       skill_items: {
         Row: {
           created_at: string;
@@ -583,9 +639,6 @@ export type Database = {
           label: string;
           owner_id: string;
           position: number;
-          resource_entry_id: string | null;
-          resource_file_id: string | null;
-          resource_page: number | null;
           skill_id: string;
           updated_at: string;
         };
@@ -599,9 +652,6 @@ export type Database = {
           label: string;
           owner_id?: string;
           position?: number;
-          resource_entry_id?: string | null;
-          resource_file_id?: string | null;
-          resource_page?: number | null;
           skill_id: string;
           updated_at?: string;
         };
@@ -614,9 +664,6 @@ export type Database = {
           label?: string;
           owner_id?: string;
           position?: number;
-          resource_entry_id?: string | null;
-          resource_file_id?: string | null;
-          resource_page?: number | null;
           skill_id?: string;
           updated_at?: string;
         };
@@ -626,20 +673,6 @@ export type Database = {
             columns: ['evidence_entry_id', 'owner_id'];
             isOneToOne: false;
             referencedRelation: 'entries';
-            referencedColumns: ['id', 'owner_id'];
-          },
-          {
-            foreignKeyName: 'skill_items_resource_entry_fkey';
-            columns: ['resource_entry_id', 'owner_id'];
-            isOneToOne: false;
-            referencedRelation: 'entries';
-            referencedColumns: ['id', 'owner_id'];
-          },
-          {
-            foreignKeyName: 'skill_items_resource_file_fkey';
-            columns: ['resource_file_id', 'owner_id'];
-            isOneToOne: false;
-            referencedRelation: 'files';
             referencedColumns: ['id', 'owner_id'];
           },
           {

@@ -986,7 +986,14 @@ describe('POST /sources/path', () => {
                       ref: 'k1',
                       title: 'Wonderwall',
                       after: [],
-                      items: [{ label: 'L’intro en Em7', resource: 'P1', general: false }],
+                      items: [
+                        {
+                          existing: null,
+                          label: 'L’intro en Em7',
+                          resources: ['P1'],
+                          general: false,
+                        },
+                      ],
                     },
                   ],
                 },
@@ -1004,8 +1011,9 @@ describe('POST /sources/path', () => {
     expect(body.skills[0]?.items).toEqual([
       {
         label: 'L’intro en Em7',
+        existing_item_id: null,
         general: false,
-        resource: { entry_id: SOURCE.id, file_id: IDS.session, page: 2, label: 'tab.pdf, p. 2' },
+        resources: [{ entry_id: SOURCE.id, file_id: IDS.session, page: 2, label: 'tab.pdf, p. 2' }],
       },
     ]);
     expect(store.fileWithAi).not.toHaveBeenCalled();

@@ -45,10 +45,11 @@ function proposal(lessonId: (title: string) => string, kana: string): SourcePath
         items: [
           {
             label: 'Lire あ, い, う',
-            resource: lesson('Les hiragana', 'Leçon 1 : Les hiragana'),
+            existing_item_id: null,
+            resources: [lesson('Les hiragana', 'Leçon 1 : Les hiragana')],
             general: false,
           },
-          { label: 'Écrire son prénom', resource: null, general: true },
+          { label: 'Écrire son prénom', existing_item_id: null, resources: [], general: true },
         ],
       },
       {
@@ -60,7 +61,8 @@ function proposal(lessonId: (title: string) => string, kana: string): SourcePath
         items: [
           {
             label: 'Lire ア',
-            resource: lesson('Les katakana', 'Leçon 2 : Les katakana'),
+            existing_item_id: null,
+            resources: [lesson('Les katakana', 'Leçon 2 : Les katakana')],
             general: false,
           },
         ],
@@ -130,11 +132,70 @@ describe('« Construire un parcours » from a source', () => {
 
     // The panel shows the thing to know with its lesson.
     const panel = await screen.findByRole('complementary', { name: 'Les hiragana' });
-    expect(await within(panel).findByText('Lire あ, い, う')).toBeTruthy();
+    // Its next step names it too: the thing to know is found by its box.
+    expect(await within(panel).findByLabelText('Lire あ, い, う')).toBeTruthy();
     expect(within(panel).getByRole('link', { name: 'Les hiragana' }).getAttribute('href')).toBe(
       `/fiches/${lessonId('Les hiragana')}`,
     );
     expect(within(panel).queryByText('Écrire son prénom')).toBeNull();
+  });
+
+  it('extends a path: resources added to a thing to know already there', async () => {
+    const { repo, space, sourceId, lessonId, kana } = await japanese();
+    const known = await repo.addSkillItem(kana, 'Lire les kana');
+    const sourcePath = vi.fn(() =>
+      Promise.resolve({
+        intro: 'Des leçons de plus.',
+        truncated: false,
+        skills: [
+          {
+            id: 's1',
+            existing_id: kana,
+            title: 'Kana',
+            part_of: null,
+            after: [],
+            items: [
+              {
+                label: 'Lire les kana',
+                existing_item_id: known.id,
+                resources: [
+                  {
+                    entry_id: lessonId('Les katakana'),
+                    file_id: null,
+                    page: null,
+                    label: 'Leçon 2 : Les katakana',
+                  },
+                ],
+                general: false,
+              },
+            ],
+          },
+        ],
+      } satisfies SourcePath),
+    );
+    const { user, router } = renderApp(`/fiches/${sourceId}`, repo, { sourcePath });
+    await user.click(await screen.findByRole('button', { name: 'Construire un parcours' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Construire le parcours' }));
+    expect(
+      await within(dialog).findByText('des ressources pour 1 chose à savoir déjà là'),
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: common.details }));
+    expect(within(dialog).getByText('Ajouter à « Lire les kana » (déjà là)')).toBeTruthy();
+    expect(
+      within(dialog).getByLabelText('Ajouter ces ressources à « Lire les kana »'),
+    ).toBeTruthy();
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Créer le parcours (1 compétence)' }),
+    );
+    await waitFor(() => expect(router.state.location.search).toBe(`?competence=${kana}`));
+    expect(await repo.listSkillItems(kana)).toMatchObject([
+      { label: 'Lire les kana', resources: [{ entry_id: lessonId('Les katakana') }] },
+    ]);
+    // The panel shows the lesson under the thing to know.
+    const panel = await screen.findByRole('complementary', { name: 'Kana' });
+    expect(await within(panel).findByRole('link', { name: 'Les katakana' })).toBeTruthy();
+    void space;
   });
 
   it('says why no path could be built', async () => {

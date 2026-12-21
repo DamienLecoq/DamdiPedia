@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-20.
+**Dernière mise à jour** : 2026-12-21.
 
 ## Ordre de travail
 
@@ -35,12 +35,13 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 21 | Étape 4, lot 1 : la Mémoire, questions avec sources | Fait (validé le 2026-12-17) |
 | 22 | Étape 4, lot 2 : le connecteur pour Claude (MCP et OAuth) | Fait (validé le 2026-12-17) |
 | 23 | Étape 4, lot 3 : sources (PPTX, texte, repos GitHub, playlist YouTube) | Fait (validé le 2026-12-20) |
-| 24 | Étape 4, lot ajouté : un parcours de compétences construit depuis une source | Déployé, à valider |
-| 25 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
-| 26 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
-| 27 | Étape 5 : entraînement | À découper |
-| 28 | Étape 6 : vues et blocs spéciaux | À découper |
-| 29 | Étape 7 : actions perso et automatisations | À découper |
+| 24 | Étape 4, lot ajouté : un parcours de compétences construit depuis une source | Fait (validé le 2026-12-21) |
+| 25 | Étape 4, lot ajouté : plusieurs ressources par chose à savoir, un parcours étendu par une autre source | Déployé, à valider |
+| 26 | Étape 4, lot 4 : transcription des cours MP4 | À faire |
+| 27 | Étape 4, lot 5 : pont vers Gemini Notebook | À faire |
+| 28 | Étape 5 : entraînement | À découper |
+| 29 | Étape 6 : vues et blocs spéciaux | À découper |
+| 30 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -134,3 +135,12 @@ Demandé par l'utilisateur le 2026-12-20, après le lot 3. Une source importée 
   - une leçon marquée vue propose de cocher les choses à savoir qu'elle enseigne, sans les cocher toute seule.
 - **Limite** : pour une playlist, l'IA ne voit que les titres et les descriptions. Faire regarder les vidéos par Gemini à partir de leur lien est possible ; ce que ça coûte sur le quota gratuit est à mesurer avant de compter dessus.
 
+### Étape 4 : plusieurs ressources par chose à savoir
+
+Demandé par l'utilisateur le 2026-12-21. Après une playlist, il ajoutera des PDF d'exercices ou de leçons complémentaires, et veut étendre le parcours déjà là plutôt qu'en faire un second. Passé avant le lot 4 : les transcriptions MP4 s'y brancheront aussi.
+
+- **Une chose à savoir a plusieurs ressources** : la vidéo qui l'enseigne, la page d'exercices qui la fait pratiquer, une page d'un autre cours. Le panneau d'une compétence et la prochaine étape les montrent toutes.
+- **« Construire un parcours » sur une nouvelle source étend le parcours** : l'IA voit les choses à savoir déjà notées, chacune avec une référence. Quand une page de la nouvelle source enseigne ou fait pratiquer l'une d'elles, elle y ajoute la ressource au lieu d'écrire une chose à savoir presque en double. Le reste devient de nouvelles choses à savoir, dans les compétences déjà là ou dans de nouvelles.
+- **Relecture** : « Ajouter « exercices.pdf, p. 4 » à « La particule は » » est une ligne qu'on garde ou qu'on décoche, comme le reste.
+- **Les sauvegardes** (export et import) gardent les ressources.
+- **Hors lot** : un exercice reste une ressource, sans suivi des réussites ; c'est l'étape 5 (entraînement).

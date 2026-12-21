@@ -1,5 +1,5 @@
 import { LEVEL_NAMES } from '@damdipedia/shared';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Card, CardTitle, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -208,21 +208,33 @@ function IdeaReason({ idea, skillId }: { idea: Idea; skillId: string | null }) {
           skillId={skillId}
         />
       );
-      const resource = idea.item.resource;
-      if (resource && lessonSeen(idea.item))
+      const { resources } = idea.item;
+      const seen = resources.find((resource) => resource.seen === true);
+      if (seen && lessonSeen(idea.item))
         return (
           <>
-            {nextStepText.itemLessonSeen} <ResourceName resource={resource} />
+            {nextStepText.itemLessonSeen} <ResourceName resource={seen} />
             {nextStepText.itemLessonSeenThen} {skill} ?
           </>
         );
+      // Two resources at most here: the panel of the skill shows them all.
+      const shown = resources.slice(0, 2);
       return (
         <>
           {nextStepText.itemReason} {skill}.
-          {resource && (
+          {shown.length > 0 && (
             <>
               {' '}
-              {nextStepText.itemWhere} <ResourceName resource={resource} />.
+              {nextStepText.itemWhere}{' '}
+              {shown.map((resource, index) => (
+                <Fragment key={`${resource.entry_id}-${resource.file_id}-${resource.page}`}>
+                  {index > 0 && nextStepText.itemAnd}
+                  <ResourceName resource={resource} />
+                </Fragment>
+              ))}
+              {resources.length > shown.length &&
+                nextStepText.itemMore(resources.length - shown.length)}
+              .
             </>
           )}
         </>
@@ -303,7 +315,9 @@ function ResourceName({ resource }: { resource: ItemResource }) {
 
 function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; variant: Variant }) {
   const update = useUpdateSkillItem(idea.skill.id);
-  const resource = idea.item.resource;
+  // The first lesson not seen yet, else the first resource.
+  const resource =
+    idea.item.resources.find((candidate) => candidate.seen === false) ?? idea.item.resources[0];
   const known = lessonSeen(idea.item);
   return (
     <>

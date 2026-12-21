@@ -110,7 +110,7 @@ function pathOrder(spaceSkills: SkillSummary[], links: SkillLink[]): SkillSummar
 
 /** A thing to know not checked whose lesson the user marked seen. */
 export function lessonSeen(item: SkillItem): boolean {
-  return !item.done && item.resource?.seen === true;
+  return !item.done && item.resources.some((resource) => resource.seen === true);
 }
 
 /** The first thing to know, along the path, whose lesson was seen: worth checking now. */
@@ -191,7 +191,9 @@ function spaceIdeas(spaceId: string, data: NextStepData, first: Map<string, Skil
 
   // A thing to know proposed with its lesson already leads to it.
   const pointed = new Set(
-    ideas.flatMap((idea) => (idea.kind === 'item' ? [idea.item.resource?.entry_id] : [])),
+    ideas.flatMap((idea) =>
+      idea.kind === 'item' ? idea.item.resources.map((resource) => resource.entry_id) : [],
+    ),
   );
   for (const lesson of data.lessons) {
     if (lesson.space_ids.includes(spaceId) && !pointed.has(lesson.lesson_id))

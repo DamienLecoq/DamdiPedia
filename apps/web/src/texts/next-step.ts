@@ -9,6 +9,9 @@ export const nextStepText = {
   itemSeen: 'C’est vu',
   // Its lesson or page, from a path built on a source.
   itemWhere: 'À voir dans',
+  itemAnd: ' et ',
+  itemMore: (count: number) =>
+    count === 1 ? ' et une autre ressource' : ` et ${count} autres ressources`,
   itemOpenLesson: 'Ouvrir la leçon',
   itemOpenPage: 'Ouvrir la page',
   // A thing to know whose lesson was seen.

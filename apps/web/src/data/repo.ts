@@ -383,12 +383,15 @@ export interface SkillItem {
   done_at: string | null;
   /** What proves it (step 3 lot 3). */
   evidence_entry_id: string | null;
-  /** What teaches it: a lesson, or a page of a file (a path built from a source). */
-  resource: ItemResource | null;
+  /**
+   * What teaches it or makes it practised, in order: lessons, pages of files (a path built from a
+   * source). Those in the trash are left out.
+   */
+  resources: ItemResource[];
   created_at: string;
 }
 
-/** The lesson or the page of a file a thing to know points to; null once it is in the trash. */
+/** A lesson or a page of a file a thing to know points to. */
 export interface ItemResource {
   entry_id: string;
   title: string;

@@ -44,6 +44,7 @@ import {
   type EntryLink,
   type EntryPatch,
   type ImportCounts,
+  type ItemResource,
   type SkillItem,
   type Repo,
   type RepoErrorCode,
@@ -69,9 +70,10 @@ function readSetAt(fields: Record<string, unknown>): string | null {
 }
 
 const SKILL_ITEM_COLUMNS =
-  'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at, resource_page, ' +
-  'resource:entries!skill_items_resource_entry_fkey(id, title, fields, deleted_at), ' +
-  'resource_file:files!skill_items_resource_file_fkey(id, name, kind)';
+  'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at, ' +
+  'resources:skill_item_resources(position, page, ' +
+  'entry:entries!skill_item_resources_entry_fkey(id, title, fields, deleted_at), ' +
+  'file:files!skill_item_resources_file_fkey(id, name, kind))';
 
 /** A thing to know as read with SKILL_ITEM_COLUMNS. */
 interface SkillItemRow {
@@ -83,28 +85,35 @@ interface SkillItemRow {
   done_at: string | null;
   evidence_entry_id: string | null;
   created_at: string;
-  resource_page: number | null;
-  resource: { id: string; title: string; fields: Json; deleted_at: string | null } | null;
-  resource_file: { id: string; name: string; kind: string } | null;
+  resources: {
+    position: number;
+    page: number | null;
+    entry: { id: string; title: string; fields: Json; deleted_at: string | null } | null;
+    file: { id: string; name: string; kind: string } | null;
+  }[];
 }
 
 function readSkillItem(row: SkillItemRow): SkillItem {
-  const { resource, resource_file: file, resource_page: page, ...item } = row;
-  const seen = resource ? readFields(resource.fields)[LESSON_FIELDS.seen] : undefined;
+  const { resources, ...item } = row;
   return {
     ...item,
-    resource:
-      resource && resource.deleted_at === null
-        ? {
-            entry_id: resource.id,
-            title: resource.title,
+    resources: [...resources]
+      .sort((a, b) => a.position - b.position)
+      .flatMap(({ entry, file, page }): ItemResource[] => {
+        if (!entry || entry.deleted_at !== null) return [];
+        const seen = readFields(entry.fields)[LESSON_FIELDS.seen];
+        return [
+          {
+            entry_id: entry.id,
+            title: entry.title,
             seen: typeof seen === 'boolean' ? seen : null,
             file_id: file?.id ?? null,
             file_name: file?.name ?? null,
             file_kind: file?.kind ?? null,
             page: file ? page : null,
-          }
-        : null,
+          },
+        ];
+      }),
   };
 }
 const FILE_BUCKET = 'files';
@@ -1220,13 +1229,14 @@ export function createSupabaseRepo(supabase: Client): Repo {
             p_skills: toJson(
               skills.map((skill) => ({
                 ...skill,
-                items: skill.items.map(({ label, resource }) => ({
+                items: skill.items.map(({ label, existing_item_id, resources }) => ({
                   label,
-                  resource: resource && {
-                    entry_id: resource.entry_id,
-                    file_id: resource.file_id,
-                    page: resource.page,
-                  },
+                  existing_item_id,
+                  resources: resources.map(({ entry_id, file_id, page }) => ({
+                    entry_id,
+                    file_id,
+                    page,
+                  })),
                 })),
               })),
             ),

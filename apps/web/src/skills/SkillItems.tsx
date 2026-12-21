@@ -86,7 +86,12 @@ export function SkillItems({ skillId }: { skillId: string }) {
                   >
                     {item.label}
                   </label>
-                  {item.resource && <ItemResourceLink resource={item.resource} />}
+                  {item.resources.map((resource) => (
+                    <ItemResourceLink
+                      key={`${resource.entry_id}-${resource.file_id}-${resource.page}`}
+                      resource={resource}
+                    />
+                  ))}
                 </div>
                 {item.evidence_entry_id && (
                   <Link

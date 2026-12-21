@@ -1961,9 +1961,14 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         part_of: 's1',
         after: [],
         items: [
-          { label: 'Lire あ, い, う', resource: resource(first.id), general: false },
-          { label: '  ', resource: null, general: false },
-          { label: 'Écrire son prénom', resource: null, general: true },
+          {
+            label: 'Lire あ, い, う',
+            existing_item_id: null,
+            resources: [resource(first.id), resource(first.id)],
+            general: false,
+          },
+          { label: '  ', existing_item_id: null, resources: [], general: false },
+          { label: 'Écrire son prénom', existing_item_id: null, resources: [], general: true },
         ],
       },
       {
@@ -1972,7 +1977,14 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         title: 'Katakana',
         part_of: 's1',
         after: ['k1'],
-        items: [{ label: 'Lire ア', resource: resource(MISSING), general: false }],
+        items: [
+          {
+            label: 'Lire ア',
+            existing_item_id: null,
+            resources: [resource(MISSING)],
+            general: false,
+          },
+        ],
       },
       {
         id: 's1',
@@ -1981,12 +1993,23 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         part_of: 'k1',
         after: [],
         items: [
-          { label: 'lire les KANA', resource: null, general: false },
-          { label: 'Les deux tables', resource: resource(second.id), general: false },
+          // The words of a thing to know already there: it gets the resource.
+          {
+            label: 'lire les KANA',
+            existing_item_id: null,
+            resources: [resource(second.id)],
+            general: false,
+          },
+          {
+            label: 'Les deux tables',
+            existing_item_id: null,
+            resources: [resource(second.id)],
+            general: false,
+          },
         ],
       },
     ]);
-    expect(applied).toMatchObject({ created: 2, items: 4 });
+    expect(applied).toMatchObject({ created: 2, items: 4, resources: 3 });
     const [hiragana, katakana, same] = applied.skill_ids;
     expect(same).toBe(kana);
 
@@ -1994,17 +2017,17 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       {
         label: 'Lire あ, い, う',
         position: 0,
-        resource: { entry_id: first.id, title: 'Les hiragana', seen: false, file_id: null },
+        resources: [{ entry_id: first.id, title: 'Les hiragana', seen: false, file_id: null }],
       },
-      { label: 'Écrire son prénom', position: 1, resource: null },
+      { label: 'Écrire son prénom', position: 1, resources: [] },
     ]);
     expect(await repo.listSkillItems(defined(katakana))).toMatchObject([
-      { label: 'Lire ア', resource: null },
+      { label: 'Lire ア', resources: [] },
     ]);
-    // A thing to know already there is not added twice.
-    expect((await repo.listSkillItems(kana)).map((item) => item.label)).toEqual([
-      'Lire les kana',
-      'Les deux tables',
+    // A thing to know already there is not added twice: it gets the resource.
+    expect(await repo.listSkillItems(kana)).toMatchObject([
+      { label: 'Lire les kana', resources: [{ entry_id: second.id }] },
+      { label: 'Les deux tables', resources: [{ entry_id: second.id }] },
     ]);
 
     const links = (await repo.listSkillLinks()).map((l) => [l.from_id, l.to_id, l.kind]);
@@ -2019,11 +2042,62 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(links).not.toContainEqual([kana, hiragana, 'part_of']);
     expect(await repo.listSkills()).toHaveLength(3);
 
-    // The lesson seen shows on its thing to know; in the trash, the resource is gone.
+    // Another source extends the path: a page of exercises for a thing to know already there.
+    const course = await type('Cours');
+    const exercises = await repo.createEntry({
+      typeId: course.id,
+      spaceIds: [japanese.id],
+      title: 'Exercices',
+    });
+    const pdf = await repo.addFile(
+      exercises,
+      new File(['%PDF-1.7 fake'], 'exercices.pdf', { type: 'application/pdf' }),
+    );
+    const [reading] = await repo.listSkillItems(defined(hiragana));
+    const extended = await repo.applySourcePath(japanese.id, exercises, [
+      {
+        id: 'x1',
+        existing_id: defined(hiragana),
+        title: 'Hiragana',
+        part_of: null,
+        after: [],
+        items: [
+          {
+            label: 'ignoré',
+            existing_item_id: defined(reading).id,
+            resources: [
+              resource(first.id),
+              { entry_id: exercises, file_id: pdf.id, page: 4, label: '' },
+            ],
+            general: false,
+          },
+        ],
+      },
+    ]);
+    expect(extended).toMatchObject({ created: 0, items: 0, resources: 1 });
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resources).toMatchObject([
+      { entry_id: first.id, file_id: null, page: null },
+      {
+        entry_id: exercises,
+        title: 'Exercices',
+        seen: null,
+        file_id: pdf.id,
+        file_name: 'exercices.pdf',
+        file_kind: 'pdf',
+        page: 4,
+      },
+    ]);
+
+    // The lesson seen shows on its thing to know; in the trash, the resource is hidden; a file
+    // deleted for good takes its pages away.
     await repo.updateEntry(first.id, { fields: { ...first.fields, vue: true } });
-    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resource?.seen).toBe(true);
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resources[0]?.seen).toBe(true);
     await repo.trashEntry(first.id);
-    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resource).toBeNull();
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resources.map((r) => r.page)).toEqual(
+      [4],
+    );
+    await repo.deleteFile(pdf.id);
+    expect((await repo.listSkillItems(defined(hiragana)))[0]?.resources).toEqual([]);
 
     expect(await codeOf(repo.applySourcePath(MISSING, imported.source_id, []))).toBe('not_found');
     expect(await codeOf(repo.applySourcePath(japanese.id, MISSING, []))).toBe('not_found');

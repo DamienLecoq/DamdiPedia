@@ -37,6 +37,12 @@ export const sourcePathText = {
   skillTitleMissing: 'Donne un nom à cette compétence, ou décoche-la.',
   items: 'Choses à savoir',
   keepItem: (label: string) => `Garder « ${label} »`,
+  attachTo: (label: string) => `Ajouter à « ${label} » (déjà là)`,
+  keepAttach: (label: string) => `Ajouter ces ressources à « ${label} »`,
+  attachedCount: (count: number) =>
+    count === 1
+      ? 'des ressources pour 1 chose à savoir déjà là'
+      : `des ressources pour ${count} choses à savoir déjà là`,
   itemLabel: 'Chose à savoir',
   general: 'Connaissance générale : rien dans la source n’en parle.',
   generalMark: 'hors source',

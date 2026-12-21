@@ -36,6 +36,8 @@ const PLAYLIST: StoredEntry = {
   space_ids: [IDS.japonais],
 };
 
+const ITEM_A = '00000000-0000-4000-8000-00000000a001';
+
 const TREE: SkillTree = {
   skills: [
     {
@@ -43,7 +45,7 @@ const TREE: SkillTree = {
       title: 'Katakana',
       level: 1,
       space_ids: [IDS.japonais],
-      items: [{ label: 'La ligne ア', done: false }],
+      items: [{ id: ITEM_A, label: 'La ligne ア', done: false }],
     },
   ],
   links: [],
@@ -101,9 +103,9 @@ function answer(overrides: Partial<SourcePathDraft> = {}): SourcePathDraft {
         part_of: 'k1',
         after: [],
         items: [
-          { label: 'La ligne あ', resource: 'L1', general: false },
-          { label: 'La ligne あ', resource: 'L1', general: false },
-          { label: 'Les sons voisés', resource: 'L9', general: false },
+          { existing: null, label: 'La ligne あ', resources: ['L1'], general: false },
+          { existing: null, label: 'La ligne あ', resources: ['L1'], general: false },
+          { existing: null, label: 'Les sons voisés', resources: ['L9'], general: false },
         ],
       },
       {
@@ -112,8 +114,8 @@ function answer(overrides: Partial<SourcePathDraft> = {}): SourcePathDraft {
         part_of: 'k1',
         after: ['k2'],
         items: [
-          { label: 'la ligne ア', resource: 'L2', general: false },
-          { label: 'La ligne カ', resource: 'L2', general: false },
+          { existing: null, label: 'la ligne ア', resources: ['L2'], general: false },
+          { existing: null, label: 'La ligne カ', resources: ['L2'], general: false },
         ],
       },
       { ref: 'k3', title: 'Vide', part_of: null, after: [], items: [] },
@@ -135,7 +137,8 @@ describe('a path built from a source: what the AI reads', () => {
     );
     expect(prompt).toContain('L1 — Leçon 1 : Les hiragana\nあ い う え お か き く け こ');
     expect(prompt).toContain('L2 — Leçon 2 : les katakana');
-    expect(prompt).toContain('- s1 : « Katakana » ; déjà notées : « La ligne ア »');
+    // The things to know already there have a reference, to be given more resources.
+    expect(prompt).toContain('- s1 : « Katakana » ; déjà notées : s1.1 « La ligne ア »');
     expect(prompt).toContain('Je débute le japonais.');
     expect(system).toContain('connaissance générale');
   });
@@ -190,17 +193,35 @@ describe('a path built from a source: what is kept of the answer', () => {
     expect(kana).toMatchObject({ title: 'Kana', existing_id: null, part_of: null, items: [] });
     expect(hiragana).toMatchObject({ title: 'Hiragana', part_of: kana?.id });
     expect(hiragana?.items).toEqual([
-      { label: 'La ligne あ', resource: units[0]?.resource, general: false },
+      {
+        label: 'La ligne あ',
+        existing_item_id: null,
+        resources: [units[0]?.resource],
+        general: false,
+      },
       // A resource the source does not have: from general knowledge.
-      { label: 'Les sons voisés', resource: null, general: true },
+      { label: 'Les sons voisés', existing_item_id: null, resources: [], general: true },
     ]);
-    // An existing skill keeps its title and gets only what it does not have.
+    // An existing skill keeps its title; a thing to know it has gets the resource instead.
     expect(katakana).toMatchObject({
       existing_id: IDS.katakana,
       title: 'Katakana',
       part_of: kana?.id,
       after: [hiragana?.id],
-      items: [{ label: 'La ligne カ', resource: units[1]?.resource, general: false }],
+      items: [
+        {
+          label: 'La ligne ア',
+          existing_item_id: ITEM_A,
+          resources: [units[1]?.resource],
+          general: false,
+        },
+        {
+          label: 'La ligne カ',
+          existing_item_id: null,
+          resources: [units[1]?.resource],
+          general: false,
+        },
+      ],
     });
     expect(path.intro).toBe('La playlist couvre les kana.');
   });
@@ -214,7 +235,7 @@ describe('a path built from a source: what is kept of the answer', () => {
             title: ' katakana ',
             part_of: null,
             after: [],
-            items: [{ label: 'La ligne サ', resource: null, general: true }],
+            items: [{ existing: null, label: 'La ligne サ', resources: [], general: true }],
           },
         ],
       }),
@@ -227,6 +248,65 @@ describe('a path built from a source: what is kept of the answer', () => {
       expect.objectContaining({ existing_id: IDS.katakana, title: 'Katakana' }),
     ]);
     expect(path.truncated).toBe(true);
+  });
+
+  it('extends a path already there: pages added to a thing to know, named by its reference', () => {
+    const pages: SourceUnit[] = [3, 4, 5, 6].map((page) => ({
+      ref: `P${page - 2}`,
+      label: `exercices.pdf, p. ${page}`,
+      text: '',
+      resource: {
+        entry_id: PLAYLIST_ID,
+        file_id: FILE_ID,
+        page,
+        label: `exercices.pdf, p. ${page}`,
+      },
+    }));
+    const path = checkSourcePath(
+      {
+        intro: 'Des exercices.',
+        skills: [
+          {
+            ref: 'k1',
+            title: 'Exercices de lecture',
+            part_of: null,
+            after: [],
+            items: [
+              // Named by its reference, though proposed in another skill: it goes to its own.
+              { existing: 's1.1', label: 'La ligne ア', resources: ['P1', 'P2'], general: false },
+              {
+                existing: 's1.1',
+                label: 'La ligne ア',
+                resources: ['P2', 'P3', 'P4'],
+                general: false,
+              },
+              // Nothing to add: left out.
+              { existing: 's1.1', label: 'La ligne ア', resources: ['P9'], general: false },
+              { existing: null, label: 'Lire un menu', resources: ['P4'], general: false },
+            ],
+          },
+        ],
+      },
+      pages,
+      TREE,
+      sequentialIds(),
+      false,
+    );
+    const [reading, katakana] = path.skills;
+    expect(reading).toMatchObject({
+      title: 'Exercices de lecture',
+      items: [{ label: 'Lire un menu', existing_item_id: null }],
+    });
+    expect(katakana).toMatchObject({ existing_id: IDS.katakana, part_of: null, after: [] });
+    expect(katakana?.items).toEqual([
+      {
+        label: 'La ligne ア',
+        existing_item_id: ITEM_A,
+        // Each once, three at most.
+        resources: [pages[0]?.resource, pages[1]?.resource, pages[2]?.resource],
+        general: false,
+      },
+    ]);
   });
 
   it('refuses a path without any thing to know', () => {
@@ -244,7 +324,7 @@ describe('a path built from a source: what is kept of the answer', () => {
 
 describe('the chapters of the answer', () => {
   it('makes a chapter the unit of its skills, and a chapter of one skill that skill alone', () => {
-    const items = [{ label: 'La ligne あ', resource: 'L1', general: false }];
+    const items = [{ existing: null, label: 'La ligne あ', resources: ['L1'], general: false }];
     expect(
       flattenAnswer({
         intro: 'Les kana.',
@@ -329,7 +409,9 @@ describe('a long source', () => {
               ref: 'k1',
               title: `Début ${ref}`,
               after: [],
-              items: [{ label: `Ce que dit ${ref}`, resource: ref, general: false }],
+              items: [
+                { existing: null, label: `Ce que dit ${ref}`, resources: [ref], general: false },
+              ],
             },
             { ref: 'k2', title: `Suite ${ref}`, after: ['k1'], items: [] },
           ],
@@ -348,13 +430,17 @@ describe('a long source', () => {
               ref: 'k1',
               title: 'Le début',
               after: [],
-              items: [{ label: 'Ce que dit P1', resource: 'P1', general: false }],
+              items: [
+                { existing: null, label: 'Ce que dit P1', resources: ['P1'], general: false },
+              ],
             },
             {
               ref: 'k2',
               title: 'La fin',
               after: ['k1'],
-              items: [{ label: 'Ce que dit P90', resource: 'P90', general: false }],
+              items: [
+                { existing: null, label: 'Ce que dit P90', resources: ['P90'], general: false },
+              ],
             },
           ],
         },
@@ -372,9 +458,9 @@ describe('a long source', () => {
     expect(chapter).toMatchObject({ title: 'Le cours', part_of: null, items: [] });
     expect(first).toMatchObject({ title: 'Le début', part_of: chapter?.id });
     expect(last).toMatchObject({ part_of: chapter?.id, after: [first?.id] });
-    expect(path.skills.flatMap((skill) => skill.items.map((item) => item.resource?.page))).toEqual([
-      1, 90,
-    ]);
+    expect(
+      path.skills.flatMap((skill) => skill.items.map((item) => item.resources[0]?.page)),
+    ).toEqual([1, 90]);
     expect(store.logUsage).toHaveBeenCalledTimes(4);
   });
 });
