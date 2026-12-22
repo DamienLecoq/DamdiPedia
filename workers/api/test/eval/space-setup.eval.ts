@@ -119,8 +119,9 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
       expect.arrayContaining([expect.objectContaining({ layout: 'gallery', type_id: game.id })]),
     );
 
-    // Games are played, not learned: no skills.
+    // Games are played, not learned: no skills, no training.
     expect(proposal.skills).toEqual([]);
+    expect(proposal.training_formats).toEqual([]);
   });
 
   it('proposes the skills of the reference tree A2', async ({ skip }) => {
@@ -130,6 +131,11 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
       WHAT,
     );
     console.log(JSON.stringify(proposal.skills, null, 2));
+    console.log(JSON.stringify(proposal.training_formats, null, 2));
+    // A language: reading the kana, and more than one way to train.
+    const formats = (proposal.training_formats ?? []).map((one) => one.format);
+    expect(formats).toContain('recognition');
+    expect(formats.length).toBeGreaterThanOrEqual(2);
 
     const named = (word: string) =>
       proposal.skills.find((skill) => normalizeWords(skill.title).includes(word));
