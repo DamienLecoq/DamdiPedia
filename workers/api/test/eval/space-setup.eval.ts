@@ -139,12 +139,12 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
 
     const named = (word: string) =>
       proposal.skills.find((skill) => normalizeWords(skill.title).includes(word));
-    const kana = proposal.skills.find((skill) => normalizeWords(skill.title) === 'kana');
     const hiragana = named('hiragana');
     const katakana = named('katakana');
-    expect(kana).toBeDefined();
-    expect(hiragana?.part_of).toBe(kana?.id);
-    expect(katakana?.part_of).toBe(kana?.id);
+    // Both under one skill (« Kana » in A2; Gemini sometimes names it « Bases », « Écriture »…).
+    const parent = proposal.skills.find((skill) => skill.id === hiragana?.part_of);
+    expect(parent).toBeDefined();
+    expect(katakana?.part_of).toBe(parent?.id);
     expect(named('kanji')).toBeDefined();
     expect(katakana?.items.map(normalizeWords)).toEqual(
       expect.arrayContaining([expect.stringMatching(/katakanisation/)]),
