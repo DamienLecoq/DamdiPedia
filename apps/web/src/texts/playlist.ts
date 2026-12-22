@@ -58,3 +58,26 @@ export const playlistText = {
         ? '1 vidéo était déjà transcrite.'
         : `${count} vidéos étaient déjà transcrites.`,
 };
+
+/** Import of one YouTube video (lot added to step 4): a « Leçon vidéo » of the space. */
+export const videoImportText = {
+  menu: 'Importer une vidéo YouTube',
+  title: 'Importer une vidéo YouTube',
+  intro:
+    'La vidéo devient une fiche « Leçon vidéo » de cet espace, avec sa description en notes. Tu peux la faire transcrire pour nourrir les parcours, la Mémoire et les exercices.',
+  address: 'Adresse de la vidéo',
+  addressPlaceholder: 'https://www.youtube.com/watch?v=…',
+  addressHint:
+    'Un lien youtube.com ou youtu.be. Pour toute une playlist : « Importer une playlist YouTube ».',
+  badAddress: 'Cette adresse n’est pas celle d’une vidéo YouTube.',
+  read: 'Lire la vidéo',
+  reading: 'Lecture…',
+  notFound: 'Vidéo introuvable : elle est peut-être privée ou supprimée.',
+  length: (duration: string) => `Durée : ${duration}`,
+  transcribe: 'Transcrire la vidéo',
+  transcribeHint:
+    'L’IA la regarde depuis son lien, par passages de 10 minutes : garde l’onglet ouvert, tu suis l’avancée sur la fiche. Chaque passage compte dans le quota du jour.',
+  importLesson: 'Importer la leçon',
+  importing: 'Import…',
+  otherAddress: 'Autre adresse',
+};

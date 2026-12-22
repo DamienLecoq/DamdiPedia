@@ -2139,6 +2139,54 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.importPlaylist(MISSING, playlist))).toBe('not_found');
   });
 
+  it('imports one YouTube video as a lesson, once, with its description as notes', async () => {
+    const japanese = await space('Japonais');
+    const first = await repo.importVideo(japanese.id, {
+      video_id: 'aaaaaaaaaa1',
+      title: '  Les particules ',
+      description: 'は et が',
+    });
+    expect(first.added).toBe(true);
+    expect(await repo.getEntry(first.entry_id)).toMatchObject({
+      title: 'Les particules',
+      fields: { video: 'https://www.youtube.com/watch?v=aaaaaaaaaa1', vue: false },
+      content_text: 'は et が',
+      space_ids: [japanese.id],
+    });
+    expect((await repo.listTypes()).find((type) => type.id === first.type_id)?.name).toBe(
+      'Leçon vidéo',
+    );
+    expect((await repo.listViews(japanese.id)).map((view) => [view.type_id, view.layout])).toEqual([
+      [first.type_id, 'gallery'],
+    ]);
+    // Not a lesson of a playlist: no next lesson.
+    expect(await repo.listNextLessons()).toEqual([]);
+
+    const revisions = await space('Révisions');
+    const again = await repo.importVideo(revisions.id, { video_id: 'aaaaaaaaaa1', title: 'Autre' });
+    expect(again).toEqual({ ...first, added: false });
+    expect((await repo.getEntry(first.entry_id))?.space_ids.sort()).toEqual(
+      [japanese.id, revisions.id].sort(),
+    );
+
+    // The lesson of a playlist is the same one.
+    const imported = await repo.importPlaylist(japanese.id, {
+      id: 'PLabcdefghij',
+      title: 'Cours',
+      channel: null,
+      truncated: false,
+      videos: [{ video_id: 'aaaaaaaaaa1', title: 'Les particules', position: 1 }],
+    });
+    expect(imported).toMatchObject({ added: 0, kept: 1 });
+
+    expect(await codeOf(repo.importVideo(japanese.id, { video_id: 'court', title: 'x' }))).toBe(
+      'invalid',
+    );
+    expect(await codeOf(repo.importVideo(MISSING, { video_id: 'aaaaaaaaaa1', title: 'x' }))).toBe(
+      'not_found',
+    );
+  });
+
   it('builds a path from a source: new skills or those already there, resources and links', async () => {
     const japanese = await space('Japonais');
     const imported = await repo.importPlaylist(japanese.id, {

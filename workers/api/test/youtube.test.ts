@@ -92,7 +92,11 @@ describe('reading YouTube videos', () => {
       },
       {
         id: 'aaaaaaaaaaa',
-        snippet: { title: ' Leçon 1 ', liveBroadcastContent: 'none' },
+        snippet: {
+          title: ' Leçon 1 ',
+          description: ' Les particules は et が. ',
+          liveBroadcastContent: 'none',
+        },
         contentDetails: { duration: 'PT1H2M3S' },
         status: { privacyStatus: 'public' },
       },
@@ -106,7 +110,13 @@ describe('reading YouTube videos', () => {
     const read = createVideoReader(fetcher as unknown as typeof fetch);
     expect(await read(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'], 'key')).toEqual(
       [
-        { video_id: 'aaaaaaaaaaa', title: 'Leçon 1', duration_s: 3723, blocker: null },
+        {
+          video_id: 'aaaaaaaaaaa',
+          title: 'Leçon 1',
+          duration_s: 3723,
+          description: 'Les particules は et が.',
+          blocker: null,
+        },
         { video_id: 'bbbbbbbbbbb', title: 'En direct', duration_s: 0, blocker: 'live' },
         { video_id: 'ccccccccccc', title: 'Non répertoriée', duration_s: 600, blocker: 'private' },
       ],

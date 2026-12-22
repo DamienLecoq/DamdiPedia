@@ -26,6 +26,7 @@ import {
   EXPORT_TABLES,
   readSkillLevel,
   playlistImportSchema,
+  videoImportSchema,
   sourcePathAppliedSchema,
   docToText,
   textToDoc,
@@ -1324,6 +1325,20 @@ export function createSupabaseRepo(supabase: Client): Repo {
                 return { ...video, content, content_text: docToText(content) };
               }),
             }),
+          }),
+        ),
+      );
+    },
+
+    async importVideo(spaceId, { description = '', ...video }) {
+      const content = description.trim() === '' ? null : textToDoc(description);
+      return videoImportSchema.parse(
+        data(
+          await supabase.rpc('import_video', {
+            p_space_id: spaceId,
+            p_video: toJson(
+              content ? { ...video, content, content_text: docToText(content) } : video,
+            ),
           }),
         ),
       );

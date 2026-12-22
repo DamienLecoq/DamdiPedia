@@ -1,4 +1,4 @@
-import type { YoutubeVideo } from '@damdipedia/shared';
+import { PLAYLIST_DESCRIPTION_CHARS, type YoutubeVideo } from '@damdipedia/shared';
 import { youtubeGet, youtubeText } from './playlist';
 
 /**
@@ -11,7 +11,7 @@ export type VideoReader = (ids: string[], apiKey: string) => Promise<YoutubeVide
 
 interface VideoItem {
   id?: unknown;
-  snippet?: { title?: unknown; liveBroadcastContent?: unknown };
+  snippet?: { title?: unknown; description?: unknown; liveBroadcastContent?: unknown };
   contentDetails?: { duration?: unknown };
   status?: { privacyStatus?: unknown };
 }
@@ -45,10 +45,15 @@ export function createVideoReader(fetcher: typeof fetch = fetch): VideoReader {
       if (typeof item.id !== 'string' || !ids.includes(item.id)) continue;
       const durationS = isoDurationSeconds(item.contentDetails?.duration);
       const live = item.snippet?.liveBroadcastContent;
+      const description = youtubeText(item.snippet?.description).slice(
+        0,
+        PLAYLIST_DESCRIPTION_CHARS,
+      );
       found.set(item.id, {
         video_id: item.id,
         title: youtubeText(item.snippet?.title) || item.id,
         duration_s: durationS,
+        ...(description && { description }),
         blocker:
           item.status?.privacyStatus !== 'public'
             ? 'private'

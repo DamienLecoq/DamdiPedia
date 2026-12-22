@@ -484,6 +484,32 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return view;
   }
 
+  /** The type of the video lessons, proposed in the space with its gallery: made the first time. */
+  function lessonTypeFor(spaceId: string): string {
+    let lessonType = [...types.values()]
+      .filter((type) => type.system_kind === null && type.name === LESSON_TYPE_NAME)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    lessonType ??= addType({
+      name: LESSON_TYPE_NAME,
+      icon: 'tv',
+      fields: [
+        { key: LESSON_FIELDS.video, label: 'Vidéo', kind: 'youtube' },
+        { key: LESSON_FIELDS.order, label: 'Ordre', kind: 'number', min: 1 },
+        { key: LESSON_FIELDS.seen, label: 'Vue', kind: 'checkbox' },
+      ],
+    });
+    propose(lessonType.id, spaceId);
+    const typeId = lessonType.id;
+    if (![...views.values()].some((view) => view.space_id === spaceId && view.type_id === typeId)) {
+      addView(spaceId, typeId, 'Leçons vidéo', 'gallery', {
+        ...EMPTY_VIEW_CONFIG,
+        sort: { key: LESSON_FIELDS.order, dir: 'asc' },
+        cover: LESSON_FIELDS.video,
+      });
+    }
+    return typeId;
+  }
+
   function knownSpaces(spaceIds: string[]): string[] {
     for (const id of spaceIds) if (!spaces.has(id)) throw new RepoError('invalid', 'unknown space');
     return [...new Set(spaceIds)];
@@ -2282,29 +2308,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         source.space_ids.add(spaceId);
       }
 
-      let lessonType = [...types.values()]
-        .filter((type) => type.system_kind === null && type.name === LESSON_TYPE_NAME)
-        .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-      lessonType ??= addType({
-        name: LESSON_TYPE_NAME,
-        icon: 'tv',
-        fields: [
-          { key: LESSON_FIELDS.video, label: 'Vidéo', kind: 'youtube' },
-          { key: LESSON_FIELDS.order, label: 'Ordre', kind: 'number', min: 1 },
-          { key: LESSON_FIELDS.seen, label: 'Vue', kind: 'checkbox' },
-        ],
-      });
-      propose(lessonType.id, spaceId);
-      const typeId = lessonType.id;
-      if (
-        ![...views.values()].some((view) => view.space_id === spaceId && view.type_id === typeId)
-      ) {
-        addView(spaceId, typeId, 'Leçons vidéo', 'gallery', {
-          ...EMPTY_VIEW_CONFIG,
-          sort: { key: LESSON_FIELDS.order, dir: 'asc' },
-          cover: LESSON_FIELDS.video,
-        });
-      }
+      const typeId = lessonTypeFor(spaceId);
 
       let added = 0;
       let kept = 0;
@@ -2346,6 +2350,38 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         lessons.push({ video_id: video.video_id, entry_id: lessonId });
       }
       return { source_id: source.id, type_id: typeId, added, kept, lessons };
+    },
+
+    async importVideo(spaceId, video) {
+      await settle();
+      if (!spaces.has(spaceId)) throw new RepoError('not_found');
+      if (!/^[\w-]{11}$/.test(video.video_id)) throw new RepoError('invalid', 'video');
+      const typeId = lessonTypeFor(spaceId);
+      const videoUrl = youtubeVideoUrl(video.video_id);
+      const lesson = [...entries.values()]
+        .filter(
+          (entry) =>
+            entry.type_id === typeId &&
+            entry.deleted_at === null &&
+            entry.fields[LESSON_FIELDS.video] === videoUrl,
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+      if (lesson) {
+        lesson.space_ids.add(spaceId);
+        return { entry_id: lesson.id, type_id: typeId, added: false };
+      }
+      const id = await repo.createEntry({
+        typeId,
+        spaceIds: [spaceId],
+        title: (video.title.trim() || video.video_id).slice(0, 200),
+      });
+      const created = found(entries.get(id));
+      created.fields = { [LESSON_FIELDS.video]: videoUrl, [LESSON_FIELDS.seen]: false };
+      if (video.description?.trim()) {
+        created.content = textToDoc(video.description);
+        created.content_text = docToText(created.content);
+      }
+      return { entry_id: id, type_id: typeId, added: true };
     },
 
     async applySourcePath(spaceId, sourceId, skills) {

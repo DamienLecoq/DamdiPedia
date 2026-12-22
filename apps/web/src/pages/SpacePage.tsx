@@ -1,5 +1,5 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, ExternalLink, FileDown, ListVideo, Plus, Settings } from 'lucide-react';
+import { BookOpen, ExternalLink, FileDown, ListVideo, Plus, Settings, Video } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
@@ -16,8 +16,9 @@ import { NewSkillDialog } from '@/skills/NewSkillDialog';
 import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
 import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
+import { VideoImportDialog } from '@/sources/VideoImportDialog';
 import { notebookText } from '@/texts/notebook';
-import { playlistText } from '@/texts/playlist';
+import { playlistText, videoImportText } from '@/texts/playlist';
 import { spacesText } from '@/texts/spaces';
 import { goalsText, skillsText } from '@/texts/skills';
 import { SpaceViews } from '@/views/SpaceViews';
@@ -41,10 +42,12 @@ export function SpacePage() {
 function SpaceHeader({
   space,
   onImport,
+  onImportVideo,
   onExport,
 }: {
   space: Space;
   onImport: () => void;
+  onImportVideo: () => void;
   onExport: () => void;
 }) {
   return (
@@ -85,6 +88,10 @@ function SpaceHeader({
           <ListVideo aria-hidden="true" />
           {playlistText.menu}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onImportVideo}>
+          <Video aria-hidden="true" />
+          {videoImportText.menu}
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onExport}>
           <FileDown aria-hidden="true" />
           {notebookText.menu}
@@ -111,6 +118,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [kind, setKind] = useState<'skill' | 'goal'>('skill');
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importingVideo, setImportingVideo] = useState(false);
   const [exporting, setExporting] = useState(false);
   const create = (next: 'skill' | 'goal') => {
     setKind(next);
@@ -201,11 +209,17 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
       <SpaceHeader
         space={space}
         onImport={() => setImporting(true)}
+        onImportVideo={() => setImportingVideo(true)}
         onExport={() => setExporting(true)}
       />
       {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
       <PlaylistImportDialog spaceId={space.id} open={importing} onOpenChange={setImporting} />
+      <VideoImportDialog
+        spaceId={space.id}
+        open={importingVideo}
+        onOpenChange={setImportingVideo}
+      />
       <NotebookExportDialog space={space} open={exporting} onOpenChange={setExporting} />
       <NewSkillDialog
         kind={kind}

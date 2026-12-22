@@ -98,6 +98,8 @@ export const youtubeVideoSchema = z.object({
   video_id: z.string().regex(/^[\w-]{11}$/),
   title: z.string(),
   duration_s: z.number().nonnegative(),
+  /** Its description on YouTube, shortened: the notes of a video imported alone. */
+  description: z.string().max(PLAYLIST_DESCRIPTION_CHARS).optional(),
   /** Why it cannot be transcribed; null when it can. */
   blocker: z.enum(YOUTUBE_VIDEO_BLOCKERS).nullable(),
 });
@@ -106,3 +108,11 @@ export type YoutubeVideo = z.infer<typeof youtubeVideoSchema>;
 /** The videos found, in the order asked; a video not found (deleted) is left out. */
 export const youtubeVideosSchema = z.object({ videos: z.array(youtubeVideoSchema) });
 export type YoutubeVideos = z.infer<typeof youtubeVideosSchema>;
+
+/** What the import of one video made: its lesson, new or already there (then in the space too). */
+export const videoImportSchema = z.object({
+  entry_id: z.uuid(),
+  type_id: z.uuid(),
+  added: z.boolean(),
+});
+export type VideoImport = z.infer<typeof videoImportSchema>;

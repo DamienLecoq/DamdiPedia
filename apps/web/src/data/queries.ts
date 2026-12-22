@@ -41,6 +41,7 @@ import {
   type NewSkill,
   type NewSpaceWithTypes,
   type NewTraining,
+  type NewVideoLesson,
   type NewView,
   type NextLesson,
   type NextStepSettings,
@@ -1301,6 +1302,27 @@ export function useMemoryAsk() {
 export function useReadPlaylist() {
   const { api } = useServices();
   return useMutation({ mutationFn: (url: string) => api.youtubePlaylist(url) });
+}
+
+/** Reads YouTube videos through the `api` Worker: title, length, description, and whether they can be transcribed. */
+export function useReadVideo() {
+  const { api } = useServices();
+  return useMutation({ mutationFn: (videoId: string) => api.youtubeVideos([videoId]) });
+}
+
+/** Imports one video as a lesson of the space; the type and gallery the first time. */
+export function useImportVideo() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ spaceId, video }: { spaceId: string; video: NewVideoLesson }) =>
+      repo.importVideo(spaceId, video),
+    onSuccess: (_result, { spaceId }) =>
+      Promise.all([
+        refreshEntries(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) }),
+      ]),
+  });
 }
 
 /** Imports the playlist read: its Source, its lessons, the type and gallery the first time. */

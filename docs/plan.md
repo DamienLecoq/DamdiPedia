@@ -40,7 +40,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 26 | Étape 4, lot 4 : transcription des cours MP4 | Fait (validé le 2026-12-21) |
 | 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Fait (validé le 2026-12-21) : l'étape 4 est finie |
 | 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
-| 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import | Déployé, à valider |
+| 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import (et import d’une vidéo seule) | Déployé, à valider |
 | 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Déployé, à valider |
 | 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
@@ -178,4 +178,5 @@ Demandé par l’utilisateur le 2026-12-21, placé avant l’étape 5, lot 2 : l
 - Les transcriptions vont dans les tables des MP4 (genre « youtube ») : elles sont cherchables, la Mémoire les cite au temps près, et « Construire un parcours » les lit. Elles avancent par extraits de 10 minutes, reprennent là où elles s’étaient arrêtées, et attendent le lendemain quand le quota du jour est atteint.
 - Hors lot : les vidéos privées ou non répertoriées, que Gemini ne peut pas regarder.
 - Fait : l’essai a réussi (Flash Lite accepte le lien, environ 85 jetons par seconde de vidéo en basse résolution). Cases à cocher à l’import d’une playlist ; sur toute fiche qui contient un lien YouTube (champ ou texte), « Transcrire la vidéo » ; reprise sans fichier ; le quota du jour arrête les vidéos en attente. « Construire un parcours » sur une playlist lit aussi la transcription de chaque leçon, ses moments placés après elle.
+- Ajouté le 2026-12-22 (demandé par l’utilisateur) : « Importer une vidéo YouTube » dans le menu « Plus » d’un espace. Le lien d’une vidéo (youtube.com ou youtu.be) donne une « Leçon vidéo » de l’espace, sa description en notes, avec « Transcrire la vidéo » cochée d’office quand elle est publique ; la leçon s’ouvre ensuite.
 

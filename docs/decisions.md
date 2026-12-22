@@ -598,3 +598,11 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Le bilan** propose aussi une preuve pour la compétence d’une chose à savoir travaillée, quand l’entraînement partait d’une fiche.
 - **Claude (connecteur MCP)** voit les entraînements avec `list_trainings` : format, état, score, mode de connaissance, ce qu’ils visent et la séance qui les raconte.
 - **Une évaluation de la CI** joue deux cas sur le vrai Gemini : un QCM en mode `base` sur la transcription d’une leçon de particules, un défi de guitare (Em7 → G) en `base_general`.
+
+## 2026-12-22 — Importer une seule vidéo YouTube
+
+- **Demandé par l’utilisateur** : le plan parlait d’« une vidéo seule ou une playlist », mais seul l’import d’une playlist existait ; pour une vidéo, il fallait coller son lien dans une fiche. « Importer une vidéo YouTube » rejoint « Importer une playlist YouTube » dans le menu « Plus » d’un espace.
+- **Même fiche qu’une leçon de playlist** : une « Leçon vidéo » (le type et la galerie « Leçons vidéo » sont créés la première fois, comme pour une playlist), sans Source ni ordre. Elle n’entre donc pas dans « la leçon suivante » de la prochaine étape, qui suit une playlist.
+- **Une vidéo, une fiche** : importer de nouveau la même vidéo, ou l’importer dans un autre espace, reprend la leçon déjà là (ajoutée à cet espace) ; une playlist qui la contient la reprend aussi.
+- **La description** est lue avec le titre et la durée dans le même appel à l’API YouTube (une unité de quota) et devient les notes de la leçon.
+- **« Transcrire la vidéo » est cochée d’office** pour une vidéo seule : on l’importe en général pour s’en servir. Elle ne l’est pas pour une playlist, où chaque vidéo coûte du quota. Une vidéo non publique s’importe sans transcription possible, et l’écran dit pourquoi.

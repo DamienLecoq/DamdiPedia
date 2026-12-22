@@ -1146,6 +1146,7 @@ export type Database = {
       };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       import_playlist: { Args: { p_playlist: Json; p_space_id: string }; Returns: Json };
+      import_video: { Args: { p_space_id: string; p_video: Json }; Returns: Json };
       link_entries: { Args: { p_from: string; p_kind: string; p_to: string }; Returns: string };
       list_goals: {
         Args: Record<PropertyKey, never>;

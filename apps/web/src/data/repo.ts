@@ -16,6 +16,7 @@ import type {
   LinkPreview,
   PathSkill,
   PlaylistImport,
+  VideoImport,
   PreviewKind,
   SkillLevel,
   SourcePathApplied,
@@ -268,6 +269,11 @@ export interface Repo {
    * and updates the order of the others.
    */
   importPlaylist(spaceId: string, playlist: YoutubePlaylist): Promise<PlaylistImport>;
+  /**
+   * Imports one video as a « Leçon vidéo » of the space, its description as notes; the lesson of this
+   * video already there is kept, and put in the space too.
+   */
+  importVideo(spaceId: string, video: NewVideoLesson): Promise<VideoImport>;
   /** The first lesson not seen of each playlist outside the trash, for the next step. */
   listNextLessons(): Promise<NextLesson[]>;
   /**
@@ -906,6 +912,13 @@ export function readTraining(
         };
       }),
   };
+}
+
+/** A video imported alone (lot added to step 4). */
+export interface NewVideoLesson {
+  video_id: string;
+  title: string;
+  description?: string;
 }
 
 export interface NewEntry {
