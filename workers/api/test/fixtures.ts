@@ -465,6 +465,20 @@ export function fakeStore(options: FakeStoreOptions = {}) {
           ?.segments.slice(0, limit) ?? [],
       ),
     ),
+    entriesTranscripts: vi.fn((ids: string[], limit: number) => {
+      let left = limit;
+      return Promise.resolve(
+        ids.flatMap((id) =>
+          (options.transcripts?.[id] ?? [])
+            .filter((transcript) => transcript.done_s > 0)
+            .map((transcript) => {
+              const segments = transcript.segments.slice(0, Math.max(left, 0));
+              left -= segments.length;
+              return { transcript: transcriptOf(transcript), segments };
+            }),
+        ),
+      );
+    }),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(
         ids.map((id): AppliedProposal => ({

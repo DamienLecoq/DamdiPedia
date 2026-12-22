@@ -310,7 +310,19 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   function transcriptOf(stored: Transcript & { segments: StoredSegment[] }): Transcript {
     const { id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at } =
       stored;
-    return { id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at };
+    const source_ref = stored.source_ref ?? null;
+    return {
+      id,
+      entry_id,
+      name,
+      source_kind,
+      source_ref,
+      language,
+      duration_s,
+      done_s,
+      status,
+      created_at,
+    };
   }
 
   /**
@@ -2029,16 +2041,29 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         .map(({ start_s, end_s, text }) => ({ start_s, end_s, text }));
     },
 
-    async startTranscript({ entryId, name, kind, durationS }) {
+    async startTranscript({ entryId, name, kind, durationS, sourceRef = null }) {
       await settle();
       found(entries.get(entryId));
       const trimmed = name.trim().slice(0, 255);
       if (trimmed === '' || durationS < 0) throw new RepoError('invalid', 'transcript');
+      // As transcripts_source_ref_check and transcripts_entry_video_idx.
+      if ((kind === 'youtube') !== (sourceRef !== null)) {
+        throw new RepoError('invalid', 'transcript');
+      }
+      if (
+        sourceRef !== null &&
+        [...transcripts.values()].some(
+          (other) => other.entry_id === entryId && other.source_ref === sourceRef,
+        )
+      ) {
+        throw new RepoError('invalid', 'transcript');
+      }
       const transcript = {
         id: crypto.randomUUID(),
         entry_id: entryId,
         name: trimmed,
         source_kind: kind,
+        source_ref: sourceRef,
         language: null,
         duration_s: durationS,
         done_s: 0,
@@ -2267,6 +2292,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
       let added = 0;
       let kept = 0;
+      const lessons: { video_id: string; entry_id: string }[] = [];
       for (const video of playlist.videos) {
         if (!/^[\w-]{11}$/.test(video.video_id)) continue;
         const videoUrl = youtubeVideoUrl(video.video_id);
@@ -2301,8 +2327,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           added += 1;
         }
         addRelation(lessonId, source.id, 'part_of');
+        lessons.push({ video_id: video.video_id, entry_id: lessonId });
       }
-      return { source_id: source.id, type_id: typeId, added, kept };
+      return { source_id: source.id, type_id: typeId, added, kept, lessons };
     },
 
     async applySourcePath(spaceId, sourceId, skills) {

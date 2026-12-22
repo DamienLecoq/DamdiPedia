@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useImportPlaylist, useReadPlaylist } from '@/data/queries';
+import { useTranscription, type VideoStart } from '@/entry/transcription';
 import { ApiError } from '@/lib/api';
 import { describeError } from '@/texts/errors';
 import { playlistText } from '@/texts/playlist';
@@ -40,11 +41,17 @@ export function PlaylistImportDialog({
   );
 }
 
+interface Imported {
+  result: PlaylistImport;
+  /** The transcriptions started, when videos were checked. */
+  videos: VideoStart | null;
+}
+
 function PlaylistImport({ spaceId }: { spaceId: string }) {
   const [playlist, setPlaylist] = useState<YoutubePlaylist | null>(null);
-  const [result, setResult] = useState<PlaylistImport | null>(null);
+  const [result, setResult] = useState<Imported | null>(null);
 
-  if (result) return <ImportDone result={result} />;
+  if (result) return <ImportDone imported={result} />;
   if (playlist)
     return (
       <PlaylistPreview
@@ -122,18 +129,43 @@ function PlaylistPreview({
   spaceId: string;
   playlist: YoutubePlaylist;
   onBack: () => void;
-  onImported: (result: PlaylistImport) => void;
+  onImported: (imported: Imported) => void;
 }) {
   const importPlaylist = useImportPlaylist();
+  const transcription = useTranscription();
   const count = playlist.videos.length;
+  // The videos to transcribe: none at first; all at once, or one by one.
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [starting, setStarting] = useState(false);
+  const allChosen = count > 0 && chosen.size === count;
+
+  function toggle(videoId: string, on: boolean) {
+    const next = new Set(chosen);
+    if (on) next.add(videoId);
+    else next.delete(videoId);
+    setChosen(next);
+  }
 
   async function submit() {
+    let result: PlaylistImport;
     try {
-      onImported(await importPlaylist.mutateAsync({ spaceId, playlist }));
+      result = await importPlaylist.mutateAsync({ spaceId, playlist });
     } catch {
-      // Shown below from the mutation state.
+      return; // Shown below from the mutation state.
     }
+    let videos: VideoStart | null = null;
+    if (chosen.size > 0) {
+      setStarting(true);
+      videos = await transcription.startVideos(
+        result.lessons
+          .filter((lesson) => chosen.has(lesson.video_id))
+          .map((lesson) => ({ entryId: lesson.entry_id, videoId: lesson.video_id })),
+      );
+      setStarting(false);
+    }
+    onImported({ result, videos });
   }
+  const busy = importPlaylist.isPending || starting;
 
   return (
     <div className="flex flex-col gap-5">
@@ -149,13 +181,49 @@ function PlaylistPreview({
         <p>{playlistText.empty}</p>
       ) : (
         <>
-          <ol className="flex max-h-60 list-decimal flex-col gap-1 overflow-y-auto rounded-xl border-2 border-border py-3 pr-3 pl-10">
-            {playlist.videos.map((video) => (
-              <li key={video.video_id} className="break-words">
-                {video.title}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-extrabold text-sidebar-foreground">
+                {playlistText.transcribeTitle}
+              </h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  setChosen(
+                    allChosen ? new Set() : new Set(playlist.videos.map((video) => video.video_id)),
+                  )
+                }
+              >
+                {allChosen ? playlistText.uncheckAll : playlistText.checkAll}
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">{playlistText.transcribeHint}</p>
+          </div>
+          <ol className="flex max-h-60 flex-col gap-1 overflow-y-auto rounded-xl border-2 border-border p-2">
+            {playlist.videos.map((video, index) => (
+              <li key={video.video_id}>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1 hover:bg-secondary">
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0 accent-primary"
+                    aria-label={playlistText.transcribe(video.title)}
+                    disabled={busy}
+                    checked={chosen.has(video.video_id)}
+                    onChange={(event) => toggle(video.video_id, event.target.checked)}
+                  />
+                  <span className="w-6 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
+                    {index + 1}.
+                  </span>
+                  <span className="min-w-0 break-words">{video.title}</span>
+                </label>
               </li>
             ))}
           </ol>
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {playlistText.chosen(chosen.size)}
+          </p>
           {playlist.truncated && (
             <p className="text-muted-foreground">{playlistText.truncated(count)}</p>
           )}
@@ -164,12 +232,12 @@ function PlaylistPreview({
       )}
       {importPlaylist.isError && <Problem>{describeError(importPlaylist.error)}</Problem>}
       <DialogFooter>
-        <Button variant="ghost" onClick={onBack} disabled={importPlaylist.isPending}>
+        <Button variant="ghost" onClick={onBack} disabled={busy}>
           {playlistText.otherAddress}
         </Button>
         {count > 0 && (
-          <Button onClick={() => void submit()} disabled={importPlaylist.isPending}>
-            {importPlaylist.isPending ? playlistText.importing : playlistText.importLessons(count)}
+          <Button onClick={() => void submit()} disabled={busy}>
+            {busy ? playlistText.importing : playlistText.importLessons(count)}
           </Button>
         )}
       </DialogFooter>
@@ -177,7 +245,7 @@ function PlaylistPreview({
   );
 }
 
-function ImportDone({ result }: { result: PlaylistImport }) {
+function ImportDone({ imported: { result, videos } }: { imported: Imported }) {
   return (
     <div className="flex flex-col gap-5">
       <DialogHeader>
@@ -189,6 +257,19 @@ function ImportDone({ result }: { result: PlaylistImport }) {
         </DialogDescription>
       </DialogHeader>
       <p className="text-muted-foreground">{playlistText.where}</p>
+      {videos && (videos.started > 0 || videos.done > 0) && (
+        <p>
+          {[
+            videos.started > 0 ? playlistText.transcribing(videos.started) : '',
+            playlistText.transcribed(videos.done),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
+      {videos?.problems.map((problem, index) => (
+        <Problem key={index}>{problem}</Problem>
+      ))}
       <DialogFooter>
         <Link to={`/fiches/${result.source_id}`} className={buttonVariants()}>
           {playlistText.open}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readTranscribeAnswer, transcribePrompt } from '../src/transcribe/transcribe';
+import {
+  readTranscribeAnswer,
+  readVideoAnswer,
+  transcribePrompt,
+  transcribeVideoPrompt,
+} from '../src/transcribe/transcribe';
 
 describe('readTranscribeAnswer', () => {
   const chunk = { startS: 600, durationS: 600 };
@@ -57,6 +62,40 @@ describe('readTranscribeAnswer', () => {
     );
     expect(transcribePrompt(42, 'fr', 'Les hiragana')).toBe(
       'Cet extrait dure 0:42. Le cours porte sur « Les hiragana » : écris ses termes comme ce sujet les écrit. Le cours est surtout en « fr ». Transcris-le.',
+    );
+  });
+});
+
+describe('readVideoAnswer', () => {
+  const stretch = { startS: 600, endS: 1200 };
+  const answer = (...times: [string, string][]) => ({
+    language: 'en',
+    segments: times.map(([start, end], index) => ({ start, end, text: `Phrase ${index}.` })),
+  });
+
+  it('keeps the times from the start of the video, within the stretch', () => {
+    expect(
+      readVideoAnswer(answer(['9:58', '10:04'], ['15:00', '15:10'], ['20:30', '20:40']), stretch)
+        .segments,
+    ).toEqual([
+      { start_s: 600, end_s: 604, text: 'Phrase 0.' },
+      { start_s: 900, end_s: 910, text: 'Phrase 1.' },
+      { start_s: 1200, end_s: 1200, text: 'Phrase 2.' },
+    ]);
+  });
+
+  it('moves times counted from the start of the stretch, every one before it', () => {
+    expect(readVideoAnswer(answer(['0:02', '0:06']), stretch).segments).toEqual([
+      { start_s: 602, end_s: 606, text: 'Phrase 0.' },
+    ]);
+  });
+
+  it('tells the AI which stretch to watch', () => {
+    expect(transcribeVideoPrompt({ startS: 0, endS: 600 }, null, null)).toBe(
+      'Regarde la vidéo du début jusqu’à 10:00. Transcris ce passage.'.replace('’', "'"),
+    );
+    expect(transcribeVideoPrompt({ startS: 3600, endS: 4200 }, 'ja', null)).toBe(
+      'Regarde la vidéo de 1:00:00 à 1:10:00. Le cours est surtout en « ja ». Transcris ce passage.',
     );
   });
 });

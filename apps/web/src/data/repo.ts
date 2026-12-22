@@ -477,9 +477,11 @@ export interface EntryFile {
 export interface Transcript {
   id: string;
   entry_id: string;
-  /** The recording's name, as the person's file is named. */
+  /** The recording's name, as the person's file is named; a YouTube video's title. */
   name: string;
   source_kind: TranscriptKind;
+  /** For a YouTube video: its id; null for a recording of the person's. */
+  source_ref: string | null;
   language: string | null;
   duration_s: number;
   /** How far it goes: the whole recording once done. */
@@ -493,6 +495,8 @@ export interface NewTranscript {
   name: string;
   kind: TranscriptKind;
   durationS: number;
+  /** For a YouTube video, its id: once per entry. */
+  sourceRef?: string | null;
 }
 
 export interface TranscriptPart {

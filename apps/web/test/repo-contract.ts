@@ -1511,6 +1511,36 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.cleanUpFiles()).toBe(0);
   });
 
+  it('keeps the transcript of a YouTube video, once per entry', async () => {
+    const japanese = await space('Japonais');
+    const lesson = await type('Leçon');
+    const entry = await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Me at the zoo',
+    });
+    const video = {
+      entryId: entry,
+      name: 'Me at the zoo',
+      kind: 'youtube' as const,
+      durationS: 19,
+    };
+    const transcript = await repo.startTranscript({ ...video, sourceRef: 'jNQXAC9IVRw' });
+    expect(transcript).toMatchObject({ source_kind: 'youtube', source_ref: 'jNQXAC9IVRw' });
+    expect(await codeOf(repo.startTranscript({ ...video, sourceRef: 'jNQXAC9IVRw' }))).toBe(
+      'invalid',
+    );
+    expect(await codeOf(repo.startTranscript(video))).toBe('invalid');
+    expect(
+      await codeOf(
+        repo.startTranscript({ ...video, kind: 'mp4', name: 'x.mp4', sourceRef: 'jNQXAC9IVRw' }),
+      ),
+    ).toBe('invalid');
+    expect(await repo.listTranscripts(entry)).toEqual([
+      expect.objectContaining({ id: transcript.id, source_ref: 'jNQXAC9IVRw' }),
+    ]);
+  });
+
   it('keeps the transcripts of an entry chunk by chunk, finds their moments, and deletes them', async () => {
     const japanese = await space('Japonais');
     const course = await type('Cours');
@@ -1530,6 +1560,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       entry_id: entry,
       name: 'cours-1.mp4',
       source_kind: 'mp4',
+      source_ref: null,
       duration_s: 1250.5,
       done_s: 0,
       status: 'pending',
@@ -2045,6 +2076,13 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     ]);
     const lessons = await repo.listSpaceEntries(japanese.id);
     expect(lessons.map((entry) => entry.title).sort()).toEqual(['Leçon 1', 'Leçon 2']);
+    // Each video with its lesson, in order: to transcribe those chosen.
+    expect(first.lessons).toEqual(
+      ['aaaaaaaaaa1', 'aaaaaaaaaa2'].map((videoId, index) => ({
+        video_id: videoId,
+        entry_id: lessons.find((entry) => entry.title === `Leçon ${index + 1}`)?.id,
+      })),
+    );
 
     const [next] = await repo.listNextLessons();
     expect(next).toMatchObject({
@@ -2068,7 +2106,9 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       ...playlist,
       videos: [...playlist.videos, { video_id: 'aaaaaaaaaa3', title: 'Leçon 3', position: 3 }],
     });
-    expect(again).toEqual({ ...first, added: 1, kept: 2 });
+    expect(again).toMatchObject({ source_id: first.source_id, added: 1, kept: 2 });
+    expect(again.lessons.slice(0, 2)).toEqual(first.lessons);
+    expect(again.lessons[2]?.video_id).toBe('aaaaaaaaaa3');
     expect(await repo.listViews(japanese.id)).toHaveLength(1);
 
     expect(await codeOf(repo.importPlaylist(MISSING, playlist))).toBe('not_found');

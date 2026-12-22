@@ -5,8 +5,13 @@ import {
   readMp4Audio,
   recordingKind,
   TRANSCRIBE_CHUNK_S,
+  videoStretches,
+  videoStretchesDone,
+  YOUTUBE_VIDEOS_MAX,
   type ByteSource,
   type Mp4Audio,
+  type TranscribeResponse,
+  type YoutubeVideo,
 } from '@damdipedia/shared';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -23,17 +28,26 @@ import { SoundError, toWav } from './to-wav';
  * chunks of about ten minutes, and each chunk is sent to the api Worker, then saved. One recording
  * at a time, for the whole tab: it goes on when the entry is left, and stops when the tab closes.
  * What is saved stays; picking the same file again goes on from there.
+ *
+ * A public YouTube video (lot added to step 4) is watched by the AI from its link, ten minutes at a
+ * time, in the same queue: nothing is read in the browser, and it goes on without a file.
  */
 
 export type TranscriptionJob =
   | { status: 'waiting' | 'running'; done: number; total: number }
   | { status: 'failed'; done: number; total: number; problem: string };
 
+/** What is transcribed: a recording picked on the device, or a YouTube video. */
+type JobSource =
+  | { kind: 'file'; file: File; audio: Mp4Audio }
+  | { kind: 'youtube'; videoId: string; durationS: number };
+
 interface Job {
   transcriptId: string;
   entryId: string;
-  file: File;
-  audio: Mp4Audio;
+  source: JobSource;
+  /** The topic of the course when its entry is not at hand: the video's title. */
+  topic: string | null;
   /** How far what is saved goes, and the language heard: where to go on from. */
   savedS: number;
   language: string | null;
@@ -54,6 +68,13 @@ let notices: TranscriptionNotice[] = [];
 let snapshot = { jobs: new Map<string, TranscriptionJob>(), notices };
 const listeners = new Set<() => void>();
 let queue: Promise<void> = Promise.resolve();
+/**
+ * The AI's quota of the day is spent: the transcriptions waiting fail at once with this problem,
+ * without a call, until the person tries again.
+ */
+let spent: string | null = null;
+/** How long to wait before sending a chunk again when the AI had too many calls in the minute. */
+const BUSY_WAIT_MS = 60_000;
 
 function changed() {
   snapshot = {
@@ -62,6 +83,8 @@ function changed() {
   };
   for (const listener of listeners) listener();
 }
+
+const getSnapshot = () => snapshot;
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -122,29 +145,105 @@ function refresh({ queryClient }: Deps, entryId: string, transcriptId?: string) 
   ]);
 }
 
+/** A piece of the recording or of the video, sent to the Worker and saved where it starts. */
+interface Piece {
+  index: number;
+  startS: number;
+  /** Where the transcript goes once it is saved. */
+  endS: number;
+  transcribe: (language: string | null, topic: string | null) => Promise<TranscribeResponse>;
+}
+
+/** How many pieces the job has, and how many are saved. */
+function progressOf(job: Job): { done: number; total: number } {
+  if (job.source.kind === 'youtube') {
+    const stretches = videoStretches(job.source.durationS);
+    return { done: videoStretchesDone(stretches, job.savedS), total: stretches.length };
+  }
+  const total = audioChunkCount(job.source.audio, TRANSCRIBE_CHUNK_S);
+  return { done: Math.min(chunksDone(job.savedS, TRANSCRIBE_CHUNK_S), total), total };
+}
+
+/** The pieces left to transcribe, one after the other. */
+async function* piecesOf({ api }: Deps, job: Job, from: number): AsyncGenerator<Piece> {
+  const { source } = job;
+  if (source.kind === 'youtube') {
+    for (const stretch of videoStretches(source.durationS).slice(from)) {
+      yield {
+        index: stretch.index,
+        startS: stretch.startS,
+        endS: Math.min(stretch.endS, source.durationS),
+        transcribe: (language, topic) =>
+          api.transcribeVideo({
+            video_id: source.videoId,
+            start_s: stretch.startS,
+            end_s: stretch.endS,
+            language,
+            topic,
+          }),
+      };
+    }
+    return;
+  }
+  for await (const chunk of audioChunks(
+    blobSource(source.file),
+    source.audio,
+    TRANSCRIBE_CHUNK_S,
+    from,
+  )) {
+    yield {
+      index: chunk.index,
+      startS: chunk.startS,
+      endS: chunk.startS + chunk.durationS,
+      transcribe: async (language, topic) =>
+        api.transcribe({
+          bytes: await toWav(chunk.bytes),
+          mimeType: 'audio/wav',
+          startS: chunk.startS,
+          durationS: chunk.durationS,
+          language,
+          topic,
+        }),
+    };
+  }
+}
+
+function durationOf(source: JobSource): number {
+  return source.kind === 'youtube' ? source.durationS : source.audio.durationS;
+}
+
+/** Too many calls to the AI in the minute: the same piece is sent again once, a minute later. */
+async function patiently<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'rate_limited') throw error;
+    await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS));
+    return call();
+  }
+}
+
 async function run(deps: Deps, job: Job) {
   if (job.dropped) return;
-  const { repo, api } = deps;
-  const chunkS = TRANSCRIBE_CHUNK_S;
-  const total = audioChunkCount(job.audio, chunkS);
-  let done = Math.min(chunksDone(job.savedS, chunkS), total);
+  const { repo } = deps;
+  const progress = progressOf(job);
+  const { total } = progress;
+  let { done } = progress;
+  if (spent !== null) {
+    setState(job, { status: 'failed', done, total, problem: spent });
+    return;
+  }
   setState(job, { status: 'running', done, total });
   try {
-    for await (const chunk of audioChunks(blobSource(job.file), job.audio, chunkS, done)) {
+    for await (const piece of piecesOf(deps, job, done)) {
       const language = job.language;
-      const answer = await api.transcribe({
-        bytes: await toWav(chunk.bytes),
-        mimeType: 'audio/wav',
-        startS: chunk.startS,
-        durationS: chunk.durationS,
-        language,
-        topic: topicOf(deps, job.entryId),
-      });
+      const topic = topicOf(deps, job.entryId) ?? job.topic;
+      const answer = await patiently(() => piece.transcribe(language, topic));
       if (job.dropped) return;
-      const last = chunk.index === total - 1;
-      const doneS = last ? job.audio.durationS : chunk.startS + chunk.durationS;
+      const last = piece.index === total - 1;
+      const doneS = last ? durationOf(job.source) : piece.endS;
       await repo.saveTranscriptPart(job.transcriptId, {
-        fromS: chunk.startS,
+        fromS: piece.startS,
         segments: answer.segments,
         doneS,
         last,
@@ -152,7 +251,7 @@ async function run(deps: Deps, job: Job) {
       });
       job.savedS = doneS;
       job.language = language ?? answer.language;
-      done = chunk.index + 1;
+      done = piece.index + 1;
       setState(job, { status: 'running', done, total });
       void refresh(deps, job.entryId, job.transcriptId);
     }
@@ -166,6 +265,7 @@ async function run(deps: Deps, job: Job) {
         : error instanceof SoundError
           ? transcriptsText.notDecoded
           : describeError(error);
+    if (error instanceof ApiError && error.code === 'ai_quota') spent = problem;
     setState(job, { status: 'failed', done, total, problem });
   } finally {
     void refresh(deps, job.entryId);
@@ -180,13 +280,7 @@ function topicOf({ queryClient }: Deps, entryId: string): string | null {
 
 function enqueue(deps: Deps, job: Job) {
   jobs.set(job.transcriptId, job);
-  const chunkS = TRANSCRIBE_CHUNK_S;
-  const total = audioChunkCount(job.audio, chunkS);
-  setState(job, {
-    status: 'waiting',
-    done: Math.min(chunksDone(job.savedS, chunkS), total),
-    total,
-  });
+  setState(job, { status: 'waiting', ...progressOf(job) });
   queue = queue.then(() => run(deps, job));
 }
 
@@ -199,11 +293,25 @@ export function dropTranscription(transcriptId: string) {
   changed();
 }
 
+/** A YouTube video to transcribe on an entry. */
+export interface VideoToTranscribe {
+  entryId: string;
+  videoId: string;
+}
+
 export interface Transcription {
   /** Recordings dropped or picked: each gets a transcript, done one after the other. */
   start: (entryId: string, files: File[]) => Promise<void>;
-  /** The same recording picked again: the transcript goes on where it stopped. */
-  resume: (transcript: Transcript, file: File) => Promise<void>;
+  /**
+   * YouTube videos: each gets a transcript, in the same queue; one already transcribed on its
+   * entry is left, one stopped goes on. Says how many were started, and what went wrong.
+   */
+  startVideos: (videos: VideoToTranscribe[]) => Promise<VideoStart>;
+  /**
+   * The transcript goes on where it stopped: from the same recording picked again, or, for a
+   * YouTube video, from its link.
+   */
+  resume: (transcript: Transcript, file?: File) => Promise<void>;
   /** A chunk failed: the recording is still at hand, it is tried again from there. */
   retry: (transcriptId: string) => void;
   dismiss: (key: string) => void;
@@ -216,6 +324,7 @@ export function useTranscription(): Transcription {
 
   return {
     async start(entryId, files) {
+      spent = null;
       for (const file of files) {
         const kind = recordingKind(file.name);
         if (!kind) continue;
@@ -234,8 +343,8 @@ export function useTranscription(): Transcription {
           enqueue(deps, {
             transcriptId: transcript.id,
             entryId,
-            file,
-            audio,
+            source: { kind: 'file', file, audio },
+            topic: null,
             savedS: 0,
             language: null,
             state: idle,
@@ -247,7 +356,16 @@ export function useTranscription(): Transcription {
       }
     },
 
+    startVideos: (videos) => startVideos(deps, videos),
+
     async resume(transcript, file) {
+      spent = null;
+      if (transcript.source_kind === 'youtube' && transcript.source_ref) {
+        if (isBusy(transcript.id)) return;
+        enqueue(deps, youtubeJob(transcript));
+        return;
+      }
+      if (!file) return;
       const audio = await readAudio(file);
       if (typeof audio === 'string') {
         notify(transcript.entry_id, audio);
@@ -260,12 +378,12 @@ export function useTranscription(): Transcription {
         );
         return;
       }
-      if (jobs.get(transcript.id)?.state.status === 'running') return;
+      if (isBusy(transcript.id)) return;
       enqueue(deps, {
         transcriptId: transcript.id,
         entryId: transcript.entry_id,
-        file,
-        audio,
+        source: { kind: 'file', file, audio },
+        topic: null,
         savedS: transcript.done_s,
         language: transcript.language,
         state: idle,
@@ -275,6 +393,7 @@ export function useTranscription(): Transcription {
     retry(transcriptId) {
       const job = jobs.get(transcriptId);
       if (!job || job.state.status !== 'failed') return;
+      spent = null;
       enqueue(deps, job);
     },
 
@@ -287,12 +406,125 @@ export function useTranscription(): Transcription {
 
 const idle: TranscriptionJob = { status: 'waiting', done: 0, total: 0 };
 
+function isBusy(transcriptId: string): boolean {
+  const status = jobs.get(transcriptId)?.state.status;
+  return status === 'running' || status === 'waiting';
+}
+
+function youtubeJob(transcript: Transcript): Job {
+  return {
+    transcriptId: transcript.id,
+    entryId: transcript.entry_id,
+    source: {
+      kind: 'youtube',
+      videoId: transcript.source_ref ?? '',
+      durationS: transcript.duration_s,
+    },
+    topic: transcript.name,
+    savedS: transcript.done_s,
+    language: transcript.language,
+    state: idle,
+  };
+}
+
+/** What starting YouTube videos did. */
+export interface VideoStart {
+  /** Transcriptions started or gone on with. */
+  started: number;
+  /** Videos already transcribed on their entry. */
+  done: number;
+  /** What went wrong, video by video or for all. */
+  problems: string[];
+}
+
+async function startVideos(deps: Deps, videos: VideoToTranscribe[]): Promise<VideoStart> {
+  spent = null;
+  const { repo, api } = deps;
+  const result: VideoStart = { started: 0, done: 0, problems: [] };
+  const problem = (entryId: string, text: string) => {
+    notify(entryId, text);
+    result.problems.push(text);
+  };
+
+  // The transcripts of each entry: a video already there is gone on with, or left when done.
+  const entryIds = [...new Set(videos.map((video) => video.entryId))];
+  const existing = new Map<string, Transcript[]>();
+  try {
+    for (const entryId of entryIds) existing.set(entryId, await repo.listTranscripts(entryId));
+  } catch (error) {
+    result.problems.push(`${transcriptsText.videosFailed} ${describeError(error)}`);
+    return result;
+  }
+  const fresh: VideoToTranscribe[] = [];
+  for (const video of videos) {
+    const found = existing
+      .get(video.entryId)
+      ?.find((transcript) => transcript.source_ref === video.videoId);
+    if (!found) {
+      if (
+        !fresh.some((other) => other.entryId === video.entryId && other.videoId === video.videoId)
+      ) {
+        fresh.push(video);
+      }
+      continue;
+    }
+    if (found.status === 'done') {
+      result.done += 1;
+    } else if (!isBusy(found.id)) {
+      enqueue(deps, youtubeJob(found));
+      result.started += 1;
+    }
+  }
+
+  // The others: their title and length first, 50 videos a call.
+  const read = new Map<string, YoutubeVideo>();
+  const ids = [...new Set(fresh.map((video) => video.videoId))];
+  try {
+    for (let index = 0; index < ids.length; index += YOUTUBE_VIDEOS_MAX) {
+      for (const video of await api.youtubeVideos(ids.slice(index, index + YOUTUBE_VIDEOS_MAX))) {
+        read.set(video.video_id, video);
+      }
+    }
+  } catch (error) {
+    const text = `${transcriptsText.videosFailed} ${error instanceof ApiError ? error.message : describeError(error)}`;
+    for (const entryId of new Set(fresh.map((video) => video.entryId))) notify(entryId, text);
+    result.problems.push(text);
+    return result;
+  }
+  for (const { entryId, videoId } of fresh) {
+    const video = read.get(videoId);
+    if (!video) {
+      problem(entryId, transcriptsText.videoNotFound(videoId));
+      continue;
+    }
+    if (video.blocker) {
+      problem(entryId, transcriptsText.videoBlocked(video.title, video.blocker));
+      continue;
+    }
+    try {
+      const transcript = await repo.startTranscript({
+        entryId,
+        name: video.title,
+        kind: 'youtube',
+        sourceRef: videoId,
+        durationS: video.duration_s,
+      });
+      enqueue(deps, youtubeJob(transcript));
+      result.started += 1;
+      void refresh(deps, entryId);
+    } catch (error) {
+      problem(entryId, `${transcriptsText.startFailed(video.title)} ${describeError(error)}`);
+    }
+  }
+  return result;
+}
+
 /** Where the transcriptions of this tab are, by transcript id, and the problems of an entry. */
 export function useTranscriptionJobs(entryId: string): {
   jobs: ReadonlyMap<string, TranscriptionJob>;
   notices: TranscriptionNotice[];
 } {
-  const state = useSyncExternalStore(subscribe, () => snapshot);
+  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return {
     jobs: state.jobs,
     notices: state.notices.filter((notice) => notice.entryId === entryId),
@@ -301,7 +533,7 @@ export function useTranscriptionJobs(entryId: string): {
 
 /** Closing the tab stops a transcription: the browser asks first. */
 export function useTranscriptionGuard() {
-  const state = useSyncExternalStore(subscribe, () => snapshot);
+  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const busy = [...state.jobs.values()].some((job) => job.status !== 'failed');
   useEffect(() => {
     if (!busy) return;
@@ -317,5 +549,6 @@ export function resetTranscriptions() {
   jobs.clear();
   notices = [];
   queue = Promise.resolve();
+  spent = null;
   changed();
 }

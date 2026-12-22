@@ -114,6 +114,11 @@ export interface SourceLesson {
 
 /** A page (or slide) read from a file of an entry. */
 /** A transcript of a recording of an entry (step 4 lot 4). */
+export interface TranscriptWithSegments {
+  transcript: StoredTranscript;
+  segments: StoredSegment[];
+}
+
 export interface StoredTranscript {
   id: string;
   entry_id: string;
@@ -290,6 +295,11 @@ export interface LibrarianStore {
   getTranscript(id: string): Promise<StoredTranscript | null>;
   /** The segments of a transcript, in their order; `limit` at most. */
   transcriptSegments(transcriptId: string, limit: number): Promise<StoredSegment[]>;
+  /**
+   * The transcripts of several entries (the lessons of a playlist) with their segments, in a few
+   * calls: `limit` segments at most in all, transcript after transcript.
+   */
+  entriesTranscripts(entryIds: string[], limit: number): Promise<TranscriptWithSegments[]>;
 }
 
 export interface AppliedProposal {
@@ -345,6 +355,8 @@ function toStoreError(error: DbError): StoreError {
 const TRANSCRIPT_COLUMNS = 'id, entry_id, name, duration_s, status, done_s, language';
 /** Rows read at once from the API, its limit. */
 const SEGMENT_PAGE = 1000;
+/** Ids given to one call with `in`. */
+const ID_BATCH = 100;
 
 function data<T>(result: { data: T | null; error: DbError | null }): T {
   if (result.error) throw toStoreError(result.error);
@@ -758,6 +770,50 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         if (rows.length < Math.min(SEGMENT_PAGE, limit - from)) break;
       }
       return segments;
+    },
+
+    async entriesTranscripts(entryIds, limit) {
+      // Ids in batches: the address of a call stays short.
+      const transcripts: StoredTranscript[] = [];
+      for (let index = 0; index < entryIds.length; index += ID_BATCH) {
+        transcripts.push(
+          ...data(
+            await supabase
+              .from('transcripts')
+              .select(TRANSCRIPT_COLUMNS)
+              .in('entry_id', entryIds.slice(index, index + ID_BATCH))
+              .gt('done_s', 0)
+              .order('created_at'),
+          ),
+        );
+      }
+      const segments = new Map<string, StoredSegment[]>();
+      let read = 0;
+      for (let index = 0; index < transcripts.length && read < limit; index += ID_BATCH) {
+        const ids = transcripts.slice(index, index + ID_BATCH).map((transcript) => transcript.id);
+        for (let from = 0; read < limit;) {
+          const rows = data(
+            await supabase
+              .from('transcript_segments')
+              .select('transcript_id, start_s, end_s, text')
+              .in('transcript_id', ids)
+              .order('transcript_id')
+              .order('start_s')
+              .order('id')
+              .range(from, from + Math.min(SEGMENT_PAGE, limit - read) - 1),
+          );
+          for (const { transcript_id, ...segment } of rows) {
+            segments.set(transcript_id, [...(segments.get(transcript_id) ?? []), segment]);
+          }
+          read += rows.length;
+          from += rows.length;
+          if (rows.length < SEGMENT_PAGE) break;
+        }
+      }
+      return transcripts.map((transcript) => ({
+        transcript,
+        segments: segments.get(transcript.id) ?? [],
+      }));
     },
 
     async listRepos() {

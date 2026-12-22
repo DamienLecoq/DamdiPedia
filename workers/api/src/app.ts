@@ -16,6 +16,8 @@ import {
   TRANSCRIBE_MAX_S,
   TRANSCRIBE_MIME_TYPES,
   TRANSCRIBE_TOPIC_MAX,
+  transcribeVideoRequestSchema,
+  youtubeVideosRequestSchema,
   type AiProvider,
   type AiTestResponse,
   type ApiConfig,
@@ -26,6 +28,7 @@ import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
 import type { RepoReader } from './github/repos';
 import { YoutubeError, type PlaylistReader } from './youtube/playlist';
+import type { VideoReader } from './youtube/videos';
 import { proposePath } from './coach/path';
 import { buildSourcePath } from './coach/source-path';
 import { EntryAiError } from './entry/ask';
@@ -38,7 +41,7 @@ import { StoreError, type LibrarianStore } from './librarian/store';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
-import { transcribeChunk, TranscribeError } from './transcribe/transcribe';
+import { transcribeChunk, TranscribeError, transcribeVideo } from './transcribe/transcribe';
 import { logUsage } from './usage';
 
 export interface Deps {
@@ -53,6 +56,8 @@ export interface Deps {
   repos: RepoReader;
   /** YouTube playlists, read with the YouTube Data API (step 4 lot 3). */
   readPlaylist: PlaylistReader;
+  /** YouTube videos, read before their transcript (lot added to step 4). */
+  readVideos: VideoReader;
 }
 
 type Reply = (status: number, body: unknown) => Response;
@@ -85,6 +90,8 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.youtubePlaylist,
   API_ROUTES.sourcePath,
   API_ROUTES.transcribe,
+  API_ROUTES.youtubeVideos,
+  API_ROUTES.transcribeVideo,
 ]);
 
 const AI_TEST_PROMPT =
@@ -251,6 +258,10 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return youtubePlaylist(context);
     case API_ROUTES.transcribe:
       return transcribe(context);
+    case API_ROUTES.youtubeVideos:
+      return youtubeVideos(context);
+    case API_ROUTES.transcribeVideo:
+      return transcribeYoutube(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -557,19 +568,83 @@ async function transcribe({
     );
     return reply(200, body);
   } catch (error) {
-    if (error instanceof AiQuotaError) return quotaReply(reply, error, TRANSCRIPT_KEPT);
-    if (error instanceof TranscribeError) {
-      if (error.code === 'bad_answer') {
-        return reply(
-          502,
-          errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${TRANSCRIPT_KEPT}`),
-        );
-      }
-      return reply(500, errorBody('server_error', 'La transcription n’est pas disponible.'));
-    }
-    console.error('Transcribe call failed', error instanceof Error ? error.message : error);
-    return aiFailureReply(reply, error, `Réessaie plus tard. ${TRANSCRIPT_KEPT}`);
+    return transcribeFailure(reply, error);
   }
+}
+
+function transcribeFailure(reply: Reply, error: unknown): Response {
+  if (error instanceof AiQuotaError) return quotaReply(reply, error, TRANSCRIPT_KEPT);
+  if (error instanceof TranscribeError) {
+    if (error.code === 'bad_answer') {
+      return reply(
+        502,
+        errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${TRANSCRIPT_KEPT}`),
+      );
+    }
+    return reply(500, errorBody('server_error', 'La transcription n’est pas disponible.'));
+  }
+  console.error('Transcribe call failed', error instanceof Error ? error.message : error);
+  return aiFailureReply(reply, error, `Réessaie plus tard. ${TRANSCRIPT_KEPT}`);
+}
+
+/**
+ * A stretch of a public YouTube video to transcribe (lot added to step 4): the AI watches it from
+ * its link. Nothing is stored: the app saves the segments.
+ */
+async function transcribeYoutube({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = transcribeVideoRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const { video_id, start_s, end_s, language, topic } = input.data;
+  try {
+    const body = await transcribeVideo(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
+      { videoId: video_id, startS: start_s, endS: end_s, language, topic: topic || null },
+    );
+    return reply(200, body);
+  } catch (error) {
+    return transcribeFailure(reply, error);
+  }
+}
+
+/** YouTube videos, read before their transcript (lot added to step 4): nothing is stored here. */
+async function youtubeVideos({ request, config, deps, reply }: RouteContext): Promise<Response> {
+  const input = youtubeVideosRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  if (!config.YOUTUBE_API_KEY) {
+    return reply(
+      503,
+      errorBody(
+        'youtube_unavailable',
+        'La lecture des vidéos YouTube n’est pas encore configurée.',
+      ),
+    );
+  }
+  try {
+    const videos = await deps.readVideos([...new Set(input.data.ids)], config.YOUTUBE_API_KEY);
+    return reply(200, { videos });
+  } catch (error) {
+    return youtubeFailure(reply, error, 'YouTube videos failed');
+  }
+}
+
+function youtubeFailure(reply: Reply, error: unknown, what: string): Response {
+  if (error instanceof YoutubeError && error.code === 'quota') {
+    return reply(
+      429,
+      errorBody('youtube_quota', 'Le quota du jour de YouTube est atteint. Réessaie demain.'),
+    );
+  }
+  console.error(what, error instanceof Error ? error.message : error);
+  return reply(
+    502,
+    errorBody('youtube_unavailable', 'YouTube ne répond pas pour l’instant. Réessaie plus tard.'),
+  );
 }
 
 /** A YouTube playlist, read for its import (step 4 lot 3): nothing is stored here. */
@@ -596,17 +671,7 @@ async function youtubePlaylist({ request, config, deps, reply }: RouteContext): 
     }
     return reply(200, playlist);
   } catch (error) {
-    if (error instanceof YoutubeError && error.code === 'quota') {
-      return reply(
-        429,
-        errorBody('youtube_quota', 'Le quota du jour de YouTube est atteint. Réessaie demain.'),
-      );
-    }
-    console.error('YouTube playlist failed', error instanceof Error ? error.message : error);
-    return reply(
-      502,
-      errorBody('youtube_unavailable', 'YouTube ne répond pas pour l’instant. Réessaie plus tard.'),
-    );
+    return youtubeFailure(reply, error, 'YouTube playlist failed');
   }
 }
 

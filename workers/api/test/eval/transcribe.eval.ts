@@ -4,18 +4,11 @@ import {
   encodeWav,
   readMp4Audio,
   TRANSCRIBE_SAMPLE_RATE,
-  transcribeAnswerSchema,
   type TranscriptSegment,
 } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { createGeminiProvider } from '../../src/ai/gemini';
-import {
-  readTranscribeAnswer,
-  SYSTEM,
-  transcribeChunk,
-  transcribePrompt,
-} from '../../src/transcribe/transcribe';
+import { transcribeChunk, transcribeVideo } from '../../src/transcribe/transcribe';
 import { fakeStore } from '../fixtures';
 import { apiKey, model, noGemini, real } from './real';
 
@@ -150,53 +143,26 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
     expect(Math.abs((at('exercice') ?? 0) - PARAGRAPHS.exercice)).toBeLessThanOrEqual(SLACK_S);
   });
 
-  // Probe for the transcripts of YouTube lessons (lot added to step 4): Gemini watches a public
-  // video from its link. « Me at the zoo » (jNQXAC9IVRw), the first YouTube video: 19 seconds,
-  // in English, public since 2005. The whole video, then the stretch 8 s → 19 s, which leaves out
-  // « elephants » (said at about 3 s): are the times of a stretch counted from its start or from the
-  // video's? What does it cost in tokens? Two calls.
-  it('transcribes a public YouTube video from its link, and a stretch of it', async ({ skip }) => {
-    const ai = createGeminiProvider({ apiKey, model });
-    const url = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
-    const ask = (stretch: { startS: number; endS: number } | null) =>
-      real(
-        () =>
-          ai.transcribeVideo?.({
-            url,
-            ...(stretch ?? {}),
-            system: SYSTEM,
-            prompt: transcribePrompt(
-              stretch ? stretch.endS - stretch.startS : 19,
-              null,
-              'Me at the zoo',
-            ),
-            schema: z.toJSONSchema(transcribeAnswerSchema),
-            maxOutputTokens: 4096,
-          }) ?? Promise.reject(new Error('transcribeVideo missing')),
-        skip,
-        'de la transcription YouTube',
-      );
-
-    const whole = await ask(null);
-    const wholeAnswer = readTranscribeAnswer(whole.data, { startS: 0, durationS: 19 });
-    console.warn(
-      `::notice::YouTube, vidéo entière (${whole.model}) : ${whole.usage.inputTokens} jetons en entrée, ${whole.usage.outputTokens} en sortie.`,
+  // Transcripts of YouTube lessons (lot added to step 4): Gemini watches a public video from its
+  // link, a stretch at a time, as the app asks. « Me at the zoo » (jNQXAC9IVRw), the first YouTube
+  // video: 19 seconds, in English, public since 2005. The stretch 8 s → 19 s leaves out « elephants »
+  // (said at about 3 s), and its times stay within the stretch. One call.
+  it('transcribes a stretch of a public YouTube video from its link', async ({ skip }) => {
+    const store = fakeStore();
+    const answer = await real(
+      () =>
+        transcribeVideo(
+          { ai: createGeminiProvider({ apiKey, model }), store, model },
+          { videoId: 'jNQXAC9IVRw', startS: 8, endS: 19, language: null, topic: 'Me at the zoo' },
+        ),
+      skip,
+      'de la transcription YouTube',
     );
-    console.log(wholeAnswer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
-    const said = plain(wholeAnswer.segments.map((s) => s.text).join(' '));
-    expect(said).toContain('elephant');
+    console.log(answer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
+    const said = plain(answer.segments.map((s) => s.text).join(' '));
     expect(said).toContain('trunk');
-
-    const part = await ask({ startS: 8, endS: 19 });
-    const partAnswer = readTranscribeAnswer(part.data, { startS: 0, durationS: 19 });
-    const partText = plain(partAnswer.segments.map((s) => s.text).join(' '));
-    console.warn(
-      `::notice::YouTube, de 8 s à 19 s : ${part.usage.inputTokens} jetons en entrée ; « elephants » ${partText.includes('elephant') ? 'présent (le découpage n’est pas respecté)' : 'absent (découpage respecté)'} ; premiers temps : ${partAnswer.segments
-        .slice(0, 3)
-        .map((s) => s.start_s)
-        .join(', ')} s.`,
-    );
-    console.log(partAnswer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
-    expect(partText).toContain('trunk');
+    expect(said).not.toContain('elephant');
+    expect(answer.segments.every((s) => s.start_s >= 8 && s.end_s <= 19)).toBe(true);
+    expect(answer.language).toBe('en');
   });
 });

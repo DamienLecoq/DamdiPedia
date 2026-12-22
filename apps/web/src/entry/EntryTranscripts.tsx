@@ -1,8 +1,10 @@
+import { youtubeMomentUrl } from '@damdipedia/shared';
 import {
   AudioLines,
   ChevronDown,
   ChevronRight,
   LoaderCircle,
+  MonitorPlay,
   Plus,
   Trash2,
   Video,
@@ -28,15 +30,21 @@ import {
 /**
  * The transcripts of an entry's recorded courses (spec 8.8): where each one is, what it says with
  * its times, deleted after a confirmation. `focus`: the moment a search result points to.
+ * `videoIds`: the YouTube videos the entry holds; those not transcribed yet are offered.
  */
 export function EntryTranscripts({
   entryId,
   picker,
   focus,
+  videoIds = [],
+  videoTitle = null,
 }: {
   entryId: string;
   picker: RecordingPicker;
   focus?: { transcriptId: string; at: number | null };
+  videoIds?: readonly string[];
+  /** The entry's title, said in the offer when it holds one video. */
+  videoTitle?: string | null;
 }) {
   const transcripts = useTranscripts(entryId);
   const list = transcripts.data ?? [];
@@ -44,11 +52,24 @@ export function EntryTranscripts({
   const transcription = useTranscription();
   const remove = useDeleteTranscript();
   const [removing, setRemoving] = useState<Transcript | null>(null);
+  const [starting, setStarting] = useState(false);
+  const offered = transcripts.isSuccess
+    ? videoIds.filter((id) => !list.some((transcript) => transcript.source_ref === id))
+    : [];
 
   if (transcripts.isError) {
     return <LoadError error={transcripts.error} onRetry={() => void transcripts.refetch()} />;
   }
-  if (list.length === 0 && notices.length === 0) return null;
+  if (list.length === 0 && notices.length === 0 && offered.length === 0) return null;
+
+  async function transcribeVideos() {
+    setStarting(true);
+    try {
+      await transcription.startVideos(offered.map((videoId) => ({ entryId, videoId })));
+    } finally {
+      setStarting(false);
+    }
+  }
   const busy = list.some((transcript) => {
     const status = jobs.get(transcript.id)?.status;
     return status === 'running' || status === 'waiting';
@@ -68,6 +89,25 @@ export function EntryTranscripts({
           {transcriptsText.add}
         </Button>
       </div>
+      {offered.length > 0 && (
+        <div className="flex flex-col items-start gap-2 rounded-xl bg-secondary px-4 py-3">
+          <p className="flex items-start gap-2">
+            <MonitorPlay
+              aria-hidden="true"
+              className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+            />
+            {transcriptsText.videoOffer(offered.length === 1 ? videoTitle : null)}
+          </p>
+          <Button variant="outline" disabled={starting} onClick={() => void transcribeVideos()}>
+            {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
+            {starting
+              ? transcriptsText.videoStarting
+              : offered.length === 1
+                ? transcriptsText.transcribeVideo
+                : transcriptsText.transcribeVideos(offered.length)}
+          </Button>
+        </div>
+      )}
       {busy && <p className="text-sm text-muted-foreground">{transcriptsText.leaveWarning}</p>}
       <ul className="flex flex-col gap-2">
         {list.map((transcript) => (
@@ -77,7 +117,11 @@ export function EntryTranscripts({
             job={jobs.get(transcript.id)}
             focusAt={focus?.transcriptId === transcript.id ? focus.at : undefined}
             onRetry={() => transcription.retry(transcript.id)}
-            onResume={() => picker.pickAgain(transcript)}
+            onResume={() =>
+              transcript.source_kind === 'youtube'
+                ? void transcription.resume(transcript)
+                : picker.pickAgain(transcript)
+            }
             onRemove={() => {
               remove.reset();
               setRemoving(transcript);
@@ -150,7 +194,12 @@ function TranscriptRow({
     return () => window.clearTimeout(timer);
   }, [focused, focusAt]);
 
-  const Icon = transcript.source_kind === 'audio' ? AudioLines : Video;
+  const Icon =
+    transcript.source_kind === 'audio'
+      ? AudioLines
+      : transcript.source_kind === 'youtube'
+        ? MonitorPlay
+        : Video;
   const details = [
     transcriptsText.duration(transcript.duration_s),
     transcript.language ? transcriptsText.language(transcript.language) : '',
@@ -195,7 +244,11 @@ function TranscriptRow({
       </div>
       <TranscriptState transcript={transcript} job={job} onRetry={onRetry} onResume={onResume} />
       {open && readable && (
-        <TranscriptLines transcriptId={transcript.id} focusAt={focusAt ?? null} />
+        <TranscriptLines
+          transcriptId={transcript.id}
+          videoId={transcript.source_kind === 'youtube' ? transcript.source_ref : null}
+          focusAt={focusAt ?? null}
+        />
       )}
     </li>
   );
@@ -234,7 +287,9 @@ function TranscriptState({
       <div className="flex flex-col items-start gap-2 rounded-xl bg-secondary px-4 py-3 text-sm">
         <p>
           {transcriptsText.stoppedAt(transcript.done_s, transcript.duration_s)}{' '}
-          {transcriptsText.resumeHint}
+          {transcript.source_kind === 'youtube'
+            ? transcriptsText.resumeVideoHint
+            : transcriptsText.resumeHint}
         </p>
         <Button variant="outline" size="sm" onClick={onResume}>
           {transcriptsText.resume}
@@ -247,9 +302,12 @@ function TranscriptState({
 
 function TranscriptLines({
   transcriptId,
+  videoId,
   focusAt,
 }: {
   transcriptId: string;
+  /** A YouTube video's id: each time opens the video there. */
+  videoId: string | null;
   focusAt: number | null;
 }) {
   const lines = useTranscriptLines(transcriptId, true);
@@ -294,9 +352,21 @@ function TranscriptLines({
             index === focusIndex && 'bg-primary/15 ring-2 ring-primary',
           )}
         >
-          <span className="w-16 shrink-0 font-mono text-sm text-muted-foreground tabular-nums">
-            {transcriptsText.at(line.start_s)}
-          </span>
+          {videoId ? (
+            <a
+              href={youtubeMomentUrl(videoId, line.start_s)}
+              target="_blank"
+              rel="noreferrer noopener"
+              title={transcriptsText.openAt(line.start_s)}
+              className="w-16 shrink-0 font-mono text-sm text-info tabular-nums hover:underline"
+            >
+              {transcriptsText.at(line.start_s)}
+            </a>
+          ) : (
+            <span className="w-16 shrink-0 font-mono text-sm text-muted-foreground tabular-nums">
+              {transcriptsText.at(line.start_s)}
+            </span>
+          )}
           <span className="min-w-0 break-words">{line.text}</span>
         </li>
       ))}

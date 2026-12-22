@@ -58,6 +58,8 @@ export const playlistImportSchema = z.object({
   type_id: z.uuid(),
   added: z.number().int().min(0),
   kept: z.number().int().min(0),
+  /** Each video with its lesson, in the playlist's order: to transcribe those chosen. */
+  lessons: z.array(z.object({ video_id: z.string(), entry_id: z.uuid() })),
 });
 export type PlaylistImport = z.infer<typeof playlistImportSchema>;
 
@@ -68,3 +70,39 @@ export const LESSON_FIELDS = {
   order: 'ordre',
   seen: 'vue',
 } as const;
+
+/** A moment of a video: its link, at that time. */
+export function youtubeMomentUrl(id: string, seconds: number): string {
+  return `${youtubeVideoUrl(id)}&t=${Math.max(0, Math.floor(seconds))}s`;
+}
+
+/** The most videos read in one call: the YouTube Data API reads 50 at a time. */
+export const YOUTUBE_VIDEOS_MAX = 50;
+
+export const youtubeVideosRequestSchema = z.object({
+  ids: z
+    .array(z.string().regex(/^[\w-]{11}$/))
+    .min(1)
+    .max(YOUTUBE_VIDEOS_MAX),
+});
+export type YoutubeVideosRequest = z.infer<typeof youtubeVideosRequestSchema>;
+
+/**
+ * What the AI cannot watch: a private or unlisted video (only public ones), or a live that is
+ * not over (its length is not known).
+ */
+export const YOUTUBE_VIDEO_BLOCKERS = ['private', 'live'] as const;
+export type YoutubeVideoBlocker = (typeof YOUTUBE_VIDEO_BLOCKERS)[number];
+
+export const youtubeVideoSchema = z.object({
+  video_id: z.string().regex(/^[\w-]{11}$/),
+  title: z.string(),
+  duration_s: z.number().nonnegative(),
+  /** Why it cannot be transcribed; null when it can. */
+  blocker: z.enum(YOUTUBE_VIDEO_BLOCKERS).nullable(),
+});
+export type YoutubeVideo = z.infer<typeof youtubeVideoSchema>;
+
+/** The videos found, in the order asked; a video not found (deleted) is left out. */
+export const youtubeVideosSchema = z.object({ videos: z.array(youtubeVideoSchema) });
+export type YoutubeVideos = z.infer<typeof youtubeVideosSchema>;

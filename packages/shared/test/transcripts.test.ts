@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { encodeWav, formatClock, mixDown, parseClock, recordingKind } from '../src/transcripts';
+import { youtubeVideosIn } from '../src/links';
+import { youtubeMomentUrl } from '../src/playlist';
+import {
+  encodeWav,
+  formatClock,
+  mixDown,
+  parseClock,
+  recordingKind,
+  transcribeVideoRequestSchema,
+  videoStretches,
+  videoStretchesDone,
+} from '../src/transcripts';
 
 describe('transcripts', () => {
   it('reads the times the AI writes', () => {
@@ -52,5 +63,66 @@ describe('transcripts', () => {
     const mono = new Float32Array([0.25]);
     expect(mixDown([mono])).toBe(mono);
     expect(mixDown([]).length).toBe(0);
+  });
+});
+
+describe('transcripts of YouTube videos', () => {
+  it('cuts a video in stretches of ten minutes, a last bit of a minute or less joining the one before', () => {
+    expect(videoStretches(19)).toEqual([{ index: 0, startS: 0, endS: 19 }]);
+    expect(videoStretches(640.2)).toEqual([{ index: 0, startS: 0, endS: 641 }]);
+    expect(videoStretches(1300)).toEqual([
+      { index: 0, startS: 0, endS: 600 },
+      { index: 1, startS: 600, endS: 1200 },
+      { index: 2, startS: 1200, endS: 1300 },
+    ]);
+    const stretches = videoStretches(1250);
+    expect(stretches.map((stretch) => stretch.endS)).toEqual([600, 1250]);
+    expect(videoStretchesDone(stretches, 0)).toBe(0);
+    expect(videoStretchesDone(stretches, 600)).toBe(1);
+    expect(videoStretchesDone(stretches, 1250)).toBe(2);
+  });
+
+  it('finds the videos of an entry, in its fields then its document, each once', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Revoir https://youtu.be/aaaaaaaaaa1 et ' },
+            {
+              type: 'text',
+              text: 'la suite',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: { href: 'https://www.youtube.com/watch?v=aaaaaaaaaa2&t=3s' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      youtubeVideosIn(['https://www.youtube.com/watch?v=aaaaaaaaaa2', 3, null, 'texte'], doc),
+    ).toEqual(['aaaaaaaaaa2', 'aaaaaaaaaa1']);
+    expect(youtubeVideosIn([], null)).toEqual([]);
+  });
+
+  it('links a moment of a video, and takes stretches of at most eleven minutes', () => {
+    expect(youtubeMomentUrl('aaaaaaaaaa1', 75.6)).toBe(
+      'https://www.youtube.com/watch?v=aaaaaaaaaa1&t=75s',
+    );
+    const stretch = {
+      video_id: 'aaaaaaaaaa1',
+      start_s: 600,
+      end_s: 1250,
+      language: null,
+      topic: null,
+    };
+    expect(transcribeVideoRequestSchema.safeParse(stretch).success).toBe(true);
+    expect(transcribeVideoRequestSchema.safeParse({ ...stretch, end_s: 1300 }).success).toBe(false);
+    expect(transcribeVideoRequestSchema.safeParse({ ...stretch, end_s: 600 }).success).toBe(false);
   });
 });

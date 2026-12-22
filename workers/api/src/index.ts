@@ -4,6 +4,7 @@ import { verifyMcpToken, verifySupabaseToken } from './auth';
 import type { Env } from './env';
 import { createGithubReader } from './github/repos';
 import { createPlaylistReader } from './youtube/playlist';
+import { createVideoReader } from './youtube/videos';
 import { createSupabaseStore } from './librarian/store';
 
 const deps: Deps = {
@@ -15,6 +16,7 @@ const deps: Deps = {
   newId: () => crypto.randomUUID(),
   repos: createGithubReader(),
   readPlaylist: createPlaylistReader(),
+  readVideos: createVideoReader(),
 };
 
 export default {

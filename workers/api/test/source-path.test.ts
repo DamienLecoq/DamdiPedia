@@ -51,8 +51,15 @@ const TREE: SkillTree = {
   links: [],
 };
 
-function playlistStore(options: { pages?: boolean; tree?: SkillTree } = {}) {
+function playlistStore(
+  options: {
+    pages?: boolean;
+    tree?: SkillTree;
+    transcripts?: NonNullable<Parameters<typeof fakeStore>[0]>['transcripts'];
+  } = {},
+) {
   return fakeStore({
+    transcripts: options.transcripts ?? {},
     entry: PLAYLIST,
     profile: 'Je débute le japonais.',
     tree: options.tree ?? TREE,
@@ -141,6 +148,41 @@ describe('a path built from a source: what the AI reads', () => {
     expect(prompt).toContain('- s1 : « Katakana » ; déjà notées : s1.1 « La ligne ア »');
     expect(prompt).toContain('Je débute le japonais.');
     expect(system).toContain('connaissance générale');
+  });
+
+  it('gives the moments of a lesson’s video after the lesson, when it is transcribed', async () => {
+    const TRANSCRIPT_ID = '00000000-0000-4000-8000-0000000000f8';
+    const store = playlistStore({
+      transcripts: {
+        [LESSON(2)]: [
+          {
+            id: TRANSCRIPT_ID,
+            entry_id: LESSON(2),
+            name: 'Les katakana',
+            duration_s: 300,
+            status: 'done',
+            done_s: 300,
+            language: 'fr',
+            segments: [{ start_s: 62.5, end_s: 70, text: 'La ligne ア : a, i, u, e, o.' }],
+          },
+        ],
+      },
+    });
+    const context = await loadSourceContext(deps(answering(), store), REQUEST);
+    expect(context.units.map((unit) => [unit.ref, unit.label])).toEqual([
+      ['L1', 'Leçon 1 : Les hiragana'],
+      ['L2', 'Leçon 2 : les katakana'],
+      ['M1', 'Leçon 2 : les katakana, 1:02'],
+    ]);
+    expect(context.units[2]?.resource).toEqual({
+      entry_id: LESSON(2),
+      file_id: null,
+      page: null,
+      transcript_id: TRANSCRIPT_ID,
+      start_s: 62,
+      label: 'Leçon 2 : les katakana, 1:02',
+    });
+    expect(store.entriesTranscripts).toHaveBeenCalledWith([LESSON(1), LESSON(2)], 10_000);
   });
 
   it('gives the pages and slides of the files of an entry', async () => {

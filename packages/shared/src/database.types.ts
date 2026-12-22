@@ -900,6 +900,7 @@ export type Database = {
           name: string;
           owner_id: string;
           source_kind: string;
+          source_ref: string | null;
           status: string;
           updated_at: string;
         };
@@ -914,6 +915,7 @@ export type Database = {
           name: string;
           owner_id?: string;
           source_kind: string;
+          source_ref?: string | null;
           status?: string;
           updated_at?: string;
         };
@@ -927,6 +929,7 @@ export type Database = {
           name?: string;
           owner_id?: string;
           source_kind?: string;
+          source_ref?: string | null;
           status?: string;
           updated_at?: string;
         };

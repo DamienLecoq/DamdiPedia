@@ -49,6 +49,7 @@ function makeDeps(store = fakeStore()): Deps {
     newId: sequentialIds(),
     repos: fakeRepos(),
     readPlaylist: vi.fn(() => Promise.resolve(null)),
+    readVideos: vi.fn(() => Promise.resolve([])),
   };
 }
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
+import { useTranscriptionGuard } from '@/entry/transcription';
 import { OfflineNotice } from '@/pwa/OfflineNotice';
 import { usePwa } from '@/pwa/state';
 import { UpdateBanner } from '@/pwa/UpdateBanner';
@@ -12,6 +13,8 @@ import { Sidebar, TopBar } from './Sidebar';
 export function AppLayout() {
   const { repo } = useServices();
   const { updateReady } = usePwa();
+  // A transcription goes on from page to page: closing the tab asks first.
+  useTranscriptionGuard();
   // What files left behind (deleted with their entry by the nightly purge, or a send that
   // stopped) is deleted from the storage, quietly: it is tried again next time.
   useEffect(() => {

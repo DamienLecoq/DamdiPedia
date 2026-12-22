@@ -21,6 +21,18 @@ export const playlistText = {
     'Si tu l’as déjà importée, seules les nouvelles vidéos s’ajoutent ; les leçons vues le restent.',
   importLessons: (count: number) => (count === 1 ? 'Importer 1 leçon' : `Importer ${count} leçons`),
   importing: 'Import…',
+  transcribeTitle: 'Transcriptions',
+  transcribeHint:
+    'Coche les vidéos dont l’IA écrira la transcription : elle les regarde depuis leur lien, une à une après l’import. Les transcriptions aident à bâtir le parcours et les exercices. Seules les vidéos publiques se transcrivent.',
+  transcribe: (title: string) => `Transcrire « ${title} »`,
+  checkAll: 'Tout cocher',
+  uncheckAll: 'Tout décocher',
+  chosen: (count: number) =>
+    count === 0
+      ? 'Aucune vidéo à transcrire.'
+      : count === 1
+        ? '1 vidéo à transcrire.'
+        : `${count} vidéos à transcrire.`,
   otherAddress: 'Autre adresse',
 
   done: 'Playlist importée',
@@ -35,4 +47,14 @@ export const playlistText = {
   where:
     'Elles sont dans la galerie « Leçons vidéo » de l’espace. Sur la fiche de la playlist, « Construire un parcours » en tire des compétences à acquérir.',
   open: 'Voir la playlist',
+  transcribing: (count: number) =>
+    count === 1
+      ? '1 transcription lancée : garde cet onglet ouvert pendant qu’elle se fait. Tu suis son avancée sur la fiche de la leçon.'
+      : `${count} transcriptions lancées : elles se font une à une, garde cet onglet ouvert. Tu suis leur avancée sur la fiche de chaque leçon.`,
+  transcribed: (count: number) =>
+    count === 0
+      ? ''
+      : count === 1
+        ? '1 vidéo était déjà transcrite.'
+        : `${count} vidéos étaient déjà transcrites.`,
 };

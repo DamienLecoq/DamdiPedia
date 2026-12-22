@@ -1,6 +1,7 @@
 import {
   mentionedIds,
   readFieldValue,
+  youtubeVideosIn,
   rewriteBlocker,
   SKILL_FIELD_KEYS,
   type SkillLevel,
@@ -56,7 +57,7 @@ import { FieldInput } from '@/entry/FieldInput';
 import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
 import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
-import { useTranscription, useTranscriptionGuard } from '@/entry/transcription';
+import { useTranscription } from '@/entry/transcription';
 import { VersionsDialog } from '@/entry/VersionsDialog';
 import { useEntryNotebookExport } from '@/export/entry-notebook';
 import { EntryNotebookNotice } from '@/export/EntryNotebookNotice';
@@ -200,7 +201,6 @@ function EntryEditor({
   const focusTitle = (location.state as EntryPageState | null)?.focusTitle === true;
   const transcripts = useTranscripts(entry.id);
   const transcription = useTranscription();
-  useTranscriptionGuard();
   const recordings = useRecordingPicker(entry.id);
   const uploads = useFileUploads(entry.id, (chosen) => void transcription.start(entry.id, chosen));
   const dragging = useFileDrop((dropped) => void uploads.upload(dropped));
@@ -256,6 +256,16 @@ function EntryEditor({
     }
     return links;
   }, [type, fields]);
+
+  // The YouTube videos it holds: their transcript is offered (lot added to step 4).
+  const videoIds = useMemo(
+    () =>
+      youtubeVideosIn(
+        (type?.fields ?? []).map((def) => readFieldValue(def, fields[def.key])),
+        doc,
+      ),
+    [type, fields, doc],
+  );
 
   // What the AI proposed and still waits opens again (spec 6.5): nothing is lost on leaving.
   const resumed = waiting.data?.length ? waiting.data : null;
@@ -521,7 +531,13 @@ function EntryEditor({
 
       <EntryFiles entryId={entry.id} uploads={uploads} focus={fileFocus} />
       {uploads.picker}
-      <EntryTranscripts entryId={entry.id} picker={recordings} focus={transcriptFocus} />
+      <EntryTranscripts
+        entryId={entry.id}
+        picker={recordings}
+        focus={transcriptFocus}
+        videoIds={videoIds}
+        videoTitle={title.trim() || null}
+      />
       {recordings.input}
       {dragging && <DropFrame />}
 

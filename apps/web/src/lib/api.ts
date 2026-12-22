@@ -12,7 +12,11 @@ import {
   transcribeResponseSchema,
   TRANSCRIBE_TOPIC_MAX,
   youtubePlaylistSchema,
+  youtubeVideosSchema,
   type AiTestResponse,
+  type TranscribeVideoRequest,
+  type YoutubeVideo,
+  type YoutubeVideosRequest,
   type CoachPathRequest,
   type CoachPathResponse,
   type EntryAiRequest,
@@ -97,6 +101,16 @@ export interface ApiClient {
    * starts. Nothing is stored: the segments come back timed from the start of the recording.
    */
   transcribe(chunk: TranscribeChunk): Promise<TranscribeResponse>;
+  /**
+   * YouTube videos (at most 50): their title, length, and whether the AI can watch them. A video
+   * not found is left out. Nothing is stored.
+   */
+  youtubeVideos(ids: string[]): Promise<YoutubeVideo[]>;
+  /**
+   * The transcript of a stretch of a public YouTube video, which the AI watches from its link.
+   * Nothing is stored: the segments come back timed from the start of the video.
+   */
+  transcribeVideo(request: TranscribeVideoRequest): Promise<TranscribeResponse>;
 }
 
 /**
@@ -242,6 +256,15 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
           new Blob([bytes], { type: mimeType }),
         ),
       );
+    },
+
+    async youtubeVideos(ids) {
+      const request: YoutubeVideosRequest = { ids };
+      return youtubeVideosSchema.parse(await post(API_ROUTES.youtubeVideos, request)).videos;
+    },
+
+    async transcribeVideo(request) {
+      return transcribeResponseSchema.parse(await post(API_ROUTES.transcribeVideo, request));
     },
 
     async askMemory(question, mode, onEvent, signal) {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPlaylistReader, YoutubeError } from '../src/youtube/playlist';
+import { createVideoReader, isoDurationSeconds } from '../src/youtube/videos';
 
 function item(
   videoId: string,
@@ -73,5 +74,52 @@ describe('reading a YouTube playlist', () => {
       ),
     );
     await expect(spent('PLabcdefghijkl', 'key')).rejects.toEqual(new YoutubeError('quota'));
+  });
+});
+
+describe('reading YouTube videos', () => {
+  function videos(items: unknown[]) {
+    return vi.fn((_url: string) => Promise.resolve(Response.json({ items })));
+  }
+
+  it('gives their title, length, and whether the AI can watch them, in the order asked', async () => {
+    const fetcher = videos([
+      {
+        id: 'bbbbbbbbbbb',
+        snippet: { title: 'En direct', liveBroadcastContent: 'live' },
+        contentDetails: { duration: 'P0D' },
+        status: { privacyStatus: 'public' },
+      },
+      {
+        id: 'aaaaaaaaaaa',
+        snippet: { title: ' Leçon 1 ', liveBroadcastContent: 'none' },
+        contentDetails: { duration: 'PT1H2M3S' },
+        status: { privacyStatus: 'public' },
+      },
+      {
+        id: 'ccccccccccc',
+        snippet: { title: 'Non répertoriée', liveBroadcastContent: 'none' },
+        contentDetails: { duration: 'PT10M' },
+        status: { privacyStatus: 'unlisted' },
+      },
+    ]);
+    const read = createVideoReader(fetcher as unknown as typeof fetch);
+    expect(await read(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'], 'key')).toEqual(
+      [
+        { video_id: 'aaaaaaaaaaa', title: 'Leçon 1', duration_s: 3723, blocker: null },
+        { video_id: 'bbbbbbbbbbb', title: 'En direct', duration_s: 0, blocker: 'live' },
+        { video_id: 'ccccccccccc', title: 'Non répertoriée', duration_s: 600, blocker: 'private' },
+      ],
+    );
+    const url = String(fetcher.mock.calls[0]?.[0]);
+    expect(url).toContain('/videos?');
+    expect(url).toContain('id=aaaaaaaaaaa%2Cbbbbbbbbbbb%2Cccccccccccc%2Cddddddddddd');
+  });
+
+  it('reads ISO 8601 lengths', () => {
+    expect(isoDurationSeconds('PT45S')).toBe(45);
+    expect(isoDurationSeconds('P1DT2S')).toBe(86_402);
+    expect(isoDurationSeconds('PT')).toBe(0);
+    expect(isoDurationSeconds(3)).toBe(0);
   });
 });

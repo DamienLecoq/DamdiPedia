@@ -14,6 +14,8 @@ export const API_ROUTES = {
   youtubePlaylist: '/youtube/playlist',
   sourcePath: '/sources/path',
   transcribe: '/transcribe',
+  youtubeVideos: '/youtube/videos',
+  transcribeVideo: '/transcribe/youtube',
 } as const;
 
 export const API_ERROR_CODES = [

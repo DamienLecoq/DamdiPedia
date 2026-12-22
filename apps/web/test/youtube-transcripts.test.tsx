@@ -1,0 +1,242 @@
+import type { TranscribeResponse, TranscribeVideoRequest, YoutubeVideo } from '@damdipedia/shared';
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetTranscriptions } from '../src/entry/transcription';
+import { ApiError } from '../src/lib/api';
+import { common } from '../src/texts/common';
+import { newRepo, renderApp } from './render';
+
+// Transcripts of YouTube videos (lot added to step 4): the AI watches a public video from its link,
+// ten minutes at a time; the app saves each stretch.
+
+const ZOO: YoutubeVideo = {
+  video_id: 'jNQXAC9IVRw',
+  title: 'Me at the zoo',
+  duration_s: 1250,
+  blocker: null,
+};
+
+/** The AI's transcript of a stretch: one line at its start. */
+function watched(request: TranscribeVideoRequest): TranscribeResponse {
+  return {
+    language: 'en',
+    segments: [
+      {
+        start_s: request.start_s + 2,
+        end_s: request.start_s + 6,
+        text: `At ${request.start_s} seconds: the elephants.`,
+      },
+    ],
+  };
+}
+
+async function lessonWith(...videoIds: string[]) {
+  const repo = newRepo();
+  const space = await repo.createSpace({ name: 'Japonais', color: 'red', description: null });
+  const lesson = await repo.createType({
+    name: 'Leçon',
+    icon: 'tv',
+    fields: [{ key: 'video', label: 'Vidéo', kind: 'youtube' }],
+  });
+  const id = await repo.createEntry({
+    typeId: lesson.id,
+    spaceIds: [space.id],
+    title: 'Me at the zoo',
+  });
+  const [first, ...others] = videoIds;
+  await repo.updateEntry(id, {
+    fields: { video: `https://youtu.be/${first}` },
+    ...(others.length > 0
+      ? {
+          content: {
+            type: 'doc',
+            content: others.map((other) => ({
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: `Voir aussi https://www.youtube.com/watch?v=${other}` },
+              ],
+            })),
+          },
+        }
+      : {}),
+  });
+  return { repo, space, id };
+}
+
+afterEach(() => {
+  resetTranscriptions();
+});
+
+describe('transcripts of YouTube videos', () => {
+  it('offers the transcript of a fiche’s video, and has the AI watch it stretch by stretch', async () => {
+    const { repo, id } = await lessonWith(ZOO.video_id);
+    const youtubeVideos = vi.fn(() => Promise.resolve([ZOO]));
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      Promise.resolve(watched(request)),
+    );
+    const { user } = renderApp(`/fiches/${id}`, repo, { youtubeVideos, transcribeVideo });
+
+    const section = await screen.findByRole('region', { name: 'Transcriptions (0)' });
+    expect(within(section).getByText(/« Me at the zoo » est une vidéo YouTube/)).toBeTruthy();
+    await user.click(within(section).getByRole('button', { name: 'Transcrire la vidéo' }));
+
+    await waitFor(() => expect(transcribeVideo).toHaveBeenCalledTimes(2));
+    expect(youtubeVideos).toHaveBeenCalledWith([ZOO.video_id]);
+    // Two stretches: the last 50 seconds join the second.
+    expect(transcribeVideo.mock.calls.map(([request]) => request)).toEqual([
+      { video_id: ZOO.video_id, start_s: 0, end_s: 600, language: null, topic: 'Me at the zoo' },
+      { video_id: ZOO.video_id, start_s: 600, end_s: 1250, language: 'en', topic: 'Me at the zoo' },
+    ]);
+    const done = await screen.findByRole('region', { name: 'Transcriptions (1)' });
+    expect(within(done).queryByRole('button', { name: 'Transcrire la vidéo' })).toBeNull();
+    expect(await within(done).findByText('20:50 · anglais')).toBeTruthy();
+
+    await user.click(within(done).getByRole('button', { name: /^Me at the zoo/ }));
+    expect(await within(done).findByText('At 600 seconds: the elephants.')).toBeTruthy();
+    // Each time opens the video there.
+    expect(within(done).getByRole('link', { name: '10:02' }).getAttribute('href')).toBe(
+      'https://www.youtube.com/watch?v=jNQXAC9IVRw&t=602s',
+    );
+    const [transcript] = await repo.listTranscripts(id);
+    expect(transcript).toMatchObject({ source_ref: ZOO.video_id, status: 'done', done_s: 1250 });
+  });
+
+  it('stops the videos waiting once the quota of the day is spent, and goes on when asked', async () => {
+    const other = 'bbbbbbbbbbb';
+    const { repo, id } = await lessonWith(ZOO.video_id, other);
+    const youtubeVideos = vi.fn(() =>
+      Promise.resolve([
+        { ...ZOO, duration_s: 300 },
+        { ...ZOO, video_id: other, title: 'Autre leçon', duration_s: 300 },
+      ]),
+    );
+    const transcribeVideo = vi.fn((_request: TranscribeVideoRequest): Promise<TranscribeResponse> =>
+      Promise.reject(new ApiError('ai_quota', 'Quota IA du jour atteint (retour vers 9 h).')),
+    );
+    const { user } = renderApp(`/fiches/${id}`, repo, { youtubeVideos, transcribeVideo });
+
+    const section = await screen.findByRole('region', { name: 'Transcriptions (0)' });
+    await user.click(within(section).getByRole('button', { name: 'Transcrire les 2 vidéos' }));
+    const failed = await screen.findAllByText(/Quota IA du jour atteint/);
+    expect(failed).toHaveLength(2);
+    // Only the first video was sent: the second waits for the next day.
+    expect(transcribeVideo).toHaveBeenCalledTimes(1);
+
+    transcribeVideo.mockImplementation((request: TranscribeVideoRequest) =>
+      Promise.resolve(watched(request)),
+    );
+    const [retry] = screen.getAllByRole('button', { name: common.retry });
+    await user.click(retry!);
+    await waitFor(() => expect(transcribeVideo).toHaveBeenCalledTimes(2));
+  });
+
+  it('says why a video cannot be transcribed', async () => {
+    const { repo, id } = await lessonWith(ZOO.video_id);
+    const youtubeVideos = vi.fn(() => Promise.resolve([{ ...ZOO, blocker: 'private' as const }]));
+    const transcribeVideo = vi.fn();
+    const { user } = renderApp(`/fiches/${id}`, repo, { youtubeVideos, transcribeVideo });
+
+    const section = await screen.findByRole('region', { name: 'Transcriptions (0)' });
+    await user.click(within(section).getByRole('button', { name: 'Transcrire la vidéo' }));
+    expect(await screen.findByText(/n’est pas publique/)).toBeTruthy();
+    expect(transcribeVideo).not.toHaveBeenCalled();
+    expect(await repo.listTranscripts(id)).toEqual([]);
+  });
+
+  it('goes on with a video stopped halfway, from its link', async () => {
+    const { repo, id } = await lessonWith(ZOO.video_id);
+    const transcript = await repo.startTranscript({
+      entryId: id,
+      name: ZOO.title,
+      kind: 'youtube',
+      sourceRef: ZOO.video_id,
+      durationS: 1250,
+    });
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 0,
+      segments: [{ start_s: 2, end_s: 6, text: 'All right, so here we are.' }],
+      doneS: 600,
+      last: false,
+      language: 'en',
+    });
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      Promise.resolve(watched(request)),
+    );
+    const { user } = renderApp(`/fiches/${id}`, repo, { transcribeVideo });
+
+    const section = await screen.findByRole('region', { name: 'Transcriptions (1)' });
+    expect(within(section).getByText(/depuis le lien de la vidéo/)).toBeTruthy();
+    await user.click(within(section).getByRole('button', { name: 'Reprendre' }));
+    await waitFor(() =>
+      expect(transcribeVideo).toHaveBeenCalledWith(
+        expect.objectContaining({ start_s: 600, end_s: 1250, language: 'en' }),
+      ),
+    );
+    expect(transcribeVideo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('transcripts chosen at the import of a playlist', () => {
+  it('transcribes the videos checked, all at once or one by one', async () => {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Japonais', color: 'pink', description: null });
+    const youtubePlaylist = vi.fn(() =>
+      Promise.resolve({
+        id: 'PLabcdefghij',
+        title: 'Cours de japonais !',
+        channel: 'Sensei',
+        truncated: false,
+        videos: [
+          { video_id: 'aaaaaaaaaa1', title: 'Leçon 1', position: 1 },
+          { video_id: 'aaaaaaaaaa2', title: 'Leçon 2', position: 2 },
+          { video_id: 'aaaaaaaaaa3', title: 'Leçon 3', position: 3 },
+        ],
+      }),
+    );
+    const youtubeVideos = vi.fn((ids: string[]) =>
+      Promise.resolve(ids.map((videoId) => ({ ...ZOO, video_id: videoId, duration_s: 120 }))),
+    );
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      Promise.resolve(watched(request)),
+    );
+    const { user } = renderApp(`/espaces/${space.id}`, repo, {
+      youtubePlaylist,
+      youtubeVideos,
+      transcribeVideo,
+    });
+
+    await user.click(await screen.findByRole('button', { name: common.more }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Importer une playlist YouTube' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.type(
+      within(dialog).getByLabelText('Adresse de la playlist'),
+      'https://www.youtube.com/playlist?list=PLabcdefghij',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Lire la playlist' }));
+
+    // None at first; all at once, then one left out.
+    const box = (title: string) =>
+      within(dialog).getByRole<HTMLInputElement>('checkbox', { name: `Transcrire « ${title} »` });
+    expect(
+      (await within(dialog).findByText('Aucune vidéo à transcrire.')).textContent,
+    ).toBeTruthy();
+    expect(box('Leçon 1').checked).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Tout cocher' }));
+    expect(within(dialog).getByText('3 vidéos à transcrire.')).toBeTruthy();
+    await user.click(box('Leçon 2'));
+    expect(within(dialog).getByText('2 vidéos à transcrire.')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Tout cocher' })).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Importer 3 leçons' }));
+    expect(await within(dialog).findByText('Playlist importée')).toBeTruthy();
+    expect(within(dialog).getByText(/2 transcriptions lancées/)).toBeTruthy();
+    expect(youtubeVideos).toHaveBeenCalledWith(['aaaaaaaaaa1', 'aaaaaaaaaa3']);
+    await waitFor(() => expect(transcribeVideo).toHaveBeenCalledTimes(2));
+    expect(transcribeVideo.mock.calls.map(([request]) => request.video_id)).toEqual([
+      'aaaaaaaaaa1',
+      'aaaaaaaaaa3',
+    ]);
+  });
+});

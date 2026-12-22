@@ -16,6 +16,37 @@ export function youtubeVideoId(url: string): string | null {
   return YOUTUBE_ID.exec(url.trim())?.[1] ?? null;
 }
 
+const YOUTUBE_IN_TEXT =
+  /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)[\w-]{11}(?![\w-])/gi;
+
+/**
+ * The YouTube videos an entry holds, each once, in order: in its field values (a link field), then
+ * in its document (a link, or an address written in the text).
+ */
+export function youtubeVideosIn(values: readonly unknown[], doc: unknown): string[] {
+  const ids = new Set<string>();
+  const add = (text: string) => {
+    for (const match of text.matchAll(YOUTUBE_IN_TEXT)) {
+      const id = youtubeVideoId(match[0]);
+      if (id) ids.add(id);
+    }
+  };
+  for (const value of values) if (typeof value === 'string') add(value);
+  const visit = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const { text, marks, content } = node as { text?: unknown; marks?: unknown; content?: unknown };
+    if (typeof text === 'string') add(text);
+    if (Array.isArray(marks)) {
+      for (const mark of marks as Array<{ attrs?: { href?: unknown } }>) {
+        if (typeof mark?.attrs?.href === 'string') add(mark.attrs.href);
+      }
+    }
+    if (Array.isArray(content)) content.forEach(visit);
+  };
+  visit(doc);
+  return [...ids];
+}
+
 /** The thumbnail YouTube gives every video. */
 export function youtubeThumbnail(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;

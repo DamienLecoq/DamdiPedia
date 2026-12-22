@@ -36,7 +36,7 @@ interface Snippet {
   resourceId?: { videoId?: unknown };
 }
 
-async function get(
+export async function youtubeGet(
   fetcher: typeof fetch,
   path: string,
   params: Record<string, string>,
@@ -61,13 +61,13 @@ async function get(
   throw new YoutubeError('unavailable', `YouTube ${response.status}`);
 }
 
-function text(value: unknown): string {
+export function youtubeText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistReader {
   return async (id, apiKey) => {
-    const found = await get(fetcher, 'playlists', { part: 'snippet', id, key: apiKey });
+    const found = await youtubeGet(fetcher, 'playlists', { part: 'snippet', id, key: apiKey });
     const playlist = Array.isArray(found.items) ? (found.items[0] as { snippet?: Snippet }) : null;
     if (!playlist?.snippet) return null;
 
@@ -76,7 +76,7 @@ export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistRea
     let truncated = false;
     let position = 0;
     for (;;) {
-      const page = await get(fetcher, 'playlistItems', {
+      const page = await youtubeGet(fetcher, 'playlistItems', {
         part: 'snippet',
         playlistId: id,
         maxResults: String(PAGE),
@@ -87,7 +87,7 @@ export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistRea
       for (const item of items) {
         position += 1;
         const videoId = item.snippet?.resourceId?.videoId;
-        const title = text(item.snippet?.title);
+        const title = youtubeText(item.snippet?.title);
         if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) continue;
         if (HIDDEN_TITLES.has(title) || !item.snippet?.videoOwnerChannelTitle) continue;
         if (videos.some((video) => video.video_id === videoId)) continue;
@@ -95,7 +95,10 @@ export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistRea
           truncated = true;
           break;
         }
-        const description = text(item.snippet?.description).slice(0, PLAYLIST_DESCRIPTION_CHARS);
+        const description = youtubeText(item.snippet?.description).slice(
+          0,
+          PLAYLIST_DESCRIPTION_CHARS,
+        );
         videos.push({ video_id: videoId, title: title || videoId, position, description });
       }
       pageToken = typeof page.nextPageToken === 'string' ? page.nextPageToken : '';
@@ -103,8 +106,8 @@ export function createPlaylistReader(fetcher: typeof fetch = fetch): PlaylistRea
     }
     return {
       id,
-      title: text(playlist.snippet.title) || id,
-      channel: text(playlist.snippet.channelTitle) || null,
+      title: youtubeText(playlist.snippet.title) || id,
+      channel: youtubeText(playlist.snippet.channelTitle) || null,
       videos,
       truncated,
     };

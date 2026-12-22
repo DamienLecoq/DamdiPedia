@@ -11,7 +11,14 @@ import {
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { askAi, EntryAiError, shorten, type EntryAiDeps } from '../entry/ask';
-import type { SkillTree, StoredEntry, StoredSegment } from '../librarian/store';
+import type {
+  SkillTree,
+  SourceLesson,
+  StoredEntry,
+  StoredSegment,
+  StoredTranscript,
+  TranscriptWithSegments,
+} from '../librarian/store';
 import { profileSection } from '../profile';
 
 /**
@@ -48,7 +55,7 @@ const L = SOURCE_PATH_LIMITS;
 const SYSTEM = `Tu es le Coach de DamdiPedia, le journal de bord personnel d'une seule personne. Elle a importé une source (une playlist de vidéos, ou un document) et te demande d'en tirer un parcours d'apprentissage complet : des compétences, avec leurs choses à savoir, chacune renvoyant à ce qui l'enseigne dans la source.
 
 La source
-- Elle est découpée en morceaux référencés : L1, L2… pour les leçons d'une playlist, dans leur ordre ; P1, P2… pour les pages ou diapositives d'un fichier ; M1, M2… pour les moments d'un cours enregistré (sa transcription, quelques minutes chacun, avec leur horaire), dans leur ordre.
+- Elle est découpée en morceaux référencés : L1, L2… pour les leçons d'une playlist, dans leur ordre ; P1, P2… pour les pages ou diapositives d'un fichier ; M1, M2… pour les moments d'un cours enregistré ou de la vidéo d'une leçon (sa transcription, quelques minutes chacun, avec leur horaire), dans leur ordre ; ceux de la vidéo d'une leçon suivent cette leçon. Quand une leçon a sa transcription, ses choses à savoir viennent de ce qui y est dit, et renvoient à ses moments plutôt qu'à la leçon.
 - Chaque chose à savoir donne dans resources les références des morceaux qui l'enseignent ou la font pratiquer (une à trois, la principale d'abord) ; une liste vide seulement si rien dans la source n'en parle.
 - Couvre toute la source, dans son ordre : chaque leçon ou partie qui apprend quelque chose sert à au moins une chose à savoir. Laisse de côté ce qui n'apprend rien (présentation de la chaîne, remerciements, publicités, liens).
 - N'invente pas le contenu d'un morceau : un titre seul dit ce qu'il enseigne, pas plus.
@@ -121,6 +128,43 @@ export function momentsOf(segments: StoredSegment[]): { start_s: number; text: s
 /** Segments read of one transcript: about ten hours of course. */
 const SEGMENTS_READ = 10_000;
 
+/**
+ * Characters of the transcripts of a playlist's lessons, all lessons together: what the AI reads
+ * at most, the lessons' descriptions set aside. Each lesson gets the same share, its first moments.
+ */
+const LESSON_TRANSCRIPT_CHARS = Math.floor(L.chunkChars * L.chunks * 0.9);
+
+/** The moments of the transcripts of each lesson, each lesson within its share. */
+function lessonMoments(
+  lessons: SourceLesson[],
+  transcripts: TranscriptWithSegments[],
+): Map<string, { transcript: StoredTranscript; start_s: number; text: string }[]> {
+  const byLesson = new Map<
+    string,
+    { transcript: StoredTranscript; start_s: number; text: string }[]
+  >();
+  for (const { transcript, segments } of transcripts) {
+    const moments = momentsOf(segments).map((moment) => ({ transcript, ...moment }));
+    byLesson.set(transcript.entry_id, [...(byLesson.get(transcript.entry_id) ?? []), ...moments]);
+  }
+  const described = lessons.reduce(
+    (sum, lesson) => sum + Math.min(lesson.text.length, L.unitChars),
+    0,
+  );
+  const share = Math.floor(
+    Math.max(LESSON_TRANSCRIPT_CHARS - described, 0) / Math.max(byLesson.size, 1),
+  );
+  for (const [lessonId, moments] of byLesson) {
+    let used = 0;
+    const kept = moments.filter((moment, index) => {
+      used += moment.text.length;
+      return index === 0 || used <= share;
+    });
+    byLesson.set(lessonId, kept);
+  }
+  return byLesson;
+}
+
 export async function loadSourceContext(
   deps: EntryAiDeps,
   request: SourcePathRequest,
@@ -141,11 +185,22 @@ export async function loadSourceContext(
     store.skillTree(space.id),
     store.getProfile(),
   ]);
-  const segments = await Promise.all(
-    transcripts.map((transcript) => store.transcriptSegments(transcript.id, SEGMENTS_READ)),
-  );
+  const [segments, lessonTranscripts] = await Promise.all([
+    Promise.all(
+      transcripts.map((transcript) => store.transcriptSegments(transcript.id, SEGMENTS_READ)),
+    ),
+    // The transcripts of the lessons' videos (lot added to step 4), in a few calls.
+    lessons.length > 0
+      ? store.entriesTranscripts(
+          lessons.map((lesson) => lesson.id),
+          SEGMENTS_READ,
+        )
+      : Promise.resolve([]),
+  ]);
+  const momentsByLesson = lessonMoments(lessons, lessonTranscripts);
 
   const units: SourceUnit[] = [];
+  let moment = 0;
   lessons.forEach((lesson, index) => {
     const label = lessonLabel(lesson.title, lesson.order, index);
     units.push({
@@ -161,6 +216,23 @@ export async function loadSourceContext(
         label,
       },
     });
+    for (const { transcript, start_s, text } of momentsByLesson.get(lesson.id) ?? []) {
+      moment += 1;
+      const at = `${shorten(label, 120)}, ${formatClock(start_s)}`;
+      units.push({
+        ref: `M${moment}`,
+        label: at,
+        text,
+        resource: {
+          entry_id: lesson.id,
+          file_id: null,
+          page: null,
+          transcript_id: transcript.id,
+          start_s: Math.floor(start_s),
+          label: at,
+        },
+      });
+    }
   });
   pages.forEach((page, index) => {
     const label = `${page.file_name}, ${page.kind === 'pptx' ? 'diapo.' : 'p.'} ${page.page}`;
@@ -178,7 +250,6 @@ export async function loadSourceContext(
       },
     });
   });
-  let moment = 0;
   transcripts.forEach((transcript, index) => {
     for (const { start_s, text } of momentsOf(segments[index] ?? [])) {
       moment += 1;

@@ -70,6 +70,7 @@ function makeDeps(
     newId: sequentialIds(),
     repos: fakeRepos(),
     readPlaylist: vi.fn(() => Promise.resolve(null)),
+    readVideos: vi.fn(() => Promise.resolve([])),
   };
 }
 
@@ -1203,5 +1204,115 @@ describe('transcribe', () => {
       }),
     );
     expect(busy.status).toBe(503);
+  });
+});
+
+describe('YouTube videos', () => {
+  function videosRequest(body: unknown): Request {
+    return new Request('https://api.example.workers.dev/youtube/videos', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  function videoRequest(body: unknown): Request {
+    return new Request('https://api.example.workers.dev/transcribe/youtube', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const VIDEO = { video_id: 'jNQXAC9IVRw', title: 'Me at the zoo', duration_s: 19, blocker: null };
+
+  it('reads the videos once each, with the key of the Worker', async () => {
+    const deps = makeDeps();
+    deps.readVideos = vi.fn(() => Promise.resolve([VIDEO]));
+    const env = makeEnv({ YOUTUBE_API_KEY: 'youtube-key' });
+    const response = await handleRequest(
+      videosRequest({ ids: ['jNQXAC9IVRw', 'jNQXAC9IVRw'] }),
+      env,
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ videos: [VIDEO] });
+    expect(deps.readVideos).toHaveBeenCalledWith(['jNQXAC9IVRw'], 'youtube-key');
+
+    expect((await handleRequest(videosRequest({ ids: ['court'] }), env, deps)).status).toBe(400);
+    const noKey = await handleRequest(videosRequest({ ids: ['jNQXAC9IVRw'] }), makeEnv(), deps);
+    expect(noKey.status).toBe(503);
+    deps.readVideos = vi.fn(() => Promise.reject(new YoutubeError('quota')));
+    const spent = await handleRequest(videosRequest({ ids: ['jNQXAC9IVRw'] }), env, deps);
+    expect(await spent.json()).toMatchObject({ error: { code: 'youtube_quota' } });
+  });
+
+  it('has the AI watch a stretch of the video from its link, timed from the start', async () => {
+    const transcribeVideo = vi.fn<NonNullable<AiProvider['transcribeVideo']>>(() =>
+      Promise.resolve({
+        data: {
+          language: 'ja',
+          segments: [{ start: '10:02', end: '10:07', text: 'こんにちは。' }],
+        },
+        model: 'gemini-test-001',
+        usage: { inputTokens: 51_000, outputTokens: 40 },
+      }),
+    );
+    const deps = makeDeps({ transcribeVideo });
+    const response = await handleRequest(
+      videoRequest({
+        video_id: 'jNQXAC9IVRw',
+        start_s: 600,
+        end_s: 1200,
+        language: null,
+        topic: 'Les hiragana',
+      }),
+      makeEnv(),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      language: 'ja',
+      segments: [{ start_s: 602, end_s: 607, text: 'こんにちは。' }],
+    });
+    const input = transcribeVideo.mock.calls[0]?.[0];
+    expect(input).toMatchObject({
+      url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+      startS: 600,
+      endS: 1200,
+    });
+    expect(input?.prompt).toContain('de 10:00 à 20:00');
+    expect(input?.prompt).toContain('« Les hiragana »');
+    expect(deps.store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'transcribe', ok: true, inputTokens: 51_000 }),
+    );
+  });
+
+  it('refuses a stretch it cannot read, and says when the AI is out of quota', async () => {
+    const deps = makeDeps({ transcribeVideo: () => Promise.reject(new AiQuotaError()) });
+    const status = async (body: unknown) =>
+      (await handleRequest(videoRequest(body), makeEnv(), deps)).status;
+    const stretch = {
+      video_id: 'jNQXAC9IVRw',
+      start_s: 0,
+      end_s: 600,
+      language: null,
+      topic: null,
+    };
+    expect(await status({ ...stretch, end_s: 0 })).toBe(400);
+    expect(await status({ ...stretch, end_s: 900 })).toBe(400);
+    expect(await status({ ...stretch, video_id: 'x' })).toBe(400);
+    expect(await status({ ...stretch, language: '<x>' })).toBe(400);
+    const spent = await handleRequest(videoRequest(stretch), makeEnv(), deps);
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toMatchObject({ error: { code: 'ai_quota' } });
   });
 });

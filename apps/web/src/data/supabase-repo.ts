@@ -80,7 +80,7 @@ const SKILL_ITEM_COLUMNS =
   'transcript:transcripts!skill_item_resources_transcript_fkey(id, name))';
 
 const TRANSCRIPT_COLUMNS =
-  'id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at';
+  'id, entry_id, name, source_kind, source_ref, language, duration_s, done_s, status, created_at';
 
 /** A thing to know as read with SKILL_ITEM_COLUMNS. */
 interface SkillItemRow {
@@ -107,6 +107,7 @@ function readTranscript(row: {
   entry_id: string;
   name: string;
   source_kind: string;
+  source_ref: string | null;
   language: string | null;
   duration_s: number;
   done_s: number;
@@ -115,7 +116,8 @@ function readTranscript(row: {
 }): Transcript {
   return {
     ...row,
-    source_kind: row.source_kind === 'audio' ? 'audio' : 'mp4',
+    source_kind:
+      row.source_kind === 'audio' || row.source_kind === 'youtube' ? row.source_kind : 'mp4',
     status: row.status === 'done' ? 'done' : 'pending',
   };
 }
@@ -1073,7 +1075,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
       }
     },
 
-    async startTranscript({ entryId, name, kind, durationS }) {
+    async startTranscript({ entryId, name, kind, durationS, sourceRef = null }) {
       return readTranscript(
         data(
           await supabase
@@ -1082,6 +1084,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
               entry_id: entryId,
               name: name.trim().slice(0, 255),
               source_kind: kind,
+              source_ref: sourceRef,
               duration_s: durationS,
             })
             .select(TRANSCRIPT_COLUMNS)

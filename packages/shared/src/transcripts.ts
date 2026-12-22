@@ -6,10 +6,10 @@ import { z } from 'zod';
  * neither sent nor stored; the person opens it in their own player, at the times shown.
  */
 
-export const TRANSCRIPT_KINDS = ['mp4', 'audio'] as const;
+export const TRANSCRIPT_KINDS = ['mp4', 'audio', 'youtube'] as const;
 export type TranscriptKind = (typeof TRANSCRIPT_KINDS)[number];
 
-const RECORDINGS: Record<string, TranscriptKind> = {
+const RECORDINGS: Record<string, 'mp4' | 'audio'> = {
   mp4: 'mp4',
   m4v: 'mp4',
   mov: 'mp4',
@@ -17,7 +17,7 @@ const RECORDINGS: Record<string, TranscriptKind> = {
 };
 
 /** What a recording is, from its name; null for a file the app does not transcribe. */
-export function recordingKind(name: string): TranscriptKind | null {
+export function recordingKind(name: string): 'mp4' | 'audio' | null {
   const extension = /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase();
   return extension ? (RECORDINGS[extension] ?? null) : null;
 }
@@ -141,3 +141,51 @@ export function formatClock(seconds: number): string {
   const rest = String(whole % 60).padStart(2, '0');
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
+
+/** A stretch of a YouTube video the AI watches in one call, in whole seconds from its start. */
+export interface VideoStretch {
+  index: number;
+  startS: number;
+  endS: number;
+}
+
+/**
+ * The stretches of a video of `durationS`, about ten minutes each: a last bit of a minute or less
+ * joins the stretch before (TRANSCRIBE_MAX_S allows it).
+ */
+export function videoStretches(durationS: number, chunkS = TRANSCRIBE_CHUNK_S): VideoStretch[] {
+  const end = Math.max(1, Math.ceil(durationS));
+  let count = Math.ceil(end / chunkS);
+  if (count > 1 && end - (count - 1) * chunkS <= TRANSCRIBE_MAX_S - chunkS) count -= 1;
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    startS: index * chunkS,
+    endS: index === count - 1 ? end : (index + 1) * chunkS,
+  }));
+}
+
+/** The stretches already saved, from how far the transcript goes. */
+export function videoStretchesDone(stretches: readonly VideoStretch[], doneS: number): number {
+  return stretches.filter((stretch) => stretch.endS <= doneS + 0.5).length;
+}
+
+const VIDEO_ID = z.string().regex(/^[\w-]{11}$/);
+const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i;
+
+/**
+ * A stretch of a public YouTube video to transcribe (lot added to step 4): the AI watches it from
+ * its link. Times in whole seconds from the start of the video.
+ */
+export const transcribeVideoRequestSchema = z
+  .object({
+    video_id: VIDEO_ID,
+    start_s: z.number().int().min(0).max(86_400),
+    end_s: z.number().int().positive(),
+    language: z.string().regex(LANGUAGE).nullable(),
+    /** The title of the lesson's fiche: the topic of the course. */
+    topic: z.string().trim().max(TRANSCRIBE_TOPIC_MAX).nullable(),
+  })
+  .refine(
+    (input) => input.end_s > input.start_s && input.end_s - input.start_s <= TRANSCRIBE_MAX_S,
+  );
+export type TranscribeVideoRequest = z.infer<typeof transcribeVideoRequestSchema>;
