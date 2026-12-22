@@ -198,6 +198,7 @@ export const trainingText = {
     skipped: 'Passé',
   },
   backToSpace: 'Retour à l’espace',
+  backToEntry: 'Retour à la fiche',
   again: 'Recommencer',
   openTraining: 'Ouvrir l’entraînement',
   resume: 'Reprendre l’entraînement',

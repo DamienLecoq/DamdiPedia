@@ -67,15 +67,25 @@ export function TrainingPage() {
   );
 }
 
-/** Where « Quitter » leads: the panel of the skill aimed at, in its space. */
-function backTo(training: Training | null): string {
+/**
+ * Where « Quitter » leads: the panel of the skill aimed at, in its space, or the entry aimed at
+ * (a lesson, a song…); the space while the skills are not read yet.
+ */
+function backTo(
+  training: Training | null,
+  skills: ReadonlyArray<{ id: string }> | undefined,
+): string {
   const space = training?.space_ids[0];
   if (!space) return '/';
-  const skill = training.target_ids[0];
-  return skill ? `/espaces/${space}?competence=${skill}` : `/espaces/${space}`;
+  const target = training.target_ids[0];
+  if (!target || skills === undefined) return `/espaces/${space}`;
+  return skills.some((skill) => skill.id === target)
+    ? `/espaces/${space}?competence=${target}`
+    : `/fiches/${target}`;
 }
 
 function TopBar({ training }: { training: Training | null }) {
+  const skills = useSkills();
   const answered =
     training?.items.filter((item) => item.result !== null || item.answer !== null).length ?? 0;
   const total = training?.items.length ?? 0;
@@ -83,7 +93,7 @@ function TopBar({ training }: { training: Training | null }) {
   return (
     <div className="flex items-center gap-4">
       <Link
-        to={backTo(training)}
+        to={backTo(training, skills.data)}
         aria-label={trainingText.quit}
         className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'shrink-0')}
       >
@@ -333,8 +343,13 @@ function Review({ training }: { training: Training }) {
           {skill && space && <SkillNextStep skillId={skill.id} spaceId={space} />}
           <div className="flex flex-wrap gap-2">
             {space && (
-              <Button variant="outline" onClick={() => void navigate(backTo(training))}>
-                {trainingText.backToSpace}
+              <Button
+                variant="outline"
+                onClick={() => void navigate(backTo(training, skills.data))}
+              >
+                {skill || training.target_ids.length === 0
+                  ? trainingText.backToSpace
+                  : trainingText.backToEntry}
               </Button>
             )}
             {training.session_id && (

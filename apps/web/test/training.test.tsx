@@ -349,6 +349,15 @@ describe('training written by the AI', () => {
       answer_file_id: files[0]?.id,
     });
     expect(training?.knowledge).toBe('base_general');
+
+    // Aimed at an entry: back to it, not to a skill panel.
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Quitter' }).getAttribute('href')).toBe(
+        `/fiches/${lesson}`,
+      ),
+    );
+    await user.click(screen.getByRole('link', { name: 'Quitter' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/fiches/${lesson}`));
   });
 
   it('turns a flashcard from the next step, on the thing to know proposed', async () => {
