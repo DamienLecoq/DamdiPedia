@@ -30,8 +30,6 @@ export const spacesText = {
   trainingFormats: 'Formats d’entraînement',
   trainingFormatsIntro:
     '« S’entraîner » propose d’abord ces formats, dans l’ordre où tu les as cochés.',
-  /** A format the app cannot make yet. */
-  formatSoon: 'Bientôt',
   noTypes: 'Aucun type de fiche pour l’instant.',
   archiveTitle: 'Archiver',
   archiveIntro: 'L’espace disparaît de la barre latérale. Ses fiches restent intactes.',

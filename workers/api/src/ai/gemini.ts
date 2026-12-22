@@ -1,4 +1,5 @@
 import type {
+  AiImage,
   AiProvider,
   AiUsage,
   ChatInput,
@@ -92,6 +93,16 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 
 /** How long a file sent may stay "being processed" before the call is given up. */
 const PROCESSING_WAITS: readonly number[] = [500, 1000, 1500, 2000, 3000, 4000];
+
+/** Bytes in base64, as Gemini reads a picture sent inline: by chunks, to keep the stack small. */
+export function toBase64(data: ArrayBuffer): string {
+  const bytes = new Uint8Array(data);
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
@@ -251,12 +262,16 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
   }
 
   async function generate(
-    input: GenerateTextInput,
+    input: GenerateTextInput & { images?: AiImage[] },
     generationConfig: Record<string, unknown>,
   ): Promise<GenerateTextResult> {
+    // The pictures first, then what to do with them: Gemini reads them better that way.
+    const images = (input.images ?? []).map((image) => ({
+      inlineData: { mimeType: image.mimeType, data: toBase64(image.data) },
+    }));
     const data = await post({
       ...(input.system ? { systemInstruction: { parts: [{ text: input.system }] } } : {}),
-      contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
+      contents: [{ role: 'user', parts: [...images, { text: input.prompt }] }],
       ...configOf(input.maxOutputTokens, generationConfig),
     });
     return answerOf(data);

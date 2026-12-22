@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AiProviderError, AiQuotaError } from '../src/ai/errors';
 import { handleRequest, type Deps } from '../src/app';
 import type { Env } from '../src/env';
-import { StoreError } from '../src/librarian/store';
+import { StoreError, type TrainingToCorrect } from '../src/librarian/store';
 import { YoutubeError } from '../src/youtube/playlist';
 import {
   fakeRepos,
@@ -1350,6 +1350,7 @@ describe('POST /training/generate', () => {
         choices: [],
         answer: '20 fois sans t’arrêter.',
         explanation: 'Garde le majeur en place.',
+        rubric: '',
         targets: ['i1'],
         sources: [],
         general: true,
@@ -1412,5 +1413,109 @@ describe('POST /training/generate', () => {
     const response = await handleRequest(trainingRequest(BODY), makeEnv(), deps);
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ error: { code: 'ai_quota' } });
+  });
+});
+
+describe('POST /training/correct', () => {
+  const TRAINING = '00000000-0000-4000-8000-000000000201';
+  const ITEM = '00000000-0000-4000-8000-000000000301';
+  const stored: TrainingToCorrect = {
+    id: TRAINING,
+    title: 'Phrases',
+    done: false,
+    items: [
+      {
+        id: ITEM,
+        position: 1,
+        kind: 'translation',
+        prompt: { text: 'Traduis : le chat dort.' },
+        expected: { answer: 'ねこがねる' },
+        rubric: null,
+        citations: [],
+        answer: { text: 'neko wa neru' },
+        result: null,
+      },
+    ],
+  };
+
+  function correctRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/training/correct', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const answer = {
+    corrections: [{ exercise: 'e1', result: 'partial', feedback: 'Avec が.', read: '', photo: 0 }],
+  };
+
+  it('corrects the answers and stores nothing', async () => {
+    const deps = makeDeps(
+      {
+        generateStructured: () =>
+          Promise.resolve({
+            data: answer,
+            model: 'gemini-test-001',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          }),
+      },
+      fakeStore({ training: stored }),
+    );
+    const response = await handleRequest(
+      correctRequest({ training_id: TRAINING, photo_ids: [] }),
+      makeEnv(),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      corrections: [
+        { item_id: ITEM, result: 'partial', feedback: 'Avec が.', read: null, file_id: null },
+      ],
+    });
+  });
+
+  it('refuses a bad request, a missing or finished training, a bad photo; keeps the answers at the quota', async () => {
+    const ok = {
+      generateStructured: () =>
+        Promise.resolve({
+          data: answer,
+          model: 'gemini-test-001',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        }),
+    };
+    const send = (deps: ReturnType<typeof makeDeps>, body: unknown) =>
+      handleRequest(correctRequest(body), makeEnv(), deps);
+    const valid = { training_id: TRAINING, photo_ids: [] };
+    expect(
+      (await send(makeDeps(ok, fakeStore({ training: stored })), { photo_ids: [] })).status,
+    ).toBe(400);
+    expect((await send(makeDeps(ok, fakeStore({ training: null })), valid)).status).toBe(404);
+    expect(
+      (await send(makeDeps(ok, fakeStore({ training: { ...stored, done: true } })), valid)).status,
+    ).toBe(409);
+    const paper = {
+      ...stored,
+      items: stored.items.map((one) => ({ ...one, answer: { text: '', paper: true } })),
+    };
+    expect(
+      (await send(makeDeps(ok, fakeStore({ training: paper })), { ...valid, photo_ids: [ITEM] }))
+        .status,
+    ).toBe(400);
+    const quota = await send(
+      makeDeps(
+        { generateStructured: () => Promise.reject(new AiQuotaError()) },
+        fakeStore({ training: stored }),
+      ),
+      valid,
+    );
+    expect(quota.status).toBe(429);
+    const body = await quota.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe('ai_quota');
+    expect(body.error.message).toContain('Tes réponses sont gardées.');
   });
 });

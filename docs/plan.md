@@ -42,7 +42,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
 | 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import (et import d’une vidéo seule) | Déployé, à valider |
 | 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Déployé, à valider |
-| 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
+| 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Déployé, à valider |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
 | 33 | Étape 6 : vues et blocs spéciaux | À découper |
 | 34 | Étape 7 : actions perso et automatisations | À découper |
@@ -114,6 +114,7 @@ Découpée le 2026-12-21 (spec 6.6, 8.10 et annexe A7). L'étape est finie quand
 3. **Correction par l'IA : réponses ouvertes et photos.**
    - Traductions, questions ouvertes, code, explication inverse : corrigés par lot à la fin, en un appel (`correct`, `partial` ou `wrong`, un retour court et la notion citée).
    - Réponses manuscrites en photo, lues par l'IA (à tester tôt sur des kana).
+   - Fait : questions ouvertes, traductions, code, explication inverse et écriture à la main écrits par l’IA, avec une réponse modèle et ce qui compte (`rubric`) ; réponse au clavier, ou « Sur papier » avec le numéro de l’exercice ; à la fin, « Corriger mes réponses » : jusqu’à 5 photos de la feuille, puis un seul appel qui corrige tout (juste, presque, faux, un retour court, ce qu’elle a lu sur la photo), la notion citée en lien ; une réponse tapée identique à l’attendue est juste sans appel ; « Corriger moi-même » quand l’IA ne peut pas ; tous les formats sont proposés (« Bientôt » retiré) ; deux évaluations de la CI sur le vrai Gemini (phrases à traduire en mode `base`, correction d’une feuille de kana en photo).
 4. **Entraînements à partir d'exercices importés en PDF.** L'IA extrait les exercices d'une fiche d'exercices en PDF, puis l'entraînement suit le même chemin, correction sur photo comprise.
 
 ## Lots ajoutés en cours de route

@@ -2708,7 +2708,39 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         answer: { ...answer },
         answer_file_id: fileId,
         result,
-        answered_at: item.answered_at ?? now(),
+        // An answer waiting for the AI has no time yet, as in the database.
+        answered_at: result === null ? null : (item.answered_at ?? now()),
+      });
+    },
+
+    async correctTraining(id, corrections) {
+      await settle();
+      return transaction(() => {
+        const training = liveTraining(id);
+        if (training.fields.status === 'done') throw new RepoError('training_done');
+        const done = new Set<string>();
+        for (const correction of corrections) {
+          const item = trainingItems.get(correction.item_id);
+          if (!item || item.training_id !== id || item.result !== null || done.has(item.id)) {
+            continue;
+          }
+          done.add(item.id);
+          const fileId =
+            correction.file_id !== null && files.get(correction.file_id)?.entry_id === id
+              ? correction.file_id
+              : item.answer_file_id;
+          Object.assign(item, {
+            result: correction.result,
+            feedback: correction.feedback?.trim() || null,
+            answer:
+              correction.read?.trim() && item.answer
+                ? { ...item.answer, read: correction.read.trim() }
+                : item.answer,
+            answer_file_id: fileId,
+            answered_at: now(),
+          });
+        }
+        return done.size;
       });
     },
 

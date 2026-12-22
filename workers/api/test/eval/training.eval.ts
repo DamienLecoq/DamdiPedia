@@ -5,10 +5,11 @@ import { generateTraining } from '../../src/training/generate';
 import { CHORDS_ENTRY, CHORDS_ITEMS, CHORDS_SESSION, fakeStore, IDS, NOW } from '../fixtures';
 import { apiKey, model, noGemini, real } from './real';
 
-// Regression test of the Prof's prompt (step 5 lot 2, spec 6.6 and annex A7), asked of the real
-// Gemini: multiple choice questions in mode base on what a lesson says, each resting on the base;
-// a guitar challenge in mode base_general on Em7 → G. Run by `npm run eval:training`; skipped
-// without GEMINI_API_KEY and GEMINI_MODEL. Two calls on the free quota.
+// Regression test of the Prof's prompt (step 5 lots 2 and 3, spec 6.6 and annex A7), asked of the
+// real Gemini: multiple choice questions in mode base on what a lesson says, each resting on the
+// base; sentences to translate with only what the lesson teaches; a guitar challenge in mode
+// base_general on Em7 → G. Run by `npm run eval:training`; skipped without GEMINI_API_KEY and
+// GEMINI_MODEL. Three calls on the free quota.
 
 const PARTICLES = '00000000-0000-4000-8000-000000000101';
 const WA = '00000000-0000-4000-8000-000000000102';
@@ -30,66 +31,71 @@ function request(overrides: Partial<TrainingGenerateRequest>): TrainingGenerateR
   };
 }
 
+/** The skill « Particules », its things to know, and the lesson that teaches them, transcribed. */
+function particlesStore() {
+  return fakeStore({
+    entry: {
+      ...CHORDS_ENTRY,
+      id: PARTICLES,
+      title: 'Particules',
+      fields: { level: 1 },
+      space_ids: [IDS.japonais],
+    },
+    skillItems: {
+      [PARTICLES]: [
+        { id: WA, label: 'La particule は (thème)', done: false },
+        { id: GA, label: 'La particule が (sujet)', done: false },
+      ],
+    },
+    resources: [WA, GA].map((item) => ({
+      item_id: item,
+      entry_id: LESSON,
+      entry_title: 'Leçon 4 : は et が',
+      entry_text: '',
+      file_id: null,
+      file_name: null,
+      page: null,
+    })),
+    transcripts: {
+      [LESSON]: [
+        {
+          id: '00000000-0000-4000-8000-000000000107',
+          entry_id: LESSON,
+          name: 'Leçon 4',
+          duration_s: 300,
+          status: 'done',
+          done_s: 300,
+          language: 'fr',
+          segments: [
+            {
+              start_s: 12,
+              end_s: 40,
+              text: 'Aujourd’hui, deux particules. は (qui se prononce « wa ») marque le thème de la phrase : わたしは がくせいです, moi, je suis étudiant.',
+            },
+            {
+              start_s: 41,
+              end_s: 80,
+              text: 'が marque le sujet, celui qui fait l’action, souvent une information nouvelle : ねこが います, il y a un chat.',
+            },
+            {
+              start_s: 81,
+              end_s: 120,
+              text: 'Pour une question avec un mot interrogatif comme だれ, on utilise が : だれが きましたか, qui est venu ?',
+            },
+          ],
+        },
+      ],
+    },
+  });
+}
+
 describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () => {
   const ai = createGeminiProvider({ apiKey, model });
 
   it('writes questions on what the lesson says, each resting on the base (mode base)', async ({
     skip,
   }) => {
-    const store = fakeStore({
-      entry: {
-        ...CHORDS_ENTRY,
-        id: PARTICLES,
-        title: 'Particules',
-        fields: { level: 1 },
-        space_ids: [IDS.japonais],
-      },
-      skillItems: {
-        [PARTICLES]: [
-          { id: WA, label: 'La particule は (thème)', done: false },
-          { id: GA, label: 'La particule が (sujet)', done: false },
-        ],
-      },
-      resources: [WA, GA].map((item) => ({
-        item_id: item,
-        entry_id: LESSON,
-        entry_title: 'Leçon 4 : は et が',
-        entry_text: '',
-        file_id: null,
-        file_name: null,
-        page: null,
-      })),
-      transcripts: {
-        [LESSON]: [
-          {
-            id: '00000000-0000-4000-8000-000000000107',
-            entry_id: LESSON,
-            name: 'Leçon 4',
-            duration_s: 300,
-            status: 'done',
-            done_s: 300,
-            language: 'fr',
-            segments: [
-              {
-                start_s: 12,
-                end_s: 40,
-                text: 'Aujourd’hui, deux particules. は (qui se prononce « wa ») marque le thème de la phrase : わたしは がくせいです, moi, je suis étudiant.',
-              },
-              {
-                start_s: 41,
-                end_s: 80,
-                text: 'が marque le sujet, celui qui fait l’action, souvent une information nouvelle : ねこが います, il y a un chat.',
-              },
-              {
-                start_s: 81,
-                end_s: 120,
-                text: 'Pour une question avec un mot interrogatif comme だれ, on utilise が : だれが きましたか, qui est venu ?',
-              },
-            ],
-          },
-        ],
-      },
-    });
+    const store = particlesStore();
     const training = await real(
       () =>
         generateTraining(
@@ -114,6 +120,37 @@ describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () 
       expect(`${item.prompt.text} ${choices.join(' ')}`).toMatch(/[はが]|wa|ga/i);
     }
     // At least one cites the lesson, at its moment.
+    expect(
+      training.items.some((item) =>
+        item.citations?.some((citation) => citation.entry_id === LESSON),
+      ),
+    ).toBe(true);
+  });
+
+  it('writes sentences to translate with what the lesson teaches only, citing it (mode base, annex A7)', async ({
+    skip,
+  }) => {
+    const training = await real(
+      () =>
+        generateTraining(
+          { ai, store: particlesStore(), model, newId: () => crypto.randomUUID() },
+          request({ format: 'translation', count: 4 }),
+        ),
+      skip,
+      'du Prof (traduction)',
+    );
+    console.log(JSON.stringify(training, null, 2));
+
+    expect(training.knowledge).toBe('base');
+    expect(training.items.length).toBeGreaterThanOrEqual(2);
+    for (const item of training.items) {
+      expect(item.kind).toBe('translation');
+      expect(item.prompt.general).toBeUndefined();
+      // The answer expected, in Japanese, with one of the particles of the lesson.
+      expect(item.expected.answer ?? '').toMatch(/[はが]/);
+      expect((item.citations ?? []).length + item.targets.length).toBeGreaterThan(0);
+    }
+    expect(training.items.some((item) => (item.rubric ?? '').trim() !== '')).toBe(true);
     expect(
       training.items.some((item) =>
         item.citations?.some((citation) => citation.entry_id === LESSON),

@@ -6,6 +6,7 @@ import type {
   Capture,
   EntryType,
   ExerciseKind,
+  ItemCorrection,
   ExportTable,
   ExportTables,
   ExtractStatus,
@@ -296,14 +297,21 @@ export interface Repo {
   getTraining(id: string): Promise<Training | null>;
   /**
    * The answer to an exercise, and how it went, maybe with a file of the training (a screenshot of
-   * a challenge done). Fails with `training_done` once it is finished.
+   * a challenge done). Without a result, the answer waits for the correction by the AI. Fails with
+   * `training_done` once it is finished.
    */
   answerTrainingItem(
     id: string,
     answer: TrainingAnswer,
-    result: TrainingResult,
+    result: TrainingResult | null,
     fileId?: string | null,
   ): Promise<void>;
+  /**
+   * What the AI said of the answers waiting for it (spec 8.10): the result, a feedback, what it
+   * read on a photo of the training. Only the exercises still without a result take one. Returns
+   * how many were corrected.
+   */
+  correctTraining(id: string, corrections: ItemCorrection[]): Promise<number>;
   /**
    * Ends a training: the exercises left count as skipped, the score is kept, and a session of the
    * day tells it in the Journal. Fails with `training_done` the second time. Returns the session.
@@ -772,12 +780,15 @@ export interface NewTraining {
 
 /**
  * An answer: what was typed (or the note of a challenge), the choice of a question (from 0), the
- * link given with a challenge.
+ * link given with a challenge; `paper` when written on paper, to send in a photo, and what the AI
+ * read on it.
  */
 export interface TrainingAnswer {
   text: string;
   choice?: number;
   link?: string;
+  paper?: boolean;
+  read?: string;
 }
 
 export interface FinishTrainingInput {
@@ -803,9 +814,11 @@ export interface TrainingItem {
   /** The notions of the base it rests on. */
   citations: TrainingCitation[];
   answer: TrainingAnswer | null;
-  /** A file of the training given with the answer: the screenshot of a challenge. */
+  /** A file of the training given with the answer: the screenshot of a challenge, a photo. */
   answer_file_id: string | null;
   result: TrainingResult | null;
+  /** What the AI said of the answer. */
+  feedback: string | null;
   answered_at: string | null;
 }
 
@@ -854,6 +867,7 @@ export function readTraining(
     answer: unknown;
     answer_file_id?: string | null;
     result: string | null;
+    feedback?: string | null;
     answered_at: string | null;
   }>,
 ): Training {
@@ -904,10 +918,13 @@ export function readTraining(
                   text: answer.text,
                   ...(typeof answer.choice === 'number' && { choice: answer.choice }),
                   ...(typeof answer.link === 'string' && { link: answer.link }),
+                  ...(answer.paper === true && { paper: true }),
+                  ...(typeof answer.read === 'string' && { read: answer.read }),
                 }
               : null,
           answer_file_id: item.answer_file_id ?? null,
           result: (item.result as TrainingResult | null) ?? null,
+          feedback: item.feedback ?? null,
           answered_at: item.answered_at,
         };
       }),

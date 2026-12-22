@@ -2,7 +2,7 @@ import { librarianAnswerSchema } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AiProviderError, AiQuotaError, isTransientAiError } from '../src/ai/errors';
-import { createGeminiProvider, quotaPeriod, toGeminiSchema } from '../src/ai/gemini';
+import { createGeminiProvider, quotaPeriod, toBase64, toGeminiSchema } from '../src/ai/gemini';
 
 const API_KEY = 'gemini-secret-key-value';
 
@@ -233,6 +233,38 @@ describe('generateStructured', () => {
         additionalProperties: false,
       },
     });
+  });
+
+  it('sends the pictures inline, before the prompt', async () => {
+    const fetchMock = fakeFetch(200, {
+      candidates: [{ content: { parts: [{ text: '{"name":"Ana","age":3}' }] } }],
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+    const picture = new TextEncoder().encode('photo').buffer;
+
+    await provider.generateStructured({
+      prompt: 'Lis la photo.',
+      schema,
+      images: [{ mimeType: 'image/jpeg', data: picture }],
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      contents: Array<{ parts: unknown[] }>;
+    };
+    expect(body.contents[0]?.parts).toEqual([
+      { inlineData: { mimeType: 'image/jpeg', data: btoa('photo') } },
+      { text: 'Lis la photo.' },
+    ]);
+  });
+
+  it('writes large pictures in base64 by chunks', () => {
+    const bytes = new Uint8Array(70_000).map((_, index) => index % 256);
+    expect(atob(toBase64(bytes.buffer))).toHaveLength(70_000);
+    expect(atob(toBase64(bytes.buffer)).charCodeAt(69_999)).toBe(69_999 % 256);
   });
 
   it('refuses an answer that is not JSON', async () => {

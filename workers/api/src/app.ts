@@ -16,6 +16,7 @@ import {
   TRANSCRIBE_MAX_S,
   TRANSCRIBE_MIME_TYPES,
   TRANSCRIBE_TOPIC_MAX,
+  trainingCorrectRequestSchema,
   trainingGenerateRequestSchema,
   transcribeVideoRequestSchema,
   youtubeVideosRequestSchema,
@@ -42,6 +43,7 @@ import { StoreError, type LibrarianStore } from './librarian/store';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
+import { correctTraining, TrainingCorrectError } from './training/correct';
 import { generateTraining } from './training/generate';
 import { transcribeChunk, TranscribeError, transcribeVideo } from './transcribe/transcribe';
 import { logUsage } from './usage';
@@ -92,6 +94,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.youtubePlaylist,
   API_ROUTES.sourcePath,
   API_ROUTES.trainingGenerate,
+  API_ROUTES.trainingCorrect,
   API_ROUTES.transcribe,
   API_ROUTES.youtubeVideos,
   API_ROUTES.transcribeVideo,
@@ -257,6 +260,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return sourcePath(context);
     case API_ROUTES.trainingGenerate:
       return trainingGenerate(context);
+    case API_ROUTES.trainingCorrect:
+      return trainingCorrect(context);
     case API_ROUTES.memoryAsk:
       return memoryAsk(context);
     case API_ROUTES.youtubePlaylist:
@@ -565,6 +570,65 @@ async function trainingGenerate({
     }
     console.error('Training call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${NO_TRAINING}`);
+  }
+}
+
+const ANSWERS_KEPT = 'Tes réponses sont gardées.';
+
+/**
+ * « Corriger mes réponses » (step 5 lot 3, spec 8.10): the open answers of a training, with the
+ * photos of the paper, corrected in one call. Nothing is stored: the app keeps the corrections.
+ */
+async function trainingCorrect({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = trainingCorrectRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  try {
+    const body = await correctTraining(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
+      input.data,
+    );
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, ANSWERS_KEPT);
+    if (error instanceof TrainingCorrectError) {
+      if (error.code === 'not_found') {
+        return reply(404, errorBody('not_found', 'Entraînement introuvable.'));
+      }
+      if (error.code === 'training_done') {
+        return reply(409, errorBody('bad_request', 'Cet entraînement est déjà terminé.'));
+      }
+      return reply(
+        400,
+        errorBody(
+          'bad_request',
+          'Une photo est introuvable ou illisible : reprends-la en JPEG ou PNG.',
+        ),
+      );
+    }
+    if (error instanceof EntryAiError) {
+      return reply(
+        502,
+        errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${ANSWERS_KEPT}`),
+      );
+    }
+    if (error instanceof StoreError) {
+      console.error('Correction failed', error.code, error.message);
+      return reply(
+        500,
+        errorBody(
+          'server_error',
+          `La correction n’a pas pu se faire. Réessaie plus tard. ${ANSWERS_KEPT}`,
+        ),
+      );
+    }
+    console.error('Correction call failed', error instanceof Error ? error.message : error);
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${ANSWERS_KEPT}`);
   }
 }
 

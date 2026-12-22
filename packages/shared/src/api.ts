@@ -14,6 +14,7 @@ export const API_ROUTES = {
   youtubePlaylist: '/youtube/playlist',
   sourcePath: '/sources/path',
   trainingGenerate: '/training/generate',
+  trainingCorrect: '/training/correct',
   transcribe: '/transcribe',
   youtubeVideos: '/youtube/videos',
   transcribeVideo: '/transcribe/youtube',

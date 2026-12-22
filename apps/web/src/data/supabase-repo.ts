@@ -1420,7 +1420,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
         supabase
           .from('training_items')
           .select(
-            'id, position, kind, prompt, expected, targets, citations, answer, answer_file_id, result, answered_at',
+            'id, position, kind, prompt, expected, targets, citations, answer, answer_file_id, result, feedback, answered_at',
           )
           .eq('training_id', id)
           .order('position'),
@@ -1448,6 +1448,15 @@ export function createSupabaseRepo(supabase: Client): Repo {
             .eq('id', id)
             .select('id'),
         ),
+      );
+    },
+
+    async correctTraining(id, corrections) {
+      return data(
+        await supabase.rpc('correct_training', {
+          p_training_id: id,
+          p_corrections: toJson(corrections),
+        }),
       );
     },
 

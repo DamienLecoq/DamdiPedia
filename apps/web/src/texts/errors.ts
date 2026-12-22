@@ -25,6 +25,10 @@ const repoErrors: Record<RepoErrorCode, string> = {
 
 /** A sentence for the screen, whatever the error. */
 export function describeError(error: unknown): string {
+  // The Worker words its own errors (quota of the AI, AI overloaded…): an ApiError of lib/api.
+  if (error instanceof Error && error.name === 'ApiError' && error.message !== '') {
+    return error.message;
+  }
   return repoErrors[repoErrorCode(error)];
 }
 

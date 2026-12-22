@@ -50,6 +50,14 @@ export interface GenerateTextResult {
 
 export interface GenerateStructuredInput extends GenerateTextInput {
   schema: Record<string, unknown>;
+  /** Pictures the AI reads before the prompt (spec 8.10: photos of answers written on paper). */
+  images?: AiImage[];
+}
+
+/** A picture sent as it is: JPEG, PNG or WebP. */
+export interface AiImage {
+  mimeType: string;
+  data: ArrayBuffer;
 }
 
 export interface GenerateStructuredResult {

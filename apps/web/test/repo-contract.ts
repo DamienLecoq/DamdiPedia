@@ -2527,6 +2527,80 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     });
   });
 
+  it('keeps answers waiting for the AI, then its correction, once, with the photo read', async () => {
+    const japanese = await space('Japonais');
+    const trainingId = await repo.startTraining({
+      spaceId: japanese.id,
+      title: 'Phrases',
+      format: 'translation',
+      generator: 'ai',
+      knowledge: 'base',
+      targetIds: [],
+      items: ['ねこがねる', 'さくら', 'あめ'].map((answer) => ({
+        kind: 'translation' as const,
+        prompt: { text: `Traduis : ${answer}` },
+        expected: { answer },
+        rubric: 'Le sens.',
+        targets: [],
+      })),
+    });
+    const [typed, paper, left] = (await trainingOf(trainingId)).items.map((item) => item.id);
+    await repo.answerTrainingItem(defined(typed), { text: 'neko wa neru' }, null);
+    await repo.answerTrainingItem(defined(paper), { text: '', paper: true }, null);
+    const waiting = await trainingOf(trainingId);
+    expect(waiting.items[0]).toMatchObject({
+      answer: { text: 'neko wa neru' },
+      result: null,
+      answered_at: null,
+      feedback: null,
+    });
+    expect(waiting.items[1]?.answer).toEqual({ text: '', paper: true });
+
+    const photo = await repo.addFile(
+      trainingId,
+      new File(['jpeg'], 'feuille.jpg', { type: 'image/jpeg' }),
+    );
+    const corrected = await repo.correctTraining(trainingId, [
+      {
+        item_id: defined(typed),
+        result: 'partial',
+        feedback: 'Avec が.',
+        read: null,
+        file_id: null,
+      },
+      {
+        item_id: defined(paper),
+        result: 'correct',
+        feedback: null,
+        read: 'さくら',
+        file_id: photo.id,
+      },
+      { item_id: defined(paper), result: 'wrong', feedback: 'Twice', read: null, file_id: null },
+    ]);
+    expect(corrected).toBe(2);
+    const training = await trainingOf(trainingId);
+    expect(training.items[0]).toMatchObject({ result: 'partial', feedback: 'Avec が.' });
+    expect(training.items[0]?.answered_at).not.toBeNull();
+    expect(training.items[1]).toMatchObject({
+      result: 'correct',
+      feedback: null,
+      answer: { text: '', paper: true, read: 'さくら' },
+      answer_file_id: photo.id,
+    });
+    expect(training.items[2]?.result).toBeNull();
+    // Corrected already: stays as it is.
+    expect(
+      await repo.correctTraining(trainingId, [
+        { item_id: defined(typed), result: 'wrong', feedback: null, read: null, file_id: null },
+        { item_id: defined(left), result: 'skipped', feedback: null, read: null, file_id: null },
+      ]),
+    ).toBe(1);
+    expect((await trainingOf(trainingId)).items[0]?.result).toBe('partial');
+
+    await repo.finishTraining(trainingId, { date: '2026-12-22', durationMin: 5 });
+    expect(await codeOf(repo.correctTraining(trainingId, []))).toBe('training_done');
+  });
+
   it('refuses a training without exercises or in a missing space', async () => {
     const japanese = await space('Japonais');
     const input = {

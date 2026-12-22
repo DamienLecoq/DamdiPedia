@@ -168,6 +168,10 @@ function StartForm({
 
   const [chosen, setChosen] = useState<ReadyTrainingKind | null>(null);
   const format = chosen ?? formats[0] ?? 'mcq';
+  // The formats of the space first; the others behind « Plus de formats ».
+  const [allFormats, setAllFormats] = useState(false);
+  const usual = formats.filter((option) => preferred.includes(option));
+  const listed = allFormats || usual.length === 0 ? formats : [...new Set([...usual, format])];
   const counts = format === 'recognition' ? countChoices(kana) : [...AI_TRAINING_COUNTS[format]];
   const [chosenCount, setCount] = useState<number | null>(null);
   const count =
@@ -243,17 +247,30 @@ function StartForm({
         </DialogDescription>
       </DialogHeader>
       {formats.length > 1 && (
-        <Choices
-          legend={trainingText.format}
-          name="training-format"
-          options={formats}
-          value={format}
-          onChange={setChosen}
-          label={(option) => formatNames[option]}
-          hint={(option) =>
-            preferred.includes(option) ? trainingText.preferred : formatHints[option]
-          }
-        />
+        <div className="flex flex-col gap-2">
+          <Choices
+            legend={trainingText.format}
+            name="training-format"
+            options={listed}
+            value={format}
+            onChange={setChosen}
+            label={(option) => formatNames[option]}
+            hint={(option) =>
+              preferred.includes(option) ? trainingText.preferred : formatHints[option]
+            }
+          />
+          {listed.length < formats.length && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              onClick={() => setAllFormats(true)}
+            >
+              {trainingText.moreFormats}
+            </Button>
+          )}
+        </div>
       )}
       {counts.length > 1 && (
         <Choices

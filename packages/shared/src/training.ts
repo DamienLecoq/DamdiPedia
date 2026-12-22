@@ -6,7 +6,9 @@ import { z } from 'zod';
  * Step 5, lot 1 generates and corrects without the AI the exercises it can: the reading of kana
  * (katakana or hiragana → romaji), taken from the things to know of a skill. Lot 2 has the AI write
  * multiple choice questions and flashcards (corrected without the AI) and practical challenges
- * (self-assessed).
+ * (self-assessed). Lot 3 has it write open exercises too (translations, open questions, code,
+ * explanations in one's own words, writing by hand), answered by keyboard or on paper, and
+ * corrected by the AI all together at the end, photos of the paper included.
  */
 
 /** The forms of an exercise (spec 5, 10.1). */
@@ -332,14 +334,30 @@ export function formatPoints(results: ReadonlyArray<TrainingResult | null>): str
 // A training written by the AI (step 5, lot 2) ---------------------------------------------------
 
 /**
- * The formats the AI writes in this lot: multiple choice questions and flashcards, corrected
- * without the AI, and practical challenges, self-assessed. The answers to correct by the AI
- * (translation, open question, code…) come with lot 3.
+ * The exercises whose answers the AI corrects (spec 8.10): written by keyboard or on paper, then
+ * corrected all together at the end, in one call.
  */
-export const AI_TRAINING_KINDS = ['mcq', 'flashcard', 'practical'] as const;
+export const AI_CORRECTED_KINDS = [
+  'open',
+  'translation',
+  'code',
+  'reverse_explanation',
+  'handwriting',
+] as const;
+export type AiCorrectedKind = (typeof AI_CORRECTED_KINDS)[number];
+
+export function isAiCorrected(kind: string): kind is AiCorrectedKind {
+  return (AI_CORRECTED_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * The formats the AI writes: multiple choice questions and flashcards, corrected without the AI,
+ * practical challenges, self-assessed, and the open exercises, corrected by the AI.
+ */
+export const AI_TRAINING_KINDS = ['mcq', 'flashcard', 'practical', ...AI_CORRECTED_KINDS] as const;
 export type AiTrainingKind = (typeof AI_TRAINING_KINDS)[number];
 
-/** The formats a training can take now: the reading of kana, made without the AI, and those. */
+/** The formats a training can take: the reading of kana, made without the AI, and those. */
 export const READY_TRAINING_KINDS = ['recognition', ...AI_TRAINING_KINDS] as const;
 export type ReadyTrainingKind = (typeof READY_TRAINING_KINDS)[number];
 
@@ -368,6 +386,11 @@ export const AI_TRAINING_COUNTS: Record<AiTrainingKind, readonly number[]> = {
   mcq: [5, 10, 20],
   flashcard: [5, 10, 20],
   practical: [1, 2, 3],
+  open: [3, 5, 10],
+  translation: [5, 10, 20],
+  code: [1, 2, 3],
+  reverse_explanation: [1, 3, 5],
+  handwriting: [5, 10, 20],
 };
 
 /** The longest free request (« un défi Blueprints sur les Timelines »). */
@@ -380,6 +403,7 @@ export const TRAINING_LIMITS = {
   choices: 5,
   answer: 1000,
   explanation: 500,
+  rubric: 1000,
 } as const;
 
 /**
@@ -426,7 +450,12 @@ export const trainingAnswerSchema = z.object({
       answer: z
         .string()
         .describe(
-          'QCM : le texte exact du bon choix. Flashcard : le verso. Défi : à quoi on voit qu’il est réussi.',
+          'QCM : le texte exact du bon choix. Flashcard : le verso. Défi : à quoi on voit qu’il est réussi. Exercice ouvert : une réponse modèle.',
+        ),
+      rubric: z
+        .string()
+        .describe(
+          'Exercice ouvert : ce qui compte pour que la réponse soit juste, ce qui la rend presque juste, les variantes acceptées. Sinon une chaîne vide.',
         ),
       explanation: z
         .string()
@@ -474,3 +503,88 @@ export type TrainingGenerateResponse = z.infer<typeof trainingGenerateResponseSc
 /** How a challenge went, as the person says it (spec 6.6: Réussi, Presque, Pas encore). */
 export const SELF_ASSESSMENTS = ['correct', 'partial', 'wrong'] as const;
 export type SelfAssessment = (typeof SELF_ASSESSMENTS)[number];
+
+// The correction by the AI (step 5, lot 3) ------------------------------------------------------
+
+/** Photos of the answers written on paper, at most, for one correction, and their size. */
+export const TRAINING_PHOTOS_MAX = 5;
+export const TRAINING_PHOTO_BYTES = 5 * 1024 * 1024;
+/** The images the AI reads. */
+export const TRAINING_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+/** Bounds of what the correction keeps. */
+export const CORRECTION_LIMITS = { feedback: 500, read: 1000 } as const;
+
+/**
+ * « Corriger mes réponses » (spec 8.10): the answers of a training waiting for the AI, with the
+ * photos of those written on paper (files of the training).
+ */
+export const trainingCorrectRequestSchema = z.object({
+  training_id: z.uuid(),
+  photo_ids: z.array(z.uuid()).max(TRAINING_PHOTOS_MAX),
+});
+export type TrainingCorrectRequest = z.infer<typeof trainingCorrectRequestSchema>;
+
+/**
+ * What the AI answers: for each exercise (« e3 »), how it went, a short feedback, what it read on
+ * the photos and on which one. The Worker checks it before the app sees it.
+ */
+export const correctionAnswerSchema = z.object({
+  corrections: z.array(
+    z.object({
+      exercise: z.string().describe('La référence de l’exercice : e1, e2…'),
+      result: z
+        .enum(['correct', 'partial', 'wrong', 'not_found'])
+        .describe(
+          'correct : juste. partial : presque (une petite erreur). wrong : faux. not_found : sa réponse sur papier est introuvable ou illisible sur les photos.',
+        ),
+      feedback: z
+        .string()
+        .describe(
+          'Un retour court (une ou deux phrases), en la tutoyant : ce qui est juste, l’erreur et la bonne forme, la notion à revoir.',
+        ),
+      read: z
+        .string()
+        .describe(
+          'Réponse sur papier : ce que tu lis sur la photo, tel qu’elle l’a écrit, fautes comprises. Sinon une chaîne vide.',
+        ),
+      photo: z
+        .number()
+        .int()
+        .describe('Réponse sur papier : le numéro de la photo où tu l’as lue (1, 2…). Sinon 0.'),
+    }),
+  ),
+});
+export type CorrectionAnswer = z.infer<typeof correctionAnswerSchema>;
+
+/** The correction of one exercise, as the app stores it (correct_training). */
+export const itemCorrectionSchema = z.object({
+  item_id: z.uuid(),
+  result: z.enum(TRAINING_RESULTS),
+  feedback: z.string().max(CORRECTION_LIMITS.feedback).nullable(),
+  /** What the AI read on the photo. */
+  read: z.string().max(CORRECTION_LIMITS.read).nullable(),
+  /** The photo it was read on. */
+  file_id: z.uuid().nullable(),
+});
+export type ItemCorrection = z.infer<typeof itemCorrectionSchema>;
+
+export const trainingCorrectResponseSchema = z.object({
+  corrections: z.array(itemCorrectionSchema),
+});
+export type TrainingCorrectResponse = z.infer<typeof trainingCorrectResponseSchema>;
+
+/**
+ * A typed answer compared to the one expected, without the AI: the same words, case, spaces and
+ * punctuation aside (« Watashi wa gakusei desu. » = « watashi wa gakusei desu »).
+ */
+export function sameWrittenAnswer(answer: string, expected: string): boolean {
+  const flat = (text: string) =>
+    text
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\p{P}\p{S}\s]+/gu, ' ')
+      .trim();
+  const typed = flat(answer);
+  return typed !== '' && typed === flat(expected);
+}

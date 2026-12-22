@@ -29,8 +29,10 @@ import type {
 import { profileSection } from '../profile';
 
 /**
- * A training written by the AI (spec 6.6 and 8.10, step 5 lot 2), in one call. Mode `base` for
- * multiple choice questions and flashcards: the exercises use only what the base holds (the notes
+ * A training written by the AI (spec 6.6 and 8.10, step 5 lots 2 and 3), in one call. Mode `base`
+ * for multiple choice questions, flashcards and the open exercises (translations, open questions,
+ * code, explanations, writing by hand, corrected by the AI at the end with their rubric): the
+ * exercises use only what the base holds (the notes
  * of the skill or the entry, the lessons, transcripts and pages that teach its things to know, the
  * sessions linked to it), and cite it. Mode `base_general` for practical challenges, and when the
  * base holds nothing to read but the names of the things to know: what comes from general knowledge
@@ -98,6 +100,38 @@ const FORMAT_RULES: Record<AiTrainingKind, string> = {
 - choices : une liste vide.
 - answer : à quoi elle verra que c'est réussi, en une phrase.
 - explanation : un conseil pour s'y prendre, en une phrase.`,
+  open: `Le format : des questions ouvertes. Elle répond en quelques phrases ; l'IA corrigera à la fin.
+- prompt : une question précise, qui appelle une réponse de une à cinq phrases.
+- choices : une liste vide.
+- answer : une réponse modèle, courte.
+- rubric : les points qui doivent y être pour que ce soit juste, et ce qui la rend presque juste.
+- explanation : ce qu'il faut retenir, en une phrase.`,
+  translation: `Le format : des phrases à traduire. Elle peut répondre au clavier ou à la main sur papier ; l'IA corrigera à la fin.
+- prompt : « Traduis : » suivi d'une phrase. Par défaut, du français vers la langue qu'elle apprend, sauf demande contraire.
+- La phrase n'utilise que le vocabulaire et la grammaire de sa base.
+- choices : une liste vide.
+- answer : la traduction attendue, dans l'écriture de sa base (en japonais : kana, et kanji seulement s'ils y sont).
+- rubric : ce qui doit être juste (le mot, la particule, la forme du verbe…) et les autres traductions acceptées.
+- explanation : la notion travaillée, en une phrase.`,
+  code: `Le format : du code à écrire. Elle l'écrit au clavier ; l'IA corrigera à la fin.
+- prompt : une tâche courte et précise, avec le langage ou l'outil de sa base (pour des Blueprints : décris les nœuds et leurs liens en texte).
+- choices : une liste vide.
+- answer : une solution modèle, courte.
+- rubric : ce qui doit marcher, et les autres façons acceptées.
+- explanation : la notion travaillée, en une phrase.`,
+  reverse_explanation: `Le format : l'explication inverse. Elle explique une notion avec ses mots, comme à quelqu'un qui débute ; l'IA corrigera à la fin.
+- prompt : « Explique avec tes mots : » suivi d'une notion de sa base.
+- choices : une liste vide.
+- answer : les points clés d'une bonne explication.
+- rubric : ce qui doit y être pour que ce soit juste, ce qui la rend presque juste (un point manquant, une confusion).
+- explanation : un exemple qui l'illustre, en une phrase.`,
+  handwriting: `Le format : l'écriture à la main. Elle écrit sur papier, puis prend sa feuille en photo ; l'IA lira la photo et corrigera à la fin.
+- prompt : ce qu'il faut écrire, court (un caractère, un mot, une phrase courte) : « Écris en hiragana : sakura ».
+- Pour une langue : seulement des caractères et des mots de sa base.
+- choices : une liste vide.
+- answer : exactement ce qu'il faut écrire.
+- rubric : les variantes acceptées, et les erreurs de forme à surveiller.
+- explanation : un repère pour bien l'écrire, en une phrase.`,
 };
 
 const DIFFICULTY_RULES: Record<TrainingDifficulty, string> = {
@@ -451,6 +485,11 @@ const FORMAT_TITLES: Record<AiTrainingKind, string> = {
   mcq: 'QCM',
   flashcard: 'Flashcards',
   practical: 'Défi',
+  open: 'Questions',
+  translation: 'Traduction',
+  code: 'Code',
+  reverse_explanation: 'Explications',
+  handwriting: 'Écriture',
 };
 
 /**
@@ -531,11 +570,17 @@ export function checkTraining(
         citations,
       };
     } else {
+      const rubric = shorten(exercise.rubric, TRAINING_LIMITS.rubric);
       item = {
         kind: request.format,
         prompt: { text, ...(general ? { general } : {}) },
         expected: { answer: answerText, ...(explanation ? { explanation } : {}) },
-        rubric: request.format === 'practical' ? answerText : null,
+        rubric:
+          request.format === 'practical'
+            ? answerText
+            : request.format === 'flashcard'
+              ? null
+              : rubric || null,
         targets,
         citations,
       };

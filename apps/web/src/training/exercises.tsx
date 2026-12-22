@@ -1,10 +1,11 @@
 import {
+  isAiCorrected,
   isRightReading,
   type SelfAssessment,
   type TrainingCitation,
   type TrainingResult,
 } from '@damdipedia/shared';
-import { BookOpen, Brain, Check, ImagePlus, X } from 'lucide-react';
+import { BookOpen, Brain, Check, ImagePlus, NotebookPen, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Problem } from '@/components/common';
@@ -21,7 +22,8 @@ import { expectedText, isSelfAssessed } from './review';
 /**
  * The exercises of a training, one kind at a time (spec 6.6, point 4): the reading of kana and the
  * multiple choice questions, corrected at once without the AI; the flashcards and the practical
- * challenges, which the person assesses (Réussi, Presque, Pas encore).
+ * challenges, which the person assesses (Réussi, Presque, Pas encore); the open exercises, typed or
+ * written on paper, kept for the AI to correct at the end (spec 8.10).
  */
 
 /** An answer given, as the correction shows it until « Continuer ». */
@@ -34,7 +36,8 @@ export interface Checked {
   fileName: string | null;
 }
 
-export type Answer = Omit<Checked, 'itemId'>;
+/** An answer given: without a result, it waits for the AI. */
+export type Answer = Omit<Checked, 'itemId' | 'result'> & { result: TrainingResult | null };
 
 /** What comes from general knowledge (spec 8.3): labelled. */
 export function GeneralBadge({ title }: { title?: string }) {
@@ -93,8 +96,12 @@ function promptTitle(item: TrainingItem): string {
       return trainingText.mcqPrompt;
     case 'flashcard':
       return trainingText.flashcardPrompt;
-    default:
+    case 'practical':
       return trainingText.challengePrompt;
+    default:
+      return isAiCorrected(item.kind)
+        ? trainingText.openPrompts[item.kind]
+        : trainingText.challengePrompt;
   }
 }
 
@@ -248,7 +255,7 @@ function ChoiceQuestion({
 }
 
 /** Three buttons: how it went, as the person says it. */
-function SelfAssessButtons({
+export function SelfAssessButtons({
   legend,
   labels,
   disabled,
@@ -462,6 +469,117 @@ function ChallengeQuestion({
   );
 }
 
+/**
+ * An open exercise (spec 6.6, point 4): the answer typed, or written on paper and sent in a photo
+ * at the end. Either way the AI corrects it at the end, with the others.
+ */
+function OpenQuestion({
+  item,
+  onAnswer,
+  onSkip,
+}: {
+  item: TrainingItem;
+  onAnswer: (answer: Answer) => void;
+  onSkip: () => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const code = item.kind === 'code';
+  return (
+    <form
+      className="flex flex-col gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const text = typed.trim();
+        if (text === '') return;
+        onAnswer({ answer: { text }, result: null, fileId: null, fileName: null });
+      }}
+    >
+      <Prompt item={item} />
+      <div className="flex flex-col gap-2">
+        <label htmlFor="training-open-answer" className="font-extrabold">
+          {trainingText.yourAnswerLabel}
+        </label>
+        <Textarea
+          id="training-open-answer"
+          rows={code ? 8 : 3}
+          maxLength={4000}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          spellCheck={!code}
+          autoFocus
+          className={cn('text-lg', code && 'font-mono text-base')}
+        />
+      </div>
+      <Actions>
+        <Button type="button" variant="ghost" onClick={onSkip}>
+          {trainingText.skip}
+        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            title={trainingText.onPaperHint}
+            onClick={() =>
+              onAnswer({
+                answer: { text: '', paper: true },
+                result: null,
+                fileId: null,
+                fileName: null,
+              })
+            }
+          >
+            <NotebookPen aria-hidden="true" />
+            {trainingText.onPaper}
+          </Button>
+          <Button type="submit" disabled={typed.trim() === ''}>
+            {trainingText.validate}
+          </Button>
+        </div>
+      </Actions>
+    </form>
+  );
+}
+
+/** Writing by hand: on paper, with the number of the exercise; the photo comes at the end. */
+function PaperQuestion({
+  item,
+  onAnswer,
+  onSkip,
+}: {
+  item: TrainingItem;
+  onAnswer: (answer: Answer) => void;
+  onSkip: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Prompt item={item} />
+      <p className="flex items-start gap-3 rounded-2xl border-2 border-border p-5">
+        <NotebookPen aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        {trainingText.paperNumber(item.position)}
+      </p>
+      <Actions>
+        <Button type="button" variant="ghost" onClick={onSkip}>
+          {trainingText.skip}
+        </Button>
+        <Button
+          type="button"
+          autoFocus
+          onClick={() =>
+            onAnswer({
+              answer: { text: '', paper: true },
+              result: null,
+              fileId: null,
+              fileName: null,
+            })
+          }
+        >
+          {trainingText.written}
+        </Button>
+      </Actions>
+    </div>
+  );
+}
+
 export function Question({
   item,
   trainingId,
@@ -487,9 +605,69 @@ export function Question({
           onSkip={onSkip}
         />
       );
-    default:
+    case 'handwriting':
+      return <PaperQuestion item={item} onAnswer={onAnswer} onSkip={onSkip} />;
+    case 'recognition':
       return <ReadingQuestion item={item} onAnswer={onAnswer} onSkip={onSkip} />;
+    default:
+      return <OpenQuestion item={item} onAnswer={onAnswer} onSkip={onSkip} />;
   }
+}
+
+/**
+ * An open exercise once corrected by the AI (spec 8.10): how it went, the answer (or what the AI
+ * read on the photo), its feedback, the answer expected and the notion to look at again.
+ */
+export function OpenCorrection({ item }: { item: TrainingItem }) {
+  const right = item.result === 'correct';
+  const answer = item.answer;
+  return (
+    <li className="flex flex-col gap-3 rounded-2xl border-2 border-border bg-card p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[13px] font-extrabold text-muted-foreground uppercase">
+          {trainingText.exerciseNumber(item.position)}
+        </p>
+        <p
+          className={cn(
+            'flex items-center gap-1.5 font-extrabold',
+            right ? 'text-accent-foreground' : 'text-destructive',
+          )}
+        >
+          {right ? (
+            <Check aria-hidden="true" className="size-5" />
+          ) : (
+            <X aria-hidden="true" className="size-5" />
+          )}
+          {item.result ? trainingText.results[item.result] : ''}
+        </p>
+      </div>
+      <p className="font-bold break-words whitespace-pre-line">{item.prompt.text}</p>
+      {answer?.read ? (
+        <p className="text-muted-foreground">{trainingText.readOnPhoto(answer.read)}</p>
+      ) : answer?.paper ? (
+        <p className="text-muted-foreground">{trainingText.onPaperAnswer}</p>
+      ) : (
+        answer?.text && (
+          <p
+            className={cn(
+              'break-words whitespace-pre-line text-muted-foreground',
+              item.kind === 'code' && 'font-mono',
+            )}
+          >
+            {trainingText.yourAnswer(answer.text)}
+          </p>
+        )
+      )}
+      {item.feedback && <p className="text-foreground">{item.feedback}</p>}
+      {!right && item.expected.answer && (
+        <p className={cn('break-words whitespace-pre-line', item.kind === 'code' && 'font-mono')}>
+          <span className="font-extrabold">{trainingText.expectedLabel} : </span>
+          {item.expected.answer}
+        </p>
+      )}
+      <Citations citations={item.citations} />
+    </li>
+  );
 }
 
 // The correction ------------------------------------------------------------------------------

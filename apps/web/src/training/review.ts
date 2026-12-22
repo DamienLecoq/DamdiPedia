@@ -90,3 +90,8 @@ export function expectedText(item: TrainingItem): string {
 export function isSelfAssessed(item: TrainingItem): boolean {
   return item.kind === 'flashcard' || item.kind === 'practical';
 }
+
+/** The answers waiting for the AI: answered, not corrected yet. */
+export function waitingAnswers(training: Training): TrainingItem[] {
+  return training.items.filter((item) => item.result === null && item.answer !== null);
+}

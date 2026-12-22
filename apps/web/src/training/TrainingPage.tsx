@@ -1,4 +1,4 @@
-import { formatPoints } from '@damdipedia/shared';
+import { formatPoints, isAiCorrected } from '@damdipedia/shared';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -20,13 +20,27 @@ import { cn } from '@/lib/utils';
 import { SkillNextStep } from '@/skills/NextStep';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
-import { Correction, GeneralBadge, Question, type Answer, type Checked } from './exercises';
-import { expectedText, isSelfAssessed, reviewLines, trainingMinutes } from './review';
+import { CorrectionStep } from './CorrectionStep';
+import {
+  Correction,
+  GeneralBadge,
+  OpenCorrection,
+  Question,
+  type Answer,
+  type Checked,
+} from './exercises';
+import {
+  expectedText,
+  isSelfAssessed,
+  reviewLines,
+  trainingMinutes,
+  waitingAnswers,
+} from './review';
 
 /**
- * A training, full screen (spec 6.6, 7): one exercise at a time, corrected at once, then the
- * review. Nothing counts down and nothing is lost: an exercise answered is kept, and the training
- * waits where it was left.
+ * A training, full screen (spec 6.6, 7): one exercise at a time, corrected at once (the open ones
+ * by the AI, all together at the end), then the review. Nothing counts down and nothing is lost: an
+ * exercise answered is kept, and the training waits where it was left.
  */
 export function TrainingPage() {
   const { trainingId = '' } = useParams();
@@ -62,7 +76,8 @@ function backTo(training: Training | null): string {
 }
 
 function TopBar({ training }: { training: Training | null }) {
-  const answered = training?.items.filter((item) => item.result !== null).length ?? 0;
+  const answered =
+    training?.items.filter((item) => item.result !== null || item.answer !== null).length ?? 0;
   const total = training?.items.length ?? 0;
   const running = training?.status === 'in_progress';
   return (
@@ -95,14 +110,23 @@ function TopBar({ training }: { training: Training | null }) {
 
 function Exercises({ training }: { training: Training }) {
   const [checked, setChecked] = useState<Checked | null>(null);
+  /** Said once an open answer is kept for the AI. */
+  const [notice, setNotice] = useState<string | null>(null);
   const answer = useAnswerTrainingItem(training.id);
   const finish = useFinishTraining(training.id);
-  const next = training.items.find((item) => item.result === null);
+  // An answer waiting for the AI is done with, here.
+  const next = training.items.find((item) => item.result === null && item.answer === null);
   const shown = checked ? training.items.find((item) => item.id === checked.itemId) : next;
   const position = shown ? training.items.indexOf(shown) + 1 : training.items.length;
 
   function save(item: TrainingItem, given: Answer) {
-    setChecked({ itemId: item.id, ...given });
+    if (given.result === null) {
+      setNotice(given.answer.paper ? trainingText.paperKept : trainingText.keptForLater);
+      answer.mutate({ itemId: item.id, answer: given.answer, result: null, fileId: null });
+      return;
+    }
+    setNotice(null);
+    setChecked({ itemId: item.id, ...given, result: given.result });
     answer.mutate({
       itemId: item.id,
       answer: given.answer,
@@ -116,21 +140,44 @@ function Exercises({ training }: { training: Training }) {
   }
 
   if (!shown) {
-    // Every exercise is answered: what is left is the review.
+    // Every exercise is answered: the AI corrects those waiting for it, then comes the review.
+    if (waitingAnswers(training).length > 0) return <CorrectionStep training={training} />;
+    const corrected = training.items.filter(
+      (item) =>
+        isAiCorrected(item.kind) &&
+        item.answer !== null &&
+        (item.result !== 'skipped' || item.feedback !== null),
+    );
     return (
-      <div className="flex flex-col items-start gap-4">
+      <div className="flex flex-col gap-6">
+        {corrected.length > 0 && (
+          <section aria-labelledby="training-correction" className="flex flex-col gap-4">
+            <h1 id="training-correction" className="text-[22px] font-extrabold">
+              {trainingText.correctionTitle}
+            </h1>
+            <ul className="flex flex-col gap-4">
+              {corrected.map((item) => (
+                <OpenCorrection key={item.id} item={item} />
+              ))}
+            </ul>
+          </section>
+        )}
         {finish.isError && <Problem onRetry={seeReview}>{describeError(finish.error)}</Problem>}
-        <Button onClick={seeReview} disabled={finish.isPending}>
+        <Button
+          className={corrected.length > 0 ? 'self-end' : 'self-start'}
+          onClick={seeReview}
+          disabled={finish.isPending}
+        >
           {finish.isPending ? trainingText.finishing : trainingText.seeReview}
         </Button>
       </div>
     );
   }
 
+  // Last when nothing is left after it, not even an answer waiting for the AI.
   const last =
-    next === undefined ||
-    (checked !== null &&
-      !training.items.some((item) => item.result === null && item.id !== checked.itemId));
+    checked !== null &&
+    !training.items.some((item) => item.result === null && item.id !== checked.itemId);
 
   return (
     <div className="flex flex-1 flex-col gap-8">
@@ -140,6 +187,12 @@ function Exercises({ training }: { training: Training }) {
         </p>
         {training.knowledge === 'base_general' && <GeneralBadge title={trainingText.generalHint} />}
       </div>
+      {notice && !checked && (
+        <p role="status" className="text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      {answer.isError && !checked && <Problem>{describeError(answer.error)}</Problem>}
       {checked ? (
         <Correction
           item={shown}
@@ -344,6 +397,14 @@ function Exercised({ items }: { items: TrainingItem[] }) {
                     ? trainingText.yourChoice(item.answer.text)
                     : trainingText.yourAnswer(item.answer.text)}
                 </span>
+              )}
+              {isAiCorrected(item.kind) && item.answer?.read && (
+                <span className="basis-full text-muted-foreground">
+                  {trainingText.readOnPhoto(item.answer.read)}
+                </span>
+              )}
+              {isAiCorrected(item.kind) && item.feedback && (
+                <span className="basis-full">{item.feedback}</span>
               )}
               {item.kind === 'practical' && item.answer?.text && (
                 <span className="basis-full text-muted-foreground">{item.answer.text}</span>

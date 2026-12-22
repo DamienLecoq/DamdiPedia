@@ -126,6 +126,7 @@ function exercise(overrides: Partial<Exercise> = {}): Exercise {
     prompt: 'Quelle particule marque le sujet dans 猫___寝る ?',
     choices: ['が', 'は', 'を'],
     answer: 'が',
+    rubric: '',
     explanation: 'が montre qui fait l’action.',
     targets: ['i1'],
     sources: ['s2'],
@@ -363,6 +364,34 @@ describe('a training written by the AI: what is kept', () => {
       rubric: '20 fois sans t’arrêter.',
       // The thing to know asked for, since the AI named none.
       targets: [IDS.em7],
+    });
+  });
+
+  it('keeps a sentence to translate with its model answer and its rubric, in mode base', async () => {
+    const { context, prompt } = await promptFor({ format: 'translation' });
+    expect(prompt.knowledge).toBe('base');
+    expect(prompt.system).toContain('des phrases à traduire');
+    const training = checkTraining(
+      {
+        title: 'Phrases avec が',
+        exercises: [
+          exercise({
+            prompt: 'Traduis : le chat dort.',
+            choices: [],
+            answer: 'ねこがねる',
+            rubric: 'が après ねこ ; 猫が寝る accepté.',
+          }),
+        ],
+      },
+      prompt,
+      context,
+    );
+    expect(training.items[0]).toMatchObject({
+      kind: 'translation',
+      prompt: { text: 'Traduis : le chat dort.' },
+      expected: { answer: 'ねこがねる', explanation: 'が montre qui fait l’action.' },
+      rubric: 'が après ねこ ; 猫が寝る accepté.',
+      targets: [GA],
     });
   });
 });

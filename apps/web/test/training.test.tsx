@@ -201,12 +201,24 @@ describe('training written by the AI', () => {
 
     await user.click(await screen.findByRole('button', { name: 'S’entraîner' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'S’entraîner' }));
-    const formats = dialog.getAllByRole<HTMLInputElement>('radio', {
-      name: /^(QCM|Flashcards|Défi pratique)/,
-    });
-    // The space's formats first, the first one chosen.
-    expect(formats.map((radio) => radio.value)).toEqual(['flashcard', 'mcq', 'practical']);
-    expect(formats[0]?.checked).toBe(true);
+    const formats = () =>
+      dialog
+        .getAllByRole<HTMLInputElement>('radio')
+        .filter((radio) => radio.name === 'training-format');
+    // The space's formats only, the first one chosen; the others behind « Plus de formats ».
+    expect(formats().map((radio) => radio.value)).toEqual(['flashcard', 'mcq']);
+    expect(formats()[0]?.checked).toBe(true);
+    await user.click(dialog.getByRole('button', { name: 'Plus de formats' }));
+    expect(formats().map((radio) => radio.value)).toEqual([
+      'flashcard',
+      'mcq',
+      'practical',
+      'open',
+      'translation',
+      'code',
+      'reverse_explanation',
+      'handwriting',
+    ]);
     // A skill not started yet: easy.
     expect(dialog.getByRole<HTMLInputElement>('radio', { name: 'Facile' }).checked).toBe(true);
     await user.click(dialog.getByRole('radio', { name: /^QCM/ }));
@@ -408,7 +420,8 @@ describe('training written by the AI', () => {
     await waitFor(async () =>
       expect((await repo.listSpaces())[0]?.training_formats).toEqual(['practical', 'mcq']),
     );
-    expect(card.getByRole('checkbox', { name: /^Code.*Bientôt/ })).toBeTruthy();
+    expect(card.getByRole('checkbox', { name: /^Code/ })).toBeTruthy();
+    expect(card.queryByText('Bientôt')).toBeNull();
     await user.click(card.getByRole('checkbox', { name: /^Défi pratique/ }));
     await waitFor(async () =>
       expect((await repo.listSpaces())[0]?.training_formats).toEqual(['mcq']),

@@ -1432,7 +1432,8 @@ export function useAnswerTrainingItem(trainingId: string) {
     }: {
       itemId: string;
       answer: TrainingAnswer;
-      result: TrainingResult;
+      /** None while the answer waits for the AI. */
+      result: TrainingResult | null;
       fileId?: string | null;
     }) => repo.answerTrainingItem(itemId, answer, result, fileId),
     onSuccess: (_nothing, { itemId, answer, result, fileId = null }) =>
@@ -1447,13 +1448,33 @@ export function useAnswerTrainingItem(trainingId: string) {
                       answer,
                       result,
                       answer_file_id: fileId,
-                      answered_at: new Date().toISOString(),
+                      answered_at: result === null ? null : new Date().toISOString(),
                     }
                   : item,
               ),
             }
           : old,
       ),
+  });
+}
+
+/**
+ * « Corriger mes réponses » (spec 8.10): the AI corrects the answers waiting for it, photos of the
+ * paper included (files of the training already sent), then the corrections are kept.
+ */
+export function useCorrectTraining(trainingId: string) {
+  const { api, repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (photoIds: string[]) => {
+      const { corrections } = await api.correctTraining({
+        training_id: trainingId,
+        photo_ids: photoIds,
+      });
+      await repo.correctTraining(trainingId, corrections);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.training(trainingId) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
   });
 }
 

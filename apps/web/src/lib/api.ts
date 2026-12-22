@@ -9,6 +9,7 @@ import {
   setupProposalSchema,
   setupQuestionsResponseSchema,
   sourcePathSchema,
+  trainingCorrectResponseSchema,
   trainingGenerateResponseSchema,
   transcribeResponseSchema,
   TRANSCRIBE_TOPIC_MAX,
@@ -16,6 +17,8 @@ import {
   youtubeVideosSchema,
   type AiTestResponse,
   type TranscribeVideoRequest,
+  type TrainingCorrectRequest,
+  type TrainingCorrectResponse,
   type TrainingGenerateRequest,
   type TrainingGenerateResponse,
   type YoutubeVideo,
@@ -121,6 +124,11 @@ export interface ApiClient {
   generateTraining(
     request: Omit<TrainingGenerateRequest, 'now'>,
   ): Promise<TrainingGenerateResponse>;
+  /**
+   * The answers of a training waiting for the AI, corrected in one call, with the photos of those
+   * written on paper (spec 8.10). Nothing is stored: the app keeps the corrections.
+   */
+  correctTraining(request: TrainingCorrectRequest): Promise<TrainingCorrectResponse>;
 }
 
 /**
@@ -280,6 +288,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async generateTraining(input) {
       const request: TrainingGenerateRequest = { ...input, now: localMoment() };
       return trainingGenerateResponseSchema.parse(await post(API_ROUTES.trainingGenerate, request));
+    },
+
+    async correctTraining(request) {
+      return trainingCorrectResponseSchema.parse(await post(API_ROUTES.trainingCorrect, request));
     },
 
     async askMemory(question, mode, onEvent, signal) {

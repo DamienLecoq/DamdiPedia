@@ -1,4 +1,4 @@
-import type { AiProvider, GenerateStructuredResult } from '@damdipedia/shared';
+import type { AiImage, AiProvider, GenerateStructuredResult } from '@damdipedia/shared';
 import type { LibrarianStore } from '../librarian/store';
 import { logUsage } from '../usage';
 
@@ -28,7 +28,12 @@ export interface EntryAiDeps {
 export async function askAi<T>(
   deps: EntryAiDeps,
   feature: string,
-  input: { system: string; prompt: string; schema: Record<string, unknown> },
+  input: {
+    system: string;
+    prompt: string;
+    schema: Record<string, unknown>;
+    images?: AiImage[];
+  },
   read: (data: unknown) => T,
 ): Promise<T> {
   let result: GenerateStructuredResult;

@@ -4,6 +4,8 @@ import {
   parseFieldDefs,
   profileFromSkills,
   readSkillLevel,
+  trainingCitationSchema,
+  TRAINING_PHOTO_BYTES,
   type EntryAiResponse,
   type ApiConfig,
   type Database,
@@ -11,6 +13,7 @@ import {
   type Json,
   type ProposalInput,
   type SessionInput,
+  type TrainingCitation,
 } from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -183,6 +186,36 @@ export interface StoredTraining {
   targets: Array<{ id: string; title: string }>;
 }
 
+/** An exercise of a training, as the correction reads it (step 5 lot 3). */
+export interface StoredTrainingItem {
+  id: string;
+  position: number;
+  kind: string;
+  prompt: Record<string, unknown>;
+  expected: Record<string, unknown>;
+  rubric: string | null;
+  citations: TrainingCitation[];
+  /** Null until answered. */
+  answer: Record<string, unknown> | null;
+  result: string | null;
+}
+
+/** A training to correct: finished or not, with its exercises in order. */
+export interface TrainingToCorrect {
+  id: string;
+  title: string;
+  done: boolean;
+  items: StoredTrainingItem[];
+}
+
+/** A picture joined to a training: the photo of answers written on paper. */
+export interface TrainingPhoto {
+  id: string;
+  name: string;
+  mime: string;
+  data: ArrayBuffer;
+}
+
 /** A thing to know of a skill, checked or not (spec 6.4). */
 export interface StoredSkillItem {
   id: string;
@@ -353,6 +386,13 @@ export interface LibrarianStore {
     targetId: string | null;
     limit: number;
   }): Promise<StoredTraining[]>;
+  /** A training outside the trash with its exercises; null when there is none of that id. */
+  trainingToCorrect(id: string): Promise<TrainingToCorrect | null>;
+  /**
+   * A picture among the files of a training, with its content; null when it is not one, or too
+   * big to send.
+   */
+  trainingPhoto(trainingId: string, fileId: string): Promise<TrainingPhoto | null>;
 }
 
 export interface AppliedProposal {
@@ -1023,6 +1063,70 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           return title === undefined ? [] : [{ id: link.to_id, title }];
         }),
       }));
+    },
+
+    async trainingToCorrect(id) {
+      const [entry, items] = await Promise.all([
+        supabase
+          .from('entries')
+          .select('id, title, fields, entry_types!inner(system_kind)')
+          .eq('id', id)
+          .eq('entry_types.system_kind', 'training')
+          .is('deleted_at', null)
+          .maybeSingle(),
+        supabase
+          .from('training_items')
+          .select('id, position, kind, prompt, expected, rubric, citations, answer, result')
+          .eq('training_id', id)
+          .order('position'),
+      ]);
+      if (entry.error) throw toStoreError(entry.error);
+      if (!entry.data) return null;
+      return {
+        id: entry.data.id,
+        title: entry.data.title,
+        done: readFields(entry.data.fields).status === 'done',
+        items: data(items).map((item) => ({
+          id: item.id,
+          position: item.position,
+          kind: item.kind,
+          prompt: readFields(item.prompt),
+          expected: readFields(item.expected),
+          rubric: item.rubric,
+          citations: Array.isArray(item.citations)
+            ? item.citations.flatMap((citation) => {
+                const parsed = trainingCitationSchema.safeParse(citation);
+                return parsed.success ? [parsed.data] : [];
+              })
+            : [],
+          answer: item.answer === null ? null : readFields(item.answer),
+          result: item.result,
+        })),
+      };
+    },
+
+    async trainingPhoto(trainingId, fileId) {
+      const file = data(
+        await supabase
+          .from('files')
+          .select('id, bucket, path, name, mime, size_bytes, kind')
+          .eq('id', fileId)
+          .eq('entry_id', trainingId)
+          .limit(1),
+      )[0];
+      if (!file || file.kind !== 'image' || (file.size_bytes ?? 0) > TRAINING_PHOTO_BYTES) {
+        return null;
+      }
+      const downloaded = await supabase.storage.from(file.bucket).download(file.path);
+      if (downloaded.error) throw new StoreError('unknown', downloaded.error.message);
+      const bytes = await downloaded.data.arrayBuffer();
+      if (bytes.byteLength > TRAINING_PHOTO_BYTES) return null;
+      return {
+        id: file.id,
+        name: file.name,
+        mime: file.mime ?? downloaded.data.type,
+        data: bytes,
+      };
     },
 
     async listRepos() {

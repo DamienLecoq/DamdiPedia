@@ -1081,6 +1081,7 @@ export type Database = {
         Args: { account_email: string; account_id: string };
         Returns: undefined;
       };
+      correct_training: { Args: { p_corrections: Json; p_training_id: string }; Returns: number };
       create_entry: {
         Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
         Returns: string;

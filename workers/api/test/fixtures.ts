@@ -23,6 +23,8 @@ import type {
   StoredPage,
   PastExercise,
   StoredTraining,
+  TrainingPhoto,
+  TrainingToCorrect,
   StoredSkillItem,
   SearchHit,
   SessionRow,
@@ -324,6 +326,10 @@ export interface FakeStoreOptions {
   /** The exercises done before, by target. */
   past?: Record<string, PastExercise[]>;
   trainings?: StoredTraining[];
+  /** The training the correction reads. */
+  training?: TrainingToCorrect | null;
+  /** The photos joined to it, by file id. */
+  photos?: Record<string, TrainingPhoto>;
 }
 
 function words(text: string): string[] {
@@ -532,6 +538,14 @@ export function fakeStore(options: FakeStoreOptions = {}) {
             )
             .slice(0, limit),
         ),
+    ),
+    trainingToCorrect: vi.fn((id: string) =>
+      Promise.resolve(options.training?.id === id ? options.training : null),
+    ),
+    trainingPhoto: vi.fn((trainingId: string, fileId: string) =>
+      Promise.resolve(
+        options.training?.id === trainingId ? (options.photos?.[fileId] ?? null) : null,
+      ),
     ),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(

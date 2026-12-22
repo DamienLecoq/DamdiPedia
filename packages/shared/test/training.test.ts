@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   difficultyOfLevel,
   formatPoints,
+  isAiCorrected,
   isRightReading,
   kanaExercises,
   kanaReadings,
   kanaWordCount,
   kanaWords,
   normalizeRomaji,
+  sameWrittenAnswer,
+  trainingCorrectRequestSchema,
   trainingGenerateRequestSchema,
   trainingScore,
 } from '../src/training';
@@ -150,6 +153,34 @@ describe('a training written by the AI', () => {
         ...request,
         entry_id: '5d1c2b3a-0000-4000-8000-000000000002',
         format: 'recognition',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('the correction by the AI', () => {
+  it('knows which exercises the AI corrects', () => {
+    expect(isAiCorrected('translation')).toBe(true);
+    expect(isAiCorrected('handwriting')).toBe(true);
+    expect(isAiCorrected('mcq')).toBe(false);
+    expect(isAiCorrected('recognition')).toBe(false);
+  });
+
+  it('compares a typed answer without the AI, case, spaces and punctuation aside', () => {
+    expect(sameWrittenAnswer('Watashi wa gakusei desu.', 'watashi wa  gakusei desu')).toBe(true);
+    expect(sameWrittenAnswer('わたしは がくせいです。', 'わたしはがくせいです')).toBe(false);
+    expect(sameWrittenAnswer('わたしは、がくせいです。', 'わたしは がくせいです')).toBe(true);
+    expect(sameWrittenAnswer('', '')).toBe(false);
+    expect(sameWrittenAnswer('neko', 'inu')).toBe(false);
+  });
+
+  it('takes at most five photos', () => {
+    const request = { training_id: '5d1c2b3a-0000-4000-8000-000000000001', photo_ids: [] };
+    expect(trainingCorrectRequestSchema.safeParse(request).success).toBe(true);
+    expect(
+      trainingCorrectRequestSchema.safeParse({
+        ...request,
+        photo_ids: Array.from({ length: 6 }, () => request.training_id),
       }).success,
     ).toBe(false);
   });
