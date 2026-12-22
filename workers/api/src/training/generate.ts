@@ -107,8 +107,9 @@ const FORMAT_RULES: Record<AiTrainingKind, string> = {
 - rubric : les points qui doivent y être pour que ce soit juste, et ce qui la rend presque juste.
 - explanation : ce qu'il faut retenir, en une phrase.`,
   translation: `Le format : des phrases à traduire. Elle peut répondre au clavier ou à la main sur papier ; l'IA corrigera à la fin.
-- prompt : « Traduis : » suivi d'une phrase. Par défaut, du français vers la langue qu'elle apprend, sauf demande contraire.
-- La phrase n'utilise que le vocabulaire et la grammaire de sa base.
+- prompt : toujours « Traduis : » suivi de la phrase ou du mot à traduire, et rien d'autre. Par défaut, du français vers la langue qu'elle apprend, sauf demande contraire.
+- Jamais une question (« Quel est… ? », « Comment s'appelle… ? ») : c'est une traduction, pas une question de cours.
+- La phrase n'utilise que le vocabulaire et la grammaire de sa base. Si sa base ne contient que des caractères (un tableau de kana) ou peu de phrases, fais traduire des mots courts ou de petites phrases écrits avec ces caractères et les mots qui y figurent.
 - choices : une liste vide.
 - answer : la traduction attendue, dans l'écriture de sa base (en japonais : kana, et kanji seulement s'ils y sont).
 - rubric : ce qui doit être juste (le mot, la particule, la forme du verbe…) et les autres traductions acceptées.
@@ -158,6 +159,7 @@ ${base}
 L'entraînement
 - Vise d'abord ses choses à savoir pas encore cochées, puis révise les autres. targets : les références (i1, i2…) des choses à savoir que l'exercice travaille, souvent une ; une liste vide si aucune ne convient.
 - Ne répète pas ses derniers exercices ; reviens sur les notions de ceux qu'elle a ratés, autrement.
+- Chaque exercice est du format demandé, même si un autre irait mieux au sujet.
 - Des exercices tous différents, dans un ordre qui monte doucement.
 - Si elle a fait une demande libre, suis-la, dans le format demandé.
 - title : un titre court pour l'entraînement.
@@ -481,6 +483,9 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
   return copy;
 }
 
+/** « Traduis : … », « Traduire en japonais : … », « Translate: … ». */
+const TRANSLATE = /^\s*(tradui|translate)/i;
+
 const FORMAT_TITLES: Record<AiTrainingKind, string> = {
   mcq: 'QCM',
   flashcard: 'Flashcards',
@@ -514,6 +519,8 @@ export function checkTraining(
     const text = shorten(exercise.prompt, TRAINING_LIMITS.prompt);
     const answerText = shorten(exercise.answer, TRAINING_LIMITS.answer);
     if (text === '' || answerText === '' || seen.has(sameText(text))) continue;
+    // A translation asks to translate: a question of the course in its place is dropped.
+    if (request.format === 'translation' && !TRANSLATE.test(text)) continue;
 
     const targets = [
       ...new Set(

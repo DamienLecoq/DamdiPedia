@@ -145,6 +145,8 @@ describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () 
     expect(training.items.length).toBeGreaterThanOrEqual(2);
     for (const item of training.items) {
       expect(item.kind).toBe('translation');
+      expect(item.prompt.text).toMatch(/^Tradui/i);
+      expect(item.prompt.text).not.toMatch(/^Tradui[a-z]*\s*:?\s*(quel|comment|pourquoi)/i);
       expect(item.prompt.general).toBeUndefined();
       // The answer expected, in Japanese, with one of the particles of the lesson.
       expect(item.expected.answer ?? '').toMatch(/[はが]/);

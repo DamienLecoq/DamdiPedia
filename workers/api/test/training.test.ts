@@ -381,11 +381,18 @@ describe('a training written by the AI: what is kept', () => {
             answer: 'ねこがねる',
             rubric: 'が après ねこ ; 猫が寝る accepté.',
           }),
+          // A question of the course in place of a translation: dropped.
+          exercise({
+            prompt: 'Quel est le nom du tableau des hiragana le plus utilisé ?',
+            choices: [],
+            answer: 'Le gojūon',
+          }),
         ],
       },
       prompt,
       context,
     );
+    expect(training.items).toHaveLength(1);
     expect(training.items[0]).toMatchObject({
       kind: 'translation',
       prompt: { text: 'Traduis : le chat dort.' },
