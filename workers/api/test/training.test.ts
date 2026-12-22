@@ -190,6 +190,8 @@ describe('a training written by the AI: what it reads (spec 8.10)', () => {
     expect(system).toContain('mode base_general');
     expect(system).toContain('des défis pratiques');
     expect(prompt).toContain('Je bloque encore sur le passage Em7 → G.');
+    // An untitled session is named by its day.
+    expect(prompt).toContain('] Séance du 12 décembre');
     expect(prompt).toContain('1 exercice, difficulté');
   });
 

@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { describeFields } from '../base/describe';
 import { momentsOf } from '../coach/source-path';
 import { askAi, EntryAiError, shorten, type EntryAiDeps } from '../entry/ask';
-import { describeNow } from '../librarian/context';
+import { dayAndMonth, describeNow } from '../librarian/context';
 import type {
   ContextSpace,
   PastExercise,
@@ -186,13 +186,22 @@ function addLesson(
   }
 }
 
+/** A linked entry, as a citation names it: a session has no title, but a day. */
+function linkLabel(link: StoredLink): string {
+  if (link.title.trim() !== '') return titleOf(link.title);
+  const date = link.fields.date;
+  return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? `Séance du ${dayAndMonth(date)}`
+    : titleOf('');
+}
+
 /** The sessions and entries linked to the target, in short: what was done, what is hard. */
 function addLinks(passages: Passages, links: StoredLink[]) {
   const kept = links
     .filter((link) => link.excerpt.trim() !== '' && link.kind !== 'part_of')
     .slice(0, LINKS_READ);
   for (const link of kept) {
-    passages.add({ entry_id: link.entry_id, label: titleOf(link.title) }, link.excerpt, LINK_CHARS);
+    passages.add({ entry_id: link.entry_id, label: linkLabel(link) }, link.excerpt, LINK_CHARS);
   }
 }
 
