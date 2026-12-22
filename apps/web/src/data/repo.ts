@@ -23,6 +23,8 @@ import type {
   Space,
   TranscriptKind,
   TranscriptSegment,
+  TrainingCitation,
+  TrainingDifficulty,
   TrainingResult,
   View,
   ViewConfig,
@@ -30,6 +32,7 @@ import type {
   YoutubePlaylist,
   YoutubePreview,
 } from '@damdipedia/shared';
+import { trainingCitationSchema } from '@damdipedia/shared';
 
 /**
  * Everything the screens read and write. Two implementations: Supabase for the app, and an
@@ -285,8 +288,16 @@ export interface Repo {
   startTraining(input: NewTraining): Promise<string>;
   /** A training with its exercises, in order; null when there is none of that id. */
   getTraining(id: string): Promise<Training | null>;
-  /** The answer to an exercise, and how it went. Fails with `training_done` once it is finished. */
-  answerTrainingItem(id: string, answer: TrainingAnswer, result: TrainingResult): Promise<void>;
+  /**
+   * The answer to an exercise, and how it went, maybe with a file of the training (a screenshot of
+   * a challenge done). Fails with `training_done` once it is finished.
+   */
+  answerTrainingItem(
+    id: string,
+    answer: TrainingAnswer,
+    result: TrainingResult,
+    fileId?: string | null,
+  ): Promise<void>;
   /**
    * Ends a training: the exercises left count as skipped, the score is kept, and a session of the
    * day tells it in the Journal. Fails with `training_done` the second time. Returns the session.
@@ -603,7 +614,8 @@ export interface SpaceInput {
 }
 
 export interface NewSpaceWithTypes {
-  space: SpaceInput;
+  /** With the formats of training kept (spec 6.6). */
+  space: SpaceInput & { training_formats?: string[] };
   /**
    * New types, proposed in the new space, with the ids the app chose: a field of one can link to
    * another, and a view can show it.
@@ -632,6 +644,8 @@ export interface SpacePatch extends Partial<SpaceInput> {
   archived?: boolean;
   /** The link to the space's Gemini Notebook (spec 8.9): see isNotebookUrl; null to remove it. */
   notebook_url?: string | null;
+  /** The formats of exercise the space prefers, in order (spec 6.6): see EXERCISE_KINDS. */
+  training_formats?: string[];
 }
 
 export interface TypeInput {
@@ -743,13 +757,21 @@ export interface NewTraining {
   /** 'local' when the app made it without the AI. */
   generator: 'ai' | 'local';
   knowledge: 'base' | 'base_general';
+  /** As asked, when the AI wrote it. */
+  difficulty?: TrainingDifficulty;
   /** What it aims at: skills, entries. */
   targetIds: string[];
   items: NewTrainingItem[];
 }
 
+/**
+ * An answer: what was typed (or the note of a challenge), the choice of a question (from 0), the
+ * link given with a challenge.
+ */
 export interface TrainingAnswer {
   text: string;
+  choice?: number;
+  link?: string;
 }
 
 export interface FinishTrainingInput {
@@ -772,7 +794,11 @@ export interface TrainingItem {
   expected: NewTrainingItem['expected'];
   /** The things to know aimed at. */
   targets: string[];
+  /** The notions of the base it rests on. */
+  citations: TrainingCitation[];
   answer: TrainingAnswer | null;
+  /** A file of the training given with the answer: the screenshot of a challenge. */
+  answer_file_id: string | null;
   result: TrainingResult | null;
   answered_at: string | null;
 }
@@ -784,6 +810,7 @@ export interface Training {
   format: string | null;
   generator: string | null;
   knowledge: string | null;
+  difficulty: string | null;
   status: 'in_progress' | 'done';
   /** In percent, once done. */
   score: number | null;
@@ -817,7 +844,9 @@ export function readTraining(
     prompt: unknown;
     expected: unknown;
     targets: unknown;
+    citations?: unknown;
     answer: unknown;
+    answer_file_id?: string | null;
     result: string | null;
     answered_at: string | null;
   }>,
@@ -835,6 +864,7 @@ export function readTraining(
     format: text(fields.format),
     generator: text(fields.generator),
     knowledge: text(fields.knowledge),
+    difficulty: text(fields.difficulty),
     status: fields.status === 'done' ? 'done' : 'in_progress',
     score: typeof fields.score === 'number' ? fields.score : null,
     session_id: text(fields.session_id),
@@ -856,7 +886,21 @@ export function readTraining(
           targets: Array.isArray(item.targets)
             ? item.targets.filter((id): id is string => typeof id === 'string')
             : [],
-          answer: typeof answer.text === 'string' ? { text: answer.text } : null,
+          citations: Array.isArray(item.citations)
+            ? item.citations.flatMap((citation) => {
+                const parsed = trainingCitationSchema.safeParse(citation);
+                return parsed.success ? [parsed.data] : [];
+              })
+            : [],
+          answer:
+            typeof answer.text === 'string'
+              ? {
+                  text: answer.text,
+                  ...(typeof answer.choice === 'number' && { choice: answer.choice }),
+                  ...(typeof answer.link === 'string' && { link: answer.link }),
+                }
+              : null,
+          answer_file_id: item.answer_file_id ?? null,
           result: (item.result as TrainingResult | null) ?? null,
           answered_at: item.answered_at,
         };

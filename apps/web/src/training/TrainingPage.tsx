@@ -1,12 +1,11 @@
-import { formatPoints, isRightReading, type TrainingResult } from '@damdipedia/shared';
-import { Check, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { formatPoints } from '@damdipedia/shared';
+import { X } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { LineItem } from '@/components/LineItem';
 import { LoadError, Loading, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { Input } from '@/components/ui/input';
 import {
   useAnswerTrainingItem,
   useFinishTraining,
@@ -21,7 +20,8 @@ import { cn } from '@/lib/utils';
 import { SkillNextStep } from '@/skills/NextStep';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
-import { reviewLines, trainingMinutes } from './review';
+import { Correction, GeneralBadge, Question, type Answer, type Checked } from './exercises';
+import { expectedText, isSelfAssessed, reviewLines, trainingMinutes } from './review';
 
 /**
  * A training, full screen (spec 6.6, 7): one exercise at a time, corrected at once, then the
@@ -93,12 +93,6 @@ function TopBar({ training }: { training: Training | null }) {
   );
 }
 
-interface Checked {
-  itemId: string;
-  answer: string;
-  result: TrainingResult;
-}
-
 function Exercises({ training }: { training: Training }) {
   const [checked, setChecked] = useState<Checked | null>(null);
   const answer = useAnswerTrainingItem(training.id);
@@ -107,9 +101,14 @@ function Exercises({ training }: { training: Training }) {
   const shown = checked ? training.items.find((item) => item.id === checked.itemId) : next;
   const position = shown ? training.items.indexOf(shown) + 1 : training.items.length;
 
-  function save(item: TrainingItem, typed: string, result: TrainingResult) {
-    setChecked({ itemId: item.id, answer: typed, result });
-    answer.mutate({ itemId: item.id, answer: { text: typed }, result });
+  function save(item: TrainingItem, given: Answer) {
+    setChecked({ itemId: item.id, ...given });
+    answer.mutate({
+      itemId: item.id,
+      answer: given.answer,
+      result: given.result,
+      fileId: given.fileId,
+    });
   }
 
   function seeReview() {
@@ -135,9 +134,12 @@ function Exercises({ training }: { training: Training }) {
 
   return (
     <div className="flex flex-1 flex-col gap-8">
-      <p className="text-[15px] font-extrabold text-muted-foreground">
-        {trainingText.progress(position, training.items.length)}
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-[15px] font-extrabold text-muted-foreground">
+          {trainingText.progress(position, training.items.length)}
+        </p>
+        {training.knowledge === 'base_general' && <GeneralBadge title={trainingText.generalHint} />}
+      </div>
       {checked ? (
         <Correction
           item={shown}
@@ -147,8 +149,9 @@ function Exercises({ training }: { training: Training }) {
           onRetry={() =>
             answer.mutate({
               itemId: checked.itemId,
-              answer: { text: checked.answer },
+              answer: checked.answer,
               result: checked.result,
+              fileId: checked.fileId,
             })
           }
           last={last}
@@ -163,152 +166,13 @@ function Exercises({ training }: { training: Training }) {
         <Question
           key={shown.id}
           item={shown}
-          onAnswer={(typed) =>
-            save(
-              shown,
-              typed,
-              isRightReading(typed, shown.expected.answers ?? []) ? 'correct' : 'wrong',
-            )
+          trainingId={training.id}
+          onAnswer={(given) => save(shown, given)}
+          onSkip={() =>
+            save(shown, { answer: { text: '' }, result: 'skipped', fileId: null, fileName: null })
           }
-          onSkip={() => save(shown, '', 'skipped')}
         />
       )}
-    </div>
-  );
-}
-
-function Prompt({ item }: { item: TrainingItem }) {
-  const word = [...item.prompt.text].length > 1;
-  return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-[22px] font-extrabold">
-        {word ? trainingText.readWordPrompt : trainingText.readPrompt}
-      </h1>
-      <p
-        lang="ja"
-        className="self-center rounded-3xl border-2 border-border bg-card px-12 py-8 font-jp text-[72px] leading-none font-bold"
-      >
-        {item.prompt.text}
-      </p>
-    </div>
-  );
-}
-
-function Question({
-  item,
-  onAnswer,
-  onSkip,
-}: {
-  item: TrainingItem;
-  onAnswer: (answer: string) => void;
-  onSkip: () => void;
-}) {
-  const [typed, setTyped] = useState('');
-  return (
-    <form
-      className="flex flex-col gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (typed.trim() !== '') onAnswer(typed.trim());
-      }}
-    >
-      <Prompt item={item} />
-      <div className="flex flex-col gap-2">
-        <label htmlFor="training-answer" className="font-extrabold">
-          {trainingText.answerLabel}
-        </label>
-        <Input
-          id="training-answer"
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          autoFocus
-          className="text-lg"
-        />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="ghost" onClick={onSkip}>
-          {trainingText.skip}
-        </Button>
-        <Button type="submit" disabled={typed.trim() === ''}>
-          {trainingText.check}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function Correction({
-  item,
-  checked,
-  saving,
-  error,
-  onRetry,
-  last,
-  finishing,
-  finishError,
-  onNext,
-}: {
-  item: TrainingItem;
-  checked: Checked;
-  saving: boolean;
-  error: unknown;
-  onRetry: () => void;
-  last: boolean;
-  finishing: boolean;
-  finishError: unknown;
-  onNext: () => void;
-}) {
-  const nextRef = useRef<HTMLButtonElement>(null);
-  const main = item.expected.answers?.[0] ?? '';
-  const right = checked.result === 'correct';
-  let message: string = trainingText.skipped(main);
-  if (right) {
-    const typed = checked.answer.trim().toLowerCase();
-    message = typed === main ? trainingText.right : trainingText.rightOther(main);
-  } else if (checked.result === 'wrong') message = trainingText.wrong(main);
-
-  useEffect(() => {
-    if (!saving) nextRef.current?.focus();
-  }, [saving]);
-
-  return (
-    <div className="flex flex-col gap-6">
-      <Prompt item={item} />
-      <div
-        role="status"
-        className={cn(
-          'flex items-start gap-3 rounded-2xl border-2 p-5',
-          right
-            ? 'border-primary bg-accent text-accent-foreground'
-            : 'border-destructive-border bg-destructive-surface text-destructive',
-        )}
-      >
-        {right ? (
-          <Check aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-        ) : (
-          <X aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-        )}
-        <div className="flex flex-col gap-1">
-          <p className="text-lg font-extrabold">{message}</p>
-          {checked.result === 'wrong' && (
-            <p className="text-foreground">{trainingText.yourAnswer(checked.answer)}</p>
-          )}
-        </div>
-      </div>
-      {error !== null && <Problem onRetry={onRetry}>{describeError(error)}</Problem>}
-      {finishError !== null && <Problem>{describeError(finishError)}</Problem>}
-      <Button
-        ref={nextRef}
-        className="self-end"
-        disabled={saving || error !== null || finishing}
-        onClick={onNext}
-      >
-        {last ? (finishing ? trainingText.finishing : trainingText.seeReview) : trainingText.next}
-      </Button>
     </div>
   );
 }
@@ -444,28 +308,59 @@ function Exercised({ items }: { items: TrainingItem[] }) {
       <summary className="flex min-h-14 cursor-pointer items-center px-5 font-extrabold">
         {trainingText.exercises}
       </summary>
-      <ul className="flex flex-col gap-2 px-5 pb-5">
-        {items.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span lang="ja" className="min-w-12 font-jp text-2xl font-bold">
-              {item.prompt.text}
-            </span>
-            <span className="text-muted-foreground">{item.expected.answers?.[0] ?? ''}</span>
-            <span
-              className={cn(
-                'font-extrabold',
-                item.result === 'correct' ? 'text-accent-foreground' : 'text-destructive',
-              )}
-            >
-              {item.result ? trainingText.results[item.result] : ''}
-            </span>
-            {item.result === 'wrong' && item.answer && (
-              <span className="text-muted-foreground">
-                {trainingText.yourAnswer(item.answer.text)}
+      <ul className="flex flex-col gap-3 px-5 pb-5">
+        {items.map((item) => {
+          const reading = item.kind === 'recognition';
+          const result =
+            item.result === null
+              ? ''
+              : isSelfAssessed(item) && item.result !== 'skipped'
+                ? trainingText.selfResult[item.result]
+                : trainingText.results[item.result];
+          return (
+            <li key={item.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span
+                lang={reading ? 'ja' : undefined}
+                className={cn(
+                  reading ? 'min-w-12 font-jp text-2xl font-bold' : 'basis-full font-bold',
+                )}
+              >
+                {item.prompt.text}
               </span>
-            )}
-          </li>
-        ))}
+              {item.kind !== 'practical' && (
+                <span className="text-muted-foreground">{expectedText(item)}</span>
+              )}
+              <span
+                className={cn(
+                  'font-extrabold',
+                  item.result === 'correct' ? 'text-accent-foreground' : 'text-destructive',
+                )}
+              >
+                {result}
+              </span>
+              {item.result === 'wrong' && item.answer?.text && !isSelfAssessed(item) && (
+                <span className="text-muted-foreground">
+                  {item.kind === 'mcq'
+                    ? trainingText.yourChoice(item.answer.text)
+                    : trainingText.yourAnswer(item.answer.text)}
+                </span>
+              )}
+              {item.kind === 'practical' && item.answer?.text && (
+                <span className="basis-full text-muted-foreground">{item.answer.text}</span>
+              )}
+              {item.answer?.link && (
+                <a
+                  href={item.answer.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="basis-full font-bold break-all text-info underline underline-offset-4"
+                >
+                  {item.answer.link}
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );

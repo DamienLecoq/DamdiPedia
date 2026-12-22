@@ -1,5 +1,5 @@
-import { TRAINING_COUNTS } from '@damdipedia/shared';
-import type { SkillItem, Training } from '@/data/repo';
+import { READY_TRAINING_KINDS, TRAINING_COUNTS, type ReadyTrainingKind } from '@damdipedia/shared';
+import type { SkillItem, Training, TrainingItem } from '@/data/repo';
 
 /** A line of the review, checked by default (spec 6.6, point 6). */
 export interface ReviewLine {
@@ -12,15 +12,20 @@ export interface ReviewLine {
 }
 
 /**
- * What the review proposes to keep: a proof for each skill aimed at, and each thing to know not
- * checked yet whose exercises were all right.
+ * What the review proposes to keep: a proof for each skill aimed at, or worked through one of its
+ * things to know, and each thing to know not checked yet whose exercises were all right (a
+ * challenge or a card said « Réussi » counts as right).
  */
 export function reviewLines(
   training: Training,
   skills: ReadonlyArray<{ id: string; title: string }>,
-  openItems: ReadonlyArray<Pick<SkillItem, 'id' | 'label' | 'done'>>,
+  openItems: ReadonlyArray<Pick<SkillItem, 'id' | 'label' | 'done'> & { skill_id?: string }>,
 ): ReviewLine[] {
-  const aimed = new Set(training.target_ids);
+  const worked = new Set(training.items.flatMap((item) => item.targets));
+  const aimed = new Set([
+    ...training.target_ids,
+    ...openItems.flatMap((item) => (item.skill_id && worked.has(item.id) ? [item.skill_id] : [])),
+  ]);
   const lines: ReviewLine[] = skills
     .filter((skill) => aimed.has(skill.id))
     .map((skill) => ({
@@ -54,10 +59,34 @@ export function trainingMinutes(startedAt: string, now: number = Date.now()): nu
   return Math.max(1, minutes);
 }
 
+/**
+ * The formats offered when starting a training (spec 6.6): those the space prefers first, among
+ * those the app can make now, then the others; the reading of kana only when there are kana.
+ */
+export function offeredFormats(preferred: readonly string[], kana: boolean): ReadyTrainingKind[] {
+  const ready = READY_TRAINING_KINDS.filter((kind) => kind !== 'recognition' || kana);
+  const first = preferred.flatMap((format) =>
+    ready.find((kind) => kind === format) ? [format as ReadyTrainingKind] : [],
+  );
+  return [...new Set([...first, ...ready])];
+}
+
 /** The lengths offered: the usual ones below what the things to know can give, then that. */
 export function countChoices(available: number): number[] {
   const most = Math.min(available, Math.max(...TRAINING_COUNTS));
   return [...new Set([...TRAINING_COUNTS.filter((count) => count < most), most])].filter(
     (count) => count > 0,
   );
+}
+
+/** The right answer of an exercise, in words: the reading, the right choice, the back. */
+export function expectedText(item: TrainingItem): string {
+  if (item.kind === 'mcq') return item.prompt.choices?.[item.expected.choice ?? -1] ?? '';
+  if (item.kind === 'recognition') return item.expected.answers?.[0] ?? '';
+  return item.expected.answer ?? '';
+}
+
+/** The exercises the person assesses: a result there reads « Réussi », not « Juste ». */
+export function isSelfAssessed(item: TrainingItem): boolean {
+  return item.kind === 'flashcard' || item.kind === 'practical';
 }

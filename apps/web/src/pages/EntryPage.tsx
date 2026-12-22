@@ -1,6 +1,7 @@
 import {
   mentionedIds,
   readFieldValue,
+  readSkillLevel,
   youtubeVideosIn,
   rewriteBlocker,
   SKILL_FIELD_KEYS,
@@ -11,6 +12,7 @@ import {
 } from '@damdipedia/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  Dumbbell,
   FileDown,
   History,
   Link2,
@@ -72,6 +74,7 @@ import { filesText } from '@/texts/files';
 import { notebookText } from '@/texts/notebook';
 import { sourcePathText } from '@/texts/source-path';
 import { trainingText } from '@/texts/training';
+import { TrainingDialog, type TrainingTarget } from '@/training/StartTraining';
 import { transcriptsText } from '@/texts/transcripts';
 
 const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
@@ -194,6 +197,7 @@ function EntryEditor({
   const [linksOpen, setLinksOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pathOpen, setPathOpen] = useState(false);
+  const [trainingOpen, setTrainingOpen] = useState(false);
   const files = useEntryFiles(entry.id);
   const [ai, setAi] = useState<EntryAiState>({ name: 'idle' });
   const [offerEnrich, setOfferEnrich] = useState(false);
@@ -241,6 +245,18 @@ function EntryEditor({
   const readable = files.data?.some((file) => file.extract_status === 'done') ?? false;
   const transcribed = transcripts.data?.some((transcript) => transcript.done_s > 0) ?? false;
   const pathOffered = !isSkill && (isPlaylist || readable || transcribed);
+
+  // « S'entraîner » (spec 6.6) on a skill, or on an entry that teaches something: not on a session,
+  // a goal or a training.
+  const trainingSpace = entry.space_ids[0];
+  const trainingTarget: TrainingTarget | null =
+    type === undefined || trainingSpace === undefined
+      ? null
+      : isSkill
+        ? { kind: 'skill', id: entry.id, title, level: readSkillLevel(fields) }
+        : type.system_kind === null || type.system_kind === 'source'
+          ? { kind: 'entry', id: entry.id, title }
+          : null;
 
   // Sessions and the other system types are not completed by the AI.
   const enrichable = type !== undefined && type.system_kind === null;
@@ -377,6 +393,12 @@ function EntryEditor({
             <DropdownMenuItem onSelect={() => setPathOpen(true)}>
               <Route aria-hidden="true" />
               {sourcePathText.menu}
+            </DropdownMenuItem>
+          )}
+          {trainingTarget && (
+            <DropdownMenuItem onSelect={() => setTrainingOpen(true)}>
+              <Dumbbell aria-hidden="true" />
+              {trainingText.start}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => setLinking(true)}>
@@ -560,6 +582,15 @@ function EntryEditor({
           setLinksOpen(true);
         }}
       />
+
+      {trainingTarget && trainingSpace && (
+        <TrainingDialog
+          open={trainingOpen}
+          onOpenChange={setTrainingOpen}
+          target={trainingTarget}
+          spaceId={trainingSpace}
+        />
+      )}
 
       {pathOffered && (
         <SourcePathDialog

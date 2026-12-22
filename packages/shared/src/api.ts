@@ -13,6 +13,7 @@ export const API_ROUTES = {
   memoryAsk: '/memory/ask',
   youtubePlaylist: '/youtube/playlist',
   sourcePath: '/sources/path',
+  trainingGenerate: '/training/generate',
   transcribe: '/transcribe',
   youtubeVideos: '/youtube/videos',
   transcribeVideo: '/transcribe/youtube',

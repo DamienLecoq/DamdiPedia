@@ -96,7 +96,8 @@ jobs:
             packages/shared/src/librarian.ts packages/shared/src/setup.ts \
             packages/shared/src/coach.ts packages/shared/src/skills.ts \
             packages/shared/src/memory.ts packages/shared/src/source-path.ts \
-            packages/shared/src/transcripts.ts packages/shared/src/mp4-audio.ts)
+            packages/shared/src/transcripts.ts packages/shared/src/mp4-audio.ts \
+            packages/shared/src/training.ts)
           if [ -n "$changed" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -163,6 +164,13 @@ jobs:
           GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
           GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
         run: npm run eval:transcribe
+      - name: Training written by the AI
+        if: steps.scope.outputs.run == 'true' && (success() || failure())
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_EVAL_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.eval_model || vars.GEMINI_MODEL }}
+          GEMINI_QUOTA_FLAG: ${{ runner.temp }}/gemini-quota
+        run: npm run eval:training
 
   deploy:
     name: Deploy

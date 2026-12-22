@@ -144,6 +144,45 @@ export interface SourcePage {
   text: string;
 }
 
+/**
+ * A resource of a thing to know (step 4): the entry that teaches it, maybe a page of one of its
+ * files, with what the entry says (its notes).
+ */
+export interface StoredItemResource {
+  item_id: string;
+  entry_id: string;
+  entry_title: string;
+  entry_text: string;
+  file_id: string | null;
+  file_name: string | null;
+  page: number | null;
+}
+
+/** A page of a file, by its file and its number. */
+export interface StoredPage {
+  file_id: string;
+  page: number;
+  text: string;
+}
+
+/** An exercise done before on the same target (spec 8.10: « les derniers résultats »). */
+export interface PastExercise {
+  kind: string;
+  prompt: string;
+  result: string;
+}
+
+/** A training, as the connector lists it (spec 9, list_trainings). */
+export interface StoredTraining {
+  id: string;
+  title: string;
+  fields: Record<string, unknown>;
+  created_at: string;
+  space_ids: string[];
+  /** What it aims at: skills, entries. */
+  targets: Array<{ id: string; title: string }>;
+}
+
 /** A thing to know of a skill, checked or not (spec 6.4). */
 export interface StoredSkillItem {
   id: string;
@@ -300,6 +339,20 @@ export interface LibrarianStore {
    * calls: `limit` segments at most in all, transcript after transcript.
    */
   entriesTranscripts(entryIds: string[], limit: number): Promise<TranscriptWithSegments[]>;
+  /** The resources of these things to know, outside the trash, in their order. */
+  itemResources(itemIds: string[]): Promise<StoredItemResource[]>;
+  /** The things to know an entry teaches: those that have it as a resource. */
+  entryItems(entryId: string): Promise<Array<StoredSkillItem & { skill_id: string }>>;
+  /** These pages of files, those that were read. */
+  filePages(refs: ReadonlyArray<{ file_id: string; page: number }>): Promise<StoredPage[]>;
+  /** The exercises answered in the latest trainings aiming at these targets, the latest first. */
+  pastExercises(targetIds: string[], limit: number): Promise<PastExercise[]>;
+  /** Trainings outside the trash, the latest first; of a space, or aiming at a target. */
+  listTrainings(options: {
+    spaceId: string | null;
+    targetId: string | null;
+    limit: number;
+  }): Promise<StoredTraining[]>;
 }
 
 export interface AppliedProposal {
@@ -813,6 +866,162 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       return transcripts.map((transcript) => ({
         transcript,
         segments: segments.get(transcript.id) ?? [],
+      }));
+    },
+
+    async itemResources(itemIds) {
+      if (itemIds.length === 0) return [];
+      const rows: Array<{
+        item_id: string;
+        entry_id: string;
+        file_id: string | null;
+        page: number | null;
+        entries: { title: string; content_text: string; deleted_at: string | null };
+        files: { name: string } | null;
+      }> = [];
+      for (let index = 0; index < itemIds.length; index += ID_BATCH) {
+        rows.push(
+          ...data(
+            await supabase
+              .from('skill_item_resources')
+              .select(
+                'item_id, entry_id, file_id, page, entries!inner(title, content_text, deleted_at), files(name)',
+              )
+              .in('item_id', itemIds.slice(index, index + ID_BATCH))
+              .is('entries.deleted_at', null)
+              .order('position')
+              .order('created_at'),
+          ),
+        );
+      }
+      return rows.map((row) => ({
+        item_id: row.item_id,
+        entry_id: row.entry_id,
+        entry_title: row.entries.title,
+        entry_text: row.entries.content_text,
+        file_id: row.file_id,
+        file_name: row.files?.name ?? null,
+        page: row.page,
+      }));
+    },
+
+    async entryItems(entryId) {
+      const rows = data(
+        await supabase
+          .from('skill_item_resources')
+          .select('skill_items!inner(id, label, done, skill_id, position)')
+          .eq('entry_id', entryId),
+      );
+      const seen = new Set<string>();
+      return rows
+        .map((row) => row.skill_items)
+        .filter((item) => !seen.has(item.id) && seen.add(item.id))
+        .sort((a, b) => a.position - b.position)
+        .map(({ id, label, done, skill_id }) => ({ id, label, done, skill_id }));
+    },
+
+    async filePages(refs) {
+      if (refs.length === 0) return [];
+      const fileIds = [...new Set(refs.map((ref) => ref.file_id))].slice(0, ID_BATCH);
+      const pages = [...new Set(refs.map((ref) => ref.page))].slice(0, ID_BATCH);
+      const wanted = new Set(refs.map((ref) => `${ref.file_id}:${ref.page}`));
+      const rows = data(
+        await supabase
+          .from('file_pages')
+          .select('file_id, page, text')
+          .in('file_id', fileIds)
+          .in('page', pages)
+          .limit(SEGMENT_PAGE),
+      );
+      return rows.filter((row) => wanted.has(`${row.file_id}:${row.page}`));
+    },
+
+    async pastExercises(targetIds, limit) {
+      if (targetIds.length === 0) return [];
+      const mentions = data(
+        await supabase
+          .from('relations')
+          .select('from_id')
+          .in('to_id', targetIds.slice(0, ID_BATCH))
+          .eq('kind', 'mentions')
+          .order('created_at', { ascending: false })
+          .limit(ID_BATCH),
+      );
+      if (mentions.length === 0) return [];
+      const rows = data(
+        await supabase
+          .from('training_items')
+          .select('kind, prompt, result')
+          .in('training_id', [...new Set(mentions.map((mention) => mention.from_id))])
+          .not('result', 'is', null)
+          .order('answered_at', { ascending: false })
+          .limit(limit),
+      );
+      return rows.flatMap((row) => {
+        const text = readFields(row.prompt).text;
+        return typeof text === 'string' && row.result
+          ? [{ kind: row.kind, prompt: text, result: row.result }]
+          : [];
+      });
+    },
+
+    async listTrainings({ spaceId, targetId, limit }) {
+      let ids: string[] | null = null;
+      if (targetId) {
+        const mentions = data(
+          await supabase
+            .from('relations')
+            .select('from_id')
+            .eq('to_id', targetId)
+            .eq('kind', 'mentions')
+            .order('created_at', { ascending: false })
+            .limit(ID_BATCH),
+        );
+        ids = mentions.map((mention) => mention.from_id);
+        if (ids.length === 0) return [];
+      }
+      let query = supabase
+        .from('entries')
+        .select(
+          'id, title, fields, created_at, entry_spaces!inner(space_id), entry_types!inner(system_kind)',
+        )
+        .eq('entry_types.system_kind', 'training')
+        .is('deleted_at', null);
+      if (spaceId) query = query.eq('entry_spaces.space_id', spaceId);
+      if (ids) query = query.in('id', ids);
+      const rows = data(await query.order('created_at', { ascending: false }).limit(limit));
+      if (rows.length === 0) return [];
+      const trainingIds = rows.map((row) => row.id);
+      const [spaces, targets] = await Promise.all([
+        entrySpaces(trainingIds),
+        supabase
+          .from('relations')
+          .select('from_id, to_id')
+          .in('from_id', trainingIds)
+          .eq('kind', 'mentions'),
+      ]);
+      const links = data(targets);
+      const titles = new Map<string, string>();
+      if (links.length > 0) {
+        const named = data(
+          await supabase
+            .from('entries')
+            .select('id, title')
+            .in('id', [...new Set(links.map((link) => link.to_id))].slice(0, ID_BATCH))
+            .is('deleted_at', null),
+        );
+        for (const entry of named) titles.set(entry.id, entry.title);
+      }
+      return rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        fields: readFields(row.fields),
+        created_at: row.created_at,
+        space_ids: spaces.get(row.id) ?? [],
+        targets: links.flatMap((link) => {
+          const title = link.from_id === row.id ? titles.get(link.to_id) : undefined;
+          return title === undefined ? [] : [{ id: link.to_id, title }];
+        }),
       }));
     },
 

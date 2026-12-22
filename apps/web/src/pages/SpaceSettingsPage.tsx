@@ -1,4 +1,10 @@
-import { isNotebookUrl, NOTEBOOK_URL_MAX, type Space } from '@damdipedia/shared';
+import {
+  EXERCISE_KINDS,
+  isNotebookUrl,
+  isReadyKind,
+  NOTEBOOK_URL_MAX,
+  type Space,
+} from '@damdipedia/shared';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -31,6 +37,7 @@ import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { notebookText } from '@/texts/notebook';
 import { spacesText } from '@/texts/spaces';
+import { formatHints, formatNames } from '@/texts/training';
 import { typesText } from '@/texts/types';
 
 export function SpaceSettingsPage() {
@@ -51,6 +58,7 @@ function SpaceSettings({ space }: { space: Space }) {
       <BackLink to={`/espaces/${space.id}`}>{spacesText.backTo(space.name)}</BackLink>
       <PageTitle>{spacesText.settingsTitle}</PageTitle>
       <GeneralCard space={space} />
+      <TrainingFormatsCard space={space} />
       <ProposedTypesCard spaceId={space.id} />
       <ArchiveCard space={space} />
       <DeleteCard space={space} />
@@ -155,6 +163,55 @@ function GeneralCard({ space }: { space: Space }) {
           )}
         </div>
       </form>
+    </Card>
+  );
+}
+
+/** The formats « S’entraîner » offers first in this space, in the order they were ticked. */
+function TrainingFormatsCard({ space }: { space: Space }) {
+  const updateSpace = useUpdateSpace();
+  const chosen = space.training_formats;
+  // The formats the app can make come first; the others wait for a later lot.
+  const kinds = [
+    ...EXERCISE_KINDS.filter((kind) => isReadyKind(kind)),
+    ...EXERCISE_KINDS.filter((kind) => !isReadyKind(kind)),
+  ];
+  const toggle = (kind: string, checked: boolean) => {
+    const next = checked
+      ? [...chosen.filter((k) => k !== kind), kind]
+      : chosen.filter((k) => k !== kind);
+    updateSpace.mutate({ id: space.id, patch: { training_formats: next } });
+  };
+
+  return (
+    <Card labelledBy="space-formats">
+      <CardTitle id="space-formats">{spacesText.trainingFormats}</CardTitle>
+      <p className="text-muted-foreground">{spacesText.trainingFormatsIntro}</p>
+      <ul className="flex flex-col gap-1">
+        {kinds.map((kind) => (
+          <li key={kind}>
+            <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-secondary">
+              <Checkbox
+                checked={chosen.includes(kind)}
+                disabled={updateSpace.isPending}
+                onChange={(event) => toggle(kind, event.target.checked)}
+              />
+              <span className="flex flex-col py-1">
+                <span className="font-bold">
+                  {formatNames[kind]}
+                  {!isReadyKind(kind) && (
+                    <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-bold text-muted-foreground">
+                      {spacesText.formatSoon}
+                    </span>
+                  )}
+                </span>
+                <span className="text-sm text-muted-foreground">{formatHints[kind]}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {updateSpace.isError && <Problem>{describeError(updateSpace.error)}</Problem>}
     </Card>
   );
 }

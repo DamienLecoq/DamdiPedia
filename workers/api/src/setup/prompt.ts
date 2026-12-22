@@ -41,7 +41,7 @@ Avant de lui proposer des types de fiches et leurs champs, tu lui poses quelques
 - examples : 2 à 4 réponses possibles, de quelques mots chacune, adaptées au thème. Elle pourra en choisir ou répondre avec ses mots.
 - Écris en français.`;
 
-const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, des vues pour les voir, et les compétences qu'elle y travaille. Elle gardera, modifiera ou refusera chaque élément.
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, des vues pour les voir, les compétences qu'elle y travaille et les formats de ses entraînements. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
 - chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
@@ -97,6 +97,21 @@ Les compétences (skills)
 - part_of : une compétence peut en regrouper d'autres, comme une unité : « Hiragana » et « Katakana » font partie de « Kana ». Écris le titre exact de la compétence proposée ici qui la regroupe, sinon null. Une compétence qui en regroupe d'autres garde les choses à savoir qui lui sont propres (« Allongements », « Combinaisons » pour « Kana ») ; sans elles, ses items sont une liste vide.
 - after : les titres exacts des compétences proposées ici à travailler avant celle-ci, quand l'ordre compte : « Katakana » après « Hiragana ». Souvent une liste vide. Jamais de boucle.
 - reason : pourquoi cette compétence, en une phrase courte.
+
+Les formats d'entraînement (training_formats)
+- L'app génère à la demande des entraînements adaptés au thème. Propose les formats qui conviennent, du plus utile au moins utile, en général 2 à 4. format parmi :
+  - recognition : reconnaître des caractères (kana → romaji) ;
+  - mcq : un QCM ;
+  - flashcard : des cartes recto verso ;
+  - translation : des phrases à traduire ;
+  - open : des questions ouvertes ;
+  - handwriting : écrire à la main, corrigé sur photo ;
+  - code : écrire du code ;
+  - reverse_explanation : expliquer une notion avec ses mots ;
+  - practical : un défi pratique, auto-évalué (enchaîner des accords à un tempo donné, créer un Blueprint qui…).
+- Exemples : une langue → recognition, translation, handwriting, mcq ; un instrument → practical, mcq ; un logiciel ou du code → practical, open, reverse_explanation ; des cours → open, mcq, flashcard.
+- Pour ce qui se collectionne ou se consomme (des jeux, des films), training_formats est une liste vide.
+- reason : pourquoi ce format, en une phrase courte.
 
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 

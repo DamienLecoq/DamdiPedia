@@ -41,7 +41,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Fait (validé le 2026-12-21) : l'étape 4 est finie |
 | 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
 | 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import | Déployé, à valider |
-| 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | À faire |
+| 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Déployé, à valider |
 | 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | À faire |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | À faire |
 | 33 | Étape 6 : vues et blocs spéciaux | À découper |
@@ -110,6 +110,7 @@ Découpée le 2026-12-21 (spec 6.6, 8.10 et annexe A7). L'étape est finie quand
    - « S'entraîner » depuis une compétence, une fiche ou la prochaine étape, avec le format, le nombre, la difficulté ou une demande libre.
    - Génération en un appel, en mode `base` (notions de la base, citées) ou `base_general` (signalé) ; QCM et flashcards corrigés sans IA ; défis pratiques auto-évalués (Réussi, Presque, Pas encore), avec une note, un lien ou une capture d'écran.
    - Le connecteur pour Claude gagne `list_trainings`.
+   - Fait : formats de l’espace dans ses réglages et dans la relecture de la création guidée ; « S’entraîner » dans le panneau d’une compétence, le menu « Plus » d’une fiche et la prochaine étape (sur la chose à savoir proposée) ; QCM, flashcards et défis pratiques écrits par l’IA en un appel, avec les leçons, les moments des transcriptions et les pages des fichiers liés ; citations cliquables ; capture d’un défi gardée comme fichier de l’entraînement ; `list_trainings` ; une évaluation de la CI sur le vrai Gemini.
 3. **Correction par l'IA : réponses ouvertes et photos.**
    - Traductions, questions ouvertes, code, explication inverse : corrigés par lot à la fin, en un appel (`correct`, `partial` ou `wrong`, un retour court et la notion citée).
    - Réponses manuscrites en photo, lues par l'IA (à tester tôt sur des kana).

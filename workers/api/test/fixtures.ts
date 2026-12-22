@@ -19,6 +19,10 @@ import type {
   SourcePage,
   StoredSegment,
   StoredTranscript,
+  StoredItemResource,
+  StoredPage,
+  PastExercise,
+  StoredTraining,
   StoredSkillItem,
   SearchHit,
   SessionRow,
@@ -274,6 +278,7 @@ export function setupProposalAnswer(
     reuse: [{ type: 't1', reason: 'Tes morceaux ont déjà leur type.' }],
     views: [],
     skills: [],
+    training_formats: [],
     ...overrides,
   };
 }
@@ -312,6 +317,13 @@ export interface FakeStoreOptions {
   pages?: Record<string, SourcePage[]>;
   /** The transcripts of an entry, each with its segments. */
   transcripts?: Record<string, Array<StoredTranscript & { segments: StoredSegment[] }>>;
+  /** The resources of the things to know. */
+  resources?: StoredItemResource[];
+  /** The pages of files read for the resources. */
+  filePages?: StoredPage[];
+  /** The exercises done before, by target. */
+  past?: Record<string, PastExercise[]>;
+  trainings?: StoredTraining[];
 }
 
 function words(text: string): string[] {
@@ -479,6 +491,48 @@ export function fakeStore(options: FakeStoreOptions = {}) {
         ),
       );
     }),
+    itemResources: vi.fn((ids: string[]) =>
+      Promise.resolve(
+        (options.resources ?? []).filter((resource) => ids.includes(resource.item_id)),
+      ),
+    ),
+    entryItems: vi.fn((entryId: string) => {
+      const itemIds = new Set(
+        (options.resources ?? [])
+          .filter((resource) => resource.entry_id === entryId)
+          .map((resource) => resource.item_id),
+      );
+      return Promise.resolve((options.items ?? []).filter((item) => itemIds.has(item.id)));
+    }),
+    filePages: vi.fn((refs: ReadonlyArray<{ file_id: string; page: number }>) =>
+      Promise.resolve(
+        (options.filePages ?? []).filter((page) =>
+          refs.some((ref) => ref.file_id === page.file_id && ref.page === page.page),
+        ),
+      ),
+    ),
+    pastExercises: vi.fn((ids: string[], limit: number) =>
+      Promise.resolve(ids.flatMap((id) => options.past?.[id] ?? []).slice(0, limit)),
+    ),
+    listTrainings: vi.fn(
+      ({
+        spaceId,
+        targetId,
+        limit,
+      }: {
+        spaceId: string | null;
+        targetId: string | null;
+        limit: number;
+      }) =>
+        Promise.resolve(
+          (options.trainings ?? [])
+            .filter((training) => !spaceId || training.space_ids.includes(spaceId))
+            .filter(
+              (training) => !targetId || training.targets.some((target) => target.id === targetId),
+            )
+            .slice(0, limit),
+        ),
+    ),
     applyMcpProposals: vi.fn((ids: string[]) =>
       Promise.resolve(
         ids.map((id): AppliedProposal => ({

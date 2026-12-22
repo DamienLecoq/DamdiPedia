@@ -27,6 +27,11 @@ export const spacesText = {
   proposedTypes: 'Types proposés ici',
   proposedTypesIntro:
     'Ils apparaissent en premier quand tu crées une fiche dans cet espace. Un type utilisé ici s’y ajoute tout seul.',
+  trainingFormats: 'Formats d’entraînement',
+  trainingFormatsIntro:
+    '« S’entraîner » propose d’abord ces formats, dans l’ordre où tu les as cochés.',
+  /** A format the app cannot make yet. */
+  formatSoon: 'Bientôt',
   noTypes: 'Aucun type de fiche pour l’instant.',
   archiveTitle: 'Archiver',
   archiveIntro: 'L’espace disparaît de la barre latérale. Ses fiches restent intactes.',
@@ -73,6 +78,7 @@ export const spaceSetupText = {
     'L’IA n’a rien trouvé à proposer. Commence vide : tu ajouteras tes types de fiches plus tard.',
   createType: (name: string) => `Créer le type « ${name} »`,
   reuseType: (name: string) => `Utiliser aussi ton type « ${name} »`,
+  proposeFormat: (name: string) => `S’entraîner d’abord en « ${name} »`,
   noField: 'Sans champ : le titre et le contenu seulement.',
   typeName: 'Nom du type',
   unnamedType: 'Type sans nom',

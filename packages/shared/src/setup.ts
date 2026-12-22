@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { fieldDefsSchema } from './fields';
+import { EXERCISE_KINDS } from './training';
 import { VIEW_LAYOUTS, viewConfigSchema } from './views';
 
 /**
  * Guided creation of a space (spec 6.2): the AI asks a few questions, one at a time, then proposes
  * types of entries with their fields (links to an entry of a given type included), existing types
  * to use in the space too, views of the space, and skills with their things to know and their
- * prerequisites (spec 6.4, annex A2). Each element is kept, changed or refused before anything is
+ * prerequisites (spec 6.4, annex A2), and the formats of training of the space (spec 6.6). Each element is kept, changed or refused before anything is
  * created. Shared by the `api` Worker and the app.
  */
 
@@ -163,6 +164,12 @@ export const setupProposalAnswerSchema = z.object({
       reason: z.string().describe('Pourquoi cette compétence, en une phrase courte.'),
     }),
   ),
+  training_formats: z.array(
+    z.object({
+      format: z.string().describe('Un format d’entraînement, parmi ceux permis.'),
+      reason: z.string().describe('Pourquoi ce format pour ce thème, en une phrase courte.'),
+    }),
+  ),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
@@ -214,10 +221,18 @@ export const proposedSkillSchema = z.object({
 });
 export type ProposedSkill = z.infer<typeof proposedSkillSchema>;
 
+/** A format of training of the new space (spec 6.6), in the order of preference. */
+export const proposedFormatSchema = z.object({
+  format: z.enum(EXERCISE_KINDS),
+  reason: z.string(),
+});
+export type ProposedFormat = z.infer<typeof proposedFormatSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
   views: z.array(proposedViewSchema).max(SETUP_LIMITS.views).default([]),
   skills: z.array(proposedSkillSchema).max(SETUP_LIMITS.skills).default([]),
+  training_formats: z.array(proposedFormatSchema).max(EXERCISE_KINDS.length).optional(),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;

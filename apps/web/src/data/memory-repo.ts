@@ -31,6 +31,7 @@ import {
   type ViewConfig,
   type ViewLayout,
   addedFileType,
+  EXERCISE_KINDS,
   MAX_FILE_BYTES,
   emptyExportTables,
   type ExportRow,
@@ -421,13 +422,14 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     typeSpaces.set(`${typeId}:${spaceId}`, { type_id: typeId, space_id: spaceId });
   }
 
-  function addSpace(input: SpaceInput): Space {
+  function addSpace(input: SpaceInput & { training_formats?: string[] }): Space {
     const position = Math.max(0, ...[...spaces.values()].map((space) => space.position)) + 1;
     const at = now();
     const space: Space = {
       id: crypto.randomUUID(),
       icon: null,
       notebook_url: null,
+      training_formats: [],
       ...input,
       position,
       archived_at: null,
@@ -1103,6 +1105,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const space = found(spaces.get(id));
       if (patch.notebook_url != null && !isNotebookUrl(patch.notebook_url))
         throw new RepoError('invalid', 'notebook link');
+      if (
+        patch.training_formats &&
+        !patch.training_formats.every((format) =>
+          (EXERCISE_KINDS as readonly string[]).includes(format),
+        )
+      )
+        throw new RepoError('invalid', 'training format');
       Object.assign(space, patch, { updated_at: now() });
       if (archived !== undefined) space.archived_at = archived ? now() : null;
       return clone(space);
@@ -1145,6 +1154,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         name: input.name.trim(),
         color: input.color,
         description: input.description?.trim() || null,
+        training_formats: [
+          ...new Set(
+            (input.training_formats ?? []).filter((format) =>
+              (EXERCISE_KINDS as readonly string[]).includes(format),
+            ),
+          ),
+        ],
       });
       for (const type of newTypes) {
         propose(addType({ ...type, name: type.name.trim(), icon: type.icon || null }).id, space.id);
@@ -2569,7 +2585,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       changeEntry(skill, { fields, updated_at: now() });
     },
 
-    async startTraining({ spaceId, title, format, generator, knowledge, targetIds, items }) {
+    async startTraining({
+      spaceId,
+      title,
+      format,
+      generator,
+      knowledge,
+      difficulty,
+      targetIds,
+      items,
+    }) {
       await settle();
       if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
       if (title.trim() === '' || title.length > 300) throw new RepoError('invalid', 'title');
@@ -2585,7 +2610,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         id: crypto.randomUUID(),
         type_id: type.id,
         title: title.trim(),
-        fields: { format, generator, knowledge, status: 'in_progress' },
+        fields: {
+          format,
+          generator,
+          knowledge,
+          ...(difficulty && { difficulty }),
+          status: 'in_progress',
+        },
         content: null,
         content_text: '',
         raw_text: null,
@@ -2607,7 +2638,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           expected: clone(item.expected),
           rubric: item.rubric?.trim() || null,
           targets: [...item.targets],
-          citations: [],
+          citations: clone(item.citations ?? []),
           answer: null,
           answer_file_id: null,
           result: null,
@@ -2630,14 +2661,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return clone(readTraining(entry, [...entry.space_ids], targets, itemsOf(id)));
     },
 
-    async answerTrainingItem(id, answer, result) {
+    async answerTrainingItem(id, answer, result, fileId = null) {
       await settle();
       const item = found(trainingItems.get(id));
       if (entries.get(item.training_id)?.fields.status === 'done') {
         throw new RepoError('training_done');
       }
+      if (fileId !== null && !files.has(fileId)) throw new RepoError('invalid', 'file');
       Object.assign(item, {
         answer: { ...answer },
+        answer_file_id: fileId,
         result,
         answered_at: item.answered_at ?? now(),
       });

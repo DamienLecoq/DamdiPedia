@@ -53,6 +53,8 @@ const MAX_OPERATIONS = 20;
 const REPO_README_CHARS = 30_000;
 const REPO_FILE_CHARS = 50_000;
 const MAX_APPLY = 50;
+const TRAININGS_LIMIT = 20;
+const TRAININGS_MAX = 50;
 
 export const INSTRUCTIONS = `DamdiPedia est le journal de bord personnel de l'utilisateur : ses espaces (domaines d'apprentissage ou de vie), ses fiches, ses séances, ses compétences et ses fichiers.
 - Avant de répondre sur ce qu'il a fait, appris ou noté, lis sa base (search, get_entry, list_sessions…) plutôt que de supposer. Cite les fiches et séances utilisées avec leur lien (url).
@@ -81,6 +83,13 @@ const inputs = {
     from: z.iso.date().optional().describe('Depuis ce jour inclus (AAAA-MM-JJ).'),
     to: z.iso.date().optional().describe("Jusqu'à ce jour inclus (AAAA-MM-JJ)."),
     limit: z.number().int().min(1).max(SESSIONS_MAX).optional(),
+  }),
+  list_trainings: z.object({
+    space: z.string().optional().describe('Seulement dans cet espace : son id ou son nom.'),
+    target: id
+      .optional()
+      .describe('Seulement ceux qui visent cette compétence ou cette fiche (son id).'),
+    limit: z.number().int().min(1).max(TRAININGS_MAX).optional(),
   }),
   get_skill_tree: z.object({
     space: z.string().optional().describe('Seulement dans cet espace : son id ou son nom.'),
@@ -260,6 +269,13 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     annotations: READ,
   },
   {
+    name: 'list_trainings',
+    title: 'Lister les entraînements',
+    description:
+      'Les entraînements faits dans l’app, les plus récents d’abord : leur format, ce qu’ils visent, leur score, s’ils viennent de sa base ou de connaissances générales, et la séance qui les raconte ; filtrables par espace et par compétence ou fiche visée.',
+    annotations: READ,
+  },
+  {
     name: 'get_skill_tree',
     title: 'Arbre des compétences',
     description:
@@ -428,6 +444,8 @@ async function run(
       return spaceOverview(await spaceOf(base, inputs.get_space_overview.parse(args).space), base);
     case 'list_sessions':
       return listSessions(inputs.list_sessions.parse(args), base);
+    case 'list_trainings':
+      return listTrainings(inputs.list_trainings.parse(args), base);
     case 'get_skill_tree':
       return skillTree(await optionalSpace(base, inputs.get_skill_tree.parse(args).space), base);
     case 'get_skill':
@@ -623,6 +641,62 @@ async function listSessions(
         ...sessionSummary(session, base),
         spaces: await base.spaceNames(session.space_ids),
       })),
+    ),
+  };
+}
+
+const FORMAT_NAMES: Record<string, string> = {
+  open: 'questions ouvertes',
+  mcq: 'QCM',
+  flashcard: 'flashcards',
+  translation: 'traduction',
+  recognition: 'reconnaissance',
+  handwriting: 'écriture manuscrite',
+  code: 'code',
+  reverse_explanation: 'explication inverse',
+  practical: 'défi pratique',
+};
+
+async function listTrainings(
+  args: z.infer<(typeof inputs)['list_trainings']>,
+  base: Base,
+): Promise<Record<string, unknown>> {
+  const space = await optionalSpace(base, args.space);
+  const target = args.target ? await entryOf(base, args.target) : null;
+  const trainings = await base.store.listTrainings({
+    spaceId: space?.id ?? null,
+    targetId: target?.id ?? null,
+    limit: args.limit ?? TRAININGS_LIMIT,
+  });
+  return {
+    trainings: await Promise.all(
+      trainings.map(async (training) => {
+        const { fields } = training;
+        const format = typeof fields.format === 'string' ? fields.format : null;
+        const sessionId = typeof fields.session_id === 'string' ? fields.session_id : null;
+        return {
+          id: training.id,
+          url: base.entryUrl(training.id),
+          date: training.created_at.slice(0, 10),
+          title: training.title,
+          ...(format ? { format: FORMAT_NAMES[format] ?? format } : {}),
+          status: fields.status === 'done' ? 'terminé' : 'en cours',
+          ...(typeof fields.score === 'number' ? { score_percent: fields.score } : {}),
+          knowledge:
+            fields.generator === 'local'
+              ? 'sans IA, depuis sa base'
+              : fields.knowledge === 'base_general'
+                ? 'sa base et des connaissances générales'
+                : 'sa base seulement',
+          targets: training.targets.map((one) => ({
+            id: one.id,
+            url: base.entryUrl(one.id),
+            title: one.title,
+          })),
+          spaces: await base.spaceNames(training.space_ids),
+          ...(sessionId ? { session_url: base.entryUrl(sessionId) } : {}),
+        };
+      }),
     ),
   };
 }

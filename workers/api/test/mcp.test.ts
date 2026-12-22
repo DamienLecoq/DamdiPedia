@@ -139,6 +139,7 @@ describe('the MCP protocol', () => {
       'list_spaces',
       'get_space_overview',
       'list_sessions',
+      'list_trainings',
       'get_skill_tree',
       'get_skill',
       'get_profile',
@@ -285,7 +286,7 @@ describe('the /mcp route', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'damdipedia' });
     expect(client.getInstructions()).toContain('apply_proposals');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     const result = await client.callTool({ name: 'search', arguments: { query: 'katakana' } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({
@@ -394,6 +395,70 @@ describe('the reading tools', () => {
       ],
     });
     expect((await mcp.call('get_skill', { id: IDS.wonderwall })).isError).toBe(true);
+  });
+});
+
+describe('list_trainings', () => {
+  const TRAINING = '00000000-0000-4000-8000-000000000201';
+  const { mcp, store } = server({
+    trainings: [
+      {
+        id: TRAINING,
+        title: 'Défi : Em7 → G',
+        fields: {
+          format: 'practical',
+          generator: 'ai',
+          knowledge: 'base_general',
+          status: 'done',
+          score: 50,
+          session_id: IDS.session,
+        },
+        created_at: '2026-12-21T18:00:00Z',
+        space_ids: [IDS.guitare],
+        targets: [{ id: IDS.accords, title: 'Changements d’accords' }],
+      },
+    ],
+  });
+
+  it('lists the trainings with their format, score, targets and session', async () => {
+    expect(data(await mcp.call('list_trainings', { space: 'guitare' }))).toEqual({
+      trainings: [
+        {
+          id: TRAINING,
+          url: `${APP}/fiches/${TRAINING}`,
+          date: '2026-12-21',
+          title: 'Défi : Em7 → G',
+          format: 'défi pratique',
+          status: 'terminé',
+          score_percent: 50,
+          knowledge: 'sa base et des connaissances générales',
+          targets: [
+            {
+              id: IDS.accords,
+              url: `${APP}/fiches/${IDS.accords}`,
+              title: 'Changements d’accords',
+            },
+          ],
+          spaces: ['Guitare'],
+          session_url: `${APP}/fiches/${IDS.session}`,
+        },
+      ],
+    });
+    expect(store.listTrainings).toHaveBeenCalledWith({
+      spaceId: IDS.guitare,
+      targetId: null,
+      limit: 20,
+    });
+  });
+
+  it('filters on a skill aimed at', async () => {
+    await mcp.call('list_trainings', { target: IDS.accords, limit: 5 });
+    expect(store.listTrainings).toHaveBeenLastCalledWith({
+      spaceId: null,
+      targetId: IDS.accords,
+      limit: 5,
+    });
+    expect((await mcp.call('list_trainings', { target: 'inconnu' })).isError).toBe(true);
   });
 });
 

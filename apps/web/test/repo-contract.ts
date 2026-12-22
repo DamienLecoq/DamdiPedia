@@ -216,6 +216,31 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect((await repo.updateSpace(japanese.id, { notebook_url: null })).notebook_url).toBeNull();
   });
 
+  it('keeps the training formats of a space, in order, and refuses an unknown one', async () => {
+    const guitar = await space('Guitare');
+    expect(guitar.training_formats).toEqual([]);
+    expect(
+      (await repo.updateSpace(guitar.id, { training_formats: ['practical', 'mcq'] }))
+        .training_formats,
+    ).toEqual(['practical', 'mcq']);
+    expect((await repo.listSpaces())[0]?.training_formats).toEqual(['practical', 'mcq']);
+    expect(await codeOf(repo.updateSpace(guitar.id, { training_formats: ['dance'] }))).toBe(
+      'invalid',
+    );
+    const created = await repo.createSpaceWithTypes({
+      space: {
+        name: 'Japonais',
+        color: null,
+        description: null,
+        training_formats: ['flashcard', 'mcq', 'flashcard'],
+      },
+      types: [],
+      typeIds: [],
+      views: [],
+    });
+    expect(created.training_formats).toEqual(['flashcard', 'mcq']);
+  });
+
   it('refuses a space without a name, and changes to a missing space', async () => {
     expect(await codeOf(repo.createSpace({ name: '  ', color: null, description: null }))).toBe(
       'invalid',
@@ -2402,6 +2427,56 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.getTraining(MISSING)).toBeNull();
     expect(await repo.getTraining(skill)).toBeNull();
     expect(await repo.getTraining('pas-un-id')).toBeNull();
+  });
+
+  it("keeps what the AI wrote: the difficulty, the citations, and a challenge's screenshot", async () => {
+    const guitar = await space('Guitare');
+    const lessonType = await repo.createType({ name: 'Cours', icon: null, fields: [] });
+    const lesson = await repo.createEntry({ typeId: lessonType.id, spaceIds: [guitar.id] });
+    const trainingId = await repo.startTraining({
+      spaceId: guitar.id,
+      title: 'Défi : Em7 et G',
+      format: 'practical',
+      generator: 'ai',
+      knowledge: 'base_general',
+      difficulty: 'hard',
+      targetIds: [lesson],
+      items: [
+        {
+          kind: 'practical',
+          prompt: { text: 'Enchaîne Em7 et G.', general: true },
+          expected: { answer: 'Sans couper le son.' },
+          rubric: 'Sans couper le son.',
+          targets: [lesson],
+          citations: [{ entry_id: lesson, label: 'Cours', page: 2 }],
+        },
+      ],
+    });
+    const training = await trainingOf(trainingId);
+    expect(training).toMatchObject({
+      generator: 'ai',
+      knowledge: 'base_general',
+      difficulty: 'hard',
+    });
+    const item = defined(training.items[0]);
+    expect(item.citations).toEqual([{ entry_id: lesson, label: 'Cours', page: 2 }]);
+    expect(item.answer_file_id).toBeNull();
+
+    const shot = await repo.addFile(
+      trainingId,
+      new File(['png'], 'main.png', { type: 'image/png' }),
+    );
+    await repo.answerTrainingItem(
+      item.id,
+      { text: 'Presque', link: 'https://example.com/v' },
+      'partial',
+      shot.id,
+    );
+    expect((await trainingOf(trainingId)).items[0]).toMatchObject({
+      answer: { text: 'Presque', link: 'https://example.com/v' },
+      result: 'partial',
+      answer_file_id: shot.id,
+    });
   });
 
   it('refuses a training without exercises or in a missing space', async () => {

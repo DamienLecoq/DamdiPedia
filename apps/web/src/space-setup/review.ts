@@ -1,4 +1,5 @@
 import {
+  type ExerciseKind,
   isBuiltInKey,
   keyFromLabel,
   PICTURE_COVER,
@@ -25,6 +26,15 @@ export interface SetupReview {
   reuse: ReuseLine[];
   views: ViewLine[];
   skills: SkillLine[];
+  /** The training formats proposed (spec 6.6), in the AI's order. */
+  formats: FormatLine[];
+}
+
+export interface FormatLine {
+  key: string;
+  kept: boolean;
+  format: ExerciseKind;
+  reason: string;
 }
 
 /** A skill of the new space (spec 6.4, annex A2), with its things to know. */
@@ -151,6 +161,12 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
       partOf: skill.part_of,
       after: skill.after,
     })),
+    formats: (proposal.training_formats ?? []).map((proposed) => ({
+      key: `format-${proposed.format}`,
+      kept: true,
+      format: proposed.format,
+      reason: proposed.reason,
+    })),
   };
 }
 
@@ -186,14 +202,26 @@ export function viewAvailable(review: SetupReview, line: ViewLine): boolean {
 }
 
 export function lineCount(review: SetupReview): number {
-  return review.types.length + review.reuse.length + review.views.length + review.skills.length;
+  return (
+    review.types.length +
+    review.reuse.length +
+    review.views.length +
+    review.skills.length +
+    review.formats.length
+  );
 }
 
 export function keptCount(review: SetupReview): number {
   return (
-    [...review.types, ...review.reuse, ...review.skills].filter((line) => line.kept).length +
-    review.views.filter((line) => line.kept && viewAvailable(review, line)).length
+    [...review.types, ...review.reuse, ...review.skills, ...review.formats].filter(
+      (line) => line.kept,
+    ).length + review.views.filter((line) => line.kept && viewAvailable(review, line)).length
   );
+}
+
+/** The space's training formats: the kept ones, in order. */
+export function keptFormats(review: SetupReview): ExerciseKind[] {
+  return review.formats.filter((line) => line.kept).map((line) => line.format);
 }
 
 /** The things to know created: kept, with a name. */

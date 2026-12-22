@@ -124,7 +124,11 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
         <SkillProgress done={tally.done} total={tally.total} />
       </div>
 
-      <StartTraining skill={skill} spaceId={spaceId} />
+      <StartTraining
+        className="self-start"
+        target={{ kind: 'skill', id: skill.id, title: skill.title, level: skill.level }}
+        spaceId={spaceId}
+      />
       <SkillNextStep skillId={skill.id} spaceId={spaceId} />
       <CoachPath skill={skill} />
 

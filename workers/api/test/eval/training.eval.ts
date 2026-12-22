@@ -1,0 +1,159 @@
+import type { TrainingGenerateRequest } from '@damdipedia/shared';
+import { describe, expect, it } from 'vitest';
+import { createGeminiProvider } from '../../src/ai/gemini';
+import { generateTraining } from '../../src/training/generate';
+import { CHORDS_ENTRY, CHORDS_ITEMS, CHORDS_SESSION, fakeStore, IDS, NOW } from '../fixtures';
+import { apiKey, model, noGemini, real } from './real';
+
+// Regression test of the Prof's prompt (step 5 lot 2, spec 6.6 and annex A7), asked of the real
+// Gemini: multiple choice questions in mode base on what a lesson says, each resting on the base;
+// a guitar challenge in mode base_general on Em7 → G. Run by `npm run eval:training`; skipped
+// without GEMINI_API_KEY and GEMINI_MODEL. Two calls on the free quota.
+
+const PARTICLES = '00000000-0000-4000-8000-000000000101';
+const WA = '00000000-0000-4000-8000-000000000102';
+const GA = '00000000-0000-4000-8000-000000000103';
+const LESSON = '00000000-0000-4000-8000-000000000104';
+
+function request(overrides: Partial<TrainingGenerateRequest>): TrainingGenerateRequest {
+  return {
+    space_id: IDS.japonais,
+    skill_id: PARTICLES,
+    entry_id: null,
+    item_id: null,
+    format: 'mcq',
+    count: 4,
+    difficulty: 'easy',
+    request: null,
+    now: NOW,
+    ...overrides,
+  };
+}
+
+describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () => {
+  const ai = createGeminiProvider({ apiKey, model });
+
+  it('writes questions on what the lesson says, each resting on the base (mode base)', async ({
+    skip,
+  }) => {
+    const store = fakeStore({
+      entry: {
+        ...CHORDS_ENTRY,
+        id: PARTICLES,
+        title: 'Particules',
+        fields: { level: 1 },
+        space_ids: [IDS.japonais],
+      },
+      skillItems: {
+        [PARTICLES]: [
+          { id: WA, label: 'La particule は (thème)', done: false },
+          { id: GA, label: 'La particule が (sujet)', done: false },
+        ],
+      },
+      resources: [WA, GA].map((item) => ({
+        item_id: item,
+        entry_id: LESSON,
+        entry_title: 'Leçon 4 : は et が',
+        entry_text: '',
+        file_id: null,
+        file_name: null,
+        page: null,
+      })),
+      transcripts: {
+        [LESSON]: [
+          {
+            id: '00000000-0000-4000-8000-000000000107',
+            entry_id: LESSON,
+            name: 'Leçon 4',
+            duration_s: 300,
+            status: 'done',
+            done_s: 300,
+            language: 'fr',
+            segments: [
+              {
+                start_s: 12,
+                end_s: 40,
+                text: 'Aujourd’hui, deux particules. は (qui se prononce « wa ») marque le thème de la phrase : わたしは がくせいです, moi, je suis étudiant.',
+              },
+              {
+                start_s: 41,
+                end_s: 80,
+                text: 'が marque le sujet, celui qui fait l’action, souvent une information nouvelle : ねこが います, il y a un chat.',
+              },
+              {
+                start_s: 81,
+                end_s: 120,
+                text: 'Pour une question avec un mot interrogatif comme だれ, on utilise が : だれが きましたか, qui est venu ?',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const training = await real(
+      () =>
+        generateTraining(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          request({ format: 'mcq' }),
+        ),
+      skip,
+      'du Prof (QCM)',
+    );
+    console.log(JSON.stringify(training, null, 2));
+
+    expect(training.knowledge).toBe('base');
+    expect(training.items.length).toBeGreaterThanOrEqual(2);
+    for (const item of training.items) {
+      expect(item.kind).toBe('mcq');
+      expect(item.prompt.general).toBeUndefined();
+      const choices = item.prompt.choices ?? [];
+      expect(choices.length).toBeGreaterThanOrEqual(2);
+      expect(item.expected.choice).toBeLessThan(choices.length);
+      // Each question rests on the lesson or on a thing to know of the base.
+      expect((item.citations ?? []).length + item.targets.length).toBeGreaterThan(0);
+      expect(`${item.prompt.text} ${choices.join(' ')}`).toMatch(/[はが]|wa|ga/i);
+    }
+    // At least one cites the lesson, at its moment.
+    expect(
+      training.items.some((item) =>
+        item.citations?.some((citation) => citation.entry_id === LESSON),
+      ),
+    ).toBe(true);
+  });
+
+  it('writes a practical challenge on what blocks, from general knowledge, labelled (mode base_general)', async ({
+    skip,
+  }) => {
+    const store = fakeStore({
+      entry: CHORDS_ENTRY,
+      links: [CHORDS_SESSION],
+      skillItems: { [IDS.accords]: CHORDS_ITEMS },
+    });
+    const training = await real(
+      () =>
+        generateTraining(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          request({
+            space_id: IDS.guitare,
+            skill_id: IDS.accords,
+            item_id: IDS.em7,
+            format: 'practical',
+            count: 1,
+          }),
+        ),
+      skip,
+      'du Prof (défi)',
+    );
+    console.log(JSON.stringify(training, null, 2));
+
+    expect(training.knowledge).toBe('base_general');
+    expect(training.items).toHaveLength(1);
+    const [challenge] = training.items;
+    expect(challenge?.kind).toBe('practical');
+    expect(challenge?.prompt.text).toMatch(/Em7|G/);
+    // Something to measure: a tempo, a number of times, a length of time.
+    expect(challenge?.prompt.text).toMatch(/\d/);
+    expect(challenge?.expected.answer?.trim()).not.toBe('');
+    expect(challenge?.targets).toContain(IDS.em7);
+  });
+});

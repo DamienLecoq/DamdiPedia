@@ -710,6 +710,7 @@ export type Database = {
           owner_id: string;
           position: number;
           settings: NonNullable<Json>;
+          training_formats: string[];
           updated_at: string;
         };
         ComputedFields: never;
@@ -725,6 +726,7 @@ export type Database = {
           owner_id?: string;
           position?: number;
           settings?: NonNullable<Json>;
+          training_formats?: string[];
           updated_at?: string;
         };
         Update: {
@@ -739,6 +741,7 @@ export type Database = {
           owner_id?: string;
           position?: number;
           settings?: NonNullable<Json>;
+          training_formats?: string[];
           updated_at?: string;
         };
         Relationships: [];

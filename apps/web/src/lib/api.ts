@@ -9,12 +9,15 @@ import {
   setupProposalSchema,
   setupQuestionsResponseSchema,
   sourcePathSchema,
+  trainingGenerateResponseSchema,
   transcribeResponseSchema,
   TRANSCRIBE_TOPIC_MAX,
   youtubePlaylistSchema,
   youtubeVideosSchema,
   type AiTestResponse,
   type TranscribeVideoRequest,
+  type TrainingGenerateRequest,
+  type TrainingGenerateResponse,
   type YoutubeVideo,
   type YoutubeVideosRequest,
   type CoachPathRequest,
@@ -111,6 +114,13 @@ export interface ApiClient {
    * Nothing is stored: the segments come back timed from the start of the video.
    */
   transcribeVideo(request: TranscribeVideoRequest): Promise<TranscribeResponse>;
+  /**
+   * A training written by the AI (spec 6.6), in one call: nothing is stored, the app starts it
+   * with the exercises given.
+   */
+  generateTraining(
+    request: Omit<TrainingGenerateRequest, 'now'>,
+  ): Promise<TrainingGenerateResponse>;
 }
 
 /**
@@ -265,6 +275,11 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async transcribeVideo(request) {
       return transcribeResponseSchema.parse(await post(API_ROUTES.transcribeVideo, request));
+    },
+
+    async generateTraining(input) {
+      const request: TrainingGenerateRequest = { ...input, now: localMoment() };
+      return trainingGenerateResponseSchema.parse(await post(API_ROUTES.trainingGenerate, request));
     },
 
     async askMemory(question, mode, onEvent, signal) {

@@ -1316,3 +1316,101 @@ describe('YouTube videos', () => {
     expect(await spent.json()).toMatchObject({ error: { code: 'ai_quota' } });
   });
 });
+
+describe('POST /training/generate', () => {
+  const BODY = {
+    space_id: IDS.guitare,
+    skill_id: IDS.accords,
+    entry_id: null,
+    item_id: IDS.em7,
+    format: 'practical',
+    count: 1,
+    difficulty: 'easy',
+    request: null,
+    now: NOW,
+  };
+
+  function trainingRequest(body: unknown) {
+    return new Request('https://api.example.workers.dev/training/generate', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: 'Bearer valid-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const challenge = {
+    title: 'Em7 → G',
+    exercises: [
+      {
+        prompt: 'Enchaîne Em7 → G 20 fois à 70 bpm.',
+        choices: [],
+        answer: '20 fois sans t’arrêter.',
+        explanation: 'Garde le majeur en place.',
+        targets: ['i1'],
+        sources: [],
+        general: true,
+      },
+    ],
+  };
+
+  function answeringWith(data: unknown) {
+    return {
+      generateStructured: () =>
+        Promise.resolve({
+          data,
+          model: 'gemini-test-001',
+          usage: { inputTokens: 10, outputTokens: 5 },
+        }),
+    };
+  }
+
+  it('writes a training and stores nothing', async () => {
+    const store = fakeStore({ entry: CHORDS_ENTRY, skillItems: { [IDS.accords]: CHORDS_ITEMS } });
+    const deps = makeDeps(answeringWith(challenge), store);
+    const response = await handleRequest(trainingRequest(BODY), makeEnv(), deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      title: 'Em7 → G',
+      knowledge: 'base_general',
+      items: [
+        {
+          kind: 'practical',
+          prompt: { text: 'Enchaîne Em7 → G 20 fois à 70 bpm.', general: true },
+          expected: { answer: '20 fois sans t’arrêter.', explanation: 'Garde le majeur en place.' },
+          rubric: '20 fois sans t’arrêter.',
+          targets: [IDS.em7],
+          citations: [],
+        },
+      ],
+    });
+  });
+
+  it('refuses a request without a target, an unknown skill, and a bad answer', async () => {
+    const store = fakeStore({ entry: CHORDS_ENTRY, skillItems: { [IDS.accords]: CHORDS_ITEMS } });
+    const deps = makeDeps(answeringWith({ title: 'x', exercises: [] }), store);
+    expect(
+      (await handleRequest(trainingRequest({ ...BODY, skill_id: null }), makeEnv(), deps)).status,
+    ).toBe(400);
+    const unknown = await handleRequest(
+      trainingRequest({ ...BODY, skill_id: IDS.katakana }),
+      makeEnv(),
+      deps,
+    );
+    expect(unknown.status).toBe(404);
+    const bad = await handleRequest(trainingRequest(BODY), makeEnv(), deps);
+    expect(bad.status).toBe(502);
+    expect(await bad.json()).toMatchObject({ error: { code: 'ai_error' } });
+  });
+
+  it('says when the quota of the day is spent', async () => {
+    const store = fakeStore({ entry: CHORDS_ENTRY, skillItems: { [IDS.accords]: CHORDS_ITEMS } });
+    const deps = makeDeps({ generateStructured: () => Promise.reject(new AiQuotaError()) }, store);
+    const response = await handleRequest(trainingRequest(BODY), makeEnv(), deps);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: { code: 'ai_quota' } });
+  });
+});

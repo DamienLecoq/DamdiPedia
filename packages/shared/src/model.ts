@@ -16,6 +16,8 @@ export const spaceSchema = z.object({
   description: z.string().nullable(),
   /** The link to the space's Gemini Notebook (spec 8.9), an https address. */
   notebook_url: z.string().nullable(),
+  /** The formats of exercise the space prefers, in order (spec 5, 6.6): see EXERCISE_KINDS. */
+  training_formats: z.array(z.string()).default([]),
   position: z.number(),
   archived_at: timestamp.nullable(),
   created_at: timestamp,

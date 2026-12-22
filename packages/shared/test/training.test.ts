@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  difficultyOfLevel,
   formatPoints,
   isRightReading,
   kanaExercises,
@@ -7,6 +8,7 @@ import {
   kanaWordCount,
   kanaWords,
   normalizeRomaji,
+  trainingGenerateRequestSchema,
   trainingScore,
 } from '../src/training';
 
@@ -110,5 +112,45 @@ describe('trainingScore', () => {
     expect(trainingScore(['correct', 'partial'])).toBe(75);
     expect(trainingScore([])).toBe(0);
     expect(formatPoints(['correct', 'partial', 'wrong'])).toBe('1,5');
+  });
+});
+
+describe('a training written by the AI', () => {
+  it("starts as hard as the skill's level", () => {
+    expect([0, 1, 2, 3, 4].map(difficultyOfLevel)).toEqual([
+      'easy',
+      'easy',
+      'medium',
+      'hard',
+      'hard',
+    ]);
+  });
+
+  it('aims at a skill or an entry', () => {
+    const request = {
+      space_id: '5d1c2b3a-0000-4000-8000-000000000001',
+      skill_id: null,
+      entry_id: null,
+      item_id: null,
+      format: 'mcq',
+      count: 5,
+      difficulty: 'easy',
+      request: null,
+      now: '2026-12-22T10:00:00.000Z',
+    };
+    expect(trainingGenerateRequestSchema.safeParse(request).success).toBe(false);
+    expect(
+      trainingGenerateRequestSchema.safeParse({
+        ...request,
+        entry_id: '5d1c2b3a-0000-4000-8000-000000000002',
+      }).success,
+    ).toBe(true);
+    expect(
+      trainingGenerateRequestSchema.safeParse({
+        ...request,
+        entry_id: '5d1c2b3a-0000-4000-8000-000000000002',
+        format: 'recognition',
+      }).success,
+    ).toBe(false);
   });
 });

@@ -1,8 +1,12 @@
+import { z } from 'zod';
+
 /**
  * Training (spec 6.6, 8.10): what the app, the Worker and the tests share.
  *
  * Step 5, lot 1 generates and corrects without the AI the exercises it can: the reading of kana
- * (katakana or hiragana → romaji), taken from the things to know of a skill.
+ * (katakana or hiragana → romaji), taken from the things to know of a skill. Lot 2 has the AI write
+ * multiple choice questions and flashcards (corrected without the AI) and practical challenges
+ * (self-assessed).
  */
 
 /** The forms of an exercise (spec 5, 10.1). */
@@ -197,16 +201,53 @@ export function kanaWords(label: string): string[] {
 
 // A training without the AI ---------------------------------------------------------------------
 
+/**
+ * A notion of the base an exercise rests on (spec 8.10, citations): an entry, and where in it, a
+ * page of one of its files or a moment of its recording.
+ */
+export const trainingCitationSchema = z.object({
+  entry_id: z.uuid(),
+  /** « Leçon 3 : les particules, 2:15 », « cours.pdf, p. 4 ». */
+  label: z.string().min(1).max(300),
+  file_id: z.uuid().nullable().optional(),
+  page: z.number().int().min(1).nullable().optional(),
+  start_s: z.number().min(0).nullable().optional(),
+});
+export type TrainingCitation = z.infer<typeof trainingCitationSchema>;
+
+/**
+ * What an exercise shows (spec 8.10): its text, the choices of a multiple choice question, and
+ * `general` when it comes from general knowledge rather than the base (spec 8.3, base_general).
+ */
+export interface TrainingPrompt {
+  text: string;
+  choices?: string[];
+  general?: boolean;
+  [key: string]: unknown;
+}
+
+/**
+ * What is expected, never shown before the answer: the readings of a word in kana (`answers`),
+ * the place of the right choice (`choice`, from 0), the back of a flashcard or what a challenge
+ * done looks like (`answer`), and why (`explanation`).
+ */
+export interface TrainingExpected {
+  answers?: string[];
+  choice?: number;
+  answer?: string;
+  explanation?: string;
+  [key: string]: unknown;
+}
+
 /** An exercise to store, as the app or the Worker builds it. */
 export interface NewTrainingItem {
   kind: ExerciseKind;
-  /** What is shown: { text } for a reading. */
-  prompt: { text: string; [key: string]: unknown };
-  /** What is expected, never shown before the answer: { answers } for a reading. */
-  expected: { answers?: string[]; [key: string]: unknown };
+  prompt: TrainingPrompt;
+  expected: TrainingExpected;
   rubric?: string | null;
   /** The things to know aimed at (ids of skill_items). */
   targets: string[];
+  citations?: TrainingCitation[];
 }
 
 /** A thing to know, as the reading exercises are drawn from it. */
@@ -287,3 +328,149 @@ export function formatPoints(results: ReadonlyArray<TrainingResult | null>): str
   const points = results.reduce((sum, result) => sum + resultPoints(result), 0);
   return String(points).replace('.', ',');
 }
+
+// A training written by the AI (step 5, lot 2) ---------------------------------------------------
+
+/**
+ * The formats the AI writes in this lot: multiple choice questions and flashcards, corrected
+ * without the AI, and practical challenges, self-assessed. The answers to correct by the AI
+ * (translation, open question, code…) come with lot 3.
+ */
+export const AI_TRAINING_KINDS = ['mcq', 'flashcard', 'practical'] as const;
+export type AiTrainingKind = (typeof AI_TRAINING_KINDS)[number];
+
+/** The formats a training can take now: the reading of kana, made without the AI, and those. */
+export const READY_TRAINING_KINDS = ['recognition', ...AI_TRAINING_KINDS] as const;
+export type ReadyTrainingKind = (typeof READY_TRAINING_KINDS)[number];
+
+export function isReadyKind(kind: string): kind is ReadyTrainingKind {
+  return (READY_TRAINING_KINDS as readonly string[]).includes(kind);
+}
+
+export const TRAINING_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type TrainingDifficulty = (typeof TRAINING_DIFFICULTIES)[number];
+
+/**
+ * The difficulty that suits a level of skill (spec 6.6: « adaptée par défaut au niveau de la
+ * compétence »): easy up to Découverte, medium at En cours, hard from À l’aise.
+ */
+export function difficultyOfLevel(level: number): TrainingDifficulty {
+  if (level <= 1) return 'easy';
+  return level === 2 ? 'medium' : 'hard';
+}
+
+/** What a training may use (spec 8.3): the base only, or general knowledge too, labelled. */
+export const TRAINING_KNOWLEDGE = ['base', 'base_general'] as const;
+export type TrainingKnowledge = (typeof TRAINING_KNOWLEDGE)[number];
+
+/** The lengths offered for each format: a challenge takes long, a question a few seconds. */
+export const AI_TRAINING_COUNTS: Record<AiTrainingKind, readonly number[]> = {
+  mcq: [5, 10, 20],
+  flashcard: [5, 10, 20],
+  practical: [1, 2, 3],
+};
+
+/** The longest free request (« un défi Blueprints sur les Timelines »). */
+export const TRAINING_REQUEST_MAX = 300;
+/** Bounds of what the AI writes. */
+export const TRAINING_LIMITS = {
+  title: 120,
+  prompt: 1000,
+  choice: 200,
+  choices: 5,
+  answer: 1000,
+  explanation: 500,
+} as const;
+
+/**
+ * « S'entraîner » with the AI (spec 6.6): on a skill (maybe a thing to know of it first, from the
+ * next step) or an entry, in a format, so many exercises, a difficulty, and maybe a free request.
+ */
+export const trainingGenerateRequestSchema = z
+  .object({
+    space_id: z.uuid(),
+    skill_id: z.uuid().nullable(),
+    entry_id: z.uuid().nullable(),
+    /** A thing to know of the skill to aim at first. */
+    item_id: z.uuid().nullable(),
+    format: z.enum(AI_TRAINING_KINDS),
+    count: z.number().int().min(1).max(20),
+    difficulty: z.enum(TRAINING_DIFFICULTIES),
+    request: z.string().trim().max(TRAINING_REQUEST_MAX).nullable(),
+    /** The user's local date and time, with its offset. */
+    now: z.iso.datetime({ offset: true }),
+  })
+  .refine((request) => request.skill_id !== null || request.entry_id !== null, {
+    message: 'A training aims at a skill or an entry',
+  });
+export type TrainingGenerateRequest = z.infer<typeof trainingGenerateRequestSchema>;
+
+/**
+ * What the AI answers. The things to know (« i1 ») and the notions of the base (« s1 ») are named
+ * by short references, never by id. The Worker checks it before the app sees it.
+ */
+export const trainingAnswerSchema = z.object({
+  title: z
+    .string()
+    .describe('Le titre de l’entraînement, court : « Les particules は et が », « Em7 → G ».'),
+  exercises: z.array(
+    z.object({
+      prompt: z
+        .string()
+        .describe(
+          'QCM : la question. Flashcard : le recto, une question ou un mot. Défi : ce qu’il faut faire, concret et mesurable.',
+        ),
+      choices: z
+        .array(z.string())
+        .describe('QCM : 3 ou 4 choix courts, un seul juste. Sinon une liste vide.'),
+      answer: z
+        .string()
+        .describe(
+          'QCM : le texte exact du bon choix. Flashcard : le verso. Défi : à quoi on voit qu’il est réussi.',
+        ),
+      explanation: z
+        .string()
+        .describe('Une phrase courte montrée après la réponse : pourquoi, ou un conseil.'),
+      targets: z
+        .array(z.string())
+        .describe('Les références des choses à savoir travaillées (i1, i2…), souvent une.'),
+      sources: z
+        .array(z.string())
+        .describe('Les références des passages de sa base sur lesquels l’exercice s’appuie (s1…).'),
+      general: z
+        .boolean()
+        .describe('true si l’exercice vient de ta connaissance générale et non de sa base.'),
+    }),
+  ),
+});
+export type TrainingAnswer = z.infer<typeof trainingAnswerSchema>;
+
+export const newTrainingItemSchema = z.object({
+  kind: z.enum(EXERCISE_KINDS),
+  prompt: z.looseObject({
+    text: z.string(),
+    choices: z.array(z.string()).optional(),
+    general: z.boolean().optional(),
+  }),
+  expected: z.looseObject({
+    answers: z.array(z.string()).optional(),
+    choice: z.number().int().min(0).optional(),
+    answer: z.string().optional(),
+    explanation: z.string().optional(),
+  }),
+  rubric: z.string().nullable().optional(),
+  targets: z.array(z.uuid()),
+  citations: z.array(trainingCitationSchema).optional(),
+});
+
+/** A training written by the AI, as the app starts it: nothing is stored before. */
+export const trainingGenerateResponseSchema = z.object({
+  title: z.string().min(1),
+  knowledge: z.enum(TRAINING_KNOWLEDGE),
+  items: z.array(newTrainingItemSchema).min(1).max(TRAINING_MAX_ITEMS),
+});
+export type TrainingGenerateResponse = z.infer<typeof trainingGenerateResponseSchema>;
+
+/** How a challenge went, as the person says it (spec 6.6: Réussi, Presque, Pas encore). */
+export const SELF_ASSESSMENTS = ['correct', 'partial', 'wrong'] as const;
+export type SelfAssessment = (typeof SELF_ASSESSMENTS)[number];

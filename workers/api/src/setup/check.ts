@@ -1,5 +1,6 @@
 import {
   BUILT_IN_KEYS,
+  EXERCISE_KINDS,
   FILTER_OPS,
   filterOpsOf,
   isCoverKind,
@@ -18,6 +19,7 @@ import {
   type FieldDef,
   type FieldKind,
   type FieldOption,
+  type ProposedFormat,
   type ProposedSkill,
   type ProposedType,
   type ProposedView,
@@ -327,6 +329,22 @@ function checkView(written: WrittenView, type: ViewType): Omit<ProposedView, 'na
   };
 }
 
+// Formats of training -----------------------------------------------------------------------------
+
+/** The formats of training proposed (spec 6.6): known ones, each once, in their order. */
+export function checkFormats(
+  written: SetupProposalAnswer['training_formats'] | undefined,
+): ProposedFormat[] {
+  const kept: ProposedFormat[] = [];
+  for (const item of written ?? []) {
+    const format = item.format.trim().toLowerCase();
+    const known = EXERCISE_KINDS.find((kind) => kind === format);
+    if (!known || kept.some((one) => one.format === known)) continue;
+    kept.push({ format: known, reason: shortText(item.reason, MAX_LENGTH.reason) });
+  }
+  return kept;
+}
+
 // Skills ------------------------------------------------------------------------------------------
 
 type WrittenSkill = SetupProposalAnswer['skills'][number];
@@ -495,7 +513,14 @@ export function checkProposal({
   }
 
   const skills = checkSkills(answer.skills, newId);
+  const trainingFormats = checkFormats(answer.training_formats);
 
   // The same rules as any type and view the app saves: valid definitions, keys used once.
-  return setupProposalSchema.parse({ types: created, reuse, views, skills });
+  return setupProposalSchema.parse({
+    types: created,
+    reuse,
+    views,
+    skills,
+    training_formats: trainingFormats,
+  });
 }

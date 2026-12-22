@@ -10,7 +10,7 @@ import {
 } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AiQuotaError } from '../src/ai/errors';
-import { checkProposal, checkQuestions, checkSkills } from '../src/setup/check';
+import { checkFormats, checkProposal, checkQuestions, checkSkills } from '../src/setup/check';
 import { buildProposalPrompt, buildQuestionsPrompt } from '../src/setup/prompt';
 import { askSetupQuestions, proposeSetup, SetupError } from '../src/setup/run';
 import {
@@ -175,6 +175,31 @@ describe('checkQuestions', () => {
   });
 });
 
+describe('the formats of training proposed (spec 6.6)', () => {
+  it('keeps the known formats, each once, in their order', () => {
+    expect(
+      checkFormats([
+        { format: 'Practical', reason: 'Tu joues.' },
+        { format: 'danse', reason: '' },
+        { format: 'mcq', reason: 'La théorie.' },
+        { format: 'practical', reason: 'Encore.' },
+      ]),
+    ).toEqual([
+      { format: 'practical', reason: 'Tu joues.' },
+      { format: 'mcq', reason: 'La théorie.' },
+    ]);
+    expect(checkFormats(undefined)).toEqual([]);
+  });
+
+  it('asks for them in the proposal', () => {
+    const prompt = buildProposalPrompt(
+      { name: 'Guitare', description: null, answers: [] },
+      { spaces: [], types: [] },
+    );
+    expect(prompt.system).toContain("Les formats d'entraînement (training_formats)");
+  });
+});
+
 describe('checkProposal', () => {
   it('makes complete definitions, as the type editor would', () => {
     expect(checked(setupProposalAnswer())).toEqual({
@@ -203,6 +228,7 @@ describe('checkProposal', () => {
       reuse: [{ type_id: IDS.morceau, reason: 'Tes morceaux ont déjà leur type.' }],
       views: [],
       skills: [],
+      training_formats: [],
     });
   });
 
@@ -276,6 +302,7 @@ describe('checkProposal', () => {
       ],
       views: [],
       skills: [],
+      training_formats: [],
     });
   });
 

@@ -13,6 +13,7 @@ import type {
   SetupProposalRequest,
   SetupQuestionsRequest,
   SourcePathRequest,
+  TrainingGenerateRequest,
   TrainingResult,
   YoutubePlaylist,
 } from '@damdipedia/shared';
@@ -978,6 +979,8 @@ export function useSkillItems(skillId: string) {
   return useQuery({
     queryKey: queryKeys.skillItems(skillId),
     queryFn: () => repo.listSkillItems(skillId),
+    // Without a skill (a training on an entry), nothing to read.
+    enabled: skillId !== '',
   });
 }
 
@@ -1384,6 +1387,16 @@ export function useStartTraining() {
   return useMutation({ mutationFn: (input: NewTraining) => repo.startTraining(input) });
 }
 
+/** A training written by the AI (spec 6.6): one call, nothing stored yet. */
+export function useGenerateTraining() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Omit<TrainingGenerateRequest, 'now'>) => api.generateTraining(request),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }),
+  });
+}
+
 /** The answer kept, and shown at once in the training read before. */
 export function useAnswerTrainingItem(trainingId: string) {
   const { repo } = useServices();
@@ -1393,19 +1406,27 @@ export function useAnswerTrainingItem(trainingId: string) {
       itemId,
       answer,
       result,
+      fileId = null,
     }: {
       itemId: string;
       answer: TrainingAnswer;
       result: TrainingResult;
-    }) => repo.answerTrainingItem(itemId, answer, result),
-    onSuccess: (_nothing, { itemId, answer, result }) =>
+      fileId?: string | null;
+    }) => repo.answerTrainingItem(itemId, answer, result, fileId),
+    onSuccess: (_nothing, { itemId, answer, result, fileId = null }) =>
       queryClient.setQueryData<Training | null>(queryKeys.training(trainingId), (old) =>
         old
           ? {
               ...old,
               items: old.items.map((item) =>
                 item.id === itemId
-                  ? { ...item, answer, result, answered_at: new Date().toISOString() }
+                  ? {
+                      ...item,
+                      answer,
+                      result,
+                      answer_file_id: fileId,
+                      answered_at: new Date().toISOString(),
+                    }
                   : item,
               ),
             }

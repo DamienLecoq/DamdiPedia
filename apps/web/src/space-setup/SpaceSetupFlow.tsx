@@ -23,11 +23,13 @@ import { cn } from '@/lib/utils';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { spaceSetupErrors, spaceSetupText, spacesText } from '@/texts/spaces';
+import { formatHints, formatNames } from '@/texts/training';
 import { fieldKindLabels } from '@/texts/types';
 import { OptionsEditor } from '@/type-editor/OptionsEditor';
 import { withExample } from './answer';
 import {
   creationOf,
+  keptFormats,
   fieldSummary,
   hasProblems,
   keptCount,
@@ -161,7 +163,7 @@ export function SpaceSetupFlow({
     try {
       finish(
         await createWithTypes.mutateAsync({
-          space: { ...basics, color: chosenColor },
+          space: { ...basics, color: chosenColor, training_formats: keptFormats(review) },
           ...creationOf(review),
         }),
       );
@@ -747,6 +749,25 @@ function ReviewStep({
           ))}
           {review.views.map(viewItem)}
           {review.skills.map(skillItem)}
+          {review.formats.map((line) => (
+            <LineItem
+              key={line.key}
+              id={`space-setup-${line.key}`}
+              label={spaceSetupText.proposeFormat(formatNames[line.format])}
+              detail={line.reason || formatHints[line.format]}
+              checked={line.kept}
+              onCheckedChange={(on) =>
+                onChange({
+                  ...review,
+                  formats: review.formats.map((candidate) =>
+                    candidate.key === line.key ? { ...candidate, kept: on } : candidate,
+                  ),
+                })
+              }
+              open={false}
+              onOpenChange={() => undefined}
+            />
+          ))}
         </ul>
       )}
       {blocked && <Problem>{spaceSetupText.fixFirst}</Problem>}

@@ -16,6 +16,7 @@ import {
   TRANSCRIBE_MAX_S,
   TRANSCRIBE_MIME_TYPES,
   TRANSCRIBE_TOPIC_MAX,
+  trainingGenerateRequestSchema,
   transcribeVideoRequestSchema,
   youtubeVideosRequestSchema,
   type AiProvider,
@@ -41,6 +42,7 @@ import { StoreError, type LibrarianStore } from './librarian/store';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
+import { generateTraining } from './training/generate';
 import { transcribeChunk, TranscribeError, transcribeVideo } from './transcribe/transcribe';
 import { logUsage } from './usage';
 
@@ -89,6 +91,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.memoryAsk,
   API_ROUTES.youtubePlaylist,
   API_ROUTES.sourcePath,
+  API_ROUTES.trainingGenerate,
   API_ROUTES.transcribe,
   API_ROUTES.youtubeVideos,
   API_ROUTES.transcribeVideo,
@@ -252,6 +255,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return coachPath(context);
     case API_ROUTES.sourcePath:
       return sourcePath(context);
+    case API_ROUTES.trainingGenerate:
+      return trainingGenerate(context);
     case API_ROUTES.memoryAsk:
       return memoryAsk(context);
     case API_ROUTES.youtubePlaylist:
@@ -514,6 +519,52 @@ async function sourcePath({
     }
     console.error('Source path call failed', error instanceof Error ? error.message : error);
     return aiFailureReply(reply, error, `Réessaie plus tard. ${NOTHING_CREATED}`);
+  }
+}
+
+const NO_TRAINING = 'Aucun entraînement n’a été créé.';
+
+/**
+ * A training written by the AI (step 5 lot 2, spec 6.6): proposed, nothing stored. The app starts
+ * it with the exercises given.
+ */
+async function trainingGenerate({
+  request,
+  config,
+  deps,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = trainingGenerateRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const missing = () => reply(404, errorBody('not_found', 'Compétence ou fiche introuvable.'));
+  try {
+    const body = await generateTraining(
+      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
+      input.data,
+    );
+    return reply(200, body);
+  } catch (error) {
+    if (error instanceof AiQuotaError) return quotaReply(reply, error, NO_TRAINING);
+    if (error instanceof EntryAiError) {
+      if (error.code === 'bad_answer') {
+        return reply(
+          502,
+          errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${NO_TRAINING}`),
+        );
+      }
+      return missing();
+    }
+    if (error instanceof StoreError) {
+      if (error.code === 'not_found') return missing();
+      console.error('Training failed', error.code, error.message);
+      return reply(
+        500,
+        errorBody('server_error', 'L’entraînement n’a pas pu être préparé. Réessaie plus tard.'),
+      );
+    }
+    console.error('Training call failed', error instanceof Error ? error.message : error);
+    return aiFailureReply(reply, error, `Réessaie plus tard. ${NO_TRAINING}`);
   }
 }
 

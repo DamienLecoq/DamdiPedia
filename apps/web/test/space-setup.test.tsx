@@ -377,6 +377,37 @@ describe('guided space creation', () => {
     ]);
   });
 
+  it('keeps the training formats checked, in the order proposed', async () => {
+    const { user, repo } = await setup(() =>
+      Promise.resolve({
+        types: [],
+        reuse: [],
+        views: [],
+        skills: [],
+        training_formats: [
+          { format: 'practical', reason: 'La guitare se travaille les mains sur le manche.' },
+          { format: 'flashcard', reason: '' },
+          { format: 'mcq', reason: 'Pour la théorie des accords.' },
+        ],
+      }),
+    );
+    await startWithAi(user);
+    await skipQuestions(user, 3);
+
+    await screen.findByRole('dialog', { name: 'Vérifie avant de créer' });
+    expect(dialog().getByText('La guitare se travaille les mains sur le manche.')).toBeTruthy();
+    // Without a reason, what the format is.
+    expect(dialog().getByText('Recto, verso : tu dis si tu savais')).toBeTruthy();
+    await user.click(
+      dialog().getByRole('checkbox', { name: 'S’entraîner d’abord en « Flashcards »' }),
+    );
+    await user.click(dialog().getByRole('button', { name: 'Valider (2)' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();
+    const [space] = await repo.listSpaces();
+    expect(space?.training_formats).toEqual(['practical', 'mcq']);
+  });
+
   it('starts empty from a question, without asking for a proposal', async () => {
     const { user, repo, api } = await setup();
     await startWithAi(user);

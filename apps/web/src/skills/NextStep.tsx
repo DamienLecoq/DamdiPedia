@@ -23,6 +23,8 @@ import { formatCalendarDay, localDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { nextStepText } from '@/texts/next-step';
+import { trainingText } from '@/texts/training';
+import { StartTraining } from '@/training/StartTraining';
 import { resourceHref, resourceLabel } from './item-resource';
 import {
   lessonSeen,
@@ -319,6 +321,7 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
   const resource =
     idea.item.resources.find((candidate) => candidate.seen === false) ?? idea.item.resources[0];
   const known = lessonSeen(idea.item);
+  const spaceId = idea.skill.space_ids[0];
   return (
     <>
       {resource && !known && (
@@ -337,6 +340,21 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
       >
         {known ? nextStepText.itemKnown : nextStepText.itemSeen}
       </Button>
+      {spaceId && (
+        // Practise it before checking it (spec 6.6: « S'entraîner » from a next step).
+        <StartTraining
+          size="sm"
+          target={{
+            kind: 'skill',
+            id: idea.skill.id,
+            title: idea.skill.title,
+            level: idea.skill.level,
+            itemId: idea.item.id,
+          }}
+          spaceId={spaceId}
+          label={trainingText.startOn(idea.item.label)}
+        />
+      )}
       {update.isError && <ActionError error={update.error} />}
     </>
   );

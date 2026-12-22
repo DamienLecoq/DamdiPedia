@@ -58,7 +58,7 @@ import {
 type Client = SupabaseClient<Database>;
 
 const SPACE_COLUMNS =
-  'id, name, icon, color, description, notebook_url, position, archived_at, created_at, updated_at';
+  'id, name, icon, color, description, notebook_url, training_formats, position, archived_at, created_at, updated_at';
 const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
@@ -1371,12 +1371,21 @@ export function createSupabaseRepo(supabase: Client): Repo {
       }));
     },
 
-    async startTraining({ spaceId, title, format, generator, knowledge, targetIds, items }) {
+    async startTraining({
+      spaceId,
+      title,
+      format,
+      generator,
+      knowledge,
+      difficulty,
+      targetIds,
+      items,
+    }) {
       return data(
         await supabase.rpc('start_training', {
           p_space_id: spaceId,
           p_title: title,
-          p_fields: { format, generator, knowledge },
+          p_fields: { format, generator, knowledge, ...(difficulty && { difficulty }) },
           p_target_ids: targetIds,
           p_items: items as unknown as Json,
         }),
@@ -1395,7 +1404,9 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .maybeSingle(),
         supabase
           .from('training_items')
-          .select('id, position, kind, prompt, expected, targets, answer, result, answered_at')
+          .select(
+            'id, position, kind, prompt, expected, targets, citations, answer, answer_file_id, result, answered_at',
+          )
           .eq('training_id', id)
           .order('position'),
         supabase.from('relations').select('to_id').eq('from_id', id).eq('kind', 'mentions'),
@@ -1413,12 +1424,12 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
-    async answerTrainingItem(id, answer, result) {
+    async answerTrainingItem(id, answer, result, fileId = null) {
       found(
         data(
           await supabase
             .from('training_items')
-            .update({ answer: { ...answer }, result })
+            .update({ answer: { ...answer }, result, answer_file_id: fileId })
             .eq('id', id)
             .select('id'),
         ),
