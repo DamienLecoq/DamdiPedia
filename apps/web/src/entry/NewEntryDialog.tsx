@@ -1,3 +1,4 @@
+import { docBlocks } from '@damdipedia/shared';
 import type { EntryType } from '@damdipedia/shared';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
@@ -70,7 +71,7 @@ function TypeChoices({
                 <TypeIcon icon={type.icon} className="size-5 text-sidebar-foreground" />
                 <span className="flex-1 text-base font-extrabold">{type.name}</span>
                 <span className="text-sm text-muted-foreground">
-                  {typesText.fieldCount(type.fields.length)}
+                  {typesText.itemCount(type.fields.length + docBlocks(type.template).length)}
                 </span>
               </button>
             </li>

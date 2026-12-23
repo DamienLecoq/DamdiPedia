@@ -1,31 +1,31 @@
-import type { FieldKind } from '@damdipedia/shared';
+import type { BlockKind, FieldKind } from '@damdipedia/shared';
 
 export const typesText = {
   title: 'Types de fiches',
-  intro: 'Un type est le modèle d’une fiche (Morceau, Jeu, Notion…), avec ses champs.',
+  intro:
+    'Un type est le modèle d’une fiche (Morceau, Recette, Notion…) : ce qu’elle contient en plus de son titre et de son texte.',
   newType: 'Nouveau type',
   newTitle: 'Nouveau type de fiche',
-  newIntro: 'Tu ajouteras ses champs juste après.',
+  newIntro: 'Tu choisiras ce que contient une fiche juste après.',
   name: 'Nom du type',
   namePlaceholder: 'Morceau',
   create: 'Créer le type',
   none: 'Aucun type pour l’instant. Crée le premier pour ranger tes fiches.',
-  fieldCount: (count: number) =>
-    count === 0 ? 'Aucun champ' : count === 1 ? '1 champ' : `${count} champs`,
+  itemCount: (count: number) =>
+    count === 0 ? 'Titre et texte' : count === 1 ? '1 élément' : `${count} éléments`,
 
   back: 'Types de fiches',
   general: 'Général',
   icon: 'Icône',
-  fields: 'Champs',
-  fieldsIntro:
-    'Les informations à garder pour chaque fiche de ce type, en plus du titre et du contenu.',
-  noFields: 'Aucun champ pour l’instant.',
-  addFieldTitle: 'Ajouter un champ',
-  fieldLabel: 'Nom du champ',
-  fieldLabelPlaceholder: 'Capo, Plateforme, Note…',
+  contents: 'Ce que contient une fiche',
+  contentsIntro: 'En plus de son titre et de son texte, dans l’ordre de la fiche.',
+  noContents: 'Rien pour l’instant : le titre et le texte seulement.',
+  addFieldTitle: 'Ajouter à la fiche',
+  fieldLabel: 'Nom',
+  fieldLabelPlaceholder: 'Note, Plateforme, Ingrédients…',
   fieldKind: 'Genre',
   add: 'Ajouter',
-  kindFixed: 'Le genre d’un champ ne change plus après sa création.',
+  kindFixed: 'Le genre ne change plus après l’ajout.',
   required: 'À remplir dans chaque fiche',
   unit: 'Unité',
   unitPlaceholder: 'bpm, kg…',
@@ -41,9 +41,17 @@ export const typesText = {
   removeOption: (label: string) => `Retirer le choix « ${label} »`,
   moveUp: (label: string) => `Monter « ${label} »`,
   moveDown: (label: string) => `Descendre « ${label} »`,
-  removeField: (label: string) => `Supprimer le champ « ${label} »`,
-  removeFieldHint:
-    'Supprimer un champ ne supprime pas ses valeurs : elles restent dans les fiches, sans s’afficher.',
+  removeField: (label: string) => `Retirer « ${label} »`,
+  removeFieldHint: 'Retirer un élément ne touche pas aux fiches déjà créées.',
+  settingsOf: (label: string) => `Régler « ${label} »`,
+  settings: 'Régler',
+  propose: 'Proposer avec l’IA',
+  proposing: 'L’IA cherche ce qui manque à ce type…',
+  proposed: (count: number) =>
+    count === 1
+      ? 'Un élément ajouté : enregistre pour le garder.'
+      : `${count} éléments ajoutés : enregistre pour les garder.`,
+  noneProposed: 'L’IA ne voit rien à ajouter à ce type.',
   unsaved: 'Modifications non enregistrées.',
   saved: 'Type enregistré.',
   leaveTitle: 'Quitter sans enregistrer ?',
@@ -115,4 +123,11 @@ export const fieldKindLabels: Record<FieldKind, string> = {
   file: 'Fichier',
   chords: 'Accords',
   strum: 'Motif de grattage',
+};
+
+/** The blocks the type editor adds, after the kinds of field: what each holds, in a few words. */
+export const blockKindChoices: Record<BlockKind, string> = {
+  table: 'Tableau (lignes et colonnes)',
+  sections: 'Sections (parties nommées)',
+  steps: 'Étapes (à cocher)',
 };

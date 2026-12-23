@@ -36,26 +36,28 @@ export function blockName(block: Block): string {
   return block.config.title || blocksText.kinds[block.kind];
 }
 
+/** What a block is set to hold: « Quantité (g), Ingrédient », « Intro, Couplet · Accords ». */
+export function blockDetail(block: Block): string {
+  switch (block.kind) {
+    case 'table':
+      return block.config.columns
+        .map((column) => (column.unit ? `${column.label} (${column.unit})` : column.label))
+        .join(', ');
+    case 'sections': {
+      const names = block.data.sections.map((section) => section.name).filter(Boolean);
+      return [names.join(', '), block.config.line_label ?? '', block.config.text_label ?? '']
+        .filter(Boolean)
+        .join(' · ');
+    }
+    case 'steps':
+      return block.config.durations ? blocksText.withDurations : '';
+  }
+}
+
 /** « Tableau « Ingrédients » : Quantité (g), Ingrédient », as the guided creation lists it. */
 export function blockSummary(block: Block): string {
   const head = blocksText.templateBlock(blocksText.kinds[block.kind], block.config.title);
-  switch (block.kind) {
-    case 'table': {
-      const columns = block.config.columns.map((column) =>
-        column.unit ? `${column.label} (${column.unit})` : column.label,
-      );
-      return columns.length > 0 ? `${head} : ${columns.join(', ')}` : head;
-    }
-    case 'sections': {
-      const names = block.data.sections.map((section) => section.name).filter(Boolean);
-      const parts = [
-        names.join(', '),
-        block.config.line_label ?? '',
-        block.config.text_label ?? '',
-      ].filter(Boolean);
-      return parts.length > 0 ? `${head} : ${parts.join(' · ')}` : head;
-    }
-    case 'steps':
-      return block.config.durations ? `${head}, ${blocksText.withDurations}` : head;
-  }
+  const detail = blockDetail(block);
+  if (!detail) return head;
+  return block.kind === 'steps' ? `${head}, ${detail}` : `${head} : ${detail}`;
 }

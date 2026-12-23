@@ -1,7 +1,12 @@
 import { normalizeWords, type SetupProposalRequest } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
-import { askSetupQuestions, proposeSetup, type SetupDeps } from '../../src/setup/run';
+import {
+  askSetupQuestions,
+  proposeSetup,
+  proposeTypeContents,
+  type SetupDeps,
+} from '../../src/setup/run';
 import { fakeStore } from '../fixtures';
 import { apiKey, model, noGemini, real } from './real';
 
@@ -212,5 +217,36 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     if (sections?.kind !== 'sections') return;
     expect(normalizeWords(sections.config.line_label ?? '')).toMatch(/rythm/);
     expect(sections.data.sections.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('completes a bare recipe type: blocks it lacks, no field it has', async ({ skip }) => {
+    const cuisine = '00000000-0000-4000-8000-0000000000a9';
+    const recette = '00000000-0000-4000-8000-0000000000b9';
+    const store = fakeStore({
+      spaces: [{ id: cuisine, name: COOKING.name, description: COOKING.description }],
+      types: [
+        {
+          id: recette,
+          name: 'Recette',
+          fields: [{ key: 'note', label: 'Note', kind: 'rating20' }],
+          space_ids: [cuisine],
+          template: null,
+        },
+      ],
+    });
+    const result = await real(
+      () =>
+        proposeTypeContents(
+          { ai: createGeminiProvider({ apiKey, model }), store, model },
+          {
+            type_id: recette,
+          },
+        ),
+      skip,
+      'de « Proposer avec l’IA »',
+    );
+    console.log(JSON.stringify(result, null, 2));
+    expect(result.fields.map((def) => normalizeWords(def.label))).not.toContain('note');
+    expect(result.blocks.some((block) => block.kind === 'table')).toBe(true);
   });
 });

@@ -90,6 +90,26 @@ const writtenBlockSchema = z.object({
   durations: z.boolean().describe('steps : true si chaque étape a une durée. Sinon false.'),
 });
 
+/** A field, as the AI writes it: checked by the Worker. */
+const writtenFieldSchema = z.object({
+  label: z.string().describe('Nom court du champ : Capo, Plateforme…'),
+  kind: z.string().describe('Genre du champ, parmi ceux permis.'),
+  options: z
+    .array(z.string())
+    .describe(
+      'select, multi_select et status : les choix, du début à la fin pour un statut. Sinon une liste vide.',
+    ),
+  unit: z.string().nullable().describe('number : l’unité (bpm, kg…), sinon null.'),
+  min: z.number().nullable().describe('number : le minimum, sinon null.'),
+  max: z.number().nullable().describe('number : le maximum, sinon null.'),
+  target: z
+    .string()
+    .nullable()
+    .describe(
+      'entry_ref : le type des fiches liées, le nom d’un type proposé ici ou la référence d’un type existant (t1…). Sinon null.',
+    ),
+});
+
 // The proposal ----------------------------------------------------------------------------------
 
 export const setupProposalRequestSchema = z.object({
@@ -116,26 +136,7 @@ export const setupProposalAnswerSchema = z.object({
     z.object({
       name: z.string().describe('Nom court du type, au singulier : Morceau, Exercice…'),
       icon: z.string().describe('L’icône la plus proche, parmi celles permises.'),
-      fields: z.array(
-        z.object({
-          label: z.string().describe('Nom court du champ : Capo, Plateforme…'),
-          kind: z.string().describe('Genre du champ, parmi ceux permis.'),
-          options: z
-            .array(z.string())
-            .describe(
-              'select, multi_select et status : les choix, du début à la fin pour un statut. Sinon une liste vide.',
-            ),
-          unit: z.string().nullable().describe('number : l’unité (bpm, kg…), sinon null.'),
-          min: z.number().nullable().describe('number : le minimum, sinon null.'),
-          max: z.number().nullable().describe('number : le maximum, sinon null.'),
-          target: z
-            .string()
-            .nullable()
-            .describe(
-              'entry_ref : le type des fiches liées, le nom d’un type proposé ici ou la référence d’un type existant (t1…). Sinon null.',
-            ),
-        }),
-      ),
+      fields: z.array(writtenFieldSchema),
       blocks: z
         .array(writtenBlockSchema)
         .describe('Le modèle de fiche : les blocs du contenu de chaque fiche de ce type.'),
@@ -275,20 +276,27 @@ export const setupProposalSchema = z.object({
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;
 
-// The blocks of an existing type ---------------------------------------------------------------
+// What an existing type holds ------------------------------------------------------------------
 
-/** "Proposer des blocs" in the type editor: the AI proposes the template of a type already made. */
-export const typeBlocksRequestSchema = z.object({ type_id: z.uuid() });
-export type TypeBlocksRequest = z.infer<typeof typeBlocksRequestSchema>;
+/**
+ * "Proposer" in the type editor: the AI proposes what a type made already lacks, fields (one value
+ * an entry) and blocks of its template (spec 10.4) together.
+ */
+export const typeContentsRequestSchema = z.object({ type_id: z.uuid() });
+export type TypeContentsRequest = z.infer<typeof typeContentsRequestSchema>;
 
-export const typeBlocksAnswerSchema = z.object({
+export const typeContentsAnswerSchema = z.object({
+  fields: z
+    .array(writtenFieldSchema)
+    .describe('Les champs qui manquent : une seule valeur par fiche. Souvent 0 à 3.'),
   blocks: z
     .array(writtenBlockSchema)
-    .describe('Les blocs du modèle de fiche de ce type, souvent 1 à 3, aucun si rien ne sert.'),
+    .describe('Les blocs qui manquent au modèle de fiche. Souvent 0 à 2.'),
 });
-export type TypeBlocksAnswer = z.infer<typeof typeBlocksAnswerSchema>;
+export type TypeContentsAnswer = z.infer<typeof typeContentsAnswerSchema>;
 
-export const typeBlocksResponseSchema = z.object({
+export const typeContentsResponseSchema = z.object({
+  fields: fieldDefsSchema,
   blocks: z.array(blockSchema).max(BLOCK_LIMITS.perTemplate),
 });
-export type TypeBlocksResponse = z.infer<typeof typeBlocksResponseSchema>;
+export type TypeContentsResponse = z.infer<typeof typeContentsResponseSchema>;

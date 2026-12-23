@@ -70,16 +70,5 @@ export const blocksText = {
   moveUp: (what: string) => `Monter : ${what}`,
   moveDown: (what: string) => `Descendre : ${what}`,
 
-  template: 'Modèle de fiche',
-  proposeBlocks: 'Proposer des blocs',
-  proposing: 'L’IA cherche les blocs utiles…',
-  proposed: (count: number) =>
-    count === 1
-      ? 'Un bloc ajouté au modèle : enregistre pour le garder.'
-      : `${count} blocs ajoutés au modèle : enregistre pour les garder.`,
-  noneProposed: 'L’IA ne voit pas de bloc utile pour ce type : ses champs suffisent.',
-  templateIntro:
-    'Chaque nouvelle fiche de ce type commence avec ce contenu : ses blocs, vides, à remplir.',
-  templateBlocks: (titles: string[]) => `Blocs : ${titles.join(', ')}`,
   templateBlock: (kind: string, title: string) => (title ? `${kind} « ${title} »` : kind),
 } as const;

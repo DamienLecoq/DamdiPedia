@@ -12,7 +12,7 @@ import {
   type FieldKind,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
-  typeBlocksAnswerSchema,
+  typeContentsAnswerSchema,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import type { ContextSpace, ContextType } from '../librarian/store';
@@ -64,6 +64,21 @@ const BLOCK_RULES = `Le modèle de fiche (blocks)
   - un cours → sections « Plan » (parts : les grandes parties, line_label null, text_label « Notes ») ;
   - une marche à suivre dans un logiciel → steps « Étapes ».`;
 
+/** How the AI writes a field: in the guided creation and in the type editor. */
+const FIELD_RULES = `- label : court, avec une majuscule : « Capo », « Plateforme ».
+- kind, parmi :
+  - text : un texte court ; long_text : un texte long (un avis, des remarques) ;
+  - number : un nombre, avec unit (bpm, kg, km…), min et max s'ils sont utiles ;
+  - rating20 : une note sur 20 ;
+  - select : un choix parmi options ; multi_select : plusieurs choix parmi options ;
+  - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
+  - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
+  - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook ;
+  - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
+- Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
+- options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
+- unit, min et max : pour number seulement, sinon null.`;
+
 const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches, leurs champs et leur modèle de fiche, des vues pour les voir, les compétences qu'elle y travaille et les formats de ses entraînements. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
@@ -85,19 +100,7 @@ Ses types existants (reuse)
 
 Les champs (fields)
 - De 2 à 8 champs par type, les plus utiles d'abord : ce que ses réponses demandent, puis ce qui est courant pour ce thème. Rien qu'elle ne remplirait jamais.
-- label : court, avec une majuscule : « Capo », « Plateforme ».
-- kind, parmi :
-  - text : un texte court ; long_text : un texte long (un avis, des remarques) ;
-  - number : un nombre, avec unit (bpm, kg, km…), min et max s'ils sont utiles ;
-  - rating20 : une note sur 20 ;
-  - select : un choix parmi options ; multi_select : plusieurs choix parmi options ;
-  - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
-  - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
-  - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook ;
-  - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
-- Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
-- options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
-- unit, min et max : pour number seulement, sinon null.
+${FIELD_RULES}
 - target : pour entry_ref seulement, le type des fiches liées : le nom d'un type que tu proposes ici, ou la référence d'un de ses types existants (t1, t2…). Sinon null. Un lien vers une fiche ne sert que si cette autre chose se suit elle-même comme une fiche, avec son propre type ; sinon un texte court ou un choix suffit.
 
 ${BLOCK_RULES}
@@ -273,36 +276,58 @@ export function buildProposalPrompt(
   return { system: PROPOSAL_SYSTEM, prompt, refs, schema: answerSchema([...refs.keys()]) };
 }
 
-const BLOCKS_SYSTEM = `Tu aides une personne à préparer le modèle de fiche d'un de ses types dans DamdiPedia, son journal de bord personnel. Un type (Morceau, Recette, Séance…) a des champs ; son modèle de fiche est le contenu avec lequel chaque nouvelle fiche du type s'ouvre : des blocs, vides, à remplir.
+const CONTENTS_SYSTEM = `Tu aides une personne à compléter un de ses types de fiches dans DamdiPedia, son journal de bord personnel. Chaque fiche a un titre et un contenu libre (texte, notes, listes, liens) ; son type lui ajoute des champs, une valeur chacun, et un modèle de fiche, les blocs avec lesquels chaque nouvelle fiche du type s'ouvre.
+
+Tu proposes seulement ce qui manque à ce type, d'après son nom, ses espaces et ce qu'il a déjà : des champs (fields) et des blocs (blocks). Rien qui répète un champ ou un bloc qu'il a, ni le titre ou le contenu de la fiche (pas de champ « Titre », « Nom », « Notes » ou « Description »). Si rien ne manque, fields et blocks sont des listes vides.
+
+Les champs (fields)
+- Souvent 0 à 3, les plus utiles d'abord : ce qui est courant pour ce thème. Rien qu'elle ne remplirait jamais.
+${FIELD_RULES}
+- target : pour entry_ref seulement, la référence d'un de ses types (t1, t2…), le type des fiches liées. Sinon null.
 
 ${BLOCK_RULES}
 
-Si les champs et le texte libre suffisent pour ce type, blocks est une liste vide. Écris en français.`;
+Écris en français.`;
 
-let blocksSchema: JsonSchema | undefined;
+let contentsSchema: JsonSchema | undefined;
 
-/** "Proposer des blocs" for a type already made: its name, its spaces and its fields. */
-export function buildBlocksPrompt(type: ContextType, spaces: ContextSpace[]): SetupPrompt {
-  if (!blocksSchema) {
-    blocksSchema = z.toJSONSchema(typeBlocksAnswerSchema);
+/** "Proposer" for a type already made: its name, its spaces, its fields and its blocks. */
+export function buildContentsPrompt(
+  type: ContextType,
+  base: { spaces: ContextSpace[]; types: ContextType[] },
+): ProposalPrompt {
+  if (!contentsSchema) {
+    contentsSchema = z.toJSONSchema(typeContentsAnswerSchema);
+    const field = node(contentsSchema, ['properties', 'fields', 'items', 'properties', 'kind']);
+    if (field) field.enum = [...TYPE_EDITOR_FIELD_KINDS];
     const block = ['properties', 'blocks', 'items', 'properties'];
-    const kind = node(blocksSchema, [...block, 'kind']);
+    const kind = node(contentsSchema, [...block, 'kind']);
     if (kind) kind.enum = [...BLOCK_KINDS];
-    const column = node(blocksSchema, [...block, 'columns', 'items', 'properties', 'kind']);
+    const column = node(contentsSchema, [...block, 'columns', 'items', 'properties', 'kind']);
     if (column) column.enum = [...COLUMN_KINDS];
   }
-  const names = new Map(spaces.map((space) => [space.id, space.name]));
+  const names = new Map(base.spaces.map((space) => [space.id, space.name]));
   const where = type.space_ids
     .map((id) => names.get(id))
     .filter((name): name is string => name !== undefined);
   const fields = type.fields.map((def) => `${def.label} (${KIND_NAMES[def.kind]})`);
+  const blocks = docBlocks(type.template).map(blockLine);
+  const refs = new Map<string, string>();
+  const others = base.types.map((other, index) => {
+    const ref = `t${index + 1}`;
+    refs.set(ref, other.id);
+    return `${ref} : ${other.name}`;
+  });
   return {
-    system: BLOCKS_SYSTEM,
+    system: CONTENTS_SYSTEM,
     prompt: [
       `Type : « ${type.name} »`,
       `Ses espaces : ${where.length > 0 ? where.join(', ') : '(aucun)'}`,
       `Ses champs : ${fields.length > 0 ? fields.join(', ') : '(aucun)'}`,
+      `Son modèle de fiche : ${blocks.length > 0 ? blocks.join(', ') : '(aucun bloc)'}`,
+      `Ses types, pour target : ${others.join(', ')}`,
     ].join('\n'),
-    schema: structuredClone(blocksSchema),
+    schema: structuredClone(contentsSchema),
+    refs,
   };
 }

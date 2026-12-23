@@ -34,18 +34,21 @@ export function BlockDialog({
   open,
   onOpenChange,
   block,
+  settingsOpen = false,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   block: Block;
+  /** The settings unfolded: a block of a template, set before it is filled. */
+  settingsOpen?: boolean;
   onSave: (block: Block) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
         {/* Mounted while open: each opening starts from the block as saved. */}
-        {open && <BlockForm block={block} onSave={onSave} />}
+        {open && <BlockForm block={block} settingsOpen={settingsOpen} onSave={onSave} />}
       </DialogContent>
     </Dialog>
   );
@@ -129,7 +132,15 @@ function cleaned(block: Block): Block {
   }
 }
 
-function BlockForm({ block: saved, onSave }: { block: Block; onSave: (block: Block) => void }) {
+function BlockForm({
+  block: saved,
+  settingsOpen,
+  onSave,
+}: {
+  block: Block;
+  settingsOpen: boolean;
+  onSave: (block: Block) => void;
+}) {
   const [block, setBlock] = useState<Block>(() => opened(saved));
 
   function save(event: FormEvent) {
@@ -172,7 +183,7 @@ function BlockForm({ block: saved, onSave }: { block: Block; onSave: (block: Blo
       </DialogHeader>
       <div className="flex max-h-[60vh] flex-col gap-5 overflow-y-auto pr-1">
         {body}
-        <details className="rounded-xl border-2 border-border p-3">
+        <details open={settingsOpen} className="rounded-xl border-2 border-border p-3">
           <summary className="cursor-pointer font-extrabold">{blocksText.settings}</summary>
           <div className="mt-4 flex flex-col gap-4">
             <FormField label={blocksText.title} htmlFor="block-title">

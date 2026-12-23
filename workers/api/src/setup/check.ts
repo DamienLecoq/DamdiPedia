@@ -147,13 +147,17 @@ function isMarkOutOf20(item: WrittenField): boolean {
   return (min === undefined || min === 0) && (unit === '' || /^(\/|sur )\s*20$/.test(unit));
 }
 
-/** `target`: the type an entry_ref field links to, read from what the AI wrote; else undefined. */
-function checkFields(
+/**
+ * `target`: the type an entry_ref field links to, read from what the AI wrote; else undefined.
+ * `existing`: the fields the type has already, whose labels and keys are taken.
+ */
+export function checkFields(
   written: readonly WrittenField[],
   target: (text: string | null) => string | undefined,
+  existing: readonly FieldDef[] = [],
 ): FieldDef[] {
   const defs: FieldDef[] = [];
-  const labels = new Set<string>();
+  const labels = new Set<string>(existing.map((def) => normalizeWords(def.label)));
   for (const item of written) {
     const label = shortText(item.label, MAX_LENGTH.label);
     const labelKey = normalizeWords(label);
@@ -164,7 +168,7 @@ function checkFields(
     const def: FieldDef = {
       key: keyFromLabel(
         label,
-        defs.map((field) => field.key),
+        [...existing, ...defs].map((field) => field.key),
       ),
       label,
       kind,

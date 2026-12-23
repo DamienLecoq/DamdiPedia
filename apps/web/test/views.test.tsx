@@ -272,8 +272,8 @@ describe('link to an entry', () => {
     const song = await repo.createType({ name: 'Morceau', icon: 'music', fields: [] });
     const { user } = renderApp(`/reglages/types/${song.id}`, repo);
 
-    const form = within(await screen.findByRole('group', { name: 'Ajouter un champ' }));
-    await user.type(form.getByLabelText('Nom du champ'), 'Album');
+    const form = within(await screen.findByRole('group', { name: 'Ajouter à la fiche' }));
+    await user.type(form.getByLabelText('Nom'), 'Album');
     await user.selectOptions(form.getByLabelText('Genre'), 'entry_ref');
     await user.click(form.getByRole('button', { name: 'Ajouter' }));
     await user.selectOptions(await screen.findByLabelText('Fiches proposées'), chapter.id);

@@ -56,7 +56,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 |---|---|
 | **Espace** | Un thème libre (Guitare, Japonais…), avec ses types, ses vues, son tableau de bord, ses compétences, ses formats d'entraînement et ses séances. |
 | **Type de fiche** | Un modèle créé par l'utilisateur (Morceau, Jeu, Leçon vidéo, Notion…), avec ses champs. Un même type peut servir dans plusieurs espaces. |
-| **Modèle de fiche** | Le contenu de départ d'un type : ses blocs, déjà réglés pour le domaine (« Ingrédients », « Rythme », « Séries »…). L'IA le propose à la création guidée ; il se modifie dans l'éditeur de types. Une nouvelle fiche du type s'ouvre avec ces blocs, vides (10.4). |
+| **Modèle de fiche** | Le contenu de départ d'un type : ses blocs, déjà réglés pour le domaine (« Ingrédients », « Rythme », « Séries »…). L'IA le propose à la création guidée ; il se modifie dans l'éditeur de types, dans la même liste que les champs (« Ce que contient une fiche ») : l'utilisateur n'a pas à distinguer un champ d'un bloc. Une nouvelle fiche du type s'ouvre avec ces blocs, vides (10.4). |
 | **Fiche** | L'unité de contenu : un titre, des valeurs de champs, un contenu en blocs, des fichiers, des relations. **Tout est une fiche**, y compris les séances, compétences, objectifs, sources et entraînements (types système, 10.2). |
 | **Appartenance** | Une fiche appartient à un ou plusieurs espaces. Par exemple, la notion « Types primitifs » est une seule fiche, visible dans Java et dans C++. |
 | **Champ** | Une donnée structurée d'un type : capo, BPM, note /20… Les genres de champ sont listés en 10.3. |

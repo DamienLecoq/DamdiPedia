@@ -8,14 +8,12 @@ async function userTypes(repo: Repo) {
 }
 
 function addFieldForm() {
-  return within(screen.getByRole('group', { name: 'Ajouter un champ' }));
+  return within(screen.getByRole('group', { name: 'Ajouter à la fiche' }));
 }
 
 /** The card of a field in the type editor, found by its delete button. */
 function fieldCard(label: string) {
-  const card = screen
-    .getByRole('button', { name: `Supprimer le champ « ${label} »` })
-    .closest('li');
+  const card = screen.getByRole('button', { name: `Retirer « ${label} »` }).closest('li');
   if (!card) throw new Error(`No card for ${label}`);
   return within(card);
 }
@@ -33,11 +31,11 @@ describe('types', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Créer le type' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Jeu' })).toBeTruthy();
-    expect(screen.getByText('Aucun champ pour l’instant.')).toBeTruthy();
+    expect(screen.getByText('Rien pour l’instant : le titre et le texte seulement.')).toBeTruthy();
     await user.click(screen.getByRole('radio', { name: 'Manette' }));
 
     async function addField(label: string, kind: string) {
-      await user.type(addFieldForm().getByLabelText('Nom du champ'), label);
+      await user.type(addFieldForm().getByLabelText('Nom'), label);
       await user.selectOptions(addFieldForm().getByLabelText('Genre'), kind);
       await user.click(addFieldForm().getByRole('button', { name: 'Ajouter' }));
     }
@@ -87,7 +85,7 @@ describe('types', () => {
     await user.type(screen.getByLabelText('Nom du type'), 'Morceau');
     expect(save().hasAttribute('disabled')).toBe(true);
 
-    await user.type(addFieldForm().getByLabelText('Nom du champ'), 'Tempo');
+    await user.type(addFieldForm().getByLabelText('Nom'), 'Tempo');
     await user.selectOptions(addFieldForm().getByLabelText('Genre'), 'Nombre');
     await user.click(addFieldForm().getByRole('button', { name: 'Ajouter' }));
     const tempo = fieldCard('Tempo');
@@ -99,7 +97,7 @@ describe('types', () => {
     await user.type(tempo.getByLabelText('Maximum'), '320');
     expect(save().hasAttribute('disabled')).toBe(false);
 
-    await user.type(addFieldForm().getByLabelText('Nom du champ'), 'Niveau');
+    await user.type(addFieldForm().getByLabelText('Nom'), 'Niveau');
     await user.selectOptions(addFieldForm().getByLabelText('Genre'), 'Choix unique');
     await user.click(addFieldForm().getByRole('button', { name: 'Ajouter' }));
     const level = fieldCard('Niveau');
@@ -110,7 +108,7 @@ describe('types', () => {
     await user.click(level.getByRole('button', { name: 'Retirer le choix « facile »' }));
     expect(save().hasAttribute('disabled')).toBe(false);
 
-    await user.clear(tempo.getByLabelText('Nom du champ'));
+    await user.clear(tempo.getByLabelText('Nom'));
     expect(screen.getByText('Chaque champ a besoin d’un nom.')).toBeTruthy();
     expect(save().hasAttribute('disabled')).toBe(true);
   });

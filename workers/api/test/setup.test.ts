@@ -1,4 +1,5 @@
 import {
+  blockNode,
   FILTER_OPS,
   TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
@@ -17,11 +18,15 @@ import {
   checkQuestions,
   checkSkills,
 } from '../src/setup/check';
-import { buildBlocksPrompt, buildProposalPrompt, buildQuestionsPrompt } from '../src/setup/prompt';
+import {
+  buildContentsPrompt,
+  buildProposalPrompt,
+  buildQuestionsPrompt,
+} from '../src/setup/prompt';
 import {
   askSetupQuestions,
   proposeSetup,
-  proposeTypeBlocks,
+  proposeTypeContents,
   SetupError,
   TypeNotFoundError,
 } from '../src/setup/run';
@@ -843,62 +848,92 @@ describe('checkSkills', () => {
   });
 });
 
-describe('proposeTypeBlocks ("Proposer des blocs")', () => {
+describe('proposeTypeContents ("Proposer" in the type editor)', () => {
   const morceau = TYPES.find((type) => type.id === IDS.morceau);
+  const field = (label: string, kind: string, target: string | null = null) => ({
+    label,
+    kind,
+    options: [],
+    unit: null,
+    min: null,
+    max: null,
+    target,
+  });
+  const sections = {
+    kind: 'sections',
+    title: 'Structure',
+    columns: [],
+    parts: ['Intro', 'Refrain'],
+    line_label: 'Accords',
+    text_label: 'Paroles',
+    repeats: true,
+    durations: false,
+  };
 
-  it('tells the AI the type, its spaces and its fields, with the same rules', () => {
+  it('tells the AI the type, its spaces, its fields and its blocks, with the same rules', () => {
     if (!morceau) throw new Error('no Morceau');
-    const { system, prompt, schema } = buildBlocksPrompt(morceau, SPACES);
+    const template = { type: 'doc', content: [blockNode(checkBlocks([sections])[0]!)] };
+    const { system, prompt, schema, refs } = buildContentsPrompt(
+      { ...morceau, template },
+      { spaces: SPACES, types: TYPES },
+    );
     expect(prompt).toContain('Type : « Morceau »');
     expect(prompt).toContain('Ses espaces : Guitare');
+    expect(prompt).toContain('Capo (nombre)');
+    expect(prompt).toContain('Son modèle de fiche : sections « Structure » (Accords, Paroles)');
+    expect(prompt).toContain('t2 : Leçon');
+    expect(refs.get('t2')).toBe(IDS.lecon);
     expect(system).toContain('Le modèle de fiche (blocks)');
+    expect(system).toContain('rating20 : une note sur 20');
     expect(at(schema, ['properties', 'blocks', 'items', 'properties', 'kind'])?.enum).toEqual([
       'table',
       'sections',
       'steps',
     ]);
+    expect(at(schema, ['properties', 'fields', 'items', 'properties', 'kind'])?.enum).toContain(
+      'rating20',
+    );
   });
 
-  it('proposes checked blocks for a type of the user, and logs the call', async () => {
-    const store = fakeStore();
+  it('proposes checked fields and blocks, none the type has already, and logs the call', async () => {
+    if (!morceau) throw new Error('no Morceau');
+    const template = {
+      type: 'doc',
+      content: [blockNode(checkBlocks([{ ...sections, title: 'Paroles' }])[0]!)],
+    };
+    const store = fakeStore({ types: [{ ...morceau, template }, ...TYPES.slice(1)] });
     const answer = {
+      fields: [
+        field('Capo', 'number'),
+        field('Difficulté', 'rating20'),
+        field('Leçon liée', 'entry_ref', 't2'),
+        field('Album', 'entry_ref', 't9'),
+        field('Accordage', 'guitar_tuning'),
+      ],
       blocks: [
-        {
-          kind: 'sections',
-          title: 'Structure',
-          columns: [],
-          parts: ['Intro', 'Refrain'],
-          line_label: 'Accords',
-          text_label: 'Paroles',
-          repeats: true,
-          durations: false,
-        },
-        {
-          kind: 'graph',
-          title: 'Courbe',
-          columns: [],
-          parts: [],
-          line_label: null,
-          text_label: null,
-          repeats: false,
-          durations: false,
-        },
+        sections,
+        { ...sections, title: 'Paroles' },
+        { ...sections, kind: 'graph', title: 'Courbe' },
       ],
     };
-    const result = await proposeTypeBlocks(
+    const result = await proposeTypeContents(
       { ai: fakeAi(answered(answer)), store, model: 'gemini-test' },
       { type_id: IDS.morceau },
     );
-    expect(result.blocks.map((block) => block.kind)).toEqual(['sections']);
+    expect(result.fields).toEqual([
+      { key: 'difficulte', label: 'Difficulté', kind: 'rating20' },
+      { key: 'lecon_liee', label: 'Leçon liée', kind: 'entry_ref', ref_type_id: IDS.lecon },
+    ]);
+    expect(result.blocks.map((block) => block.config.title)).toEqual(['Structure']);
     expect(store.logUsage).toHaveBeenCalledWith(
-      expect.objectContaining({ feature: 'type_blocks', ok: true }),
+      expect.objectContaining({ feature: 'type_contents', ok: true }),
     );
   });
 
   it('refuses a type that is not the user’s, without asking the AI', async () => {
-    const ai = fakeAi(answered({ blocks: [] }));
+    const ai = fakeAi(answered({ fields: [], blocks: [] }));
     await expect(
-      proposeTypeBlocks(
+      proposeTypeContents(
         { ai, store: fakeStore(), model: 'gemini-test' },
         { type_id: '00000000-0000-4000-8000-0000000000ff' },
       ),

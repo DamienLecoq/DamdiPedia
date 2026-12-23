@@ -1,4 +1,7 @@
 import {
+  type Block,
+  BLOCK_NODE,
+  blockNode,
   docBlocks,
   docToText,
   type DocNode,
@@ -30,9 +33,34 @@ export function draftOf(type: EntryType): TypeDraft {
   };
 }
 
-/** A template as saved: none when it holds neither a block nor a word. */
-export function templateOf(doc: DocNode): DocNode | null {
-  return docBlocks(doc).length > 0 || docToText(doc) !== '' ? doc : null;
+/** The blocks of a draft's template, in their order. */
+export function draftBlocks(draft: TypeDraft): Block[] {
+  return docBlocks(draft.template);
+}
+
+/**
+ * The template with these blocks: the blocks first, then what else it held with words in it (a
+ * template written before the type editor listed its blocks), then a paragraph to write in.
+ * None when it holds neither a block nor a word.
+ */
+export function withBlocks(
+  template: DocNode | null | undefined,
+  blocks: readonly Block[],
+): DocNode | null {
+  const others = (template?.content ?? []).filter(
+    (node) => node.type !== BLOCK_NODE && docToText({ type: 'doc', content: [node] }) !== '',
+  );
+  if (blocks.length === 0 && others.length === 0) return null;
+  return { type: 'doc', content: [...blocks.map(blockNode), ...others, { type: 'paragraph' }] };
+}
+
+/** The list with the item at `index` moved by `offset`. */
+export function moveAt<T>(list: readonly T[], index: number, offset: -1 | 1): T[] {
+  const other = index + offset;
+  if (other < 0 || other >= list.length) return [...list];
+  const next = [...list];
+  [next[index], next[other]] = [next[other] as T, next[index] as T];
+  return next;
 }
 
 /** Same properties in the same order, without empty ones: drafts compare as JSON. */

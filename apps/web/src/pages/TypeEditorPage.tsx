@@ -1,14 +1,18 @@
 import {
-  blockNode,
-  type DocNode,
+  type Block,
+  BLOCK_KINDS,
+  BLOCK_LIMITS,
+  type BlockKind,
+  keyFromLabel,
   kindHasOptions,
+  normalizeWords,
   TYPE_EDITOR_FIELD_KINDS,
   type EntryType,
   type FieldDef,
   type FieldKind,
 } from '@damdipedia/shared';
 import { ArrowDown, ArrowUp, Sparkles, Trash2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router';
 import {
   BackLink,
@@ -30,25 +34,43 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Checkbox, NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import { useDeleteType, useTypeBlocks, useTypes, useUpdateType } from '@/data/queries';
+import { BlockDialog } from '@/blocks/BlockDialog';
+import { blockDetail, blockName, starterBlock } from '@/blocks/starter';
+import { useDeleteType, useTypeContents, useTypes, useUpdateType } from '@/data/queries';
 import { blocksText } from '@/texts/blocks';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
-import { fieldKindLabels, typesText } from '@/texts/types';
+import { blockKindChoices, fieldKindLabels, typesText } from '@/texts/types';
 import {
   cleanDraft,
+  draftBlocks,
   draftOf,
   draftProblems,
   isValidDraft,
+  moveAt,
   moveField,
   newField,
   sameDraft,
-  templateOf,
   type TypeDraft,
+  withBlocks,
 } from '@/type-editor/draft';
 import { OptionsEditor } from '@/type-editor/OptionsEditor';
 
-const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
+/** What "Ajouter" adds: a field of a kind, or a block (`bloc:table`…). */
+type AddChoice = FieldKind | `bloc:${BlockKind}`;
+
+/** A block added in the type editor: its settings, nothing filled in. */
+function blankBlock(kind: BlockKind, title: string): Block {
+  const block = starterBlock(kind);
+  switch (block.kind) {
+    case 'table':
+      return { ...block, config: { ...block.config, title }, data: { rows: [] } };
+    case 'sections':
+      return { ...block, config: { ...block.config, title }, data: { sections: [] } };
+    case 'steps':
+      return { ...block, config: { ...block.config, title }, data: { steps: [] } };
+  }
+}
 
 export function TypeEditorPage() {
   const { typeId = '' } = useParams();
@@ -67,12 +89,9 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
   const deleteType = useDeleteType();
   const [draft, setDraft] = useState<TypeDraft>(() => draftOf(type));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const proposeBlocks = useTypeBlocks();
-  // The template editor starts again from `start` when blocks are added to it.
-  const [templateStart, setTemplateStart] = useState<{ doc: DocNode | null; version: number }>({
-    doc: type.template,
-    version: 0,
-  });
+  const proposeContents = useTypeContents();
+  const custom = type.system_kind === null;
+  const blocks = draftBlocks(draft);
   const leaving = useRef(false);
 
   const dirty = !sameDraft(draft, draftOf(type));
@@ -95,6 +114,22 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
     setDraft((current) => ({ ...current, fields: update(current.fields) }));
   }
 
+  function setBlocks(update: (blocks: Block[]) => Block[]) {
+    setDraft((current) => ({
+      ...current,
+      template: withBlocks(current.template, update(draftBlocks(current))),
+    }));
+  }
+
+  function add(label: string, choice: AddChoice) {
+    if (choice.startsWith('bloc:')) {
+      const kind = choice.slice('bloc:'.length) as BlockKind;
+      setBlocks((list) => [...list, blankBlock(kind, label.trim())]);
+    } else {
+      setFields((fields) => [...fields, newField(label, choice as FieldKind, fields)]);
+    }
+  }
+
   function save() {
     const cleaned = cleanDraft(draft);
     updateType.mutate(
@@ -104,21 +139,28 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
   }
 
   async function propose() {
-    let blocks;
+    let found;
     try {
-      ({ blocks } = await proposeBlocks.mutateAsync(type.id));
+      found = await proposeContents.mutateAsync(type.id);
     } catch {
       // Shown under the button from the mutation state.
       return;
     }
-    if (blocks.length === 0) return;
-    const before = draft.template?.content ?? [];
-    const doc: DocNode = {
-      type: 'doc',
-      content: [...before, ...blocks.map(blockNode), { type: 'paragraph' }],
-    };
-    setDraft((current) => ({ ...current, template: doc }));
-    setTemplateStart((current) => ({ doc, version: current.version + 1 }));
+    const { fields: newFields, blocks: newBlocks } = found;
+    setDraft((current) => {
+      const fields = [...current.fields];
+      for (const def of newFields) {
+        const label = normalizeWords(def.label);
+        if (fields.some((field) => normalizeWords(field.label) === label)) continue;
+        const keys = fields.map((field) => field.key);
+        fields.push(keys.includes(def.key) ? { ...def, key: keyFromLabel(def.label, keys) } : def);
+      }
+      const template =
+        newBlocks.length > 0
+          ? withBlocks(current.template, [...draftBlocks(current), ...newBlocks])
+          : current.template;
+      return { ...current, fields, template };
+    });
   }
 
   async function remove() {
@@ -175,11 +217,36 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
         </div>
       </Card>
 
-      <Card labelledBy="type-fields">
-        <CardTitle id="type-fields">{typesText.fields}</CardTitle>
-        <p className="text-muted-foreground">{typesText.fieldsIntro}</p>
-        {draft.fields.length === 0 ? (
-          <p className="text-muted-foreground">{typesText.noFields}</p>
+      <Card labelledBy="type-contents">
+        <CardTitle id="type-contents">{typesText.contents}</CardTitle>
+        <p className="text-muted-foreground">{typesText.contentsIntro}</p>
+        {custom && (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                disabled={proposeContents.isPending}
+                onClick={() => void propose()}
+              >
+                <Sparkles aria-hidden="true" className="size-4" />
+                {typesText.propose}
+              </Button>
+              <p role="status" className="text-sm font-bold text-muted-foreground">
+                {proposeContents.isPending
+                  ? typesText.proposing
+                  : proposeContents.isSuccess &&
+                    (proposeContents.data.fields.length + proposeContents.data.blocks.length > 0
+                      ? typesText.proposed(
+                          proposeContents.data.fields.length + proposeContents.data.blocks.length,
+                        )
+                      : typesText.noneProposed)}
+              </p>
+            </div>
+            {proposeContents.isError && <Problem>{describeError(proposeContents.error)}</Problem>}
+          </>
+        )}
+        {draft.fields.length + blocks.length === 0 ? (
+          <p className="text-muted-foreground">{typesText.noContents}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {draft.fields.map((def, index) => (
@@ -201,49 +268,28 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
                 }
               />
             ))}
+            {blocks.map((block, index) => (
+              <BlockCard
+                // Blocks have no id: their place is theirs in the template.
+                key={index}
+                id={`block-${index}`}
+                block={block}
+                first={index === 0}
+                last={index === blocks.length - 1}
+                onChange={(next) =>
+                  setBlocks((list) => list.map((item, at) => (at === index ? next : item)))
+                }
+                onMove={(offset) => setBlocks((list) => moveAt(list, index, offset))}
+                onRemove={() => setBlocks((list) => list.filter((_, at) => at !== index))}
+              />
+            ))}
           </ul>
         )}
-        {draft.fields.length > 0 && (
+        {draft.fields.length + blocks.length > 0 && (
           <p className="text-sm text-muted-foreground">{typesText.removeFieldHint}</p>
         )}
-        <AddField
-          onAdd={(label, kind) => setFields((fields) => [...fields, newField(label, kind, fields)])}
-        />
+        <AddField withBlocks={custom} onAdd={add} />
       </Card>
-
-      {type.system_kind === null && (
-        <Card labelledBy="type-template">
-          <CardTitle id="type-template">{blocksText.template}</CardTitle>
-          <p className="text-muted-foreground">{blocksText.templateIntro}</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              disabled={proposeBlocks.isPending}
-              onClick={() => void propose()}
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              {blocksText.proposeBlocks}
-            </Button>
-            <p role="status" className="text-sm font-bold text-muted-foreground">
-              {proposeBlocks.isPending
-                ? blocksText.proposing
-                : proposeBlocks.isSuccess &&
-                  (proposeBlocks.data.blocks.length > 0
-                    ? blocksText.proposed(proposeBlocks.data.blocks.length)
-                    : blocksText.noneProposed)}
-            </p>
-          </div>
-          {proposeBlocks.isError && <Problem>{describeError(proposeBlocks.error)}</Problem>}
-          <Suspense fallback={<Loading />}>
-            <ContentEditor
-              key={templateStart.version}
-              entryId=""
-              initialContent={templateStart.doc}
-              onChange={(doc) => setDraft((current) => ({ ...current, template: templateOf(doc) }))}
-            />
-          </Suspense>
-        </Card>
-      )}
 
       <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-4 border-t-2 border-border bg-background/95 px-2 py-4">
         <Button disabled={!dirty || !valid || updateType.isPending} onClick={save}>
@@ -399,6 +445,99 @@ function FieldCard({
   );
 }
 
+/** A block of the template: its name and kind, its settings in the window of the block. */
+function BlockCard({
+  id,
+  block,
+  first,
+  last,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  id: string;
+  block: Block;
+  first: boolean;
+  last: boolean;
+  onChange: (block: Block) => void;
+  onMove: (offset: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = blockName(block);
+  const detail = blockDetail(block);
+
+  return (
+    <li className="flex flex-col gap-4 rounded-2xl border-2 border-border-strong p-5">
+      <div className="flex flex-wrap items-end gap-3">
+        <FormField label={typesText.fieldLabel} htmlFor={`${id}-title`} className="min-w-48 flex-1">
+          <Input
+            id={`${id}-title`}
+            maxLength={BLOCK_LIMITS.title}
+            value={block.config.title}
+            onChange={(event) =>
+              onChange({
+                ...block,
+                config: { ...block.config, title: event.target.value },
+              } as Block)
+            }
+          />
+        </FormField>
+        <span className="mb-3 rounded-full border-2 border-border-strong px-3 py-1 text-[13px] font-extrabold text-sidebar-foreground">
+          {blocksText.kinds[block.kind]}
+        </span>
+      </div>
+      {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+
+      <div className="flex flex-wrap items-center gap-1 self-end">
+        <Button
+          variant="outline"
+          aria-label={typesText.settingsOf(label)}
+          onClick={() => setOpen(true)}
+        >
+          {typesText.settings}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={typesText.moveUp(label)}
+          disabled={first}
+          onClick={() => onMove(-1)}
+        >
+          <ArrowUp aria-hidden="true" className="size-5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={typesText.moveDown(label)}
+          disabled={last}
+          onClick={() => onMove(1)}
+        >
+          <ArrowDown aria-hidden="true" className="size-5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={typesText.removeField(label)}
+          onClick={onRemove}
+        >
+          <Trash2 aria-hidden="true" className="size-5" />
+        </Button>
+      </div>
+      <BlockDialog
+        open={open}
+        onOpenChange={setOpen}
+        block={block}
+        settingsOpen
+        onSave={(next) => {
+          onChange(next);
+          setOpen(false);
+        }}
+      />
+    </li>
+  );
+}
+
 function NumberSettings({
   id,
   def,
@@ -437,9 +576,16 @@ function NumberSettings({
   );
 }
 
-function AddField({ onAdd }: { onAdd: (label: string, kind: FieldKind) => void }) {
+function AddField({
+  withBlocks,
+  onAdd,
+}: {
+  /** Whether blocks may be added: not to the types of the system. */
+  withBlocks: boolean;
+  onAdd: (label: string, choice: AddChoice) => void;
+}) {
   const [label, setLabel] = useState('');
-  const [kind, setKind] = useState<FieldKind>('text');
+  const [kind, setKind] = useState<AddChoice>('text');
 
   function add() {
     if (!label.trim()) return;
@@ -476,13 +622,19 @@ function AddField({ onAdd }: { onAdd: (label: string, kind: FieldKind) => void }
           <NativeSelect
             id="new-field-kind"
             value={kind}
-            onChange={(event) => setKind(event.target.value as FieldKind)}
+            onChange={(event) => setKind(event.target.value as AddChoice)}
           >
             {TYPE_EDITOR_FIELD_KINDS.map((option) => (
               <option key={option} value={option}>
                 {fieldKindLabels[option]}
               </option>
             ))}
+            {withBlocks &&
+              BLOCK_KINDS.map((option) => (
+                <option key={option} value={`bloc:${option}`}>
+                  {blockKindChoices[option]}
+                </option>
+              ))}
           </NativeSelect>
         </FormField>
       </div>

@@ -1,7 +1,9 @@
 import {
-  typeBlocksAnswerSchema,
-  type TypeBlocksRequest,
-  type TypeBlocksResponse,
+  docBlocks,
+  normalizeWords,
+  typeContentsAnswerSchema,
+  type TypeContentsRequest,
+  type TypeContentsResponse,
   setupProposalAnswerSchema,
   setupQuestionsAnswerSchema,
   type AiProvider,
@@ -14,9 +16,9 @@ import {
 import type { LibrarianStore } from '../librarian/store';
 import { profileSection } from '../profile';
 import { logUsage } from '../usage';
-import { checkBlocks, checkProposal, checkQuestions } from './check';
+import { checkBlocks, checkFields, checkProposal, checkQuestions } from './check';
 import {
-  buildBlocksPrompt,
+  buildContentsPrompt,
   buildProposalPrompt,
   buildQuestionsPrompt,
   type SetupPrompt,
@@ -120,15 +122,32 @@ export async function proposeSetup(
   );
 }
 
-/** "Proposer des blocs" (spec 10.4): the template of a type already made, set for its domain. */
-export async function proposeTypeBlocks(
+/**
+ * "Proposer" in the type editor (spec 10.4): what a type made already lacks, fields and blocks of
+ * its template together. A field or a block it has already is not proposed again.
+ */
+export async function proposeTypeContents(
   deps: SetupDeps,
-  request: TypeBlocksRequest,
-): Promise<TypeBlocksResponse> {
+  request: TypeContentsRequest,
+): Promise<TypeContentsResponse> {
   const [spaces, types] = await Promise.all([deps.store.listSpaces(), deps.store.listTypes()]);
   const type = types.find((candidate) => candidate.id === request.type_id);
   if (!type) throw new TypeNotFoundError();
-  return ask(deps, 'type_blocks', buildBlocksPrompt(type, spaces), (data) => ({
-    blocks: checkBlocks(typeBlocksAnswerSchema.parse(data).blocks),
-  }));
+  const prompt = buildContentsPrompt(type, { spaces, types });
+  const titles = new Set(
+    docBlocks(type.template).map((block) => normalizeWords(block.config.title)),
+  );
+  return ask(deps, 'type_contents', prompt, (data) => {
+    const answer = typeContentsAnswerSchema.parse(data);
+    const target = (text: string | null) => {
+      const id = prompt.refs.get((text ?? '').trim());
+      return id && types.some((candidate) => candidate.id === id) ? id : undefined;
+    };
+    return {
+      fields: checkFields(answer.fields, target, type.fields),
+      blocks: checkBlocks(answer.blocks).filter(
+        (block) => !titles.has(normalizeWords(block.config.title)),
+      ),
+    };
+  });
 }

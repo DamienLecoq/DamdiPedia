@@ -21,7 +21,6 @@ import {
 import { ApiError } from '@/lib/api';
 import { nextSpaceColor, type SpaceColor } from '@/lib/space-colors';
 import { cn } from '@/lib/utils';
-import { blocksText } from '@/texts/blocks';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { spaceSetupErrors, spaceSetupText, spacesText } from '@/texts/spaces';
@@ -468,13 +467,13 @@ function FieldRow({
       <div className="flex items-start gap-3">
         <Checkbox
           className="mt-3 size-6"
-          aria-label={spaceSetupText.keepField(def.label.trim() || fieldKindLabels[def.kind])}
+          aria-label={spaceSetupText.keep(def.label.trim() || fieldKindLabels[def.kind])}
           checked={kept}
           onChange={(event) => onChange({ ...field, kept: event.target.checked })}
         />
         <div className={cn('flex min-w-0 flex-1 flex-col gap-1.5', !kept && 'opacity-60')}>
           <Input
-            aria-label={spaceSetupText.fieldLabel}
+            aria-label={spaceSetupText.itemName}
             className="h-11"
             maxLength={60}
             disabled={!kept}
@@ -511,13 +510,13 @@ function BlockRow({ item, onChange }: { item: BlockLine; onChange: (item: BlockL
     >
       <Checkbox
         className="mt-3 size-6"
-        aria-label={spaceSetupText.keepBlock(blockName(block))}
+        aria-label={spaceSetupText.keep(blockName(block))}
         checked={kept}
         onChange={(event) => onChange({ ...item, kept: event.target.checked })}
       />
       <div className={cn('flex min-w-0 flex-1 flex-col gap-1.5', !kept && 'opacity-60')}>
         <Input
-          aria-label={spaceSetupText.blockTitle}
+          aria-label={spaceSetupText.itemName}
           className="h-11"
           maxLength={80}
           disabled={!kept}
@@ -576,18 +575,16 @@ function ReviewStep({
   function typeItem(line: TypeLine) {
     const id = `space-setup-${line.key}`;
     const problems = typeProblems(line);
-    const labels = keptFields(line).map((def) => def.label.trim() || fieldKindLabels[def.kind]);
-    const blockNames = keptBlocks(line).map(blockName);
-    const details = [
-      labels.length > 0 ? spaceSetupText.fieldList(labels) : spaceSetupText.noField,
-      ...(blockNames.length > 0 ? [blocksText.templateBlocks(blockNames)] : []),
+    const names = [
+      ...keptFields(line).map((def) => def.label.trim() || fieldKindLabels[def.kind]),
+      ...keptBlocks(line).map(blockName),
     ];
     return (
       <LineItem
         key={line.key}
         id={id}
         label={spaceSetupText.createType(line.name.trim() || common.untitled)}
-        detail={details.join(' · ')}
+        detail={names.length > 0 ? spaceSetupText.contentsList(names) : spaceSetupText.noField}
         checked={line.kept}
         onCheckedChange={(on) => changeType(line.key, (current) => ({ ...current, kept: on }))}
         open={open.has(line.key)}
@@ -605,10 +602,10 @@ function ReviewStep({
           />
         </FormField>
         {line.kept && problems.name && <p className={problemClass}>{problems.name}</p>}
-        {line.fields.length > 0 && (
+        {line.fields.length + line.blocks.length > 0 && (
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
-              {spaceSetupText.fields}
+              {spaceSetupText.contents}
             </legend>
             <ul className="flex flex-col gap-3">
               {line.fields.map((field) => (
@@ -628,19 +625,10 @@ function ReviewStep({
                   }
                 />
               ))}
-            </ul>
-          </fieldset>
-        )}
-        {line.blocks.length > 0 && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
-              {blocksText.template}
-            </legend>
-            <ul className="flex flex-col gap-3">
               {line.blocks.map((item, index) => (
                 <BlockRow
                   // Blocks have no id: their place is theirs in the proposal.
-                  key={index}
+                  key={`bloc-${index}`}
                   item={item}
                   onChange={(next) =>
                     changeType(line.key, (current) => ({

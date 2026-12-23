@@ -148,7 +148,7 @@ describe('guided space creation', () => {
       ],
     });
     expect(dialog().getByText('L’espace « Guitare » sera créé.')).toBeTruthy();
-    expect(dialog().getByText('Champs : Statut, Tempo, Vidéo')).toBeTruthy();
+    expect(dialog().getByText('Contient : Statut, Tempo, Vidéo')).toBeTruthy();
     expect(
       dialog().getByRole('checkbox', { name: 'Utiliser aussi ton type « Morceau »' }),
     ).toHaveProperty('checked', true);
@@ -164,8 +164,8 @@ describe('guided space creation', () => {
     const typeName = dialog().getByLabelText('Nom du type');
     await user.clear(typeName);
     await user.type(typeName, 'Exercice technique');
-    await user.click(dialog().getByRole('checkbox', { name: 'Garder le champ « Vidéo »' }));
-    const tempo = dialog().getAllByRole('textbox', { name: 'Nom du champ' })[1];
+    await user.click(dialog().getByRole('checkbox', { name: 'Garder « Vidéo »' }));
+    const tempo = dialog().getAllByRole('textbox', { name: 'Nom' })[1];
     if (!tempo) throw new Error('No Tempo field');
     await user.clear(tempo);
     await user.type(tempo, 'BPM');
@@ -176,7 +176,7 @@ describe('guided space creation', () => {
     expect(
       dialog().getByRole('checkbox', { name: 'Créer le type « Exercice technique »' }),
     ).toBeTruthy();
-    expect(dialog().getByText('Champs : Statut, BPM')).toBeTruthy();
+    expect(dialog().getByText('Contient : Statut, BPM')).toBeTruthy();
 
     await user.click(dialog().getByRole('button', { name: 'Tout valider' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Guitare' })).toBeTruthy();

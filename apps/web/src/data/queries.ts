@@ -515,10 +515,10 @@ export function useSetupProposal() {
   });
 }
 
-/** "Proposer des blocs": nothing is stored until the type is saved. */
-export function useTypeBlocks() {
+/** "Proposer" in the type editor: nothing is stored until the type is saved. */
+export function useTypeContents() {
   const { api } = useServices();
-  return useMutation({ mutationFn: (typeId: string) => api.typeBlocks(typeId) });
+  return useMutation({ mutationFn: (typeId: string) => api.typeContents(typeId) });
 }
 
 export function useDecideProposals() {

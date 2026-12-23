@@ -1,3 +1,4 @@
+import { docBlocks } from '@damdipedia/shared';
 import { ChevronRight, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -56,7 +57,7 @@ export function TypesPage() {
                     {type.name}
                   </span>
                   <span className="text-sm text-muted-foreground">
-                    {typesText.fieldCount(type.fields.length)}
+                    {typesText.itemCount(type.fields.length + docBlocks(type.template).length)}
                   </span>
                   <ChevronRight aria-hidden="true" className="size-5 text-muted-foreground" />
                 </Link>

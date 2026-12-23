@@ -10,7 +10,7 @@ import {
   youtubePlaylistRequestSchema,
   parseConfig,
   setupProposalRequestSchema,
-  typeBlocksRequestSchema,
+  typeContentsRequestSchema,
   setupQuestionsRequestSchema,
   sourcePathRequestSchema,
   TRANSCRIBE_MAX_BYTES,
@@ -46,7 +46,7 @@ import { askMemory, MemoryError } from './memory/ask';
 import {
   askSetupQuestions,
   proposeSetup,
-  proposeTypeBlocks,
+  proposeTypeContents,
   SetupError,
   TypeNotFoundError,
 } from './setup/run';
@@ -94,7 +94,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.librarianFile,
   API_ROUTES.setupQuestions,
   API_ROUTES.setupProposal,
-  API_ROUTES.typeBlocks,
+  API_ROUTES.typeContents,
   API_ROUTES.enrichEntry,
   API_ROUTES.rewriteEntry,
   API_ROUTES.coachPath,
@@ -339,7 +339,7 @@ async function fileWithAi({
   }
 }
 
-const UNCHANGED_TYPE = 'Ton modèle de fiche n’a pas changé.';
+const UNCHANGED_TYPE = 'Ton type n’a pas changé.';
 
 /** Guided creation of a space (spec 6.2): the questions, then the proposal; and the blocks of a type. */
 async function spaceSetup(
@@ -349,11 +349,11 @@ async function spaceSetup(
   const body: unknown = await request.json().catch(() => null);
   const setup = { ai: deps.createAi(config), store, model: config.GEMINI_MODEL };
   try {
-    if (pathname === API_ROUTES.typeBlocks) {
-      const input = typeBlocksRequestSchema.safeParse(body);
+    if (pathname === API_ROUTES.typeContents) {
+      const input = typeContentsRequestSchema.safeParse(body);
       if (!input.success) return reply(400, BAD_REQUEST);
       try {
-        return reply(200, await proposeTypeBlocks(setup, input.data));
+        return reply(200, await proposeTypeContents(setup, input.data));
       } catch (error) {
         if (error instanceof TypeNotFoundError) {
           return reply(404, errorBody('not_found', 'Ce type n’existe plus.'));

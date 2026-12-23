@@ -62,7 +62,9 @@ describe('entries', () => {
     const choices = within(dialog)
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(choices.indexOf('MorceauAucun champ')).toBeLessThan(choices.indexOf('KanjiAucun champ'));
+    expect(choices.indexOf('MorceauTitre et texte')).toBeLessThan(
+      choices.indexOf('KanjiTitre et texte'),
+    );
     expect(within(dialog).getByText('Proposés ici')).toBeTruthy();
     expect(within(dialog).getByText('Autres types')).toBeTruthy();
     // System types (séance, compétence…) are not offered here.

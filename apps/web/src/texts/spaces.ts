@@ -77,7 +77,7 @@ export const spaceSetupText = {
   createType: (name: string) => `Créer le type « ${name} »`,
   reuseType: (name: string) => `Utiliser aussi ton type « ${name} »`,
   proposeFormat: (name: string) => `S’entraîner d’abord en « ${name} »`,
-  noField: 'Sans champ : le titre et le contenu seulement.',
+  noField: 'Le titre et le texte seulement.',
   typeName: 'Nom du type',
   unnamedType: 'Type sans nom',
   targetLeftOut: (name: string) =>
@@ -101,12 +101,10 @@ export const spaceSetupText = {
       : count === 1
         ? '1 chose à savoir'
         : `${count} choses à savoir`,
-  fields: 'Champs',
-  keepField: (label: string) => `Garder le champ « ${label} »`,
-  keepBlock: (name: string) => `Garder le bloc « ${name} »`,
-  blockTitle: 'Titre du bloc',
-  fieldLabel: 'Nom du champ',
-  fieldList: (labels: readonly string[]) => `Champs : ${labels.join(', ')}`,
+  contents: 'Ce que contient une fiche',
+  keep: (name: string) => `Garder « ${name} »`,
+  itemName: 'Nom',
+  contentsList: (names: readonly string[]) => `Contient : ${names.join(', ')}`,
   between: (min: string, max: string) => `de ${min} à ${max}`,
   atLeast: (min: string) => `${min} au moins`,
   atMost: (max: string) => `${max} au plus`,

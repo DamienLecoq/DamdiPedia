@@ -164,42 +164,70 @@ describe('general blocks', () => {
     expect(screen.getByLabelText('Accords : Em7 G')).toBeTruthy();
   });
 
-  it('has its template changed in the type editor', async () => {
+  it('lists fields and blocks together in the type editor, blocks added from « Ajouter »', async () => {
     const { repo, space, recipe } = await cooking();
-    await repo.updateType(recipe.id, { template: null });
+    await repo.updateType(recipe.id, {
+      fields: [{ key: 'note', label: 'Note', kind: 'rating20' }],
+    });
     const { user } = renderApp(`/reglages/types/${recipe.id}`, repo);
 
-    const card = within(await screen.findByRole('region', { name: 'Modèle de fiche' }));
-    await user.click(await card.findByRole('button', { name: 'Ajouter un bloc' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Étapes/ }));
-    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    const card = within(await screen.findByRole('region', { name: 'Ce que contient une fiche' }));
+    // One list, in the order of the entry: the field, then the blocks of the template.
+    const names = card
+      .getAllByRole('button', { name: /^Retirer « / })
+      .map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Retirer « Note »',
+      'Retirer « Ingrédients »',
+      'Retirer « Préparation »',
+    ]);
+    expect(card.getByText('Quantité (g), Ingrédient')).toBeTruthy();
 
+    const form = within(card.getByRole('group', { name: 'Ajouter à la fiche' }));
+    await user.type(form.getByLabelText('Nom'), 'Matériel');
+    await user.selectOptions(form.getByLabelText('Genre'), 'Étapes (à cocher)');
+    await user.click(form.getByRole('button', { name: 'Ajouter' }));
+    await user.click(card.getByRole('button', { name: 'Retirer « Préparation »' }));
+
+    // Its settings open unfolded.
+    await user.click(card.getByRole('button', { name: 'Régler « Matériel »' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Modifier « Matériel »' }));
+    await user.click(dialog.getByLabelText('Chaque étape a une durée'));
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(async () => {
       const type = (await repo.listTypes()).find((one) => one.id === recipe.id);
-      expect(blocksOf(type?.template).map((block) => block.kind)).toEqual(['steps']);
+      expect(blocksOf(type?.template).map((block) => block.kind)).toEqual(['table', 'steps']);
     }, SAVE);
     const id = await repo.createEntry({ typeId: recipe.id, spaceIds: [space.id], title: 'Pain' });
-    expect(blocksOf((await repo.getEntry(id))?.content).map((block) => block.kind)).toEqual([
-      'steps',
-    ]);
+    const blocks = blocksOf((await repo.getEntry(id))?.content);
+    expect(blocks[1]).toMatchObject({ config: { title: 'Matériel', durations: true } });
   });
 
-  it('asks the AI for blocks, added to the template until it is saved', async () => {
+  it('asks the AI what the type lacks, fields and blocks, kept once saved', async () => {
     const { repo, recipe } = await cooking();
     await repo.updateType(recipe.id, { template: null });
-    const typeBlocks = vi.fn(() => Promise.resolve({ blocks: [INGREDIENTS] }));
-    const { user } = renderApp(`/reglages/types/${recipe.id}`, repo, { typeBlocks });
+    const typeContents = vi.fn(() =>
+      Promise.resolve({
+        fields: [{ key: 'note', label: 'Note', kind: 'rating20' as const }],
+        blocks: [INGREDIENTS],
+      }),
+    );
+    const { user } = renderApp(`/reglages/types/${recipe.id}`, repo, { typeContents });
 
-    await user.click(await screen.findByRole('button', { name: 'Proposer des blocs' }));
-    expect(await screen.findByText(/Un bloc ajouté au modèle/)).toBeTruthy();
-    expect(typeBlocks).toHaveBeenCalledWith(recipe.id);
-    expect(await screen.findByText('Ingrédients')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Proposer avec l’IA' }));
+    expect(await screen.findByText(/2 éléments ajoutés/)).toBeTruthy();
+    expect(typeContents).toHaveBeenCalledWith(recipe.id);
+    expect(screen.getByRole('button', { name: 'Retirer « Note »' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retirer « Ingrédients »' })).toBeTruthy();
     // Not stored before "Enregistrer".
     expect((await repo.listTypes()).find((one) => one.id === recipe.id)?.template).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(async () => {
       const type = (await repo.listTypes()).find((one) => one.id === recipe.id);
+      expect(type?.fields.map((def) => def.label)).toEqual(['Note']);
       expect(blocksOf(type?.template).map((block) => block.kind)).toEqual(['table']);
     }, SAVE);
   });
