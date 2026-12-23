@@ -1,3 +1,5 @@
+import { readSongSections, sectionLine } from './music';
+
 /** A node of a Tiptap (ProseMirror) JSON document, as stored in `entries.content`. */
 export interface DocNode {
   type?: string;
@@ -7,7 +9,7 @@ export interface DocNode {
 }
 
 /** Blocks whose children are inline: their text is joined without separators. */
-const INLINE_PARENTS = new Set(['paragraph', 'heading', 'codeBlock']);
+const INLINE_PARENTS = new Set(['paragraph', 'heading', 'codeBlock', 'tablature']);
 
 function isNode(value: unknown): value is DocNode {
   return typeof value === 'object' && value !== null;
@@ -21,6 +23,11 @@ function textOf(node: DocNode): string {
       return '\n';
     case 'mention':
       return typeof node.attrs?.label === 'string' ? node.attrs.label : '';
+    case 'songGrid':
+      return readSongSections(node.attrs?.sections)
+        .flatMap((section) => [sectionLine(section), section.lyrics.trim()])
+        .filter((line) => line !== '')
+        .join('\n');
     default:
       break;
   }

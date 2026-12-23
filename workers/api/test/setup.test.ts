@@ -242,7 +242,7 @@ describe('checkProposal', () => {
             icon: 'unicorn',
             fields: [
               writtenField('Relation', 'relation'),
-              writtenField('Accords', 'chords'),
+              writtenField('Partition', 'file'),
               writtenField('Niveau', 'status'),
               writtenField('Titre', 'text'),
               writtenField('Notes', 'long_text'),

@@ -8,6 +8,7 @@ import {
   type FieldDef,
   type FieldValue,
 } from './fields';
+import { chordNames, normalizeStrum } from './music';
 
 /**
  * The Librarian (spec 8.5): what the AI answers about a capture, the proposals the app shows, and
@@ -410,6 +411,12 @@ export function fieldValueFromText(def: FieldDef, text: string): FieldValue | un
     case 'github_repo':
     case 'notebook_link':
       return isHttpUrl(raw) ? raw : undefined;
+    case 'chords': {
+      const names = chordNames(raw);
+      return names.length > 0 ? names.join(' ') : undefined;
+    }
+    case 'strum':
+      return normalizeStrum(raw) ?? undefined;
     default:
       return undefined;
   }

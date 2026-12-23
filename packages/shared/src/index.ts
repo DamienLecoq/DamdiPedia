@@ -10,6 +10,7 @@ export * from './fields';
 export * from './files';
 export * from './links';
 export * from './model';
+export * from './music';
 export * from './mp4-audio';
 export * from './notebook';
 export * from './librarian';

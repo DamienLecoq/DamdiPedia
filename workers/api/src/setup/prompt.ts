@@ -70,6 +70,7 @@ Les champs (fields)
   - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
   - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
   - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook ;
+  - chords : les accords d'un morceau, affichés en diagrammes ; strum : un motif de grattage (↓ ↑) ;
   - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
 - Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
 - options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.

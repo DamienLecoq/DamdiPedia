@@ -67,7 +67,7 @@ describe('fieldValueFromText', () => {
     const link: FieldDef = { key: 'tuto', label: 'Tutoriel', kind: 'url' };
     expect(fieldValueFromText(link, 'https://example.org/tuto')).toBe('https://example.org/tuto');
     expect(fieldValueFromText(link, 'le tuto de Marty')).toBeUndefined();
-    expect(fieldValueFromText({ key: 'g', label: 'Grattage', kind: 'strum' }, '↓ ↓↑')).toBe(
+    expect(fieldValueFromText({ key: 'g', label: 'Partition', kind: 'file' }, 'tab.pdf')).toBe(
       undefined,
     );
     expect(fieldValueFromText({ key: 'n', label: 'Notes', kind: 'text' }, '   ')).toBeUndefined();

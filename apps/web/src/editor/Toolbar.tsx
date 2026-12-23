@@ -18,9 +18,12 @@ import {
   Table,
   Undo2,
   type LucideIcon,
+  Guitar,
+  Music,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { editorText } from '@/texts/entries';
+import { musicText } from '@/texts/music';
 
 function ToolButton({
   label,
@@ -88,6 +91,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       blockquote: current.isActive('blockquote'),
       callout: current.isActive('callout'),
       codeBlock: current.isActive('codeBlock'),
+      tablature: current.isActive('tablature'),
       table: current.isActive('table'),
       canUndo: current.can().undo(),
       canRedo: current.can().redo(),
@@ -183,6 +187,18 @@ export function Toolbar({ editor }: { editor: Editor }) {
           active={state.table}
           disabled={state.table}
           onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+        />
+        <ToolButton
+          label={musicText.songGrid}
+          icon={Music}
+          onClick={() => chain().insertSongGrid().run()}
+        />
+        <ToolButton
+          label={musicText.tablature}
+          icon={Guitar}
+          active={state.tablature}
+          disabled={state.tablature}
+          onClick={() => chain().insertTablature().run()}
         />
         <ToolButton
           label={editorText.divider}

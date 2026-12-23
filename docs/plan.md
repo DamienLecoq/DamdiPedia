@@ -45,7 +45,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Déployé, à valider |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | Déployé, à valider |
 | 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Déployé, à valider |
-| 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | À faire |
+| 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, à valider |
 | 35 | Étape 6, lot 3 : frise, calendrier, grille des kana | À faire |
 | 36 | Étape 6, lot 4 : tableaux de bord à widgets (global et par espace) | À faire |
 | 37 | Étape 6, lot 5 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
@@ -137,6 +137,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4). L
    - Champ « Accords » rendu en diagrammes (base de positions d'accords), champ « Grattage » (↓, ↑, silence, étouffé).
    - Dans le contenu, un bloc « Grille de morceau » (sections, accords, répétitions, paroles à côté) et un bloc « Tablature » en texte à chasse fixe.
    - La fiche Wonderwall (A3) se saisit en entier et se lit d'un coup d'œil.
+   - Fait : champs « Accords » (les noms séparés par des espaces, leurs diagrammes dessous) et « Motif de grattage » (boutons ↓ ↑ · ✕ et temps suivant, ou lettres D, U, x, . au clavier), proposés dans l’éditeur de types, la création guidée et le Bibliothécaire ; dans la barre du contenu, « Grille de morceau » (sections avec nom, accords, répétitions et paroles, modifiées dans une fenêtre ; diagrammes de tous ses accords ; paroles à côté, repliées sous les accords sur écran étroit) et « Tablature » (texte à chasse fixe, modèle de six cordes) ; les deux sont cherchables et exportées en Markdown.
 3. **Frise, calendrier, grille des kana.**
    - Vue frise et vue calendrier sur un champ date (ou la date de création).
    - Grille des kana : les choses à savoir de « Hiragana » et de « Katakana » en grille, un caractère par case, cochée ou non.

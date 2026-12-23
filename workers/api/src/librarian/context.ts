@@ -65,6 +65,8 @@ const FILLABLE_KINDS: ReadonlySet<FieldDef['kind']> = new Set([
   'youtube',
   'github_repo',
   'notebook_link',
+  'chords',
+  'strum',
 ]);
 
 export function fillableFields(fields: readonly FieldDef[]): FieldDef[] {

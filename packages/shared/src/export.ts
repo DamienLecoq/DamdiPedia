@@ -12,6 +12,7 @@
  */
 import { textToDoc, type DocNode } from './content';
 import { formatDuration, parseFieldDefs, readFieldValue, type FieldDef } from './fields';
+import { readSongSections } from './music';
 
 /** Tables of an account, in an order that a restore can insert them in. */
 export const EXPORT_TABLES = [
@@ -425,6 +426,29 @@ function blockMarkdown(node: Node, context: MarkdownContext): string {
       const fence = '`'.repeat(Math.max(3, longest + 1));
       return `${fence}${language}\n${code}\n${fence}`;
     }
+    case 'tablature': {
+      const tab = children(node)
+        .map((child) => (typeof child.text === 'string' ? child.text : ''))
+        .join('');
+      const longest = Math.max(0, ...(tab.match(/`+/g) ?? []).map((run) => run.length));
+      const fence = '`'.repeat(Math.max(3, longest + 1));
+      return tab.trim() === '' ? '' : `${fence}\n${tab}\n${fence}`;
+    }
+    case 'songGrid':
+      return readSongSections(node.attrs?.sections)
+        .map((section) => {
+          const repeat = section.repeat > 1 ? ` ×${section.repeat}` : '';
+          const chords = section.chords.trim();
+          const head = `**${escapeLineStart(section.name.trim() || 'Section')}**${repeat}${chords ? ` : \`${chords}\`` : ''}`;
+          const lyrics = section.lyrics
+            .trim()
+            .split('\n')
+            .map((line) => escapeLineStart(line.trim()))
+            .filter((line) => line !== '')
+            .join('  \n');
+          return lyrics ? `${head}\n\n${lyrics}` : head;
+        })
+        .join('\n\n');
     case 'horizontalRule':
       return '---';
     case 'table':

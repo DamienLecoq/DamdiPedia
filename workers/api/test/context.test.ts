@@ -86,7 +86,7 @@ describe('buildLibrarianPrompt', () => {
           {
             ...TYPES[0]!,
             fields: [
-              { key: 'accords', label: 'Accords', kind: 'chords' },
+              { key: 'accords', label: 'Accords', kind: 'file' },
               { key: 'statut', label: 'Statut', kind: 'text' },
             ],
           },
