@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(12);
+select plan(14);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.test'),
@@ -138,6 +138,20 @@ select throws_ok(
   '23514',
   null,
   'a finished training is not corrected any more'
+);
+
+-- Its photo can still be removed: the answer keeps everything else.
+select lives_ok(
+  $$ delete from public.files where id = (
+       select answer_file_id from public.training_items where answer_file_id is not null limit 1) $$,
+  'the photo of an answer of a finished training can be removed'
+);
+select throws_ok(
+  format($$update public.training_items set feedback = 'Autre' where training_id = %L$$,
+    (select training from ids)),
+  '23514',
+  null,
+  'the rest of a finished training still does not change'
 );
 
 select * from finish();

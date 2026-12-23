@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=474 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=476 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 

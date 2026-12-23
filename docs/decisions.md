@@ -691,3 +691,8 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Cocher dans la fiche** : comme les étapes, les cases se cochent sans ouvrir la fenêtre (une action directe, P11) ; la fenêtre sert au tempo et aux réglages.
 - **Texte** : une ligne par ligne remplie, « x-x- x-x- » par temps, ou les jours ; en Markdown, un bloc de code aligné (et le tempo si la grille s'écoute).
 
+
+## Retirer la photo d'une réponse d'un entraînement terminé
+
+- **Le problème** : un entraînement terminé ne change plus (étape 5, lot 1). Or retirer un fichier gardé comme photo d'une de ses réponses met `answer_file_id` à vide par la clé étrangère, et cette mise à jour était refusée. Le fichier ne pouvait donc pas être retiré, et le script qui efface les données de test échouait (« This training is finished »).
+- **La correction** (migration `20270112000000_training_file_removed`) : retirer seulement la photo est permis ; le reste d'un entraînement terminé ne change toujours pas.
