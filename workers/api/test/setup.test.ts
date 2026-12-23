@@ -421,6 +421,53 @@ describe('the template of a type (spec 10.4)', () => {
     ).toEqual(['Étapes', 'Liste 0', 'Liste 1', 'Liste 2', 'Liste 3', 'Liste 4']);
   });
 
+  it('tells the AI the template of the user’s types, to tell domains apart', () => {
+    const template = {
+      type: 'doc',
+      content: [
+        {
+          type: 'configBlock',
+          attrs: {
+            kind: 'sections',
+            config: {
+              title: 'Structure',
+              line_label: 'Accords',
+              text_label: 'Paroles',
+              repeats: true,
+            },
+            data: { sections: [] },
+          },
+        },
+      ],
+    };
+    const { prompt, system } = buildProposalPrompt(
+      { name: 'Batterie', description: null, answers: [] },
+      { spaces: SPACES, types: TYPES.map((type) => ({ ...type, template })) },
+    );
+    expect(prompt).toContain('modèle de fiche : sections « Structure » (Accords, Paroles)');
+    expect(system).toContain('« Morceau de batterie »');
+  });
+
+  it('makes a new type of one named like the user’s, when the AI set its own template', () => {
+    const song = (blocks: ReturnType<typeof written>[]) =>
+      checkProposal({
+        answer: setupProposalAnswer({
+          types: [{ name: 'Morceau', icon: 'music', fields: [], blocks, reason: '' }],
+          reuse: [],
+        }),
+        types: TYPES,
+        refs: new Map(),
+        spaceName: 'Batterie',
+      });
+    const drums = song([written('sections', { title: 'Structure', line_label: 'Rythme' })]);
+    expect(drums.types.map((type) => type.name)).toEqual(['Morceau (Batterie)']);
+    expect(drums.reuse).toEqual([]);
+    // Without a template of its own, the user's type is used again.
+    const same = song([]);
+    expect(same.types).toEqual([]);
+    expect(same.reuse.map((item) => item.type_id)).toEqual([IDS.morceau]);
+  });
+
   it('comes with each new type of the proposal', () => {
     const proposal = checkProposal({
       answer: setupProposalAnswer({

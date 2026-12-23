@@ -1,4 +1,6 @@
 import {
+  type Block,
+  docBlocks,
   BLOCK_KINDS,
   COLUMN_KINDS,
   FILTER_OPS,
@@ -77,7 +79,8 @@ Les types (types)
 - reason : pourquoi ce type, en une phrase courte tirée de ses réponses.
 
 Ses types existants (reuse)
-- Si l'un de ses types existants convient tel quel à cet espace, propose-le dans reuse (type : sa référence t1, t2…) au lieu d'en créer un semblable. Une même fiche peut appartenir à plusieurs espaces.
+- Si l'un de ses types existants convient tel quel à cet espace, ses champs et son modèle de fiche compris, propose-le dans reuse (type : sa référence t1, t2…) au lieu d'en créer un semblable. Une même fiche peut appartenir à plusieurs espaces.
+- Un type d'un autre domaine ne convient pas, même s'il porte le même nom : un morceau de guitare (capo, accords) n'est pas un morceau de batterie. Propose alors un nouveau type, avec un nom qui les distingue : « Morceau de batterie ».
 - Sinon, reuse est une liste vide.
 
 Les champs (fields)
@@ -138,6 +141,19 @@ Les formats d'entraînement (training_formats)
 - reason : pourquoi ce format, en une phrase courte.
 
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
+
+/** A block of an existing type's template, as the AI reads it: its kind and what it holds. */
+function blockLine(block: Block): string {
+  const title = block.config.title ? ` « ${block.config.title} »` : '';
+  switch (block.kind) {
+    case 'table':
+      return `table${title} (${block.config.columns.map((column) => column.label).join(', ')})`;
+    case 'sections':
+      return `sections${title} (${[block.config.line_label, block.config.text_label].filter(Boolean).join(', ')})`;
+    case 'steps':
+      return `steps${title}`;
+  }
+}
 
 /** Kinds of field as the AI reads them for the types the user already has. */
 const KIND_NAMES: Record<FieldKind, string> = {
@@ -239,9 +255,10 @@ export function buildProposalPrompt(
       .filter((name): name is string => name !== undefined)
       .join(', ');
     const fields = type.fields.map((def) => `${def.label} (${KIND_NAMES[def.kind]})`).join(', ');
+    const blocks = docBlocks(type.template).map(blockLine).join(', ');
     return `- ${ref} : ${type.name}${where ? ` (espaces : ${where})` : ''} ; ${
       fields ? `champs : ${fields}` : 'aucun champ'
-    }`;
+    }${blocks ? ` ; modèle de fiche : ${blocks}` : ''}`;
   });
 
   const prompt = [

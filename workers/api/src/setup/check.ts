@@ -507,6 +507,8 @@ export interface CheckProposalInput {
   refs: ReadonlyMap<string, string>;
   /** Ids of the new types, for this proposal only. */
   newId?: () => string;
+  /** The name of the new space: it tells apart a new type named like one of the user's. */
+  spaceName?: string;
 }
 
 export function checkProposal({
@@ -514,6 +516,7 @@ export function checkProposal({
   types,
   refs,
   newId = () => crypto.randomUUID(),
+  spaceName = '',
 }: CheckProposalInput): SetupProposal {
   const typeByName = new Map(types.map((type) => [normalizeWords(type.name), type]));
   const typesById = new Map(types.map((type) => [type.id, type]));
@@ -532,14 +535,24 @@ export function checkProposal({
   // The new types first, by name: a field may link to one proposed after it.
   const kept: Array<{ id: string; name: string; item: WrittenType }> = [];
   for (const item of answer.types) {
-    const name = shortText(item.name, MAX_LENGTH.name);
-    const key = normalizeWords(name);
+    let name = shortText(item.name, MAX_LENGTH.name);
+    let key = normalizeWords(name);
     if (key === '') continue;
-    // A type the user already has is used again, never created twice.
     const existing = typeByName.get(key);
     if (existing) {
-      addReuse(existing.id, item.reason);
-      continue;
+      // A type the user already has is used again, never created twice; unless the AI set a
+      // template of its own for this domain: then it is a new type, named after the space.
+      const other = shortText(`${name} (${spaceName.trim()})`, MAX_LENGTH.name);
+      if (
+        item.blocks.length === 0 ||
+        spaceName.trim() === '' ||
+        typeByName.has(normalizeWords(other))
+      ) {
+        addReuse(existing.id, item.reason);
+        continue;
+      }
+      name = other;
+      key = normalizeWords(name);
     }
     if (kept.some((type) => normalizeWords(type.name) === key)) continue;
     if (kept.length >= SETUP_LIMITS.types) continue;

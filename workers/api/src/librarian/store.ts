@@ -42,6 +42,8 @@ export interface ContextType {
   name: string;
   fields: FieldDef[];
   space_ids: string[];
+  /** Given by listTypes: its template (spec 10.4), as stored; null for none. */
+  template?: unknown;
   /** Given by allTypes only: 'session', 'skill'… for the types of the system. */
   system_kind?: string | null;
 }
@@ -539,7 +541,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       const types = data(
         await supabase
           .from('entry_types')
-          .select('id, name, fields, type_spaces(space_id)')
+          .select('id, name, fields, template, type_spaces(space_id)')
           .is('system_kind', null)
           .order('created_at'),
       );
@@ -548,6 +550,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         name: type.name,
         fields: parseFieldDefs(type.fields),
         space_ids: type.type_spaces.map((link) => link.space_id),
+        template: type.template,
       }));
     },
 

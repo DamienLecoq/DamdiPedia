@@ -111,7 +111,12 @@ export async function proposeSetup(
   const [spaces, types] = await Promise.all([deps.store.listSpaces(), deps.store.listTypes()]);
   const prompt = buildProposalPrompt(request, { spaces, types });
   return ask(deps, 'space_proposal', prompt, (data) =>
-    checkProposal({ answer: setupProposalAnswerSchema.parse(data), types, refs: prompt.refs }),
+    checkProposal({
+      answer: setupProposalAnswerSchema.parse(data),
+      types,
+      refs: prompt.refs,
+      spaceName: request.name,
+    }),
   );
 }
 
