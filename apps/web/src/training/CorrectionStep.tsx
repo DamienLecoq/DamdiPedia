@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
 import { SelfAssessButtons } from './exercises';
-import { waitingAnswers } from './review';
+import { expectedLabel, waitingAnswers } from './review';
 
 /** A photo of the paper: sent once, its file kept for another try. */
 interface Photo {
@@ -191,7 +191,7 @@ function SelfCorrection({ item, trainingId }: { item: TrainingItem; trainingId: 
       </p>
       {item.expected.answer && (
         <p className={cn('break-words whitespace-pre-line', item.kind === 'code' && 'font-mono')}>
-          <span className="font-extrabold">{trainingText.expectedLabel} : </span>
+          <span className="font-extrabold">{expectedLabel(item)} : </span>
           {item.expected.answer}
         </p>
       )}

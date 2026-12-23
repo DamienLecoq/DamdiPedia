@@ -51,6 +51,20 @@ export const trainingText = {
   /** The intro of the dialog when the AI writes the training. */
   startIntroAi: (target: string) =>
     `Sur « ${target} ». L’IA prépare les exercices à partir de ta base.`,
+  /** A file of exercises of the entry (step 5 lot 4). */
+  startIntroFile: (file: string) =>
+    `Les exercices de « ${file} », à faire ici. Les réponses viennent de son corrigé s’il en a un, sinon de l’IA.`,
+  source: 'Les exercices',
+  sourceAi: 'Écrits par l’IA',
+  sourceAiHint: 'd’après ta base',
+  sourceFile: (file: string) => `Tirés de ${file}`,
+  pageCount: (count: number) => (count === 1 ? '1 page' : `${count} pages`),
+  pages: 'Quelles pages ? (facultatif)',
+  pageFrom: 'De la page',
+  pageTo: 'à la page',
+  pagesHint: (max: number) => `Sans pages choisies, je lis les ${max} premières.`,
+  countAtMost: 'Nombre d’exercices, au plus',
+  fileTitle: (file: string) => `Exercices : ${file}`,
   format: 'Format',
   /** The space prefers it (spec 6.6). */
   preferred: 'Format de l’espace',
@@ -167,6 +181,8 @@ export const trainingText = {
   selfCorrectIntro: 'Compare ta réponse à celle attendue, puis dis si c’est juste.',
   aiCorrect: 'Laisser l’IA corriger',
   expectedLabel: 'Réponse attendue',
+  /** The document of the exercise has no key: the AI wrote the answer. */
+  expectedByAi: 'Réponse proposée par l’IA',
   wasItRight: 'C’était juste ?',
   correctionTitle: 'La correction',
   exerciseNumber: (number: number) => `Exercice ${number}`,

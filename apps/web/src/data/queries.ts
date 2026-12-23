@@ -799,6 +799,8 @@ export function useEntryFiles(entryId: string) {
   return useQuery({
     queryKey: queryKeys.entryFiles(entryId),
     queryFn: () => repo.listEntryFiles(entryId),
+    // Without an entry (a training on a skill), nothing to read.
+    enabled: entryId !== '',
   });
 }
 

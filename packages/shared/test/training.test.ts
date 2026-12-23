@@ -185,3 +185,35 @@ describe('the correction by the AI', () => {
     ).toBe(false);
   });
 });
+
+describe('a training from the exercises of a document', () => {
+  const base = {
+    space_id: '5d1c2b3a-0000-4000-8000-000000000001',
+    skill_id: null,
+    entry_id: '5d1c2b3a-0000-4000-8000-000000000002',
+    item_id: null,
+    format: 'open',
+    count: 10,
+    difficulty: 'medium',
+    request: null,
+    file_id: '5d1c2b3a-0000-4000-8000-000000000003',
+    now: '2026-12-23T10:00:00.000Z',
+  };
+
+  it('takes the file of an entry, from one page to another', () => {
+    expect(trainingGenerateRequestSchema.safeParse(base).success).toBe(true);
+    expect(
+      trainingGenerateRequestSchema.safeParse({ ...base, page_from: 2, page_to: 4 }).success,
+    ).toBe(true);
+    expect(
+      trainingGenerateRequestSchema.safeParse({ ...base, page_from: 4, page_to: 2 }).success,
+    ).toBe(false);
+    expect(
+      trainingGenerateRequestSchema.safeParse({
+        ...base,
+        entry_id: null,
+        skill_id: '5d1c2b3a-0000-4000-8000-000000000004',
+      }).success,
+    ).toBe(false);
+  });
+});

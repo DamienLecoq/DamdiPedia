@@ -1,6 +1,7 @@
 import {
   AI_TRAINING_COUNTS,
   difficultyOfLevel,
+  EXTRACT_PAGES_MAX,
   kanaExercises,
   kanaWordCount,
   TRAINING_DIFFICULTIES,
@@ -22,12 +23,24 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/form-controls';
-import { useGenerateTraining, useSkillItems, useSpaces, useStartTraining } from '@/data/queries';
+import { Input } from '@/components/ui/input';
+import {
+  useEntryFiles,
+  useGenerateTraining,
+  useSkillItems,
+  useSpaces,
+  useStartTraining,
+} from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { difficultyNames, formatHints, formatNames, trainingText } from '@/texts/training';
-import { countChoices, offeredFormats } from './review';
+import { countChoices, dominantKind, offeredFormats, pageNumber } from './review';
+
+/** The exercises written by the AI, rather than taken from a file. */
+const BY_AI = 'ai';
+/** How many exercises to take from a file, at most. */
+const FILE_COUNTS = [5, 10, 20] as const;
 
 /**
  * What a training aims at (spec 6.6): a skill, maybe one of its things to know first (from the
@@ -165,6 +178,15 @@ function StartForm({
   const kana = target.kind === 'skill' ? kanaWordCount(items.data ?? []) : 0;
   const preferred = spaces.data?.find((space) => space.id === spaceId)?.training_formats ?? [];
   const formats = offeredFormats(preferred, kana > 0);
+  // The files of an entry that were read: their exercises may be taken (step 5 lot 4).
+  const files = useEntryFiles(target.kind === 'entry' ? target.id : '');
+  const sheets = (files.data ?? []).filter(
+    (file) => file.extract_status === 'done' && (file.page_count ?? 0) > 0,
+  );
+  const [source, setSource] = useState<string>(BY_AI);
+  const sheet = sheets.find((file) => file.id === source) ?? null;
+  const [pageFrom, setPageFrom] = useState('');
+  const [pageTo, setPageTo] = useState('');
 
   const [chosen, setChosen] = useState<ReadyTrainingKind | null>(null);
   const format = chosen ?? formats[0] ?? 'mcq';
@@ -172,7 +194,11 @@ function StartForm({
   const [allFormats, setAllFormats] = useState(false);
   const usual = formats.filter((option) => preferred.includes(option));
   const listed = allFormats || usual.length === 0 ? formats : [...new Set([...usual, format])];
-  const counts = format === 'recognition' ? countChoices(kana) : [...AI_TRAINING_COUNTS[format]];
+  const counts = sheet
+    ? [...FILE_COUNTS]
+    : format === 'recognition'
+      ? countChoices(kana)
+      : [...AI_TRAINING_COUNTS[format]];
   const [chosenCount, setCount] = useState<number | null>(null);
   const count =
     chosenCount !== null && counts.includes(chosenCount)
@@ -189,12 +215,40 @@ function StartForm({
   const title = target.title.trim() || common.untitled;
   const busy = generate.isPending || start.isPending;
   const failure = generate.error ?? start.error;
-  const local = format === 'recognition';
+  const local = !sheet && format === 'recognition';
 
   async function begin() {
     try {
       let id: string;
-      if (local) {
+      if (sheet) {
+        const pages = sheet.page_count ?? 1;
+        const first = pageNumber(pageFrom, pages);
+        const last = pageNumber(pageTo, pages);
+        const ordered = first !== null && last !== null && first > last;
+        const training = await generate.mutateAsync({
+          space_id: spaceId,
+          skill_id: null,
+          entry_id: target.id,
+          item_id: null,
+          // The form of each exercise is the document's; these are not read.
+          format: 'open',
+          count,
+          difficulty: 'medium',
+          request: request.trim() || null,
+          file_id: sheet.id,
+          page_from: ordered ? last : first,
+          page_to: ordered ? first : last,
+        });
+        id = await start.mutateAsync({
+          spaceId,
+          title: training.title || trainingText.fileTitle(sheet.name),
+          format: dominantKind(training.items),
+          generator: 'ai',
+          knowledge: training.knowledge,
+          targetIds: [target.id],
+          items: training.items,
+        });
+      } else if (format === 'recognition') {
         id = await start.mutateAsync({
           spaceId,
           title: trainingText.title(title),
@@ -243,10 +297,67 @@ function StartForm({
       <DialogHeader>
         <DialogTitle>{trainingText.startTitle}</DialogTitle>
         <DialogDescription>
-          {local ? trainingText.startIntro(kana) : trainingText.startIntroAi(title)}
+          {sheet
+            ? trainingText.startIntroFile(sheet.name)
+            : local
+              ? trainingText.startIntro(kana)
+              : trainingText.startIntroAi(title)}
         </DialogDescription>
       </DialogHeader>
-      {formats.length > 1 && (
+      {sheets.length > 0 && (
+        <Choices
+          legend={trainingText.source}
+          name="training-source"
+          options={[BY_AI, ...sheets.map((file) => file.id)]}
+          value={source}
+          onChange={setSource}
+          label={(option) => {
+            const file = sheets.find((one) => one.id === option);
+            return file ? trainingText.sourceFile(file.name) : trainingText.sourceAi;
+          }}
+          hint={(option) => {
+            const file = sheets.find((one) => one.id === option);
+            return file ? trainingText.pageCount(file.page_count ?? 0) : trainingText.sourceAiHint;
+          }}
+        />
+      )}
+      {sheet && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 font-extrabold">{trainingText.pages}</legend>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 font-bold">
+              {trainingText.pageFrom}
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={sheet.page_count ?? undefined}
+                className="w-24"
+                value={pageFrom}
+                onChange={(event) => setPageFrom(event.target.value)}
+              />
+            </label>
+            <label className="flex items-center gap-2 font-bold">
+              {trainingText.pageTo}
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={sheet.page_count ?? undefined}
+                className="w-24"
+                value={pageTo}
+                onChange={(event) => setPageTo(event.target.value)}
+              />
+            </label>
+          </div>
+          {(sheet.page_count ?? 0) > EXTRACT_PAGES_MAX && (
+            <p className="text-[13px] font-bold text-muted-foreground">
+              {trainingText.pagesHint(EXTRACT_PAGES_MAX)}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {!sheet && formats.length > 1 && (
         <div className="flex flex-col gap-2">
           <Choices
             legend={trainingText.format}
@@ -274,7 +385,13 @@ function StartForm({
       )}
       {counts.length > 1 && (
         <Choices
-          legend={format === 'practical' ? trainingText.countChallenges : trainingText.count}
+          legend={
+            sheet
+              ? trainingText.countAtMost
+              : format === 'practical'
+                ? trainingText.countChallenges
+                : trainingText.count
+          }
           name="training-count"
           options={counts}
           value={count}
@@ -284,14 +401,16 @@ function StartForm({
       )}
       {!local && (
         <>
-          <Choices
-            legend={trainingText.difficulty}
-            name="training-difficulty"
-            options={TRAINING_DIFFICULTIES}
-            value={difficulty}
-            onChange={setDifficulty}
-            label={(option) => difficultyNames[option]}
-          />
+          {!sheet && (
+            <Choices
+              legend={trainingText.difficulty}
+              name="training-difficulty"
+              options={TRAINING_DIFFICULTIES}
+              value={difficulty}
+              onChange={setDifficulty}
+              label={(option) => difficultyNames[option]}
+            />
+          )}
           <div className="flex flex-col gap-2">
             <label htmlFor="training-request" className="font-extrabold">
               {trainingText.request}

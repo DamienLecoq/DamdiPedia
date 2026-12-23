@@ -17,7 +17,7 @@ import type { TrainingAnswer, TrainingItem } from '@/data/repo';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
-import { expectedText, isSelfAssessed } from './review';
+import { expectedLabel, expectedText, isSelfAssessed } from './review';
 
 /**
  * The exercises of a training, one kind at a time (spec 6.6, point 4): the reading of kana and the
@@ -110,6 +110,11 @@ export function Prompt({ item }: { item: TrainingItem }) {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-[22px] font-extrabold">{promptTitle(item)}</h1>
+      {typeof item.prompt.label === 'string' && item.prompt.label !== '' && (
+        <p className="-mt-2 text-[13px] font-extrabold text-muted-foreground uppercase">
+          {item.prompt.label}
+        </p>
+      )}
       {item.prompt.general === true && <GeneralBadge />}
       {item.kind === 'recognition' ? (
         <p
@@ -661,7 +666,7 @@ export function OpenCorrection({ item }: { item: TrainingItem }) {
       {item.feedback && <p className="text-foreground">{item.feedback}</p>}
       {!right && item.expected.answer && (
         <p className={cn('break-words whitespace-pre-line', item.kind === 'code' && 'font-mono')}>
-          <span className="font-extrabold">{trainingText.expectedLabel} : </span>
+          <span className="font-extrabold">{expectedLabel(item)} : </span>
           {item.expected.answer}
         </p>
       )}

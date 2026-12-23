@@ -27,6 +27,7 @@ import type {
   StoredSkillItem,
 } from '../librarian/store';
 import { profileSection } from '../profile';
+import { extractTraining } from './extract';
 
 /**
  * A training written by the AI (spec 6.6 and 8.10, step 5 lots 2 and 3), in one call. Mode `base`
@@ -188,7 +189,7 @@ class Passages {
   }
 }
 
-function titleOf(text: string): string {
+export function titleOf(text: string): string {
   return shorten(text, 120) || 'Sans titre';
 }
 
@@ -395,7 +396,7 @@ export function knowledgeOf(context: TrainingContext): TrainingKnowledge {
     : 'base';
 }
 
-const RESULT_WORDS: Record<string, string> = {
+export const RESULT_WORDS: Record<string, string> = {
   correct: 'réussi',
   partial: 'presque',
   wrong: 'raté',
@@ -470,11 +471,11 @@ export function buildTrainingPrompt(context: TrainingContext): TrainingPrompt {
 
 // The answer ------------------------------------------------------------------------------------
 
-function sameText(text: string): string {
+export function sameText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function shuffled<T>(list: readonly T[], random: () => number): T[] {
+export function shuffled<T>(list: readonly T[], random: () => number): T[] {
   const copy = [...list];
   for (let index = copy.length - 1; index > 0; index -= 1) {
     const other = Math.floor(random() * (index + 1));
@@ -608,6 +609,8 @@ export async function generateTraining(
   request: TrainingGenerateRequest,
   random: () => number = Math.random,
 ): Promise<TrainingGenerateResponse> {
+  // The exercises of a document are taken, not written.
+  if (request.file_id) return extractTraining(deps, request);
   const context = await loadTrainingContext(deps, request);
   const prompt = buildTrainingPrompt(context);
   return askAi(deps, 'training', prompt, (data) =>

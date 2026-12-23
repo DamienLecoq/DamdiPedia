@@ -208,3 +208,23 @@ describe('the correction by the AI (spec 8.10)', () => {
     ]);
   });
 });
+
+describe('correcting the exercises of a document (step 5 lot 4)', () => {
+  it('tells whether the model answer comes from the key of the document or from the AI', () => {
+    const stored = training();
+    const fromKey = item(2, {
+      answer: { text: 'ねこがねる' },
+      expected: { answer: 'ねこがねます', answer_source: 'document' },
+    });
+    const fromAi = item(3, {
+      answer: { text: 'neko' },
+      expected: { answer: 'ねこ', answer_source: 'ai' },
+    });
+    const prompt = buildCorrectionPrompt(stored, [fromKey, fromAi], []);
+    expect(prompt.prompt).toContain('Réponse modèle (du corrigé du document) : ねこがねます');
+    expect(prompt.prompt).toContain(
+      "Réponse modèle (proposée par l'IA, le document n'a pas de corrigé) : ねこ",
+    );
+    expect(prompt.system).toContain('elle peut se tromper');
+  });
+});

@@ -398,6 +398,11 @@ const ENTRY_AI_ERRORS: Record<
     code: 'ai_error',
     message: `L’IA a répondu de travers. Réessaie. ${UNCHANGED}`,
   },
+  no_exercises: {
+    status: 422,
+    code: 'bad_request',
+    message: 'Je n’ai trouvé aucun exercice dans ces pages du fichier. Essaie d’autres pages.',
+  },
 };
 
 /** Étoffer (spec 6.5) and "Réécrire proprement" (spec P6) on one entry. */
@@ -557,6 +562,10 @@ async function trainingGenerate({
           502,
           errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${NO_TRAINING}`),
         );
+      }
+      if (error.code === 'no_exercises') {
+        const known = ENTRY_AI_ERRORS.no_exercises;
+        return reply(known.status, errorBody(known.code, known.message));
       }
       return missing();
     }

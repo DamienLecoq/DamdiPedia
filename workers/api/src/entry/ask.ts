@@ -4,7 +4,13 @@ import { logUsage } from '../usage';
 
 /** What the AI does on one entry: Étoffer (spec 6.5) and "Réécrire proprement" (spec P6). */
 
-export type EntryAiErrorCode = 'not_found' | 'not_enrichable' | 'not_rewritable' | 'bad_answer';
+export type EntryAiErrorCode =
+  | 'not_found'
+  | 'not_enrichable'
+  | 'not_rewritable'
+  | 'bad_answer'
+  /** The pages of a document hold no exercise (step 5 lot 4). */
+  | 'no_exercises';
 
 export class EntryAiError extends Error {
   readonly code: EntryAiErrorCode;

@@ -386,6 +386,15 @@ export interface LibrarianStore {
     targetId: string | null;
     limit: number;
   }): Promise<StoredTraining[]>;
+  /**
+   * The pages read of a file of an entry, from one page to another (both included), `limit` at
+   * most; null when the entry has no such file read.
+   */
+  entryFilePages(
+    entryId: string,
+    fileId: string,
+    range: { from: number | null; to: number | null; limit: number },
+  ): Promise<{ name: string; pages: StoredPage[] } | null>;
   /** A training outside the trash with its exercises; null when there is none of that id. */
   trainingToCorrect(id: string): Promise<TrainingToCorrect | null>;
   /**
@@ -1063,6 +1072,24 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
           return title === undefined ? [] : [{ id: link.to_id, title }];
         }),
       }));
+    },
+
+    async entryFilePages(entryId, fileId, { from, to, limit }) {
+      const file = data(
+        await supabase
+          .from('files')
+          .select('id, name')
+          .eq('id', fileId)
+          .eq('entry_id', entryId)
+          .eq('extract_status', 'done')
+          .limit(1),
+      )[0];
+      if (!file) return null;
+      let query = supabase.from('file_pages').select('file_id, page, text').eq('file_id', file.id);
+      if (from !== null) query = query.gte('page', from);
+      if (to !== null) query = query.lte('page', to);
+      const pages = data(await query.order('page').limit(limit));
+      return { name: file.name, pages: pages.filter((page) => page.text.trim() !== '') };
     },
 
     async trainingToCorrect(id) {

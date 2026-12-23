@@ -1407,6 +1407,59 @@ describe('POST /training/generate', () => {
     expect(await bad.json()).toMatchObject({ error: { code: 'ai_error' } });
   });
 
+  it('takes the exercises of a file of an entry, and says when its pages hold none', async () => {
+    const PDF = '00000000-0000-4000-8000-000000000206';
+    const sheet = { ...CHORDS_ENTRY, system_kind: null, title: 'Fiche 3' };
+    const store = fakeStore({
+      entry: sheet,
+      pages: {
+        [sheet.id]: [
+          {
+            file_id: PDF,
+            file_name: 'fiche.pdf',
+            kind: 'pdf',
+            page: 1,
+            text: '1. Traduis : le chat.',
+          },
+        ],
+      },
+    });
+    const body = { ...BODY, skill_id: null, entry_id: sheet.id, item_id: null, file_id: PDF };
+    const taken = {
+      title: 'Fiche 3',
+      exercises: [
+        {
+          label: '1.',
+          page: 1,
+          kind: 'translation',
+          prompt: 'Traduis : le chat.',
+          choices: [],
+          answer: 'ねこ',
+          from_key: false,
+          rubric: '',
+          explanation: '',
+          targets: [],
+        },
+      ],
+    };
+    const ok = await handleRequest(
+      trainingRequest(body),
+      makeEnv(),
+      makeDeps(answeringWith(taken), store),
+    );
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      items: [{ kind: 'translation', prompt: { label: '1.' }, expected: { answer_source: 'ai' } }],
+    });
+    const none = await handleRequest(
+      trainingRequest(body),
+      makeEnv(),
+      makeDeps(answeringWith({ title: 'x', exercises: [] }), store),
+    );
+    expect(none.status).toBe(422);
+    expect(await none.json()).toMatchObject({ error: { code: 'bad_request' } });
+  });
+
   it('says when the quota of the day is spent', async () => {
     const store = fakeStore({ entry: CHORDS_ENTRY, skillItems: { [IDS.accords]: CHORDS_ITEMS } });
     const deps = makeDeps({ generateStructured: () => Promise.reject(new AiQuotaError()) }, store);

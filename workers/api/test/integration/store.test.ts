@@ -857,6 +857,60 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('reads the pages of a file of an entry, from page to page (step 5 lot 4)', async () => {
+    const account = await newAccount();
+    try {
+      const ids = await seed(account.client);
+      const { client, store } = account;
+      const owner = (await client.auth.getUser()).data.user?.id ?? '';
+      const file = crypto.randomUUID();
+      noError(
+        await client.from('files').insert({
+          id: file,
+          entry_id: ids.wonderwall,
+          bucket: 'files',
+          path: `${owner}/${file}`,
+          name: 'fiche-3.pdf',
+          mime: 'application/pdf',
+          size_bytes: 4,
+          kind: 'pdf',
+        }),
+      );
+      // Not read yet: nothing to take.
+      expect(
+        await store.entryFilePages(ids.wonderwall, file, { from: null, to: null, limit: 40 }),
+      ).toBeNull();
+      noError(
+        await client.rpc('save_file_pages', {
+          p_file_id: file,
+          p_start: 1,
+          p_pages: ['Exercice 1', '', 'Exercice 2', 'Corrigé'],
+          p_last: true,
+        }),
+      );
+      const all = await store.entryFilePages(ids.wonderwall, file, {
+        from: null,
+        to: null,
+        limit: 40,
+      });
+      expect(all?.name).toBe('fiche-3.pdf');
+      // A page without text is left out.
+      expect(all?.pages.map((page) => page.page)).toEqual([1, 3, 4]);
+      const some = await store.entryFilePages(ids.wonderwall, file, { from: 2, to: 3, limit: 40 });
+      expect(some?.pages).toEqual([{ file_id: file, page: 3, text: 'Exercice 2' }]);
+      expect(
+        (await store.entryFilePages(ids.wonderwall, file, { from: null, to: null, limit: 1 }))
+          ?.pages,
+      ).toHaveLength(1);
+      // The file of another entry.
+      expect(
+        await store.entryFilePages(crypto.randomUUID(), file, { from: null, to: null, limit: 40 }),
+      ).toBeNull();
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();

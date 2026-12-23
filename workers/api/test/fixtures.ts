@@ -539,6 +539,25 @@ export function fakeStore(options: FakeStoreOptions = {}) {
             .slice(0, limit),
         ),
     ),
+    entryFilePages: vi.fn(
+      (
+        entryId: string,
+        fileId: string,
+        { from, to, limit }: { from: number | null; to: number | null; limit: number },
+      ) => {
+        const pages = (options.pages?.[entryId] ?? []).filter((page) => page.file_id === fileId);
+        if (pages.length === 0) return Promise.resolve(null);
+        return Promise.resolve({
+          name: pages[0]?.file_name ?? '',
+          pages: pages
+            .filter(
+              (page) => (from === null || page.page >= from) && (to === null || page.page <= to),
+            )
+            .slice(0, limit)
+            .map(({ file_id, page, text }) => ({ file_id, page, text })),
+        });
+      },
+    ),
     trainingToCorrect: vi.fn((id: string) =>
       Promise.resolve(options.training?.id === id ? options.training : null),
     ),

@@ -8,7 +8,8 @@ import { z } from 'zod';
  * multiple choice questions and flashcards (corrected without the AI) and practical challenges
  * (self-assessed). Lot 3 has it write open exercises too (translations, open questions, code,
  * explanations in one's own words, writing by hand), answered by keyboard or on paper, and
- * corrected by the AI all together at the end, photos of the paper included.
+ * corrected by the AI all together at the end, photos of the paper included. Lot 4 takes the
+ * exercises of a PDF of exercises instead, with the answers of its key when it has one.
  */
 
 /** The forms of an exercise (spec 5, 10.1). */
@@ -225,6 +226,8 @@ export interface TrainingPrompt {
   text: string;
   choices?: string[];
   general?: boolean;
+  /** Its number in the document it comes from: « Exercice 2 b ». */
+  label?: string;
   [key: string]: unknown;
 }
 
@@ -238,6 +241,8 @@ export interface TrainingExpected {
   choice?: number;
   answer?: string;
   explanation?: string;
+  /** Where the answer of an exercise taken from a document comes from: its key, or the AI. */
+  answer_source?: AnswerSource;
   [key: string]: unknown;
 }
 
@@ -393,6 +398,27 @@ export const AI_TRAINING_COUNTS: Record<AiTrainingKind, readonly number[]> = {
   handwriting: [5, 10, 20],
 };
 
+/** Where the answer of an exercise taken from a document comes from. */
+export const ANSWER_SOURCES = ['document', 'ai'] as const;
+export type AnswerSource = (typeof ANSWER_SOURCES)[number];
+
+/**
+ * The forms an exercise taken from a document may take (step 5 lot 4): what can be answered on
+ * the screen or on paper; a challenge or a card is never in a sheet of exercises.
+ */
+export const EXTRACTED_KINDS = [
+  'mcq',
+  'open',
+  'translation',
+  'code',
+  'reverse_explanation',
+  'handwriting',
+] as const;
+export type ExtractedKind = (typeof EXTRACTED_KINDS)[number];
+
+/** Pages of a document read for its exercises, at most. */
+export const EXTRACT_PAGES_MAX = 40;
+
 /** The longest free request (« un défi Blueprints sur les Timelines »). */
 export const TRAINING_REQUEST_MAX = 300;
 /** Bounds of what the AI writes. */
@@ -421,12 +447,26 @@ export const trainingGenerateRequestSchema = z
     count: z.number().int().min(1).max(20),
     difficulty: z.enum(TRAINING_DIFFICULTIES),
     request: z.string().trim().max(TRAINING_REQUEST_MAX).nullable(),
+    /**
+     * A file of the entry (a PDF of exercises, step 5 lot 4): its exercises are taken rather than
+     * written, maybe from one page to another. The format is then the AI's, exercise by exercise.
+     */
+    file_id: z.uuid().nullable().optional(),
+    page_from: z.number().int().min(1).nullable().optional(),
+    page_to: z.number().int().min(1).nullable().optional(),
     /** The user's local date and time, with its offset. */
     now: z.iso.datetime({ offset: true }),
   })
   .refine((request) => request.skill_id !== null || request.entry_id !== null, {
     message: 'A training aims at a skill or an entry',
-  });
+  })
+  .refine((request) => !request.file_id || request.entry_id !== null, {
+    message: 'The exercises of a file are those of an entry',
+  })
+  .refine(
+    (request) => !request.page_from || !request.page_to || request.page_from <= request.page_to,
+    { message: 'The pages go from the first to the last' },
+  );
 export type TrainingGenerateRequest = z.infer<typeof trainingGenerateRequestSchema>;
 
 /**
@@ -474,18 +514,61 @@ export const trainingAnswerSchema = z.object({
 });
 export type TrainingAnswer = z.infer<typeof trainingAnswerSchema>;
 
+/**
+ * What the AI answers when it takes the exercises of a document: each in the document's words,
+ * with its number, its page, its form, and the answer of the key when there is one.
+ */
+export const trainingExtractAnswerSchema = z.object({
+  title: z.string().describe('Le titre de l’entraînement, court : « Fiche 3 : les particules ».'),
+  exercises: z.array(
+    z.object({
+      label: z.string().describe('Son numéro dans le document : « Exercice 2 b », « Q3 ».'),
+      page: z.number().int().describe('La page où il se trouve (le numéro donné avant la page).'),
+      kind: z
+        .enum(EXTRACTED_KINDS)
+        .describe(
+          'mcq : le document donne des choix. translation : traduire. handwriting : écrire des caractères à la main. code : écrire du code. reverse_explanation : expliquer une notion. open : le reste (question, phrase à compléter, à relier…).',
+        ),
+      prompt: z
+        .string()
+        .describe('La consigne et la question, comme le document les écrit ; sans les choix.'),
+      choices: z.array(z.string()).describe('QCM : les choix, recopiés. Sinon une liste vide.'),
+      answer: z
+        .string()
+        .describe(
+          'La réponse du corrigé du document, s’il y en a un ; sinon la réponse juste, écrite par toi. QCM : le texte exact du bon choix.',
+        ),
+      from_key: z.boolean().describe('true si la réponse vient du corrigé du document.'),
+      rubric: z
+        .string()
+        .describe(
+          'Ce qui compte pour juger la réponse, et les variantes acceptées. Peut être vide.',
+        ),
+      explanation: z
+        .string()
+        .describe('Une phrase courte montrée après la réponse. Peut être vide.'),
+      targets: z
+        .array(z.string())
+        .describe('Les références des choses à savoir travaillées (i1, i2…), souvent une.'),
+    }),
+  ),
+});
+export type TrainingExtractAnswer = z.infer<typeof trainingExtractAnswerSchema>;
+
 export const newTrainingItemSchema = z.object({
   kind: z.enum(EXERCISE_KINDS),
   prompt: z.looseObject({
     text: z.string(),
     choices: z.array(z.string()).optional(),
     general: z.boolean().optional(),
+    label: z.string().optional(),
   }),
   expected: z.looseObject({
     answers: z.array(z.string()).optional(),
     choice: z.number().int().min(0).optional(),
     answer: z.string().optional(),
     explanation: z.string().optional(),
+    answer_source: z.enum(ANSWER_SOURCES).optional(),
   }),
   rubric: z.string().nullable().optional(),
   targets: z.array(z.uuid()),

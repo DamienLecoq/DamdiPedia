@@ -1,5 +1,11 @@
-import { READY_TRAINING_KINDS, TRAINING_COUNTS, type ReadyTrainingKind } from '@damdipedia/shared';
+import {
+  READY_TRAINING_KINDS,
+  TRAINING_COUNTS,
+  type ExerciseKind,
+  type ReadyTrainingKind,
+} from '@damdipedia/shared';
 import type { SkillItem, Training, TrainingItem } from '@/data/repo';
+import { trainingText } from '@/texts/training';
 
 /** A line of the review, checked by default (spec 6.6, point 6). */
 export interface ReviewLine {
@@ -94,4 +100,27 @@ export function isSelfAssessed(item: TrainingItem): boolean {
 /** The answers waiting for the AI: answered, not corrected yet. */
 export function waitingAnswers(training: Training): TrainingItem[] {
   return training.items.filter((item) => item.result === null && item.answer !== null);
+}
+
+/** The answer expected, or the one the AI proposed when the document of exercises has no key. */
+export function expectedLabel(item: TrainingItem): string {
+  return item.expected.answer_source === 'ai'
+    ? trainingText.expectedByAi
+    : trainingText.expectedLabel;
+}
+
+/** The kind most exercises have: the format of a training taken from a document. */
+export function dominantKind(items: ReadonlyArray<{ kind: ExerciseKind }>): ExerciseKind {
+  const counts = new Map<ExerciseKind, number>();
+  for (const item of items) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+  let best: ExerciseKind = items[0]?.kind ?? 'open';
+  for (const [kind, count] of counts) if (count > (counts.get(best) ?? 0)) best = kind;
+  return best;
+}
+
+/** A page typed, within the document: null when there is none. */
+export function pageNumber(text: string, max: number): number | null {
+  const page = Number.parseInt(text, 10);
+  if (!Number.isFinite(page)) return null;
+  return Math.min(Math.max(page, 1), max);
 }

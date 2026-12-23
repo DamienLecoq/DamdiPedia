@@ -48,6 +48,7 @@ Pour chaque exercice (e1, e2…), compare sa réponse à la consigne, à la rép
 - correct : juste, même dite autrement (une autre traduction juste, un synonyme, une autre forme correcte, un code qui marche autrement).
 - partial : presque. L'idée est là, avec une petite erreur (une particule, un accord, un oubli mineur).
 - wrong : faux, hors sujet ou vide.
+- La réponse modèle est un repère : sauf quand elle vient du corrigé de son document, c'est l'IA qui l'a écrite, et elle peut se tromper. Si elle te semble fausse, juge d'après la consigne et dis-le dans feedback.
 - Sois juste : la ponctuation, les majuscules et les espaces ne comptent pas ; ne demande rien de plus que la consigne.
 - feedback : une ou deux phrases, en la tutoyant : ce qui va, l'erreur et la bonne forme. Si une notion de sa base est donnée, nomme-la pour qu'elle sache quoi revoir. Pas de félicitations creuses.
 
@@ -103,7 +104,15 @@ export function buildCorrectionPrompt(
       `Consigne : ${shorten(textOf(item.prompt.text), 1000)}`,
     ];
     const model = textOf(item.expected.answer);
-    if (model) lines.push(`Réponse modèle : ${shorten(model, 1000)}`);
+    if (model) {
+      const from =
+        item.expected.answer_source === 'document'
+          ? ' (du corrigé du document)'
+          : item.expected.answer_source === 'ai'
+            ? " (proposée par l'IA, le document n'a pas de corrigé)"
+            : '';
+      lines.push(`Réponse modèle${from} : ${shorten(model, 1000)}`);
+    }
     if (item.rubric?.trim()) lines.push(`Ce qui compte : ${shorten(item.rubric, 1000)}`);
     const explanation = textOf(item.expected.explanation);
     if (explanation) lines.push(`Explication : ${shorten(explanation, 500)}`);
