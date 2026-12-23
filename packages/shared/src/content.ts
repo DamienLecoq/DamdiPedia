@@ -1,4 +1,4 @@
-import { readSongSections, sectionLine } from './music';
+import { BLOCK_NODE, blockToText, readBlock, songGridText } from './blocks';
 
 /** A node of a Tiptap (ProseMirror) JSON document, as stored in `entries.content`. */
 export interface DocNode {
@@ -24,10 +24,11 @@ function textOf(node: DocNode): string {
     case 'mention':
       return typeof node.attrs?.label === 'string' ? node.attrs.label : '';
     case 'songGrid':
-      return readSongSections(node.attrs?.sections)
-        .flatMap((section) => [sectionLine(section), section.lyrics.trim()])
-        .filter((line) => line !== '')
-        .join('\n');
+      return songGridText(node.attrs);
+    case BLOCK_NODE: {
+      const block = readBlock(node.attrs);
+      return block ? blockToText(block) : '';
+    }
     default:
       break;
   }

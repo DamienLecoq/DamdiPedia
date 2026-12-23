@@ -1,4 +1,7 @@
 import {
+  docBlocks,
+  docToText,
+  type DocNode,
   fieldDefsSchema,
   kindHasOptions,
   keyFromLabel,
@@ -14,10 +17,22 @@ export interface TypeDraft {
   name: string;
   icon: string;
   fields: FieldDef[];
+  /** The template of its entries (spec 10.4): null for none. */
+  template?: DocNode | null;
 }
 
 export function draftOf(type: EntryType): TypeDraft {
-  return { name: type.name, icon: type.icon ?? DEFAULT_TYPE_ICON, fields: type.fields };
+  return {
+    name: type.name,
+    icon: type.icon ?? DEFAULT_TYPE_ICON,
+    fields: type.fields,
+    template: type.template,
+  };
+}
+
+/** A template as saved: none when it holds neither a block nor a word. */
+export function templateOf(doc: DocNode): DocNode | null {
+  return docBlocks(doc).length > 0 || docToText(doc) !== '' ? doc : null;
 }
 
 /** Same properties in the same order, without empty ones: drafts compare as JSON. */
@@ -40,7 +55,13 @@ function cleanField(def: FieldDef): FieldDef {
 }
 
 export function cleanDraft(draft: TypeDraft): TypeDraft {
-  return { name: draft.name.trim(), icon: draft.icon, fields: draft.fields.map(cleanField) };
+  const clean: TypeDraft = {
+    name: draft.name.trim(),
+    icon: draft.icon,
+    fields: draft.fields.map(cleanField),
+  };
+  if (draft.template !== undefined) clean.template = draft.template;
+  return clean;
 }
 
 export function sameDraft(a: TypeDraft, b: TypeDraft): boolean {

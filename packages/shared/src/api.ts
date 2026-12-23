@@ -7,6 +7,7 @@ export const API_ROUTES = {
   librarianFile: '/librarian/file',
   setupQuestions: '/space-setup/questions',
   setupProposal: '/space-setup/proposal',
+  typeBlocks: '/types/blocks',
   enrichEntry: '/entry/enrich',
   rewriteEntry: '/entry/rewrite',
   coachPath: '/coach/path',

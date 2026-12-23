@@ -10,9 +10,21 @@ import {
 } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AiQuotaError } from '../src/ai/errors';
-import { checkFormats, checkProposal, checkQuestions, checkSkills } from '../src/setup/check';
-import { buildProposalPrompt, buildQuestionsPrompt } from '../src/setup/prompt';
-import { askSetupQuestions, proposeSetup, SetupError } from '../src/setup/run';
+import {
+  checkBlocks,
+  checkFormats,
+  checkProposal,
+  checkQuestions,
+  checkSkills,
+} from '../src/setup/check';
+import { buildBlocksPrompt, buildProposalPrompt, buildQuestionsPrompt } from '../src/setup/prompt';
+import {
+  askSetupQuestions,
+  proposeSetup,
+  proposeTypeBlocks,
+  SetupError,
+  TypeNotFoundError,
+} from '../src/setup/run';
 import {
   fakeStore,
   IDS,
@@ -116,6 +128,13 @@ describe('buildProposalPrompt', () => {
     expect(at(schema, [...view, 'filters', 'items', 'properties', 'op'])?.enum).toEqual([
       ...FILTER_OPS,
     ]);
+    const block = [...TYPE_PROPERTIES, 'blocks', 'items', 'properties'];
+    expect(at(schema, [...block, 'kind'])?.enum).toEqual(['table', 'sections', 'steps']);
+    expect(at(schema, [...block, 'columns', 'items', 'properties', 'kind'])?.enum).toEqual([
+      'text',
+      'number',
+      'checkbox',
+    ]);
   });
 
   it('says when there is no answer and no type', () => {
@@ -208,6 +227,7 @@ describe('checkProposal', () => {
           id: NEW_1,
           name: 'Exercice',
           icon: 'dumbbell',
+          blocks: [],
           fields: [
             {
               key: 'statut',
@@ -240,6 +260,7 @@ describe('checkProposal', () => {
           {
             name: '  Exercice  ',
             icon: 'unicorn',
+            blocks: [],
             fields: [
               writtenField('Relation', 'relation'),
               writtenField('Partition', 'file'),
@@ -283,6 +304,7 @@ describe('checkProposal', () => {
           {
             name: ' morceau ',
             icon: 'music',
+            blocks: [],
             fields: [writtenField('Capo', 'number')],
             reason: 'Tes morceaux.',
           },
@@ -310,7 +332,7 @@ describe('checkProposal', () => {
     const names = ['Exercice', 'exercice', 'Leçon vidéo', 'Accord', 'Gamme', 'Partition', 'Ampli'];
     const proposal = checked(
       setupProposalAnswer({
-        types: names.map((name) => ({ name, icon: 'music', fields: [], reason: '' })),
+        types: names.map((name) => ({ name, icon: 'music', blocks: [], fields: [], reason: '' })),
         reuse: [],
       }),
     );
@@ -324,6 +346,102 @@ describe('checkProposal', () => {
   });
 });
 
+describe('the template of a type (spec 10.4)', () => {
+  const written = (
+    kind: string,
+    more: Partial<Parameters<typeof checkBlocks>[0][number]> = {},
+  ): Parameters<typeof checkBlocks>[0][number] => ({
+    kind,
+    title: '',
+    columns: [],
+    parts: [],
+    line_label: null,
+    text_label: null,
+    repeats: false,
+    durations: false,
+    ...more,
+  });
+
+  it('keeps known blocks, set as the AI wrote them, empty to fill', () => {
+    expect(
+      checkBlocks([
+        written('table', {
+          title: ' Ingrédients ',
+          columns: [
+            { label: 'Quantité', kind: 'number', unit: ' g ' },
+            { label: 'quantité', kind: 'text', unit: null },
+            { label: 'Ingrédient', kind: 'date', unit: 'kg' },
+            { label: ' ', kind: 'text', unit: null },
+          ],
+        }),
+        written('steps', { title: 'Préparation', durations: true }),
+        written('sections', {
+          title: 'Structure',
+          parts: ['Intro', 'Couplet', 'couplet', ' '],
+          line_label: 'Rythme',
+          text_label: ' ',
+          repeats: true,
+        }),
+      ]),
+    ).toEqual([
+      {
+        kind: 'table',
+        config: {
+          title: 'Ingrédients',
+          columns: [
+            { id: 'quantite', label: 'Quantité', kind: 'number', unit: 'g' },
+            { id: 'ingredient', label: 'Ingrédient', kind: 'text', unit: null },
+          ],
+        },
+        data: { rows: [] },
+      },
+      { kind: 'steps', config: { title: 'Préparation', durations: true }, data: { steps: [] } },
+      {
+        kind: 'sections',
+        config: { title: 'Structure', line_label: 'Rythme', text_label: null, repeats: true },
+        data: {
+          sections: [
+            { name: 'Intro', line: '', text: '', repeat: 1 },
+            { name: 'Couplet', line: '', text: '', repeat: 1 },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('drops an unknown kind, a table without columns and a repeated title', () => {
+    expect(
+      checkBlocks([
+        written('chart', { title: 'Courbe' }),
+        written('table', { title: 'Vide' }),
+        written('steps', { title: 'Étapes' }),
+        written('steps', { title: 'étapes' }),
+        ...Array.from({ length: 8 }, (_, index) => written('steps', { title: `Liste ${index}` })),
+      ]).map((block) => block.config.title),
+    ).toEqual(['Étapes', 'Liste 0', 'Liste 1', 'Liste 2', 'Liste 3', 'Liste 4']);
+  });
+
+  it('comes with each new type of the proposal', () => {
+    const proposal = checkProposal({
+      answer: setupProposalAnswer({
+        types: [
+          {
+            name: 'Recette',
+            icon: 'book-open',
+            fields: [],
+            blocks: [written('steps', { title: 'Préparation' })],
+            reason: '',
+          },
+        ],
+        reuse: [],
+      }),
+      types: [],
+      refs: new Map(),
+    });
+    expect(proposal.types[0]?.blocks.map((block) => block.kind)).toEqual(['steps']);
+  });
+});
+
 describe('checkProposal: links to an entry', () => {
   it('links to a type proposed, even after, or to one of the user’s', () => {
     const proposal = checked(
@@ -332,6 +450,7 @@ describe('checkProposal: links to an entry', () => {
           {
             name: 'Jeu',
             icon: 'gamepad-2',
+            blocks: [],
             fields: [
               writtenField('Série', 'entry_ref', { target: ' série ' }),
               writtenField('Morceau favori', 'entry_ref', { target: 't1' }),
@@ -341,7 +460,7 @@ describe('checkProposal: links to an entry', () => {
             ],
             reason: '',
           },
-          { name: 'Série', icon: 'library', fields: [], reason: '' },
+          { name: 'Série', icon: 'library', blocks: [], fields: [], reason: '' },
         ],
         reuse: [],
       }),
@@ -366,10 +485,11 @@ describe('checkProposal: links to an entry', () => {
           {
             name: 'Album',
             icon: 'music',
+            blocks: [],
             fields: [writtenField('Morceau', 'entry_ref', { target: 'Morceau' })],
             reason: '',
           },
-          { name: 'Morceau', icon: 'music', fields: [], reason: 'Tes morceaux.' },
+          { name: 'Morceau', icon: 'music', blocks: [], fields: [], reason: 'Tes morceaux.' },
         ],
         reuse: [],
       }),
@@ -495,14 +615,14 @@ describe('checkProposal: views', () => {
   });
 });
 
-describe('askSetupQuestions and proposeSetup', () => {
-  const answered = (data: unknown) =>
-    Promise.resolve({
-      data,
-      model: 'gemini-test-001',
-      usage: { inputTokens: 300, outputTokens: 80 },
-    });
+const answered = (data: unknown) =>
+  Promise.resolve({
+    data,
+    model: 'gemini-test-001',
+    usage: { inputTokens: 300, outputTokens: 80 },
+  });
 
+describe('askSetupQuestions and proposeSetup', () => {
   it('asks the questions, and logs the call', async () => {
     const store = fakeStore();
     const ai = fakeAi(answered(setupQuestionsAnswer()));
@@ -648,5 +768,69 @@ describe('checkSkills', () => {
     );
     expect(skills).toHaveLength(12);
     expect(skills[0]?.items).toHaveLength(15);
+  });
+});
+
+describe('proposeTypeBlocks ("Proposer des blocs")', () => {
+  const morceau = TYPES.find((type) => type.id === IDS.morceau);
+
+  it('tells the AI the type, its spaces and its fields, with the same rules', () => {
+    if (!morceau) throw new Error('no Morceau');
+    const { system, prompt, schema } = buildBlocksPrompt(morceau, SPACES);
+    expect(prompt).toContain('Type : « Morceau »');
+    expect(prompt).toContain('Ses espaces : Guitare');
+    expect(system).toContain('Le modèle de fiche (blocks)');
+    expect(at(schema, ['properties', 'blocks', 'items', 'properties', 'kind'])?.enum).toEqual([
+      'table',
+      'sections',
+      'steps',
+    ]);
+  });
+
+  it('proposes checked blocks for a type of the user, and logs the call', async () => {
+    const store = fakeStore();
+    const answer = {
+      blocks: [
+        {
+          kind: 'sections',
+          title: 'Structure',
+          columns: [],
+          parts: ['Intro', 'Refrain'],
+          line_label: 'Accords',
+          text_label: 'Paroles',
+          repeats: true,
+          durations: false,
+        },
+        {
+          kind: 'graph',
+          title: 'Courbe',
+          columns: [],
+          parts: [],
+          line_label: null,
+          text_label: null,
+          repeats: false,
+          durations: false,
+        },
+      ],
+    };
+    const result = await proposeTypeBlocks(
+      { ai: fakeAi(answered(answer)), store, model: 'gemini-test' },
+      { type_id: IDS.morceau },
+    );
+    expect(result.blocks.map((block) => block.kind)).toEqual(['sections']);
+    expect(store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'type_blocks', ok: true }),
+    );
+  });
+
+  it('refuses a type that is not the user’s, without asking the AI', async () => {
+    const ai = fakeAi(answered({ blocks: [] }));
+    await expect(
+      proposeTypeBlocks(
+        { ai, store: fakeStore(), model: 'gemini-test' },
+        { type_id: '00000000-0000-4000-8000-0000000000ff' },
+      ),
+    ).rejects.toBeInstanceOf(TypeNotFoundError);
+    expect(ai.generateStructured).not.toHaveBeenCalled();
   });
 });

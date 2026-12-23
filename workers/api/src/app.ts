@@ -10,6 +10,7 @@ import {
   youtubePlaylistRequestSchema,
   parseConfig,
   setupProposalRequestSchema,
+  typeBlocksRequestSchema,
   setupQuestionsRequestSchema,
   sourcePathRequestSchema,
   TRANSCRIBE_MAX_BYTES,
@@ -42,7 +43,13 @@ import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
-import { askSetupQuestions, proposeSetup, SetupError } from './setup/run';
+import {
+  askSetupQuestions,
+  proposeSetup,
+  proposeTypeBlocks,
+  SetupError,
+  TypeNotFoundError,
+} from './setup/run';
 import { correctTraining, TrainingCorrectError } from './training/correct';
 import { generateTraining } from './training/generate';
 import { transcribeChunk, TranscribeError, transcribeVideo } from './transcribe/transcribe';
@@ -87,6 +94,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.librarianFile,
   API_ROUTES.setupQuestions,
   API_ROUTES.setupProposal,
+  API_ROUTES.typeBlocks,
   API_ROUTES.enrichEntry,
   API_ROUTES.rewriteEntry,
   API_ROUTES.coachPath,
@@ -331,7 +339,9 @@ async function fileWithAi({
   }
 }
 
-/** Guided creation of a space (spec 6.2): the questions, then the proposal. */
+const UNCHANGED_TYPE = 'Ton modèle de fiche n’a pas changé.';
+
+/** Guided creation of a space (spec 6.2): the questions, then the proposal; and the blocks of a type. */
 async function spaceSetup(
   pathname: string,
   { request, config, deps, store, reply }: RouteContext,
@@ -339,6 +349,24 @@ async function spaceSetup(
   const body: unknown = await request.json().catch(() => null);
   const setup = { ai: deps.createAi(config), store, model: config.GEMINI_MODEL };
   try {
+    if (pathname === API_ROUTES.typeBlocks) {
+      const input = typeBlocksRequestSchema.safeParse(body);
+      if (!input.success) return reply(400, BAD_REQUEST);
+      try {
+        return reply(200, await proposeTypeBlocks(setup, input.data));
+      } catch (error) {
+        if (error instanceof TypeNotFoundError) {
+          return reply(404, errorBody('not_found', 'Ce type n’existe plus.'));
+        }
+        if (error instanceof AiQuotaError) return quotaReply(reply, error, UNCHANGED_TYPE);
+        if (error instanceof SetupError) {
+          return reply(502, errorBody('ai_error', `L’IA a répondu de travers. ${UNCHANGED_TYPE}`));
+        }
+        if (error instanceof StoreError) throw error;
+        console.error('Type blocks call failed', error instanceof Error ? error.message : error);
+        return aiFailureReply(reply, error, `Réessaie plus tard. ${UNCHANGED_TYPE}`);
+      }
+    }
     if (pathname === API_ROUTES.setupQuestions) {
       const input = setupQuestionsRequestSchema.safeParse(body);
       if (!input.success) return reply(400, BAD_REQUEST);

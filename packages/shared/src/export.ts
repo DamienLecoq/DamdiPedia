@@ -13,6 +13,7 @@
 import { textToDoc, type DocNode } from './content';
 import { formatDuration, parseFieldDefs, readFieldValue, type FieldDef } from './fields';
 import { readSongSections } from './music';
+import { BLOCK_NODE, blockToMarkdown, readBlock } from './blocks';
 
 /** Tables of an account, in an order that a restore can insert them in. */
 export const EXPORT_TABLES = [
@@ -449,6 +450,10 @@ function blockMarkdown(node: Node, context: MarkdownContext): string {
           return lyrics ? `${head}\n\n${lyrics}` : head;
         })
         .join('\n\n');
+    case BLOCK_NODE: {
+      const block = readBlock(node.attrs);
+      return block ? blockToMarkdown(block) : '';
+    }
     case 'horizontalRule':
       return '---';
     case 'table':

@@ -1,4 +1,10 @@
 import {
+  BLOCK_KINDS,
+  BLOCK_LIMITS,
+  COLUMN_KINDS,
+  columnId,
+  type Block,
+  type Column as BlockColumn,
   BUILT_IN_KEYS,
   EXERCISE_KINDS,
   FILTER_OPS,
@@ -178,6 +184,77 @@ function checkFields(
     if (defs.length >= SETUP_LIMITS.fields) break;
   }
   return defs;
+}
+
+// Blocks of the template -------------------------------------------------------------------------
+
+type WrittenBlock = WrittenType['blocks'][number];
+
+/** A short label, or null when empty. */
+function optionalLabel(text: string | null): string | null {
+  return shortText(text, BLOCK_LIMITS.label) || null;
+}
+
+/**
+ * The blocks of a type's template (spec 10.4). A kind the app does not know, a table without
+ * columns and a repeat of a title are dropped. Sections start from the parts the AI named, empty;
+ * a table and steps start empty.
+ */
+export function checkBlocks(written: readonly WrittenBlock[]): Block[] {
+  const blocks: Block[] = [];
+  const titles = new Set<string>();
+  for (const item of written) {
+    const kind = BLOCK_KINDS.find((candidate) => candidate === item.kind.trim());
+    const title = shortText(item.title, BLOCK_LIMITS.title);
+    const key = normalizeWords(title);
+    if (!kind || (key !== '' && titles.has(key))) continue;
+    let block: Block;
+    if (kind === 'table') {
+      const columns: BlockColumn[] = [];
+      const labels = new Set<string>();
+      for (const column of item.columns) {
+        const label = shortText(column.label, BLOCK_LIMITS.label);
+        const labelKey = normalizeWords(label);
+        if (labelKey === '' || labels.has(labelKey)) continue;
+        labels.add(labelKey);
+        const columnKind =
+          COLUMN_KINDS.find((candidate) => candidate === column.kind.trim()) ?? 'text';
+        columns.push({
+          id: columnId(
+            label,
+            columns.map((one) => one.id),
+          ),
+          label,
+          kind: columnKind,
+          unit: columnKind === 'number' ? shortText(column.unit, BLOCK_LIMITS.unit) || null : null,
+        });
+        if (columns.length >= BLOCK_LIMITS.columns) break;
+      }
+      if (columns.length === 0) continue;
+      block = { kind, config: { title, columns }, data: { rows: [] } };
+    } else if (kind === 'sections') {
+      block = {
+        kind,
+        config: {
+          title,
+          line_label: optionalLabel(item.line_label),
+          text_label: optionalLabel(item.text_label),
+          repeats: item.repeats,
+        },
+        data: {
+          sections: uniqueTexts(item.parts, BLOCK_LIMITS.name, BLOCK_LIMITS.sections).map(
+            (name) => ({ name, line: '', text: '', repeat: 1 }),
+          ),
+        },
+      };
+    } else {
+      block = { kind, config: { title, durations: item.durations }, data: { steps: [] } };
+    }
+    if (key !== '') titles.add(key);
+    blocks.push(block);
+    if (blocks.length >= BLOCK_LIMITS.perTemplate) break;
+  }
+  return blocks;
 }
 
 // Views -------------------------------------------------------------------------------------------
@@ -486,6 +563,7 @@ export function checkProposal({
       name,
       icon: isTypeIconName(icon) ? icon : null,
       fields: checkFields(item.fields, typeNamed),
+      blocks: checkBlocks(item.blocks),
       reason: shortText(item.reason, MAX_LENGTH.reason),
     };
   });

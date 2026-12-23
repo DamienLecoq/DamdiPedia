@@ -25,6 +25,7 @@ const game: EntryType = {
   color: null,
   system_kind: null,
   display: {},
+  template: null,
   created_at: '2026-12-01T10:00:00Z',
   updated_at: '2026-12-01T10:00:00Z',
   fields: [

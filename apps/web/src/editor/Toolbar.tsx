@@ -18,12 +18,20 @@ import {
   Table,
   Undo2,
   type LucideIcon,
-  Guitar,
-  Music,
+  Plus,
 } from 'lucide-react';
+import { BLOCK_KINDS } from '@damdipedia/shared';
+import { starterBlock } from '@/blocks/starter';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { editorText } from '@/texts/entries';
-import { musicText } from '@/texts/music';
+import { blocksText } from '@/texts/blocks';
 
 function ToolButton({
   label,
@@ -73,6 +81,56 @@ function TextButton({ label, onClick }: { label: string; onClick: () => void }) 
 
 function Separator() {
   return <span aria-hidden="true" className="mx-0.5 h-6 w-0.5 bg-border" />;
+}
+
+/**
+ * One menu for the general blocks (spec 10.4), instead of a button per block: the blocks of a type
+ * usually come from its template; this adds one by hand.
+ */
+function AddBlockMenu({
+  editor,
+  monospaceDisabled,
+}: {
+  editor: Editor;
+  monospaceDisabled: boolean;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          className="flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-extrabold text-sidebar-foreground hover:bg-secondary"
+        >
+          <Plus aria-hidden="true" className="size-[18px]" />
+          {blocksText.addBlock}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+        {BLOCK_KINDS.map((kind) => (
+          <DropdownMenuItem
+            key={kind}
+            onSelect={() => editor.chain().focus().insertConfigBlock(starterBlock(kind)).run()}
+          >
+            <span className="flex flex-col">
+              <span className="font-extrabold">{blocksText.kinds[kind]}</span>
+              <span className="text-sm text-muted-foreground">{blocksText.kindHints[kind]}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={monospaceDisabled}
+          onSelect={() => editor.chain().focus().insertTablature().run()}
+        >
+          <span className="flex flex-col">
+            <span className="font-extrabold">{blocksText.monospace}</span>
+            <span className="text-sm text-muted-foreground">{blocksText.monospaceHint}</span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function Toolbar({ editor }: { editor: Editor }) {
@@ -189,22 +247,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
           onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
         />
         <ToolButton
-          label={musicText.songGrid}
-          icon={Music}
-          onClick={() => chain().insertSongGrid().run()}
-        />
-        <ToolButton
-          label={musicText.tablature}
-          icon={Guitar}
-          active={state.tablature}
-          disabled={state.tablature}
-          onClick={() => chain().insertTablature().run()}
-        />
-        <ToolButton
           label={editorText.divider}
           icon={Minus}
           onClick={() => chain().setHorizontalRule().run()}
         />
+        <Separator />
+        <AddBlockMenu editor={editor} monospaceDisabled={state.tablature} />
         <Separator />
         <ToolButton
           label={editorText.undo}

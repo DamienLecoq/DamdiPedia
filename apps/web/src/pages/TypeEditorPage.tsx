@@ -1,12 +1,14 @@
 import {
+  blockNode,
+  type DocNode,
   kindHasOptions,
   TYPE_EDITOR_FIELD_KINDS,
   type EntryType,
   type FieldDef,
   type FieldKind,
 } from '@damdipedia/shared';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Sparkles, Trash2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router';
 import {
   BackLink,
@@ -28,7 +30,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Checkbox, NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import { useDeleteType, useTypes, useUpdateType } from '@/data/queries';
+import { useDeleteType, useTypeBlocks, useTypes, useUpdateType } from '@/data/queries';
+import { blocksText } from '@/texts/blocks';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { fieldKindLabels, typesText } from '@/texts/types';
@@ -40,9 +43,12 @@ import {
   moveField,
   newField,
   sameDraft,
+  templateOf,
   type TypeDraft,
 } from '@/type-editor/draft';
 import { OptionsEditor } from '@/type-editor/OptionsEditor';
+
+const ContentEditor = lazy(() => import('@/editor/ContentEditor'));
 
 export function TypeEditorPage() {
   const { typeId = '' } = useParams();
@@ -61,6 +67,12 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
   const deleteType = useDeleteType();
   const [draft, setDraft] = useState<TypeDraft>(() => draftOf(type));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const proposeBlocks = useTypeBlocks();
+  // The template editor starts again from `start` when blocks are added to it.
+  const [templateStart, setTemplateStart] = useState<{ doc: DocNode | null; version: number }>({
+    doc: type.template,
+    version: 0,
+  });
   const leaving = useRef(false);
 
   const dirty = !sameDraft(draft, draftOf(type));
@@ -89,6 +101,24 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
       { id: type.id, patch: cleaned },
       { onSuccess: (saved) => setDraft(draftOf(saved)) },
     );
+  }
+
+  async function propose() {
+    let blocks;
+    try {
+      ({ blocks } = await proposeBlocks.mutateAsync(type.id));
+    } catch {
+      // Shown under the button from the mutation state.
+      return;
+    }
+    if (blocks.length === 0) return;
+    const before = draft.template?.content ?? [];
+    const doc: DocNode = {
+      type: 'doc',
+      content: [...before, ...blocks.map(blockNode), { type: 'paragraph' }],
+    };
+    setDraft((current) => ({ ...current, template: doc }));
+    setTemplateStart((current) => ({ doc, version: current.version + 1 }));
   }
 
   async function remove() {
@@ -180,6 +210,40 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
           onAdd={(label, kind) => setFields((fields) => [...fields, newField(label, kind, fields)])}
         />
       </Card>
+
+      {type.system_kind === null && (
+        <Card labelledBy="type-template">
+          <CardTitle id="type-template">{blocksText.template}</CardTitle>
+          <p className="text-muted-foreground">{blocksText.templateIntro}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="outline"
+              disabled={proposeBlocks.isPending}
+              onClick={() => void propose()}
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              {blocksText.proposeBlocks}
+            </Button>
+            <p role="status" className="text-sm font-bold text-muted-foreground">
+              {proposeBlocks.isPending
+                ? blocksText.proposing
+                : proposeBlocks.isSuccess &&
+                  (proposeBlocks.data.blocks.length > 0
+                    ? blocksText.proposed(proposeBlocks.data.blocks.length)
+                    : blocksText.noneProposed)}
+            </p>
+          </div>
+          {proposeBlocks.isError && <Problem>{describeError(proposeBlocks.error)}</Problem>}
+          <Suspense fallback={<Loading />}>
+            <ContentEditor
+              key={templateStart.version}
+              entryId=""
+              initialContent={templateStart.doc}
+              onChange={(doc) => setDraft((current) => ({ ...current, template: templateOf(doc) }))}
+            />
+          </Suspense>
+        </Card>
+      )}
 
       <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-4 border-t-2 border-border bg-background/95 px-2 py-4">
         <Button disabled={!dirty || !valid || updateType.isPending} onClick={save}>

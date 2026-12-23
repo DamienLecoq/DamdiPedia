@@ -103,6 +103,8 @@ export const spaceSetupText = {
         : `${count} choses à savoir`,
   fields: 'Champs',
   keepField: (label: string) => `Garder le champ « ${label} »`,
+  keepBlock: (name: string) => `Garder le bloc « ${name} »`,
+  blockTitle: 'Titre du bloc',
   fieldLabel: 'Nom du champ',
   fieldList: (labels: readonly string[]) => `Champs : ${labels.join(', ')}`,
   between: (min: string, max: string) => `de ${min} à ${max}`,

@@ -1,0 +1,61 @@
+import type { Block, BlockKind } from '@damdipedia/shared';
+import { blocksText } from '@/texts/blocks';
+
+/** A block added by hand (spec 10.4): a few starting settings, changed in its window. */
+export function starterBlock(kind: BlockKind): Block {
+  switch (kind) {
+    case 'table':
+      return {
+        kind,
+        config: {
+          title: '',
+          columns: [
+            { id: 'colonne-1', label: `${blocksText.newColumn} 1`, kind: 'text', unit: null },
+            { id: 'colonne-2', label: `${blocksText.newColumn} 2`, kind: 'text', unit: null },
+          ],
+        },
+        data: { rows: [{}] },
+      };
+    case 'sections':
+      return {
+        kind,
+        config: { title: '', line_label: null, text_label: 'Texte', repeats: false },
+        data: { sections: [{ name: `${blocksText.newSection} 1`, line: '', text: '', repeat: 1 }] },
+      };
+    case 'steps':
+      return {
+        kind,
+        config: { title: '', durations: false },
+        data: { steps: [{ text: '', minutes: null, done: false }] },
+      };
+  }
+}
+
+/** The name a block shows: its title, or its kind. */
+export function blockName(block: Block): string {
+  return block.config.title || blocksText.kinds[block.kind];
+}
+
+/** « Tableau « Ingrédients » : Quantité (g), Ingrédient », as the guided creation lists it. */
+export function blockSummary(block: Block): string {
+  const head = blocksText.templateBlock(blocksText.kinds[block.kind], block.config.title);
+  switch (block.kind) {
+    case 'table': {
+      const columns = block.config.columns.map((column) =>
+        column.unit ? `${column.label} (${column.unit})` : column.label,
+      );
+      return columns.length > 0 ? `${head} : ${columns.join(', ')}` : head;
+    }
+    case 'sections': {
+      const names = block.data.sections.map((section) => section.name).filter(Boolean);
+      const parts = [
+        names.join(', '),
+        block.config.line_label ?? '',
+        block.config.text_label ?? '',
+      ].filter(Boolean);
+      return parts.length > 0 ? `${head} : ${parts.join(' · ')}` : head;
+    }
+    case 'steps':
+      return block.config.durations ? `${head}, ${blocksText.withDurations}` : head;
+  }
+}

@@ -1,4 +1,5 @@
 import type {
+  DocNode,
   AddedFileKind,
   AiProposal,
   AiSettings,
@@ -675,6 +676,8 @@ export interface TypeInput {
   name: string;
   icon: string | null;
   fields: FieldDef[];
+  /** The content its new entries start from (spec 10.4); null for none. */
+  template?: DocNode | null;
 }
 
 export interface TypeSpace {

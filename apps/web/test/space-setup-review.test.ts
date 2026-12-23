@@ -1,4 +1,9 @@
-import { EMPTY_VIEW_CONFIG, type FieldDef, type SetupProposal } from '@damdipedia/shared';
+import {
+  type Block,
+  EMPTY_VIEW_CONFIG,
+  type FieldDef,
+  type SetupProposal,
+} from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { withExample } from '../src/space-setup/answer';
 import {
@@ -41,9 +46,10 @@ const PROPOSAL: SetupProposal = {
       name: 'Exercice',
       icon: 'dumbbell',
       reason: 'La technique.',
+      blocks: [],
       fields: [STATUS, TEMPO],
     },
-    { id: CHORD, name: 'Accord', icon: null, reason: '', fields: [] },
+    { id: CHORD, name: 'Accord', icon: null, reason: '', blocks: [], fields: [] },
   ],
   reuse: [
     { type_id: SONG, reason: 'Tes morceaux ont déjà leur type.' },
@@ -111,6 +117,7 @@ describe('review of a proposed space', () => {
             { ...STATUS, options: [{ value: 'maitrise', label: 'Maîtrisé' }] },
             { ...TEMPO, key: 'bpm', label: 'BPM' },
           ],
+          template: null,
         },
       ],
       typeIds: [SONG],
@@ -122,7 +129,15 @@ describe('review of a proposed space', () => {
     const [reused] = lines.reuse;
     if (reused) reused.kept = false;
     expect(creationOf(lines, newIds())).toEqual({
-      types: [{ id: NEW_EXERCISE, name: 'Exercice technique', icon: 'dumbbell', fields: [] }],
+      types: [
+        {
+          id: NEW_EXERCISE,
+          name: 'Exercice technique',
+          icon: 'dumbbell',
+          fields: [],
+          template: null,
+        },
+      ],
       typeIds: [],
       views: [],
       skills: [],
@@ -393,5 +408,68 @@ describe('skills of a proposed space', () => {
     expect(hasProblems(lines)).toBe(true);
     lines.skills[0]!.kept = false;
     expect(hasProblems(lines)).toBe(false);
+  });
+});
+
+describe('the template of a proposed type (spec 10.4)', () => {
+  it('creates the kept blocks, renamed, as the template of the type', () => {
+    const lines = reviewOf(
+      {
+        ...PROPOSAL,
+        types: [
+          {
+            id: EXERCISE,
+            name: 'Recette',
+            icon: null,
+            reason: '',
+            fields: [],
+            blocks: [
+              {
+                kind: 'steps',
+                config: { title: 'Préparation', durations: true },
+                data: { steps: [] },
+              },
+              {
+                kind: 'sections',
+                config: { title: 'Plan', line_label: null, text_label: 'Notes', repeats: false },
+                data: { sections: [] },
+              },
+            ],
+          },
+        ],
+        reuse: [],
+        views: [],
+      },
+      [],
+    );
+    const [recipe] = lines.types;
+    if (!recipe) throw new Error('no type');
+    expect(recipe.blocks.every((item) => item.kept)).toBe(true);
+    recipe.blocks = recipe.blocks.map((item, index) =>
+      index === 0
+        ? {
+            ...item,
+            block: {
+              ...item.block,
+              config: { ...item.block.config, title: ' Étapes ' },
+            } as Block,
+          }
+        : { ...item, kept: false },
+    );
+    const [created] = creationOf(lines, () => NEW_EXERCISE).types;
+    expect(created?.template).toEqual({
+      type: 'doc',
+      content: [
+        {
+          type: 'configBlock',
+          attrs: {
+            kind: 'steps',
+            config: { title: 'Étapes', durations: true },
+            data: { steps: [] },
+          },
+        },
+        { type: 'paragraph' },
+      ],
+    });
   });
 });

@@ -1,4 +1,7 @@
 import {
+  typeBlocksAnswerSchema,
+  type TypeBlocksRequest,
+  type TypeBlocksResponse,
   setupProposalAnswerSchema,
   setupQuestionsAnswerSchema,
   type AiProvider,
@@ -11,13 +14,26 @@ import {
 import type { LibrarianStore } from '../librarian/store';
 import { profileSection } from '../profile';
 import { logUsage } from '../usage';
-import { checkProposal, checkQuestions } from './check';
-import { buildProposalPrompt, buildQuestionsPrompt, type SetupPrompt } from './prompt';
+import { checkBlocks, checkProposal, checkQuestions } from './check';
+import {
+  buildBlocksPrompt,
+  buildProposalPrompt,
+  buildQuestionsPrompt,
+  type SetupPrompt,
+} from './prompt';
 
 /**
  * Guided creation of a space (spec 6.2), two calls to the AI: the questions, then the proposal.
  * Nothing is written but the usage log: the app creates what the user keeps.
  */
+
+/** The type asked for is not one of the user's own (or no longer exists). */
+export class TypeNotFoundError extends Error {
+  constructor() {
+    super('not_found');
+    this.name = 'TypeNotFoundError';
+  }
+}
 
 /** The AI answered something that does not hold, even after the checks. */
 export class SetupError extends Error {
@@ -97,4 +113,17 @@ export async function proposeSetup(
   return ask(deps, 'space_proposal', prompt, (data) =>
     checkProposal({ answer: setupProposalAnswerSchema.parse(data), types, refs: prompt.refs }),
   );
+}
+
+/** "Proposer des blocs" (spec 10.4): the template of a type already made, set for its domain. */
+export async function proposeTypeBlocks(
+  deps: SetupDeps,
+  request: TypeBlocksRequest,
+): Promise<TypeBlocksResponse> {
+  const [spaces, types] = await Promise.all([deps.store.listSpaces(), deps.store.listTypes()]);
+  const type = types.find((candidate) => candidate.id === request.type_id);
+  if (!type) throw new TypeNotFoundError();
+  return ask(deps, 'type_blocks', buildBlocksPrompt(type, spaces), (data) => ({
+    blocks: checkBlocks(typeBlocksAnswerSchema.parse(data).blocks),
+  }));
 }

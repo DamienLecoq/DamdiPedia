@@ -60,7 +60,8 @@ type Client = SupabaseClient<Database>;
 
 const SPACE_COLUMNS =
   'id, name, icon, color, description, notebook_url, training_formats, position, archived_at, created_at, updated_at';
-const TYPE_COLUMNS = 'id, name, icon, color, system_kind, fields, display, created_at, updated_at';
+const TYPE_COLUMNS =
+  'id, name, icon, color, system_kind, fields, display, template, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, type_id, title, fields, content, content_text, raw_text, deleted_at, created_at, updated_at';
 const VIEW_COLUMNS =
@@ -395,7 +396,12 @@ export function createSupabaseRepo(supabase: Client): Repo {
       const row = data(
         await supabase
           .from('entry_types')
-          .insert({ name: input.name, icon: input.icon, fields: toJson(input.fields) })
+          .insert({
+            name: input.name,
+            icon: input.icon,
+            fields: toJson(input.fields),
+            template: input.template ? toJson(input.template) : null,
+          })
           .select(TYPE_COLUMNS)
           .single(),
       );
@@ -407,6 +413,9 @@ export function createSupabaseRepo(supabase: Client): Repo {
       if (patch.name !== undefined) update.name = patch.name;
       if (patch.icon !== undefined) update.icon = patch.icon;
       if (patch.fields !== undefined) update.fields = toJson(patch.fields);
+      if (patch.template !== undefined) {
+        update.template = patch.template ? toJson(patch.template) : null;
+      }
       const row = data(
         await supabase
           .from('entry_types')

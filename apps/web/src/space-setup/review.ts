@@ -1,4 +1,6 @@
 import {
+  type Block,
+  templateDoc,
   type ExerciseKind,
   isBuiltInKey,
   keyFromLabel,
@@ -65,6 +67,13 @@ export interface TypeLine {
   icon: string | null;
   reason: string;
   fields: FieldLine[];
+  /** The blocks of its template (spec 10.4), each kept or left out. */
+  blocks: BlockLine[];
+}
+
+export interface BlockLine {
+  kept: boolean;
+  block: Block;
 }
 
 /** The field's key is the AI's: unique in its type, it names the line until the creation. */
@@ -130,6 +139,7 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
       icon: type.icon,
       reason: type.reason,
       fields: type.fields.map((def) => ({ kept: true, def })),
+      blocks: type.blocks.map((block) => ({ kept: true, block })),
     })),
     reuse,
     views: proposal.views.flatMap((view, index): ViewLine[] =>
@@ -252,6 +262,16 @@ export function skillSummary(review: SetupReview, line: SkillLine): string {
   if (before.length > 0) parts.push(spaceSetupText.after(before));
   parts.push(spaceSetupText.itemCount(keptItems(line).length));
   return parts.join(' · ');
+}
+
+/** The blocks of the template created: kept, their titles trimmed. */
+export function keptBlocks(line: TypeLine): Block[] {
+  return line.blocks
+    .filter((item) => item.kept)
+    .map(
+      ({ block }) =>
+        ({ ...block, config: { ...block.config, title: block.config.title.trim() } }) as Block,
+    );
 }
 
 export function keptFields(line: TypeLine): FieldDef[] {
@@ -434,7 +454,13 @@ export function creationOf(
       return [field];
     });
     renames.set(line.id, rename);
-    return { id: ids.get(line.id) ?? line.id, name: line.name.trim(), icon: line.icon, fields };
+    return {
+      id: ids.get(line.id) ?? line.id,
+      name: line.name.trim(),
+      icon: line.icon,
+      fields,
+      template: templateDoc(keptBlocks(line)),
+    };
   });
 
   const keptSkills = new Set(review.skills.filter((line) => line.kept).map((line) => line.id));

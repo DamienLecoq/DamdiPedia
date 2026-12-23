@@ -1,4 +1,4 @@
-import { docToText, mentionedIds } from '@damdipedia/shared';
+import { docToText, mentionedIds, upgradeDoc } from '@damdipedia/shared';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -18,10 +18,12 @@ type Change = (doc: JSONContent, text: string) => void;
 
 /**
  * The stored content as the editor opens it: null for nothing yet. A document this version cannot
- * read (written by a newer one) is not opened: the editor would drop it and save over it.
+ * read (written by a newer one) is not opened: the editor would drop it and save over it. Song
+ * grids of step 6, lot 2 open as sections blocks.
  */
-function readContent(value: unknown): JSONContent | null | 'unreadable' {
-  if (value === null || value === undefined) return null;
+function readContent(stored: unknown): JSONContent | null | 'unreadable' {
+  if (stored === null || stored === undefined) return null;
+  const value = upgradeDoc(stored);
   try {
     const node = schema.nodeFromJSON(value);
     if (node.type !== schema.topNodeType) return 'unreadable';

@@ -45,11 +45,14 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Déployé, à valider |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | Déployé, à valider |
 | 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Déployé, à valider |
-| 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, à valider |
-| 35 | Étape 6, lot 3 : frise, calendrier, grille des kana | À faire |
-| 36 | Étape 6, lot 4 : tableaux de bord à widgets (global et par espace) | À faire |
-| 37 | Étape 6, lot 5 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
-| 38 | Étape 7 : actions perso et automatisations | À découper |
+| 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, remplacé par les lots 35 à 37 (trop propre à la guitare) |
+| 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée | Déployé, à valider |
+| 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | À faire |
+| 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | À faire |
+| 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | À faire |
+| 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | À faire |
+| 40 | Étape 6, lot 8 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
+| 41 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -124,7 +127,7 @@ Découpée le 2026-12-21 (spec 6.6, 8.10 et annexe A7). L'étape est finie quand
 
 ## Étape 6 : vues et blocs spéciaux
 
-Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4). L'étape est finie quand la fiche Wonderwall (A3) est complète et lisible, et qu'une tier list de jeux Switch 2 se réordonne à la souris. L'import de playlist YouTube, prévu ici par la spec, est fait depuis l'étape 4 (lot 3).
+Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8), puis revue le même jour : le lot 2 était propre à la guitare, avec trop d'actions et d'affichage ; il est remplacé par des blocs généraux que l'IA règle pour chaque domaine (lots 3 à 5). L'étape est finie quand la création guidée d'un espace Guitare donne une fiche Wonderwall (A3) complète et lisible, celle d'un autre domaine des blocs adaptés, sans rien construire à la main, et qu'une tier list de jeux Switch 2 se réordonne à la souris. L'import de playlist YouTube, prévu ici par la spec, est fait depuis l'étape 4 (lot 3).
 
 1. **Vues en colonnes et tier lists, note /20 en étoiles.**
    - Vue en colonnes : une colonne par option d'un champ « Statut » ou « Choix » ; glisser une carte dans une autre colonne change ce champ de la fiche.
@@ -138,12 +141,27 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4). L
    - Dans le contenu, un bloc « Grille de morceau » (sections, accords, répétitions, paroles à côté) et un bloc « Tablature » en texte à chasse fixe.
    - La fiche Wonderwall (A3) se saisit en entier et se lit d'un coup d'œil.
    - Fait : champs « Accords » (les noms séparés par des espaces, leurs diagrammes dessous) et « Motif de grattage » (boutons ↓ ↑ · ✕ et temps suivant, ou lettres D, U, x, . au clavier), proposés dans l’éditeur de types, la création guidée et le Bibliothécaire ; dans la barre du contenu, « Grille de morceau » (sections avec nom, accords, répétitions et paroles, modifiées dans une fenêtre ; diagrammes de tous ses accords ; paroles à côté, repliées sous les accords sur écran étroit) et « Tablature » (texte à chasse fixe, modèle de six cordes) ; les deux sont cherchables et exportées en Markdown.
-3. **Frise, calendrier, grille des kana.**
+   - Remplacé par les lots 3 à 5 : les champs « Accords » et « Motif de grattage » ne sont plus proposés (leurs valeurs restent, en texte) ; la grille de morceau devient un bloc Sections, la tablature un bloc Notation à chasse fixe, le grattage un bloc Grille, les diagrammes un format du bloc Notation.
+3. **Modèles de fiche et blocs généraux.**
+   - Chaque type a un modèle de fiche (`entry_types.template`) : le contenu de départ de ses fiches, avec ses blocs réglés. Il se modifie dans l'éditeur de types ; une nouvelle fiche part d'une copie.
+   - Trois blocs généraux (spec 10.4) : Tableau (colonnes typées), Sections (parties nommées, ligne courte, texte, répétitions), Étapes (liste ordonnée, durées facultatives, total). Chacun garde ses réglages et ce qui est rempli ; affichage sobre, une seule action « Modifier ».
+   - Un seul menu « Ajouter un bloc » dans la barre du contenu remplace les boutons « Grille de morceau » et « Tablature ».
+   - La création guidée propose le modèle de fiche de chaque type, à valider élément par élément ; l'éditeur de types a « Proposer des blocs » pour un type déjà créé. La consigne de la création guidée est revue (dont l'arbre de compétences de l'évaluation A2, instable).
+   - Les grilles de morceau déjà saisies deviennent des blocs Sections ; les tablatures restent lisibles.
+   - Fait : modèle de fiche dans l’éditeur de types (carte « Modèle de fiche », le même éditeur que les fiches), copié dans chaque nouvelle fiche du type, y compris celles que l’IA crée depuis une capture (le texte capté d’abord, puis les blocs) ; bouton « Proposer des blocs » (l’IA ajoute des blocs au modèle, gardés en enregistrant) ; blocs Tableau (colonnes texte, nombre avec unité, case à cocher), Sections (nom, ligne courte, texte, répétitions, chacun nommé ou absent selon le bloc) et Étapes (durées facultatives, total, cases cochées depuis la fiche) ; un bloc montre ce qu’il contient et un bouton « Modifier », sa fenêtre a ses réglages repliés en bas ; menu « Ajouter un bloc » (Tableau, Sections, Étapes, Texte à chasse fixe) à la place des boutons « Grille de morceau » et « Tablature » ; la création guidée propose le modèle de chaque type, chaque bloc à garder ou non et à renommer ; sa consigne demande la compétence qui regroupe (« Kana ») ; les grilles de morceau s’ouvrent en Sections, les champs « Accords » et « Motif de grattage » ne sont plus proposés ; recherche, Mémoire et export Markdown lisent les blocs ; deux évaluations de la CI (une recette, un morceau de batterie).
+4. **Bloc Grille.**
+   - Lignes × cases, regroupées par temps ou par jours ; cocher une case d'un clic.
+   - Avec un son : « Écouter » joue la grille en boucle au tempo du bloc (un son par ligne, synthétisé dans le navigateur).
+   - La création guidée le propose (rythme de batterie, grattage, semaine d'entraînement).
+5. **Bloc Notation.**
+   - Un texte affiché selon son format : partition (notation ABC, essayée d'abord sur une portée de batterie), formule (KaTeX), schéma (Mermaid), accords en diagrammes (guitare, ukulélé, clavier), texte à chasse fixe.
+   - Les lecteurs lourds se chargent seulement quand un bloc en a besoin.
+6. **Frise, calendrier, grille des kana.**
    - Vue frise et vue calendrier sur un champ date (ou la date de création).
    - Grille des kana : les choses à savoir de « Hiragana » et de « Katakana » en grille, un caractère par case, cochée ou non.
-4. **Tableaux de bord à widgets.**
+7. **Tableaux de bord à widgets.**
    - Par espace (menu « Plus ») et global (replié dans le Journal) : des widgets à choisir (compteurs, progression des compétences, dernières séances, fiches d'une vue…). La liste des widgets du tableau de bord global (question ouverte 6) est fixée au début du lot.
-5. **Complétion web des jeux.**
+8. **Complétion web des jeux.**
    - Un champ marqué « complétable depuis le web » (`web_fillable`) : durée moyenne, prix moyen, note globale. Étoffer propose une valeur trouvée sur le web, avec sa source (`fields._sources`), à valider.
 
 ## Lots ajoutés en cours de route

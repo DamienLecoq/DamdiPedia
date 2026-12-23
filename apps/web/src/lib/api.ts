@@ -8,6 +8,8 @@ import {
   memoryEventSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
+  typeBlocksResponseSchema,
+  type TypeBlocksResponse,
   sourcePathSchema,
   trainingCorrectResponseSchema,
   trainingGenerateResponseSchema,
@@ -79,6 +81,8 @@ export interface ApiClient {
   setupQuestions(request: SetupQuestionsRequest): Promise<SetupQuestionsResponse>;
   /** Guided space creation: the types proposed from the answers. Nothing is created. */
   setupProposal(request: SetupProposalRequest): Promise<SetupProposal>;
+  /** "Proposer des blocs" (spec 10.4): the AI proposes blocks for a type's template. */
+  typeBlocks(typeId: string): Promise<TypeBlocksResponse>;
   /**
    * Étoffer (spec 6.5): the AI proposes values for the empty fields and links, from the base only.
    * What the settings let it do alone is applied at once; the rest waits for the review.
@@ -235,6 +239,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async setupProposal(request) {
       return setupProposalSchema.parse(await post(API_ROUTES.setupProposal, request));
+    },
+
+    async typeBlocks(typeId) {
+      return typeBlocksResponseSchema.parse(await post(API_ROUTES.typeBlocks, { type_id: typeId }));
     },
 
     async enrichEntry(entryId) {

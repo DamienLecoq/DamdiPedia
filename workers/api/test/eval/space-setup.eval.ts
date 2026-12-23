@@ -62,6 +62,28 @@ const JAPANESE_ANSWERS: SetupProposalRequest['answers'] = [
   },
 ];
 
+/** Two domains far from each other: the template of each type is set for its domain (annex A8). */
+const COOKING = { name: 'Cuisine', description: 'Mes recettes, testées et à tester.' };
+const COOKING_ANSWERS: SetupProposalRequest['answers'] = [
+  { question: 'Que veux-tu suivre dans cet espace ?', answer: 'Mes recettes.' },
+  {
+    question: 'Que veux-tu garder pour chaque recette ?',
+    answer: 'Les ingrédients avec leurs quantités, les étapes et le temps de chacune.',
+  },
+];
+
+const DRUMS = { name: 'Batterie', description: 'J’apprends la batterie.' };
+const DRUMS_ANSWERS: SetupProposalRequest['answers'] = [
+  {
+    question: 'Que veux-tu suivre dans cet espace ?',
+    answer: 'Les morceaux que j’apprends à jouer.',
+  },
+  {
+    question: 'Que veux-tu noter pour chaque morceau ?',
+    answer: 'Sa structure, partie par partie, avec le rythme de chaque partie et mes remarques.',
+  },
+];
+
 function setupDeps(): SetupDeps {
   return { ai: createGeminiProvider({ apiKey, model }), store: fakeStore(), model };
 }
@@ -155,5 +177,40 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     }
     // No type for skills: the app has them already.
     expect(proposal.types.map((type) => normalizeWords(type.name))).not.toContain('competence');
+  });
+
+  it('sets the template of a recipe: ingredients in a table, steps with durations', async ({
+    skip,
+  }) => {
+    const proposal = await real(
+      () => proposeSetup(setupDeps(), { ...COOKING, answers: COOKING_ANSWERS }),
+      skip,
+      WHAT,
+    );
+    console.log(JSON.stringify(proposal.types, null, 2));
+    const blocks = proposal.types.flatMap((type) => type.blocks);
+    const table = blocks.find((block) => block.kind === 'table');
+    expect(table?.kind === 'table' && table.config.columns.length).toBeGreaterThanOrEqual(2);
+    expect(
+      table?.kind === 'table' && table.config.columns.some((column) => column.kind === 'number'),
+    ).toBe(true);
+    const steps = blocks.find((block) => block.kind === 'steps');
+    expect(steps?.kind === 'steps' && steps.config.durations).toBe(true);
+  });
+
+  it('sets the template of a drum song: its sections, with a rhythm line', async ({ skip }) => {
+    const proposal = await real(
+      () => proposeSetup(setupDeps(), { ...DRUMS, answers: DRUMS_ANSWERS }),
+      skip,
+      WHAT,
+    );
+    console.log(JSON.stringify(proposal.types, null, 2));
+    const sections = proposal.types
+      .flatMap((type) => type.blocks)
+      .find((block) => block.kind === 'sections');
+    expect(sections).toBeDefined();
+    if (sections?.kind !== 'sections') return;
+    expect(normalizeWords(sections.config.line_label ?? '')).toMatch(/rythm/);
+    expect(sections.data.sections.length).toBeGreaterThanOrEqual(2);
   });
 });

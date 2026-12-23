@@ -56,10 +56,11 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 |---|---|
 | **Espace** | Un thème libre (Guitare, Japonais…), avec ses types, ses vues, son tableau de bord, ses compétences, ses formats d'entraînement et ses séances. |
 | **Type de fiche** | Un modèle créé par l'utilisateur (Morceau, Jeu, Leçon vidéo, Notion…), avec ses champs. Un même type peut servir dans plusieurs espaces. |
+| **Modèle de fiche** | Le contenu de départ d'un type : ses blocs, déjà réglés pour le domaine (« Ingrédients », « Rythme », « Séries »…). L'IA le propose à la création guidée ; il se modifie dans l'éditeur de types. Une nouvelle fiche du type s'ouvre avec ces blocs, vides (10.4). |
 | **Fiche** | L'unité de contenu : un titre, des valeurs de champs, un contenu en blocs, des fichiers, des relations. **Tout est une fiche**, y compris les séances, compétences, objectifs, sources et entraînements (types système, 10.2). |
 | **Appartenance** | Une fiche appartient à un ou plusieurs espaces. Par exemple, la notion « Types primitifs » est une seule fiche, visible dans Java et dans C++. |
 | **Champ** | Une donnée structurée d'un type : capo, BPM, note /20… Les genres de champ sont listés en 10.3. |
-| **Bloc** | Un élément du contenu : texte, code, tableau, formule, diagramme, grille de morceau, tablature… (10.4). |
+| **Bloc** | Un élément du contenu : texte, liste, code… et les blocs généraux (tableau, sections, étapes, grille, notation) que l'IA règle selon le domaine (10.4). Aucun bloc n'est propre à un domaine. |
 | **Séance** | Une entrée du journal : date, durée facultative, résumé propre, texte brut, et liens vers les fiches et compétences concernées. |
 | **Capture** | Le texte brut saisi par l'utilisateur ou transmis par Claude. Il est toujours conservé tel quel. |
 | **Proposition** | Une modification suggérée par l'IA (créer une fiche, modifier un champ, relier, ajouter une preuve…). Elle est appliquée seule ou mise en attente de validation, selon 8.4. |
@@ -102,7 +103,7 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
    - Comment aimes-tu t'entraîner sur ce thème ?
 
    L'utilisateur peut répondre « je ne sais pas » ou arrêter à tout moment.
-3. L'IA propose des types et leurs champs, des vues, des compétences (avec leurs choses à savoir), des formats d'entraînement et des widgets. Chaque élément se valide, se modifie ou se refuse.
+3. L'IA propose des types et leurs champs, le modèle de fiche de chaque type (ses blocs, réglés pour le domaine : 10.4), des vues, des compétences (avec leurs choses à savoir), des formats d'entraînement et des widgets. Chaque élément se valide, se modifie ou se refuse. Ainsi, l'utilisateur n'a rien à construire à la main pour noter ce qui compte dans ce domaine : des rythmes pour la batterie, des ingrédients pour la cuisine, des séries pour la musculation.
 4. « Commencer vide » reste toujours possible.
 5. Par la suite, si des captures contiennent régulièrement une information sans champ correspondant, le Bibliothécaire peut proposer d'en créer un (« Ajouter "Charge (kg)" au type Exercice ? »). Cette proposition demande toujours une validation.
 
@@ -412,6 +413,7 @@ entry_types         id, owner_id, name, icon, color,
                     system_kind null | 'session' | 'skill' | 'goal' | 'source' | 'training',
                     fields jsonb   -- définitions de champs (10.3)
                     display jsonb  -- champ de couverture, champ de sous-titre…
+                    template jsonb -- modèle de fiche : le document de départ, ses blocs réglés (10.4)
 type_spaces         type_id, space_id                      -- types proposés dans un espace
 
 entries             id, owner_id, type_id, title,
@@ -500,18 +502,32 @@ Ils sont créés pour chaque compte à l'inscription. Ce ne sont pas des modèle
 | `url`, `youtube`, `github_repo`, `notebook_link` | Liens spécialisés : métadonnées, horaires, icône. |
 | `entry_ref` | Lien vers une fiche d'un type donné ; crée une relation. |
 | `file` | Fichier joint. |
-| `chords` | Liste d'accords, rendue en diagrammes. |
-| `strum` | Motif de grattage : ↓, ↑, silence, étouffé. |
+| `chords`, `strum` | Ajoutés à l'étape 6 (lot 2), puis remplacés par les blocs Notation et Grille (10.4), qui servent à tous les domaines. Ils ne sont plus proposés ; les valeurs déjà saisies restent et s'affichent en texte. |
 
 `web_fillable` signifie que le champ peut être complété depuis le web (mode `web`). La source est alors enregistrée dans `fields._sources`.
 
 ### 10.4 Blocs du contenu (Tiptap)
 
-- Paragraphes, titres, listes, cases à cocher, citations, encadrés, séparateurs.
-- Code avec coloration, tableaux, formules (KaTeX), diagrammes (Mermaid), images, fichiers.
-- Mentions de fiches et de compétences (`@`).
-- **Grille de morceau** : des sections (nom, accords, répétitions), avec les paroles à côté. Sur un écran étroit, les paroles passent en dessous, repliables. Les diagrammes d'accords sont générés automatiquement. Pistes : `svguitar` pour le dessin, et une base de positions d'accords comme `@tombatossals/chords-db`.
-- **Tablature** : texte à chasse fixe.
+**Blocs de base** :
+- paragraphes, titres, listes, cases à cocher, citations, encadrés, séparateurs ;
+- code avec coloration, tableaux libres, images, fichiers ;
+- mentions de fiches et de compétences (`@`).
+
+**Blocs généraux.** Ils servent à tous les domaines. Le code ne connaît aucun domaine : c'est l'IA qui choisit les blocs d'un type et les règle (titre, colonnes, lignes, format), dans son modèle de fiche. Chaque bloc garde ses réglages et ce que l'utilisateur y a rempli.
+
+| Bloc | Réglages (par l'IA ou dans l'éditeur de types) | Ce qu'on remplit | Exemples |
+|---|---|---|---|
+| **Tableau** | un titre, des colonnes (nom, genre : texte, nombre avec unité, case à cocher) | des lignes | ingrédients (quantité, unité, ingrédient) ; séries (exercice, séries, répétitions, charge) ; vocabulaire (mot, lecture, sens) |
+| **Sections** | un titre, le nom de la ligne courte (« Accords », « Rythme »), le nom du texte (« Paroles », « Remarques »), des répétitions ou non, les sections de départ | des parties nommées | morceau (intro, couplet, refrain) ; recette (préparation, cuisson) ; plan d'un exposé |
+| **Étapes** | un titre, des durées ou non | une liste ordonnée, cochable, avec une durée facultative (le total s'affiche) | recette ; échauffement ; marche à suivre dans UE5 |
+| **Grille** | un titre, les lignes, le nombre de cases et leur regroupement (temps, jours), un son ou non | des cases cochées | rythme de batterie (grosse caisse, caisse claire, charleston) ; grattage (bas, haut) ; semaine d'entraînement (exercices × jours) |
+| **Notation** | un titre, un format | un texte, affiché selon son format | partition (notation ABC) ; formule (KaTeX) ; schéma (Mermaid) ; accords en diagrammes (guitare, ukulélé, clavier) ; texte à chasse fixe (tablature, grille d'échecs) |
+
+- **Écouter une grille** : quand elle a un son, un bouton la joue en boucle, au tempo du bloc. Rien ne se joue tout seul.
+- **Un lecteur de notation sert un format**, pas un domaine : la partition sert à la batterie (portée de percussion), au piano, au chant. Un format s'ajoute quand un besoin apparaît.
+- **Sobriété** (P11) : chaque bloc montre ce qu'il contient, avec une seule action (« Modifier », « Écouter ») ; les réglages et les détails (les diagrammes, par exemple) sont repliés.
+- **Ajout à la main** : un seul menu « Ajouter un bloc » dans la barre du contenu, avec des réglages de départ que l'on change ensuite.
+- **Texte** : chaque bloc donne son texte à la recherche, à la Mémoire et à l'export (Markdown lisible).
 - Plus tard : tier list intégrée, dessin à main levée.
 
 ### 10.5 Recherche
@@ -668,12 +684,12 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 
 - Tier lists : plusieurs, paliers S/A/B/C/D modifiables, glisser-déposer.
 - Vue en colonnes, frise, calendrier, tableaux de bord à widgets (global et par espace).
-- Grille de morceau, diagrammes d'accords, motif de grattage, tablature.
+- Modèles de fiche et blocs généraux (10.4) : tableau, sections, étapes, grille (avec un son), notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe), proposés et réglés par la création guidée pour n'importe quel domaine.
 - Grille des kana (vue `grid` des choses à savoir), import de playlist YouTube.
 - Complétion web des jeux (durée moyenne, prix, note globale, avec sources), note /20 en étoiles.
 
 **Fini quand** :
-- la fiche Wonderwall (A3) est complète et lisible ;
+- la création guidée d'un espace Guitare donne un type Morceau dont la fiche Wonderwall (A3) est complète et lisible, et celle d'un autre domaine (A8, une recette par exemple) donne des blocs adaptés, sans rien construire à la main ;
 - une tier list de jeux Switch 2 se réordonne à la souris.
 
 ### Étape 7 — Actions perso et automatisations
@@ -752,13 +768,17 @@ Japonais
 |---|---|
 | statut (`status`) | Appris |
 | capo (`number`, 0-12) | 2 |
-| accords (`chords`) | Em7, G, Dsus4, A7sus4, Cadd9 |
-| grattage (`strum`) | ↓ ↓↑ ↑↓↑ |
 | BPM (`number`, bpm) | 87 |
 | tutoriel (`youtube` ou `url`) | lien |
 | chanté (`checkbox`) | oui ou non |
 
-Contenu : une grille de morceau (intro, couplet, pré-refrain, refrain) avec les paroles à côté, et une tablature en texte si besoin.
+Modèle de fiche du type Morceau, proposé par la création guidée d'un espace Guitare :
+- **Notation « Accords »**, format accords pour guitare : Em7, G, Dsus4, A7sus4, Cadd9, avec leurs diagrammes repliés ;
+- **Grille « Grattage »** : lignes « Bas » et « Haut », 8 cases par mesure, avec un son ;
+- **Sections « Structure »** : ligne courte « Accords », texte « Paroles », avec répétitions ; au départ intro, couplet, pré-refrain, refrain ;
+- **Notation « Tablature »**, format texte à chasse fixe, si besoin.
+
+Le même mécanisme sert ailleurs (A8).
 
 ### A4. Type Jeu
 
@@ -811,6 +831,18 @@ Développement de jeux             Unreal Engine 5
 | Japonais | « 10 phrases à traduire » | Traduction, réponses manuscrites | `base` : leçons vues uniquement | IA, sur photo, avec citations des leçons | Preuves pour les notions concernées |
 | Guitare | « Travailler Em7 → G » | Défi pratique : enchaîner Em7 → G 20 fois sans s'arrêter, à 70, puis 80, puis 87 bpm | `base_general` | Auto-évaluation | Preuve pour « Changements d'accords » |
 | UE5 | « Un défi sur les Timelines » | Défi pratique : une porte qui s'ouvre quand le joueur approche (Trigger Box + Timeline) | `base_general` | Auto-évaluation, avec capture d'écran | Preuve pour « Blueprints » |
+
+### A8. Modèles de fiche d'autres domaines
+
+Exemples de ce que la création guidée propose, avec les mêmes blocs :
+
+| Espace | Type | Modèle de fiche |
+|---|---|---|
+| Batterie | Morceau | Grille « Rythme » (grosse caisse, caisse claire, charleston, 16 cases, avec un son) ; Sections « Structure » (ligne « Rythme », texte « Remarques ») ; Notation « Partition » (ABC, portée de percussion) |
+| Cuisine | Recette | Tableau « Ingrédients » (quantité, unité, ingrédient) ; Étapes « Préparation » (avec durées) |
+| Salle de sport | Séance type | Tableau « Exercices » (exercice, séries, répétitions, charge en kg) ; Grille « Semaine » (exercices × jours) |
+| Japonais | Leçon | Tableau « Vocabulaire » (mot, lecture, sens) ; Notation « Exemples » (texte) |
+| École | Cours | Sections « Plan » ; Notation « Formules » (KaTeX) ; Notation « Schéma » (Mermaid) |
 
 ## Annexe B — Leçons de la v1
 

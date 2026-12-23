@@ -32,6 +32,7 @@ function proposal(songId: string): SetupProposal {
         name: 'Exercice',
         icon: 'dumbbell',
         reason: 'Tu travailles ta technique à part des morceaux.',
+        blocks: [],
         fields: [
           {
             key: 'statut',

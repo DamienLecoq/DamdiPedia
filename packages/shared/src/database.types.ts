@@ -301,6 +301,7 @@ export type Database = {
           name: string;
           owner_id: string;
           system_kind: string | null;
+          template: Json | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -314,6 +315,7 @@ export type Database = {
           name: string;
           owner_id?: string;
           system_kind?: string | null;
+          template?: Json | null;
           updated_at?: string;
         };
         Update: {
@@ -326,6 +328,7 @@ export type Database = {
           name?: string;
           owner_id?: string;
           system_kind?: string | null;
+          template?: Json | null;
           updated_at?: string;
         };
         Relationships: [];

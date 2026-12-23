@@ -269,6 +269,7 @@ export function setupProposalAnswer(
       {
         name: 'Exercice',
         icon: 'dumbbell',
+        blocks: [],
         fields: [
           writtenField('Statut', 'status', { options: ['À travailler', 'En cours', 'Acquis'] }),
           writtenField('Tempo', 'number', { unit: 'bpm', min: 40, max: 240 }),

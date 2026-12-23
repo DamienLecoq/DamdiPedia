@@ -17,9 +17,6 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { entriesText } from '@/texts/entries';
 import { LinkDetails } from '@/links/LinkDetails';
-import { ChordDiagrams } from '@/music/ChordDiagrams';
-import { StrumInput } from '@/music/StrumInput';
-import { musicText } from '@/texts/music';
 import { EntryRefInput } from './EntryRefInput';
 
 type Change = (value: FieldValue | undefined) => void;
@@ -261,35 +258,17 @@ export function FieldInput({
         />
       );
       break;
-    case 'chords': {
-      const text = typeof raw === 'string' ? raw : '';
-      control = (
-        <div className="flex flex-col gap-3">
-          <Input
-            id={id}
-            aria-describedby={describedBy ?? `${id}-hint`}
-            placeholder={musicText.chordsPlaceholder}
-            value={text}
-            onChange={(event) =>
-              change(event.target.value.trim() === '' ? undefined : event.target.value)
-            }
-          />
-          <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-            {musicText.chordsHint}
-          </p>
-          <ChordDiagrams chords={text} />
-        </div>
-      );
-      break;
-    }
+    // Chords and strum patterns of step 6, lot 2: no longer proposed, their values stay as text.
+    case 'chords':
     case 'strum':
       control = (
-        <StrumInput
+        <Input
           id={id}
-          describedBy={describedBy}
-          value={typeof value === 'string' ? value : undefined}
-          onChange={change}
-          onInvalidChange={(invalid) => setTypedProblem(invalid ? musicText.strumUnreadable : null)}
+          aria-describedby={describedBy}
+          value={typeof raw === 'string' ? raw : ''}
+          onChange={(event) =>
+            change(event.target.value.trim() === '' ? undefined : event.target.value)
+          }
         />
       );
       break;

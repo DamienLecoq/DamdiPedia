@@ -1,18 +1,19 @@
 import { mergeAttributes, Node } from '@tiptap/core';
-import { musicText } from '@/texts/music';
+import { blocksText } from '@/texts/blocks';
 import { insertBlock } from './insert-block';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tablature: {
-      /** Adds a tablature, six empty strings to fill. */
+      /** Adds text in a fixed-width font, empty. */
       insertTablature: () => ReturnType;
     };
   }
 }
 
 /**
- * A tablature (spec 10.4): text in a fixed-width font, kept as typed, spaces and lines included.
+ * Text in a fixed-width font (spec 10.4: a tablature, a grid), kept as typed, spaces and lines
+ * included. Its node keeps the name it had in step 6, lot 2.
  * Enter makes a new line; three in a row at the end, or Ctrl+Enter, leave it.
  */
 export const Tablature = Node.create({
@@ -33,7 +34,7 @@ export const Tablature = Node.create({
       mergeAttributes(HTMLAttributes, {
         'data-tablature': '',
         class: 'tablature',
-        'aria-label': musicText.tablature,
+        'aria-label': blocksText.monospace,
       }),
       ['code', 0],
     ];
@@ -44,10 +45,7 @@ export const Tablature = Node.create({
       insertTablature:
         () =>
         ({ state, commands }) =>
-          insertBlock(state, commands, {
-            type: this.name,
-            content: [{ type: 'text', text: musicText.tablatureTemplate }],
-          }),
+          insertBlock(state, commands, { type: this.name }),
     };
   },
 

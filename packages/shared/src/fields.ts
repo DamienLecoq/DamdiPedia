@@ -25,7 +25,8 @@ export type FieldKind = (typeof FIELD_KINDS)[number];
 
 /**
  * Kinds the AI may propose and fill (space setup, Librarian) at this point of the roadmap (spec
- * 14). Files arrive with their own feature.
+ * 14). Files arrive with their own feature. Chords and strum patterns (step 6, lot 2) are no longer
+ * proposed: the general blocks replace them; their values stay, shown as text.
  */
 export const EDITABLE_FIELD_KINDS = [
   'text',
@@ -42,8 +43,6 @@ export const EDITABLE_FIELD_KINDS = [
   'youtube',
   'github_repo',
   'notebook_link',
-  'chords',
-  'strum',
 ] as const satisfies readonly FieldKind[];
 
 /**

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BLOCK_LIMITS, blockSchema } from './blocks';
 import { fieldDefsSchema } from './fields';
 import { EXERCISE_KINDS } from './training';
 import { SETUP_VIEW_LAYOUTS, viewConfigSchema } from './views';
@@ -57,6 +58,38 @@ export const setupQuestionsResponseSchema = z.object({
 });
 export type SetupQuestionsResponse = z.infer<typeof setupQuestionsResponseSchema>;
 
+/** A block of a template, as the AI writes it (spec 10.4): checked by the Worker. */
+const writtenBlockSchema = z.object({
+  kind: z
+    .string()
+    .describe(
+      'table : un tableau à colonnes ; sections : des parties nommées ; steps : des étapes dans l’ordre.',
+    ),
+  title: z.string().describe('Titre court du bloc : Ingrédients, Structure, Préparation…'),
+  columns: z
+    .array(
+      z.object({
+        label: z.string().describe('Nom court de la colonne : Quantité, Exercice…'),
+        kind: z.string().describe('text, number ou checkbox.'),
+        unit: z.string().nullable().describe('number : l’unité (g, kg, min…), sinon null.'),
+      }),
+    )
+    .describe('table : les colonnes, de 2 à 6. Sinon une liste vide.'),
+  parts: z
+    .array(z.string())
+    .describe('sections : les sections de départ (Intro, Couplet, Refrain). Sinon une liste vide.'),
+  line_label: z
+    .string()
+    .nullable()
+    .describe('sections : le nom de la ligne courte de chaque section (Accords, Rythme), ou null.'),
+  text_label: z
+    .string()
+    .nullable()
+    .describe('sections : le nom du texte de chaque section (Paroles, Remarques), ou null.'),
+  repeats: z.boolean().describe('sections : true si une section se répète (×2). Sinon false.'),
+  durations: z.boolean().describe('steps : true si chaque étape a une durée. Sinon false.'),
+});
+
 // The proposal ----------------------------------------------------------------------------------
 
 export const setupProposalRequestSchema = z.object({
@@ -103,6 +136,9 @@ export const setupProposalAnswerSchema = z.object({
             ),
         }),
       ),
+      blocks: z
+        .array(writtenBlockSchema)
+        .describe('Le modèle de fiche : les blocs du contenu de chaque fiche de ce type.'),
       reason: z.string().describe('Pourquoi ce type, en une phrase courte.'),
     }),
   ),
@@ -183,6 +219,8 @@ export const proposedTypeSchema = z.object({
   name: z.string().min(1),
   icon: z.string().nullable(),
   fields: fieldDefsSchema,
+  /** The blocks of its template (spec 10.4), set for the domain. */
+  blocks: z.array(blockSchema).max(BLOCK_LIMITS.perTemplate).default([]),
   reason: z.string(),
 });
 export type ProposedType = z.infer<typeof proposedTypeSchema>;
@@ -236,3 +274,21 @@ export const setupProposalSchema = z.object({
   training_formats: z.array(proposedFormatSchema).max(EXERCISE_KINDS.length).optional(),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;
+
+// The blocks of an existing type ---------------------------------------------------------------
+
+/** "Proposer des blocs" in the type editor: the AI proposes the template of a type already made. */
+export const typeBlocksRequestSchema = z.object({ type_id: z.uuid() });
+export type TypeBlocksRequest = z.infer<typeof typeBlocksRequestSchema>;
+
+export const typeBlocksAnswerSchema = z.object({
+  blocks: z
+    .array(writtenBlockSchema)
+    .describe('Les blocs du modèle de fiche de ce type, souvent 1 à 3, aucun si rien ne sert.'),
+});
+export type TypeBlocksAnswer = z.infer<typeof typeBlocksAnswerSchema>;
+
+export const typeBlocksResponseSchema = z.object({
+  blocks: z.array(blockSchema).max(BLOCK_LIMITS.perTemplate),
+});
+export type TypeBlocksResponse = z.infer<typeof typeBlocksResponseSchema>;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isTemplateDoc } from './blocks';
 import { parseFieldDefs } from './fields';
 
 /** Rows of the data model (spec 10.1), as the app reads them. */
@@ -82,6 +83,11 @@ export const entryTypeSchema = z.object({
   // A damaged definition hides one field, never the whole type.
   fields: z.unknown().transform(parseFieldDefs),
   display: typeDisplaySchema.catch({}),
+  /** The content its new entries start from (spec 10.4), or null. */
+  template: z
+    .unknown()
+    .optional()
+    .transform((value) => (isTemplateDoc(value) ? value : null)),
   created_at: timestamp,
   updated_at: timestamp,
 });

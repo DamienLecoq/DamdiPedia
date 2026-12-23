@@ -1,5 +1,6 @@
 export * from './ai';
 export * from './api';
+export * from './blocks';
 export * from './config';
 export * from './coach';
 export * from './content';

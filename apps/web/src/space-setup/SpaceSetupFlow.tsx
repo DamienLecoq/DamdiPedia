@@ -1,5 +1,6 @@
-import { kindHasOptions, type SetupQuestion, type Space } from '@damdipedia/shared';
+import { type Block, kindHasOptions, type SetupQuestion, type Space } from '@damdipedia/shared';
 import { Check, LoaderCircle, Plus } from 'lucide-react';
+import { blockName, blockSummary } from '@/blocks/starter';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { FormField, Problem } from '@/components/common';
@@ -20,6 +21,7 @@ import {
 import { ApiError } from '@/lib/api';
 import { nextSpaceColor, type SpaceColor } from '@/lib/space-colors';
 import { cn } from '@/lib/utils';
+import { blocksText } from '@/texts/blocks';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { spaceSetupErrors, spaceSetupText, spacesText } from '@/texts/spaces';
@@ -33,6 +35,7 @@ import {
   fieldSummary,
   hasProblems,
   keptCount,
+  keptBlocks,
   keptFields,
   lineCount,
   reviewOf,
@@ -44,6 +47,7 @@ import {
   viewAvailable,
   viewProblem,
   viewSummary,
+  type BlockLine,
   type FieldLine,
   type SetupReview,
   type SkillLine,
@@ -495,6 +499,42 @@ function FieldRow({
   );
 }
 
+/** A block of a proposed template: kept or left out, its title changed. */
+function BlockRow({ item, onChange }: { item: BlockLine; onChange: (item: BlockLine) => void }) {
+  const { block, kept } = item;
+  return (
+    <li
+      className={cn(
+        'flex items-start gap-3 rounded-xl border-2 p-3',
+        kept ? 'border-border-strong' : 'border-border',
+      )}
+    >
+      <Checkbox
+        className="mt-3 size-6"
+        aria-label={spaceSetupText.keepBlock(blockName(block))}
+        checked={kept}
+        onChange={(event) => onChange({ ...item, kept: event.target.checked })}
+      />
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-1.5', !kept && 'opacity-60')}>
+        <Input
+          aria-label={spaceSetupText.blockTitle}
+          className="h-11"
+          maxLength={80}
+          disabled={!kept}
+          value={block.config.title}
+          onChange={(event) =>
+            onChange({
+              ...item,
+              block: { ...block, config: { ...block.config, title: event.target.value } } as Block,
+            })
+          }
+        />
+        <p className="text-sm text-muted-foreground">{blockSummary(block)}</p>
+      </div>
+    </li>
+  );
+}
+
 function ReviewStep({
   spaceName,
   accountTypes,
@@ -537,12 +577,17 @@ function ReviewStep({
     const id = `space-setup-${line.key}`;
     const problems = typeProblems(line);
     const labels = keptFields(line).map((def) => def.label.trim() || fieldKindLabels[def.kind]);
+    const blockNames = keptBlocks(line).map(blockName);
+    const details = [
+      labels.length > 0 ? spaceSetupText.fieldList(labels) : spaceSetupText.noField,
+      ...(blockNames.length > 0 ? [blocksText.templateBlocks(blockNames)] : []),
+    ];
     return (
       <LineItem
         key={line.key}
         id={id}
         label={spaceSetupText.createType(line.name.trim() || common.untitled)}
-        detail={labels.length > 0 ? spaceSetupText.fieldList(labels) : spaceSetupText.noField}
+        detail={details.join(' · ')}
         checked={line.kept}
         onCheckedChange={(on) => changeType(line.key, (current) => ({ ...current, kept: on }))}
         open={open.has(line.key)}
@@ -578,6 +623,30 @@ function ReviewStep({
                       ...current,
                       fields: current.fields.map((candidate) =>
                         candidate.def.key === field.def.key ? next : candidate,
+                      ),
+                    }))
+                  }
+                />
+              ))}
+            </ul>
+          </fieldset>
+        )}
+        {line.blocks.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-[15px] font-extrabold text-sidebar-foreground">
+              {blocksText.template}
+            </legend>
+            <ul className="flex flex-col gap-3">
+              {line.blocks.map((item, index) => (
+                <BlockRow
+                  // Blocks have no id: their place is theirs in the proposal.
+                  key={index}
+                  item={item}
+                  onChange={(next) =>
+                    changeType(line.key, (current) => ({
+                      ...current,
+                      blocks: current.blocks.map((candidate, at) =>
+                        at === index ? next : candidate,
                       ),
                     }))
                   }

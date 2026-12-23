@@ -1,4 +1,5 @@
 import {
+  contentWithTemplate,
   aiPreferencesSchema,
   docToText,
   formatPoints,
@@ -449,6 +450,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       id: crypto.randomUUID(),
       color: null,
       ...clone(input),
+      template: input.template ? clone(input.template) : null,
       system_kind: null,
       display: {},
       created_at: at,
@@ -760,7 +762,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         if (!types.has(typeId)) throw new RepoError('invalid', 'unknown type');
         const ids = knownSpaces(spaceIds);
         const at = now();
-        const content = isObject(payload.content) ? payload.content : null;
+        const content = contentWithTemplate(
+          isObject(payload.content) ? payload.content : null,
+          types.get(typeId)?.template ?? null,
+        );
         const entry: StoredEntry = {
           id: crypto.randomUUID(),
           type_id: typeId,
@@ -768,7 +773,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           fields: withoutNulls(fields),
           content,
           content_text:
-            content && typeof payload.content_text === 'string' ? payload.content_text : '',
+            isObject(payload.content) && typeof payload.content_text === 'string'
+              ? payload.content_text
+              : '',
           raw_text: null,
           deleted_at: null,
           created_at: at,
@@ -1106,6 +1113,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         system_kind: kind,
         fields: clone(fields),
         display: {},
+        template: null,
         created_at: at,
         updated_at: at,
       });
@@ -1326,7 +1334,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         type_id: typeId,
         title,
         fields: {},
-        content: null,
+        content: clone(types.get(typeId)?.template ?? null),
         content_text: '',
         raw_text: null,
         deleted_at: null,

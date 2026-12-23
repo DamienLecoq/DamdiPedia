@@ -6,16 +6,16 @@ import { Placeholder } from '@tiptap/extensions';
 import { StarterKit } from '@tiptap/starter-kit';
 import { common, createLowlight } from 'lowlight';
 import { Callout } from './callout';
+import { ConfigBlock } from './config-block';
 import { MentionNode } from './mention';
-import { SongGrid } from './song-grid';
 import { Tablature } from './tablature';
 
 const lowlight = createLowlight(common);
 
 /**
  * Blocks of step 1 (spec 10.4): paragraphs, headings, lists, task lists, quotes, callouts,
- * dividers, code with highlighting, tables and @ mentions of entries; for songs (step 6), song
- * grids and tablatures. Markdown shortcuts come with
+ * dividers, code with highlighting, tables and @ mentions of entries; the general blocks of step 6
+ * (table, sections, steps) and text in a fixed-width font. Markdown shortcuts come with
  * each extension. Without `mention`, mentions are only known to the schema (no @ menu).
  */
 export function contentExtensions(placeholder: string, mention?: AnyExtension): Extensions {
@@ -33,7 +33,7 @@ export function contentExtensions(placeholder: string, mention?: AnyExtension): 
     TableCell,
     CodeBlockLowlight.configure({ lowlight }),
     Callout,
-    SongGrid,
+    ConfigBlock,
     Tablature,
     mention ?? MentionNode,
     Placeholder.configure({ placeholder }),

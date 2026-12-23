@@ -515,6 +515,12 @@ export function useSetupProposal() {
   });
 }
 
+/** "Proposer des blocs": nothing is stored until the type is saved. */
+export function useTypeBlocks() {
+  const { api } = useServices();
+  return useMutation({ mutationFn: (typeId: string) => api.typeBlocks(typeId) });
+}
+
 export function useDecideProposals() {
   const { repo } = useServices();
   const queryClient = useQueryClient();

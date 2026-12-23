@@ -1,4 +1,6 @@
 import {
+  BLOCK_KINDS,
+  COLUMN_KINDS,
   FILTER_OPS,
   setupProposalAnswerSchema,
   setupQuestionsAnswerSchema,
@@ -8,13 +10,14 @@ import {
   type FieldKind,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
+  typeBlocksAnswerSchema,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import type { ContextSpace, ContextType } from '../librarian/store';
 
 /**
  * What the AI is asked when a space is created (spec 6.2): first a few questions, then types of
- * entries with their fields, views of the space, and skills with their things to know (annex A2).
+ * entries with their fields and the blocks of their template (spec 10.4), views of the space, and skills with their things to know (annex A2).
  * It sees the user's own types, by short references ("t1"), to use one again rather than propose
  * a copy; never an id.
  */
@@ -41,7 +44,25 @@ Avant de lui proposer des types de fiches et leurs champs, tu lui poses quelques
 - examples : 2 à 4 réponses possibles, de quelques mots chacune, adaptées au thème. Elle pourra en choisir ou répondre avec ses mots.
 - Écris en français.`;
 
-const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches et leurs champs, des vues pour les voir, les compétences qu'elle y travaille et les formats de ses entraînements. Elle gardera, modifiera ou refusera chaque élément.
+/** How the AI sets the template of a type (spec 10.4): in the guided creation and alone. */
+const BLOCK_RULES = `Le modèle de fiche (blocks)
+- Chaque nouvelle fiche du type s'ouvre avec ces blocs, vides, à remplir. Ils gardent ce qui a plusieurs lignes ou plusieurs parties, que les champs ne disent pas : les champs gardent ce qui tient en une valeur (un statut, une note, un tempo). Pas de bloc qui répète un champ.
+- kind, parmi :
+  - table : un tableau à colonnes ; columns : de 2 à 6 colonnes, chacune avec label, kind (text : un texte court ; number : un nombre, avec unit si utile ; checkbox : oui ou non) et unit (pour number, sinon null) ;
+  - sections : des parties nommées, chacune avec une ligne courte et un texte ; parts : les sections de départ ; line_label et text_label : les noms de la ligne et du texte, ou null s'il n'en faut pas ; repeats : true si une partie se répète (×2) ;
+  - steps : des étapes dans l'ordre, à cocher ; durations : true si chaque étape a une durée.
+- columns et parts sont des listes vides quand le genre n'en a pas ; line_label et text_label sont null, repeats et durations false.
+- En général 1 à 3 blocs par type. Aucun (une liste vide) quand les champs et le texte libre suffisent : un jeu, un film, un livre, une série.
+- title : court, avec une majuscule : « Ingrédients », « Structure ».
+- Exemples, à adapter au domaine :
+  - un morceau à jouer → sections « Structure » (parts : Intro, Couplet, Refrain ; line_label « Accords » pour un instrument à accords, « Rythme » pour la batterie ; text_label « Paroles » ou « Remarques » ; repeats true) ;
+  - une recette → table « Ingrédients » (Quantité en number, Unité en text, Ingrédient en text) et steps « Préparation » avec durations true ;
+  - une séance type de sport → table « Exercices » (Exercice, Séries, Répétitions, Charge en number avec unit kg) ;
+  - une leçon de langue → table « Vocabulaire » (Mot, Lecture, Sens) ;
+  - un cours → sections « Plan » (parts : les grandes parties, line_label null, text_label « Notes ») ;
+  - une marche à suivre dans un logiciel → steps « Étapes ».`;
+
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches, leurs champs et leur modèle de fiche, des vues pour les voir, les compétences qu'elle y travaille et les formats de ses entraînements. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
 - chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
@@ -70,12 +91,13 @@ Les champs (fields)
   - status : où elle en est, options dans l'ordre d'avancement, du début à la fin : « À apprendre », « En cours », « Appris » ;
   - date ; duration : une durée (temps de jeu, temps de trajet…) ; checkbox : oui ou non ;
   - url : un lien ; youtube : une vidéo YouTube ; github_repo : un dépôt GitHub ; notebook_link : un carnet Gemini Notebook ;
-  - chords : les accords d'un morceau, affichés en diagrammes ; strum : un motif de grattage (↓ ↑) ;
   - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
 - Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
 - options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
 - unit, min et max : pour number seulement, sinon null.
 - target : pour entry_ref seulement, le type des fiches liées : le nom d'un type que tu proposes ici, ou la référence d'un de ses types existants (t1, t2…). Sinon null. Un lien vers une fiche ne sert que si cette autre chose se suit elle-même comme une fiche, avec son propre type ; sinon un texte court ou un choix suffit.
+
+${BLOCK_RULES}
 
 Les vues (views)
 - Une vue montre les fiches d'un type de l'espace : en tableau (table), ou en galerie de cartes (gallery) quand chaque fiche a une image (une couverture, une vidéo).
@@ -95,7 +117,8 @@ Les compétences (skills)
 - En général de 3 à 8 compétences, 12 au plus, dans l'ordre où elle les travaillera : d'abord ce que ses réponses nomment (ce qu'elle a vu, ce qu'elle veut apprendre), puis ce qui est courant pour ce thème.
 - title : court, avec une majuscule.
 - items : les choses à savoir, de quelques mots chacune, dans l'ordre où on les apprend : « présentation », « règles de katakanisation », « noms propres étrangers ». En général de 2 à 6, 15 au plus. Ni phrase, ni numéro.
-- part_of : une compétence peut en regrouper d'autres, comme une unité : « Hiragana » et « Katakana » font partie de « Kana ». Écris le titre exact de la compétence proposée ici qui la regroupe, sinon null. Une compétence qui en regroupe d'autres garde les choses à savoir qui lui sont propres (« Allongements », « Combinaisons » pour « Kana ») ; sans elles, ses items sont une liste vide.
+- part_of : une compétence peut en regrouper d'autres, comme une unité : « Hiragana » et « Katakana » font partie de « Kana ». Écris le titre exact de la compétence proposée ici qui la regroupe, sinon null.
+- Quand plusieurs compétences sont des parties d'une même chose (les hiragana et les katakana sont les kana ; les accords ouverts et les accords barrés sont des accords), propose aussi la compétence qui les regroupe, avant elles, et mets son titre dans leur part_of. Ne les laisse pas côte à côte sans elle. Une compétence qui en regroupe d'autres garde les choses à savoir qui lui sont propres (« Allongements », « Combinaisons » pour « Kana ») ; sans elles, ses items sont une liste vide.
 - after : les titres exacts des compétences proposées ici à travailler avant celle-ci, quand l'ordre compte : « Katakana » après « Hiragana ». Souvent une liste vide. Jamais de boucle.
 - reason : pourquoi cette compétence, en une phrase courte.
 
@@ -184,6 +207,11 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   const view = ['properties', 'views', 'items', 'properties'];
   const layout = node(schema, [...view, 'layout']);
   if (layout) layout.enum = [...SETUP_VIEW_LAYOUTS];
+  const block = [...type, 'blocks', 'items', 'properties'];
+  const blockKind = node(schema, [...block, 'kind']);
+  if (blockKind) blockKind.enum = [...BLOCK_KINDS];
+  const columnKind = node(schema, [...block, 'columns', 'items', 'properties', 'kind']);
+  if (columnKind) columnKind.enum = [...COLUMN_KINDS];
   const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
   if (op) op.enum = [...FILTER_OPS];
   const reused = node(schema, ['properties', 'reuse', 'items', 'properties', 'type']);
@@ -226,4 +254,38 @@ export function buildProposalPrompt(
   ].join('\n\n');
 
   return { system: PROPOSAL_SYSTEM, prompt, refs, schema: answerSchema([...refs.keys()]) };
+}
+
+const BLOCKS_SYSTEM = `Tu aides une personne à préparer le modèle de fiche d'un de ses types dans DamdiPedia, son journal de bord personnel. Un type (Morceau, Recette, Séance…) a des champs ; son modèle de fiche est le contenu avec lequel chaque nouvelle fiche du type s'ouvre : des blocs, vides, à remplir.
+
+${BLOCK_RULES}
+
+Si les champs et le texte libre suffisent pour ce type, blocks est une liste vide. Écris en français.`;
+
+let blocksSchema: JsonSchema | undefined;
+
+/** "Proposer des blocs" for a type already made: its name, its spaces and its fields. */
+export function buildBlocksPrompt(type: ContextType, spaces: ContextSpace[]): SetupPrompt {
+  if (!blocksSchema) {
+    blocksSchema = z.toJSONSchema(typeBlocksAnswerSchema);
+    const block = ['properties', 'blocks', 'items', 'properties'];
+    const kind = node(blocksSchema, [...block, 'kind']);
+    if (kind) kind.enum = [...BLOCK_KINDS];
+    const column = node(blocksSchema, [...block, 'columns', 'items', 'properties', 'kind']);
+    if (column) column.enum = [...COLUMN_KINDS];
+  }
+  const names = new Map(spaces.map((space) => [space.id, space.name]));
+  const where = type.space_ids
+    .map((id) => names.get(id))
+    .filter((name): name is string => name !== undefined);
+  const fields = type.fields.map((def) => `${def.label} (${KIND_NAMES[def.kind]})`);
+  return {
+    system: BLOCKS_SYSTEM,
+    prompt: [
+      `Type : « ${type.name} »`,
+      `Ses espaces : ${where.length > 0 ? where.join(', ') : '(aucun)'}`,
+      `Ses champs : ${fields.length > 0 ? fields.join(', ') : '(aucun)'}`,
+    ].join('\n'),
+    schema: structuredClone(blocksSchema),
+  };
 }
