@@ -108,7 +108,9 @@ const FORMAT_RULES: Record<AiTrainingKind, string> = {
 - rubric : les points qui doivent y être pour que ce soit juste, et ce qui la rend presque juste.
 - explanation : ce qu'il faut retenir, en une phrase.`,
   translation: `Le format : des phrases à traduire. Elle peut répondre au clavier ou à la main sur papier ; l'IA corrigera à la fin.
-- prompt : toujours « Traduis : » suivi de la phrase ou du mot à traduire, et rien d'autre. Par défaut, du français vers la langue qu'elle apprend, sauf demande contraire.
+- prompt : toujours « Traduis : » suivi de la phrase ou du mot à traduire, et rien d'autre.
+- Le sens : la phrase à traduire est en français, la réponse dans la langue qu'elle apprend. Jamais l'inverse, sauf si sa demande libre le dit.
+- Une phrase ou un mot qui a un sens, jamais une particule ou un caractère seul.
 - Jamais une question (« Quel est… ? », « Comment s'appelle… ? ») : c'est une traduction, pas une question de cours.
 - La phrase n'utilise que le vocabulaire et la grammaire de sa base. Si sa base ne contient que des caractères (un tableau de kana) ou peu de phrases, fais traduire des mots courts ou de petites phrases écrits avec ces caractères et les mots qui y figurent.
 - choices : une liste vide.

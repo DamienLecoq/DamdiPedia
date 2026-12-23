@@ -632,3 +632,4 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Refaire une fiche** : les exercices déjà faits sur cette fiche passent après les autres (ratés avant réussis), pour avancer dans un long document d’une fois sur l’autre.
 - **Aucun exercice dans les pages** : message « Je n’ai trouvé aucun exercice dans ces pages du fichier. Essaie d’autres pages. », sans entraînement créé.
 - **Même chemin ensuite** : l’entraînement est un entraînement de l’IA comme les autres (mode `base`), corrigé comme au lot 3, photos comprises.
+- **Le sens d’une traduction** (vu dans l’évaluation de la CI) : Gemini avait fait traduire « わたしは がくせいです » vers le français, et « は » seul. La consigne dit maintenant : la phrase à traduire est en français, la réponse dans la langue apprise, sauf si la demande libre dit l’inverse ; jamais une particule ou un caractère seul.
