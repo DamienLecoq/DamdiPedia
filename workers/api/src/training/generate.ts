@@ -488,6 +488,21 @@ export function shuffled<T>(list: readonly T[], random: () => number): T[] {
 
 /** « Traduis : … », « Traduire en japonais : … », « Translate: … ». */
 const TRANSLATE = /^\s*(tradui|translate)/i;
+/** « Traduis : » and what follows. */
+const TRANSLATE_PREFIX = /^\s*(tradui|translate)[^:]*:\s*/i;
+/** A letter of another script than the Latin one: kana, kanji, hangul, cyrillic… */
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+
+/**
+ * A sentence to translate goes from French to the language learnt. When the AI wrote it the other
+ * way (a sentence in kana to translate into French), it is turned round: the French answer becomes
+ * the sentence to translate. Two languages of the Latin script are left as they are.
+ */
+export function towardsTheLanguage(text: string, answer: string): { text: string; answer: string } {
+  const sentence = text.replace(TRANSLATE_PREFIX, '');
+  if (!OTHER_SCRIPT.test(sentence) || OTHER_SCRIPT.test(answer)) return { text, answer };
+  return { text: `Traduis : ${answer}`, answer: sentence.trim() };
+}
 
 const FORMAT_TITLES: Record<AiTrainingKind, string> = {
   mcq: 'QCM',
@@ -519,11 +534,15 @@ export function checkTraining(
 
   for (const exercise of answer.exercises) {
     if (items.length >= request.count) break;
-    const text = shorten(exercise.prompt, TRAINING_LIMITS.prompt);
-    const answerText = shorten(exercise.answer, TRAINING_LIMITS.answer);
-    if (text === '' || answerText === '' || seen.has(sameText(text))) continue;
+    let text = shorten(exercise.prompt, TRAINING_LIMITS.prompt);
+    let answerText = shorten(exercise.answer, TRAINING_LIMITS.answer);
     // A translation asks to translate: a question of the course in its place is dropped.
-    if (request.format === 'translation' && !TRANSLATE.test(text)) continue;
+    if (request.format === 'translation') {
+      if (!TRANSLATE.test(text)) continue;
+      // Unless asked otherwise, towards the language learnt.
+      if (!request.request) ({ text, answer: answerText } = towardsTheLanguage(text, answerText));
+    }
+    if (text === '' || answerText === '' || seen.has(sameText(text))) continue;
 
     const targets = [
       ...new Set(

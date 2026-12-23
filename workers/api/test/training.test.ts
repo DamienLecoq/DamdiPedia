@@ -7,6 +7,7 @@ import {
   checkTraining,
   generateTraining,
   loadTrainingContext,
+  towardsTheLanguage,
 } from '../src/training/generate';
 import {
   CHORDS_ENTRY,
@@ -387,12 +388,26 @@ describe('a training written by the AI: what is kept', () => {
             choices: [],
             answer: 'Le gojūon',
           }),
+          // The other way round, from Japanese to French: turned round.
+          exercise({
+            prompt: 'Traduis : わたしは がくせいです',
+            choices: [],
+            answer: 'Moi, je suis étudiant.',
+          }),
         ],
       },
       prompt,
       context,
     );
-    expect(training.items).toHaveLength(1);
+    expect(training.items).toHaveLength(2);
+    expect(training.items[1]).toMatchObject({
+      prompt: { text: 'Traduis : Moi, je suis étudiant.' },
+      expected: { answer: 'わたしは がくせいです' },
+    });
+    expect(towardsTheLanguage('Traduis : el perro come.', 'le chien mange')).toEqual({
+      text: 'Traduis : el perro come.',
+      answer: 'le chien mange',
+    });
     expect(training.items[0]).toMatchObject({
       kind: 'translation',
       prompt: { text: 'Traduis : le chat dort.' },
