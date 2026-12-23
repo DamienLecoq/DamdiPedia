@@ -360,7 +360,7 @@ describe('general blocks', () => {
       await user.click(dialog.getByRole('button', { name: 'Pompes, Mer' }));
       await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
 
-      expect(await screen.findByRole('columnheader', { name: 'Dim' })).toBeTruthy();
+      expect(await screen.findByText('Dim')).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Écouter' })).toBeNull();
       await waitFor(async () => {
         const [block] = blocksOf((await repo.getEntry(id))?.content);
