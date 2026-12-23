@@ -244,6 +244,7 @@ export function writtenView(
     filters: [],
     hidden: [],
     cover: null,
+    date_field: null,
     reason: '',
     ...more,
   };

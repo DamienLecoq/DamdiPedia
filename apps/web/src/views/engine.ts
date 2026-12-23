@@ -1,6 +1,7 @@
 import {
   filterOpsOf,
   isCoverKind,
+  isDateKind,
   isGroupKind,
   PICTURE_COVER,
   readFieldValue,
@@ -408,4 +409,64 @@ export function coverUrl(def: FieldDef, raw: unknown): string | null {
     return id ? youtubeThumbnail(id) : null;
   }
   return IMAGE_URL.test(value) ? value : null;
+}
+
+// Timeline and calendar ---------------------------------------------------------------------------
+
+/** The dates a timeline or a calendar can place entries on: the date fields, then creation, change. */
+export function dateColumns(columns: readonly ViewColumn[]): ViewColumn[] {
+  return [
+    ...columns.filter((column) => column.def && isDateKind(column.def.kind)),
+    ...columns.filter((column) => column.key === '$created' || column.key === '$updated'),
+  ];
+}
+
+/** The date a timeline or a calendar places on: the one chosen, else the creation date. */
+export function dateColumnOf(columns: readonly ViewColumn[], key: string | undefined): ViewColumn {
+  const dates = dateColumns(columns);
+  return (
+    dates.find((column) => column.key === key) ??
+    dates.find((column) => column.key === '$created') ?? {
+      key: '$created',
+      label: viewsText.columns.$created,
+      def: null,
+    }
+  );
+}
+
+/** The day, YYYY-MM-DD, an entry is placed on; undefined when that date is empty. */
+export function entryDay(entry: SpaceEntry, column: ViewColumn): string | undefined {
+  if (column.def) {
+    const value = fieldValue(column.def, entry);
+    return typeof value === 'string' ? value : undefined;
+  }
+  return localDay(new Date(column.key === '$updated' ? entry.updated_at : entry.created_at));
+}
+
+/**
+ * The entries of a view by day, in the order of their date (then of their title), and those that
+ * have none.
+ */
+export function entriesByDay(
+  entries: readonly SpaceEntry[],
+  column: ViewColumn,
+  newestFirst = false,
+): { days: Array<{ day: string; entries: SpaceEntry[] }>; undated: number } {
+  const byDay = new Map<string, SpaceEntry[]>();
+  let undated = 0;
+  for (const entry of entries) {
+    const day = entryDay(entry, column);
+    if (day === undefined) {
+      undated += 1;
+      continue;
+    }
+    byDay.set(day, [...(byDay.get(day) ?? []), entry]);
+  }
+  const days = [...byDay.entries()]
+    .sort(([a], [b]) => (newestFirst ? b.localeCompare(a) : a.localeCompare(b)))
+    .map(([day, list]) => ({
+      day,
+      entries: [...list].sort((a, b) => collator.compare(a.title, b.title)),
+    }));
+  return { days, undated };
 }

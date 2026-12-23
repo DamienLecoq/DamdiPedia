@@ -202,7 +202,11 @@ export const setupProposalAnswerSchema = z.object({
         .describe(
           'Le type des fiches montrées : le nom d’un type proposé ici, ou la référence d’un type existant proposé dans reuse (t1…).',
         ),
-      layout: z.string().describe('table : un tableau ; gallery : une galerie de cartes.'),
+      layout: z
+        .string()
+        .describe(
+          'table : un tableau ; gallery : une galerie de cartes ; timeline : une frise ; calendar : un calendrier.',
+        ),
       sort_field: z.string().nullable().describe('Le champ du tri, par son nom, ou null.'),
       sort_dir: z.string().nullable().describe('asc ou desc, ou null sans tri.'),
       group_by: z.string().nullable().describe('Le champ du regroupement, par son nom, ou null.'),
@@ -224,6 +228,12 @@ export const setupProposalAnswerSchema = z.object({
         .nullable()
         .describe(
           'gallery : le champ qui donne l’image des cartes, ou « Image jointe ». Sinon null.',
+        ),
+      date_field: z
+        .string()
+        .nullable()
+        .describe(
+          'timeline et calendar : le champ date qui place les fiches, ou « Créée ». Sinon null.',
         ),
       reason: z.string().describe('Pourquoi cette vue, en une phrase courte.'),
     }),

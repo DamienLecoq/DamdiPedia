@@ -49,7 +49,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée ; champs et blocs réunis en une liste « Ce que contient une fiche » | Déployé, à valider |
 | 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Déployé, à valider |
 | 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Déployé, à valider |
-| 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | À faire |
+| 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Déployé, à valider |
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | À faire |
 | 40 | Étape 6, lot 8 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
 | 41 | Étape 7 : actions perso et automatisations | À découper |
@@ -162,6 +162,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
 6. **Frise, calendrier, grille des kana.**
    - Vue frise et vue calendrier sur un champ date (ou la date de création).
    - Grille des kana : les choses à savoir de « Hiragana » et de « Katakana » en grille, un caractère par case, cochée ou non.
+   - Fait : dispositions « Frise » et « Calendrier » dans « Nouvelle vue », placées selon un champ « Date » du type, ou la date de création ou de modification (« Placer selon », modifiable dans « Modifier la vue ») ; frise mois par mois, jour par jour, les plus anciennes d’abord ou les plus récentes (« Ordre ») ; calendrier d’un mois en semaines du lundi, flèches mois précédent / suivant, « Aujourd’hui », trois titres par jour puis « + N », un jour choisi liste ses fiches dessous (sur téléphone, les jours ne montrent que leur nombre de fiches) ; les fiches sans date sont comptées sous la vue ; la création guidée peut proposer une frise ou un calendrier sur un champ date ; les choses à savoir d’une compétence s’affichent en grille quand il y en a au moins 4 de 10 caractères au plus (des kana, des accords), une case cochée d’un clic, « Liste » pour renommer, déplacer ou retirer.
 7. **Tableaux de bord à widgets.**
    - Par espace (menu « Plus ») et global (replié dans le Journal) : des widgets à choisir (compteurs, progression des compétences, dernières séances, fiches d'une vue…). La liste des widgets du tableau de bord global (question ouverte 6) est fixée au début du lot.
 8. **Complétion web des jeux.**

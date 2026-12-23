@@ -30,6 +30,8 @@ import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
 import {
   coverColumns,
+  dateColumnOf,
+  dateColumns,
   filterChoices,
   filterOps,
   filterValueKind,
@@ -115,6 +117,10 @@ function SettingsForm({
   const groupable = groupableColumns(columns);
   const boardColumns = columns.filter((column) => column.def && isBoardKind(column.def.kind));
   const covers = coverColumns(columns);
+  const dated = layout === 'timeline' || layout === 'calendar';
+  const dates = dateColumns(columns);
+  const date = dateColumnOf(columns, config.date_by);
+  const newestFirst = config.sort?.key === date.key && config.sort.dir === 'desc';
   const named = name.trim() !== '';
   const tiersNamed = (config.tiers ?? []).every((tier) => tier.label.trim() !== '');
 
@@ -179,49 +185,94 @@ function SettingsForm({
         />
       </FormField>
 
-      <Section title={viewsText.sortTitle}>
-        <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-          <FormField label={viewsText.sortBy} htmlFor="view-sort">
-            <NativeSelect
-              id="view-sort"
-              value={config.sort?.key ?? ''}
-              onChange={(event) =>
-                change({
-                  sort: event.target.value
-                    ? { key: event.target.value, dir: config.sort?.dir ?? 'asc' }
-                    : null,
-                })
-              }
+      {dated ? (
+        <Section title={viewsText.dateTitle}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField
+              label={viewsText.dateField}
+              htmlFor="view-date"
+              hint={viewsText.dateFieldHint}
             >
-              <option value="">{viewsText.defaultSort}</option>
-              {columns.map((column) => (
-                <option key={column.key} value={column.key}>
-                  {column.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
-          <FormField label={viewsText.direction} htmlFor="view-sort-dir">
-            <NativeSelect
-              id="view-sort-dir"
-              value={config.sort?.dir ?? 'asc'}
-              disabled={!config.sort}
-              onChange={(event) =>
-                config.sort &&
-                change({
-                  sort: {
-                    key: config.sort.key,
-                    dir: event.target.value === 'desc' ? 'desc' : 'asc',
-                  },
-                })
-              }
-            >
-              <option value="asc">{viewsText.ascending}</option>
-              <option value="desc">{viewsText.descending}</option>
-            </NativeSelect>
-          </FormField>
-        </div>
-      </Section>
+              <NativeSelect
+                id="view-date"
+                value={date.key}
+                onChange={(event) =>
+                  change({
+                    date_by: event.target.value,
+                    sort: config.sort ? { key: event.target.value, dir: config.sort.dir } : null,
+                  })
+                }
+              >
+                {dates.map((column) => (
+                  <option key={column.key} value={column.key}>
+                    {column.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+            {layout === 'timeline' && (
+              <FormField label={viewsText.timelineOrder} htmlFor="view-timeline-order">
+                <NativeSelect
+                  id="view-timeline-order"
+                  value={newestFirst ? 'desc' : 'asc'}
+                  onChange={(event) =>
+                    change({
+                      sort: event.target.value === 'desc' ? { key: date.key, dir: 'desc' } : null,
+                    })
+                  }
+                >
+                  <option value="asc">{viewsText.oldestFirst}</option>
+                  <option value="desc">{viewsText.newestFirst}</option>
+                </NativeSelect>
+              </FormField>
+            )}
+          </div>
+        </Section>
+      ) : (
+        <Section title={viewsText.sortTitle}>
+          <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
+            <FormField label={viewsText.sortBy} htmlFor="view-sort">
+              <NativeSelect
+                id="view-sort"
+                value={config.sort?.key ?? ''}
+                onChange={(event) =>
+                  change({
+                    sort: event.target.value
+                      ? { key: event.target.value, dir: config.sort?.dir ?? 'asc' }
+                      : null,
+                  })
+                }
+              >
+                <option value="">{viewsText.defaultSort}</option>
+                {columns.map((column) => (
+                  <option key={column.key} value={column.key}>
+                    {column.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+            <FormField label={viewsText.direction} htmlFor="view-sort-dir">
+              <NativeSelect
+                id="view-sort-dir"
+                value={config.sort?.dir ?? 'asc'}
+                disabled={!config.sort}
+                onChange={(event) =>
+                  config.sort &&
+                  change({
+                    sort: {
+                      key: config.sort.key,
+                      dir: event.target.value === 'desc' ? 'desc' : 'asc',
+                    },
+                  })
+                }
+              >
+                <option value="asc">{viewsText.ascending}</option>
+                <option value="desc">{viewsText.descending}</option>
+              </NativeSelect>
+            </FormField>
+          </div>
+        </Section>
+      )}
 
       <Section title={viewsText.filtersTitle}>
         <p className="text-sm text-muted-foreground">
@@ -318,7 +369,7 @@ function SettingsForm({
         </Section>
       )}
 
-      {layout !== 'tierlist' && (
+      {layout !== 'tierlist' && layout !== 'calendar' && (
         <Section title={viewsText.shownTitle}>
           <p className="text-sm text-muted-foreground">{viewsText.shownIntro}</p>
           <div className="grid gap-2 sm:grid-cols-2">

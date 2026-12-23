@@ -15,13 +15,39 @@ export const viewsText = {
     gallery: 'Galerie',
     board: 'Colonnes',
     tierlist: 'Tier list',
+    timeline: 'Frise',
+    calendar: 'Calendrier',
   } satisfies Record<ViewLayout, string>,
   layoutHints: {
     table: 'Une ligne par fiche, une colonne par champ.',
     gallery: 'Une carte par fiche, avec une image de couverture.',
     board: 'Une colonne par statut : glisse une carte pour le changer.',
     tierlist: 'Des paliers S, A, B… où ranger les fiches à la souris.',
+    timeline: 'Les fiches dans l’ordre de leur date, mois par mois.',
+    calendar: 'Un mois en grille, chaque fiche à son jour.',
   } satisfies Record<ViewLayout, string>,
+  dateField: 'Placer selon',
+  dateFieldHint:
+    'Un champ « Date » du type, ou la date de création ou de modification de la fiche.',
+  datedBy: (label: string) => `selon : ${label.toLowerCase()}`,
+  dateTitle: 'Date',
+  timelineOrder: 'Ordre',
+  oldestFirst: 'Les plus anciennes d’abord',
+  newestFirst: 'Les plus récentes d’abord',
+  timeline: (name: string) => `Frise « ${name} »`,
+  calendar: (name: string) => `Calendrier « ${name} »`,
+  undated: (count: number) =>
+    count === 1
+      ? '1 fiche sans date n’apparaît pas ici.'
+      : `${count} fiches sans date n’apparaissent pas ici.`,
+  previousMonth: 'Mois précédent',
+  nextMonth: 'Mois suivant',
+  thisMonth: 'Aujourd’hui',
+  weekDays: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+  dayEntries: (day: string, count: number) =>
+    `${day}, ${count <= 1 ? `${count} fiche` : `${count} fiches`}`,
+  noEntryThatDay: 'Aucune fiche ce jour-là.',
+  moreEntries: (count: number) => `+ ${count}`,
   boardField: 'Colonnes selon',
   boardFieldHint: 'Une colonne par option de ce champ.',
   boardNeedsField:

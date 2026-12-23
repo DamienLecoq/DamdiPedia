@@ -22,7 +22,7 @@ import { useCreateView } from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
-import { coverColumns, DEFAULT_HIDDEN, viewColumns } from './engine';
+import { coverColumns, dateColumns, DEFAULT_HIDDEN, viewColumns } from './engine';
 import { LAYOUT_ICONS } from './layouts';
 
 /**
@@ -78,6 +78,11 @@ function NewViewForm({
     boardFields[0] ??
     null;
   const blocked = layout === 'board' && !boardField;
+  // A timeline or a calendar places its entries on a date: a date field of the type, by default.
+  const dated = layout === 'timeline' || layout === 'calendar';
+  const dates = dateColumns(viewColumns(type));
+  const [dateKey, setDateKey] = useState('');
+  const date = dates.find((column) => column.key === dateKey) ?? dates[0] ?? null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -97,6 +102,7 @@ function NewViewForm({
           hidden: DEFAULT_HIDDEN,
           cover,
           ...(layout === 'tierlist' && { tiers: DEFAULT_TIERS.map((tier) => ({ ...tier })) }),
+          ...(dated && date && { date_by: date.key }),
         },
       });
       onCreated(view.id);
@@ -186,6 +192,26 @@ function NewViewForm({
         ) : (
           <p className="text-sm text-muted-foreground">{viewsText.boardNeedsField}</p>
         ))}
+
+      {dated && date && (
+        <FormField
+          label={viewsText.dateField}
+          htmlFor="new-view-date"
+          hint={viewsText.dateFieldHint}
+        >
+          <NativeSelect
+            id="new-view-date"
+            value={date.key}
+            onChange={(event) => setDateKey(event.target.value)}
+          >
+            {dates.map((column) => (
+              <option key={column.key} value={column.key}>
+                {column.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+      )}
 
       <FormField label={viewsText.name} htmlFor="new-view-name">
         <Input

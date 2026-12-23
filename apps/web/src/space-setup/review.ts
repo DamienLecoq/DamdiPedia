@@ -371,6 +371,10 @@ export function viewSummary(
   if (filters > 0) parts.push(viewsText.filterCount(filters));
   const cover = config.cover ? label(config.cover) : undefined;
   if (line.layout === 'gallery' && cover) parts.push(spaceSetupText.coverBy(cover));
+  const date = config.date_by ? label(config.date_by) : undefined;
+  if ((line.layout === 'timeline' || line.layout === 'calendar') && date) {
+    parts.push(viewsText.datedBy(date));
+  }
   return parts.join(' · ');
 }
 
@@ -423,6 +427,7 @@ function renamedConfig(config: ViewConfig, renames: Renames | undefined): ViewCo
     group_by: config.group_by ? (key(config.group_by) ?? null) : null,
     hidden,
     cover: config.cover ? (key(config.cover) ?? PICTURE_COVER) : null,
+    ...(config.date_by && { date_by: key(config.date_by) ?? '$created' }),
   };
 }
 

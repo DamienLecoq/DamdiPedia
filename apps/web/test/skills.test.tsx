@@ -331,4 +331,25 @@ describe('the path, the tree and the goals of a space', () => {
     expect(await screen.findByRole('complementary', { name: 'Kana' })).toBeTruthy();
     expect(router.state.location.search).toBe(`?competence=${kana}`);
   });
+
+  it('shows short things to know as a grid, a cell checked with a click', async () => {
+    const { repo, space } = await japanese();
+    const skill = await repo.createSkill({ spaceId: space.id, title: 'Katakana' });
+    for (const kana of ['ア', 'イ', 'ウ', 'エ', 'オ']) await repo.addSkillItem(skill, kana);
+    const { user } = renderApp(`/fiches/${skill}`, repo);
+
+    const items = within(await screen.findByRole('region', { name: 'Choses à savoir' }));
+    expect(await items.findByRole('button', { name: 'Grille', pressed: true })).toBeTruthy();
+    await user.click(items.getByRole('button', { name: 'ウ', pressed: false }));
+    expect(await items.findByRole('button', { name: 'ウ', pressed: true })).toBeTruthy();
+    await waitFor(async () =>
+      expect(
+        (await repo.listSkillItems(skill)).filter((item) => item.done).map((item) => item.label),
+      ).toEqual(['ウ']),
+    );
+
+    await user.click(items.getByRole('button', { name: 'Liste' }));
+    expect(items.getByRole<HTMLInputElement>('checkbox', { name: 'ウ' }).checked).toBe(true);
+    expect(items.getByRole('button', { name: 'Actions pour « ア »' })).toBeTruthy();
+  });
 });

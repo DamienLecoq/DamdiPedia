@@ -123,7 +123,7 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
   - le niveau choisi et la progression (choses cochées sur le total) ;
   - la prochaine étape (6.7), avec son bouton : « S'entraîner » (6.6), « C'est vu »…
 - Le reste est replié, une section ouverte à la fois :
-  - les choses à savoir, cochables, chacune pouvant pointer vers sa preuve (pour les kana, une grille) ;
+  - les choses à savoir, cochables, chacune pouvant pointer vers sa preuve (en grille quand elles sont courtes : des kana, des accords) ;
   - le niveau, avec la suggestion de l'app ;
   - les preuves, sur une frise ;
   - les prérequis, les compétences qu'elle débloque et les objectifs liés.
@@ -685,7 +685,7 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 - Tier lists : plusieurs, paliers S/A/B/C/D modifiables, glisser-déposer.
 - Vue en colonnes, frise, calendrier, tableaux de bord à widgets (global et par espace).
 - Modèles de fiche et blocs généraux (10.4) : tableau, sections, étapes, grille (avec un son), notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe), proposés et réglés par la création guidée pour n'importe quel domaine.
-- Grille des kana (vue `grid` des choses à savoir), import de playlist YouTube.
+- Grille des choses à savoir courtes (les kana, des accords, des notes), import de playlist YouTube.
 - Complétion web des jeux (durée moyenne, prix, note globale, avec sources), note /20 en étoiles.
 
 **Fini quand** :
@@ -758,7 +758,7 @@ Japonais
 └─ Bases ............ romaji ✓ · arabiasuji ✓ · accents ✓ · la pause ✓
 ```
 
-- La grille des kana est une vue en grille des choses à savoir de « Hiragana » et de « Katakana » : un caractère par chose à savoir.
+- Les choses à savoir de « Hiragana » et de « Katakana » s'affichent en grille, une case par caractère, cochée d'un clic : c'est l'affichage de toute compétence dont les choses à savoir sont courtes, pas un écran propre aux kana.
 - Les leçons de la playlist « Cours de japonais ! » sont des fiches « Leçon vidéo » qui servent de preuves.
 - L'utilisateur suit aussi Duolingo chaque jour, en dehors de l'app.
 

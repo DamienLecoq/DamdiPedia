@@ -1,4 +1,14 @@
-import { ArrowDown, ArrowUp, Ellipsis, NotebookPen, Pencil, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Ellipsis,
+  Grid2x2,
+  List,
+  NotebookPen,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { LoadError, Loading, Problem } from '@/components/common';
@@ -24,9 +34,19 @@ import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
 import { ItemResourceLink } from './ItemResourceLink';
 
+/** Things to know this short, and this many, read best as a grid: kana, chords, notes. */
+const GRID_LABEL = 10;
+const GRID_MIN = 4;
+
+/** Do these things to know read as a grid, one per cell? */
+function fitsGrid(items: readonly Pick<SkillItem, 'label'>[]): boolean {
+  return items.length >= GRID_MIN && items.every((item) => [...item.label].length <= GRID_LABEL);
+}
+
 /**
  * The things to know of a skill (spec 6.4): checked with a click, renamed, put in order or
- * removed from their menu, and added one at a time at the end.
+ * removed from their menu, and added one at a time at the end. Short ones (a character, a chord)
+ * show as a grid, a cell each, checked with a click; the list stays one click away.
  */
 export function SkillItems({ skillId }: { skillId: string }) {
   const items = useSkillItems(skillId);
@@ -34,11 +54,14 @@ export function SkillItems({ skillId }: { skillId: string }) {
   const remove = useDeleteSkillItem(skillId);
   const reorder = useReorderSkillItems(skillId);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [display, setDisplay] = useState<'grid' | 'list' | null>(null);
 
   if (items.isPending) return <Loading />;
   if (items.isError) return <LoadError error={items.error} onRetry={() => void items.refetch()} />;
   const list = items.data;
   const failed = [update, remove, reorder].find((mutation) => mutation.isError);
+  const gridable = fitsGrid(list);
+  const shown = gridable ? (display ?? 'grid') : 'list';
 
   function move(index: number, by: -1 | 1) {
     const ids = list.map((item) => item.id);
@@ -50,8 +73,68 @@ export function SkillItems({ skillId }: { skillId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {gridable && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-label={skillsText.itemsDisplay}
+            className="flex rounded-lg border-2 border-border p-0.5"
+          >
+            {(['grid', 'list'] as const).map((option) => {
+              const Icon = option === 'grid' ? Grid2x2 : List;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={shown === option}
+                  onClick={() => setDisplay(option)}
+                  className={cn(
+                    'flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-extrabold',
+                    shown === option
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-4" />
+                  {option === 'grid' ? skillsText.asGrid : skillsText.asList}
+                </button>
+              );
+            })}
+          </div>
+          {shown === 'grid' && (
+            <p className="text-sm text-muted-foreground">{skillsText.gridHint}</p>
+          )}
+        </div>
+      )}
       {list.length === 0 ? (
         <p className="text-muted-foreground">{skillsText.noItems}</p>
+      ) : shown === 'grid' ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
+          {list.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                aria-pressed={item.done}
+                onClick={() => update.mutate({ id: item.id, patch: { done: !item.done } })}
+                className={cn(
+                  'relative flex min-h-16 w-full items-center justify-center rounded-xl border-2 px-1.5 py-2 text-center font-extrabold break-words',
+                  [...item.label].length <= 2 ? 'text-2xl' : 'text-base',
+                  item.done
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border text-sidebar-foreground hover:border-border-strong hover:bg-secondary',
+                )}
+              >
+                {item.label}
+                {item.done && (
+                  <Check
+                    aria-hidden="true"
+                    className="absolute top-1 right-1 size-3.5 text-primary"
+                  />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : (
         <ul className="flex flex-col gap-1">
           {list.map((item, index) =>

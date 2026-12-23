@@ -736,6 +736,45 @@ describe('checkProposal: views', () => {
     ]);
   });
 
+  it('places a timeline or a calendar on a date, the creation date when none fits', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        views: [
+          writtenView('Frise', 'Exercice', {
+            layout: 'timeline',
+            group_by: 'Statut',
+            date_field: 'Créée',
+          }),
+          writtenView('Calendrier', 'Exercice', { layout: 'calendar', date_field: 'Tempo' }),
+        ],
+      }),
+    );
+    expect(proposal.views.map((view) => [view.layout, view.config])).toEqual([
+      [
+        'timeline',
+        {
+          sort: null,
+          group_by: null,
+          filters: [],
+          hidden: ['$created'],
+          cover: null,
+          date_by: '$created',
+        },
+      ],
+      [
+        'calendar',
+        {
+          sort: null,
+          group_by: null,
+          filters: [],
+          hidden: ['$created'],
+          cover: null,
+          date_by: '$created',
+        },
+      ],
+    ]);
+  });
+
   it('drops a view of a type outside the space, and settings that do not fit', () => {
     const proposal = checked(
       setupProposalAnswer({

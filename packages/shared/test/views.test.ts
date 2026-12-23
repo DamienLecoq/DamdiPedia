@@ -5,6 +5,7 @@ import {
   isBoardKind,
   isBuiltInKey,
   readViewConfig,
+  viewConfigSchema,
   tiersOf,
   viewSchema,
 } from '../src/views';
@@ -81,6 +82,14 @@ describe('tiers of a tier list', () => {
       { id: 'b', label: 'B', color: 'lime' },
     ]);
     expect(tiersOf(config).map((tier) => tier.label)).toEqual(['Top', 'B']);
+  });
+
+  it('reads the date of a timeline or a calendar, none when empty', () => {
+    expect(readViewConfig({ date_by: 'jouee' }).date_by).toBe('jouee');
+    expect(readViewConfig({ date_by: '' })).toEqual(EMPTY_VIEW_CONFIG);
+    expect(viewConfigSchema.safeParse({ ...EMPTY_VIEW_CONFIG, date_by: '$created' }).success).toBe(
+      true,
+    );
   });
 
   it('falls back on S, A, B, C, D', () => {

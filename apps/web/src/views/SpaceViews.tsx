@@ -28,6 +28,7 @@ import { viewsText } from '@/texts/views';
 import {
   applyView,
   coverColumns,
+  dateColumnOf,
   DEFAULT_HIDDEN,
   groupableColumns,
   isActiveFilter,
@@ -38,11 +39,13 @@ import {
   type ViewContext,
 } from './engine';
 import { BoardView } from './BoardView';
+import { CalendarView } from './CalendarView';
 import { GalleryView } from './GalleryView';
 import { LAYOUT_ICONS, layoutOf } from './layouts';
 import { NewViewDialog } from './NewViewDialog';
 import { TableView } from './TableView';
 import { TierListView } from './TierListView';
+import { TimelineView } from './TimelineView';
 import { ViewSettingsDialog } from './ViewSettingsDialog';
 
 /** The view chosen, in the address: a link or a reload opens the same one. */
@@ -169,7 +172,13 @@ function LoadedViews({
     context,
   );
   const name = view?.name ?? viewsText.allEntries;
-  const summary = describeConfig(grouped ? config : { ...config, group_by: null }, columns);
+  const dated = layout === 'timeline' || layout === 'calendar';
+  const date = dateColumnOf(columns, config.date_by);
+  // A timeline and a calendar are in the order of their date: their sort only says which way.
+  const newestFirst = config.sort?.key === date.key && config.sort.dir === 'desc';
+  const summary = dated
+    ? [viewsText.datedBy(date.label)]
+    : describeConfig(grouped ? config : { ...config, group_by: null }, columns);
   const shownEntries = result.groups.flatMap((group) => group.entries);
   const boardField =
     columns.find(
@@ -240,6 +249,17 @@ function LoadedViews({
           pictures={pictures.data ?? {}}
           context={context}
         />
+      ) : view && layout === 'timeline' ? (
+        <TimelineView
+          name={name}
+          entries={shownEntries}
+          date={date}
+          columns={shown}
+          newestFirst={newestFirst}
+          context={context}
+        />
+      ) : view && layout === 'calendar' ? (
+        <CalendarView name={name} entries={shownEntries} date={date} />
       ) : layout === 'gallery' ? (
         <GalleryView
           result={result}

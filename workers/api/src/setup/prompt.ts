@@ -113,7 +113,7 @@ ${FIELD_RULES}
 ${BLOCK_RULES}
 
 Les vues (views)
-- Une vue montre les fiches d'un type de l'espace : en tableau (table), ou en galerie de cartes (gallery) quand chaque fiche a une image (une couverture, une vidéo).
+- Une vue montre les fiches d'un type de l'espace : en tableau (table), en galerie de cartes (gallery) quand chaque fiche a une image (une couverture, une vidéo), en frise (timeline) ou en calendrier (calendar) quand ce qui compte est la date de chaque fiche (des séances, des sorties, des souvenirs, des échéances).
 - Propose de 1 à 3 vues, 6 au plus, chacune avec un intérêt tiré de ses réponses : un regroupement par statut, un tri par note, un filtre (« À apprendre »), une galerie de couvertures.
 - type : le nom d'un type que tu proposes ici, ou la référence d'un type existant que tu proposes dans reuse.
 - Les champs se nomment par leur nom exact (label). Toute fiche a aussi « Titre », « Modifiée » et « Créée ».
@@ -122,6 +122,7 @@ Les vues (views)
 - filters : souvent aucun. op parmi : contains (contient le mot value), is (un statut ou un choix parmi value, plusieurs séparés par des virgules), has (des choix multiples, l'un parmi value), checked et unchecked (case cochée ou non), gte et lte (au moins ou au plus value : un nombre, ou une date AAAA-MM-JJ), empty et not_empty (vide ou rempli). value est null pour checked, unchecked, empty et not_empty.
 - hidden : les champs peu utiles dans cette vue, souvent aucun.
 - cover : pour une galerie, le champ lien (url) ou vidéo YouTube qui donne l'image de chaque carte, ou « Image jointe » pour la première image ajoutée à la fiche ; null pour un tableau.
+- date_field : pour une frise ou un calendrier, le champ date qui place chaque fiche, ou « Créée » pour sa date de création ; null pour un tableau ou une galerie.
 - reason : pourquoi cette vue, en une phrase courte.
 
 Les compétences (skills)

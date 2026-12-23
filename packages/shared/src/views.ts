@@ -5,11 +5,23 @@ import type { FieldDef, FieldKind } from './fields';
  * Layouts of a view the app shows now (spec 3, step 1; columns and tier lists, step 6). The base
  * accepts the others of the spec (timeline, calendar…); they arrive later in step 6.
  */
-export const VIEW_LAYOUTS = ['table', 'gallery', 'board', 'tierlist'] as const;
+export const VIEW_LAYOUTS = [
+  'table',
+  'gallery',
+  'board',
+  'tierlist',
+  'timeline',
+  'calendar',
+] as const;
 export type ViewLayout = (typeof VIEW_LAYOUTS)[number];
 
 /** The layouts the guided creation of a space proposes. */
-export const SETUP_VIEW_LAYOUTS = ['table', 'gallery'] as const satisfies readonly ViewLayout[];
+export const SETUP_VIEW_LAYOUTS = [
+  'table',
+  'gallery',
+  'timeline',
+  'calendar',
+] as const satisfies readonly ViewLayout[];
 
 /** Colours of the tiers of a tier list, from the space colours of the mockup. */
 export const TIER_COLORS = [
@@ -108,6 +120,11 @@ export interface ViewConfig {
   cover: string | null;
   /** Tier list: its tiers, from the best; none for a view of another layout. */
   tiers?: Tier[];
+  /**
+   * Timeline and calendar: the date that places each entry, a date field or `$created` /
+   * `$updated`; none for a view of another layout (then the creation date).
+   */
+  date_by?: string;
 }
 
 /** The settings of a view as the app saves them. */
@@ -118,6 +135,7 @@ export const viewConfigSchema = z.object({
   hidden: z.array(z.string().min(1)),
   cover: z.string().min(1).nullable(),
   tiers: z.array(tierSchema).min(1).max(MAX_TIERS).optional(),
+  date_by: z.string().min(1).optional(),
 }) satisfies z.ZodType<ViewConfig>;
 
 /** A gallery card covered by the first picture added to the entry (spec 8.8). */
@@ -172,6 +190,11 @@ export function tiersOf(config: Pick<ViewConfig, 'tiers'>): readonly Tier[] {
   return config.tiers && config.tiers.length > 0 ? config.tiers : DEFAULT_TIERS;
 }
 
+/** A timeline or a calendar places its entries on a date field (or on a date every entry has). */
+export function isDateKind(kind: FieldKind): boolean {
+  return kind === 'date';
+}
+
 /** A gallery card can be covered by a picture link or a YouTube video. */
 export function isCoverKind(kind: FieldKind): boolean {
   return COVER_KINDS.has(kind);
@@ -221,6 +244,7 @@ export function readViewConfig(raw: unknown): ViewConfig {
     group_by: keyOrNull(value.group_by),
     hidden: [...new Set(hidden)],
     cover: keyOrNull(value.cover),
+    ...(keyOrNull(value.date_by) !== null && { date_by: keyOrNull(value.date_by) as string }),
     ...(tiers.length > 0 && {
       tiers: tiers
         .filter((tier, index) => tiers.findIndex((other) => other.id === tier.id) === index)

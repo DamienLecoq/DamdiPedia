@@ -2,6 +2,7 @@ import type { FieldDef } from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MemoryRepo } from '../src/data/memory-repo';
+import { addMonths, formatCalendarDay, formatMonth, localDay } from '../src/lib/dates';
 import { newRepo, renderApp } from './render';
 
 const SAVE = { timeout: 3000 };
@@ -284,5 +285,87 @@ describe('link to an entry', () => {
         { key: 'album', label: 'Album', kind: 'entry_ref', ref_type_id: chapter.id },
       ]),
     );
+  });
+});
+
+describe('timeline and calendar views', () => {
+  const PLAYED: FieldDef = { key: 'jouee', label: 'Jouée le', kind: 'date' };
+
+  async function played(days: Record<string, string | null>) {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Jeux', color: 'green', description: null });
+    const game = await repo.createType({ name: 'Jeu', icon: 'gamepad-2', fields: [PLAYED] });
+    for (const [title, day] of Object.entries(days)) {
+      const id = await repo.createEntry({ typeId: game.id, spaceIds: [space.id], title });
+      if (day) await repo.updateEntry(id, { fields: { jouee: day } });
+    }
+    return { repo, space };
+  }
+
+  it('shows a timeline month by month on a date field, the order set in its settings', async () => {
+    const { repo, space } = await played({
+      Hades: '2026-11-03',
+      Celeste: '2026-12-01',
+      Zelda: '2026-11-20',
+      Tunic: null,
+    });
+    const { user } = renderApp(`/espaces/${space.id}`, repo);
+
+    await user.click(await screen.findByRole('button', { name: 'Nouvelle vue' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nouvelle vue' }));
+    await user.click(dialog.getByRole('radio', { name: /Frise/ }));
+    expect(dialog.getByRole<HTMLSelectElement>('combobox', { name: 'Placer selon' }).value).toBe(
+      'jouee',
+    );
+    await user.click(dialog.getByRole('button', { name: 'Créer la vue' }));
+
+    const timeline = await screen.findByRole('region', { name: 'Frise « Jeu »' });
+    const months = () =>
+      within(timeline)
+        .getAllByRole('heading')
+        .map((heading) => heading.textContent);
+    expect(months()).toEqual(['Novembre 2026', 'Décembre 2026']);
+    const november = within(within(timeline).getByRole('region', { name: 'Novembre 2026' }));
+    expect(november.getAllByText(/^(Hades|Zelda)$/).map((title) => title.textContent)).toEqual([
+      'Hades',
+      'Zelda',
+    ]);
+    expect(november.getByText('Mar. 3')).toBeTruthy();
+    expect(screen.getByText('1 fiche sans date n’apparaît pas ici.')).toBeTruthy();
+    expect(screen.getByText('4 fiches · selon : jouée le')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Modifier la vue' }));
+    const settings = within(await screen.findByRole('dialog', { name: 'Modifier la vue' }));
+    await user.selectOptions(settings.getByLabelText('Ordre'), 'desc');
+    await user.click(settings.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(months()).toEqual(['Décembre 2026', 'Novembre 2026']));
+  });
+
+  it('shows a calendar of the month, and the entries of a day chosen', async () => {
+    const today = localDay();
+    const nextMonth = `${addMonths(today.slice(0, 7), 1)}-15`;
+    const { repo, space } = await played({ Hades: today, Celeste: nextMonth });
+    const { user } = renderApp(`/espaces/${space.id}`, repo);
+
+    await user.click(await screen.findByRole('button', { name: 'Nouvelle vue' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nouvelle vue' }));
+    await user.click(dialog.getByRole('radio', { name: /Calendrier/ }));
+    await user.type(dialog.getByLabelText('Nom de la vue'), 'Sessions');
+    await user.click(dialog.getByRole('button', { name: 'Créer la vue' }));
+
+    const calendar = within(await screen.findByRole('region', { name: 'Calendrier « Sessions »' }));
+    expect(calendar.getByRole('heading', { name: formatMonth(today.slice(0, 7)) })).toBeTruthy();
+    expect(calendar.getByRole('link', { name: 'Hades' })).toBeTruthy();
+    expect(calendar.queryByRole('link', { name: 'Celeste' })).toBeNull();
+    await user.click(
+      calendar.getByRole('button', { name: `${formatCalendarDay(today)}, 1 fiche` }),
+    );
+    const day = within(calendar.getByRole('region', { name: formatCalendarDay(today) }));
+    expect(day.getByRole('link', { name: 'Hades' })).toBeTruthy();
+
+    await user.click(calendar.getByRole('button', { name: 'Mois suivant' }));
+    expect(calendar.getByRole('link', { name: 'Celeste' })).toBeTruthy();
+    await user.click(calendar.getByRole('button', { name: 'Aujourd’hui' }));
+    expect(calendar.getByRole('link', { name: 'Hades' })).toBeTruthy();
   });
 });

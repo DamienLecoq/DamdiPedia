@@ -710,3 +710,12 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Accords** : guitare, la table de positions existante ; ukulélé, une recherche sur les quatre cordes (sol do mi la), cases 0 à 7, écart de trois cases au plus, la position la plus basse et la plus serrée d'abord ; clavier, l'accord en position fondamentale sur deux octaves, la basse en dessous pour un accord renversé (« C/E »). Dessinés en SVG, sans bibliothèque.
 - **Tablature** : le bloc « Texte à chasse fixe » de l'étape 6, lot 3, disparaît du menu : c'est le format `monospace` du bloc Notation. Une tablature déjà saisie s'ouvre en Notation à chasse fixe, et l'export lit encore l'ancienne forme d'une fiche pas encore rouverte.
 
+## Étape 6, lot 6 : frise, calendrier, grille des choses à savoir
+
+- **La date d'une frise ou d'un calendrier** est un nouveau réglage de la vue, `date_by` : un champ « Date » du type, ou `$created` / `$updated` (la date de création par défaut). La base acceptait déjà les dispositions `timeline` et `calendar`, sans migration.
+- **Ordre de la frise** : une frise suit toujours sa date ; « Ordre » (les plus anciennes ou les plus récentes d'abord) s'enregistre comme le tri de la vue sur ce champ. Le tri, le regroupement et la couverture ne s'y règlent pas ; le calendrier n'a pas non plus « Champs affichés » (seuls les titres y tiennent).
+- **Calendrier sur téléphone** : sept colonnes de 50 px ne laissent pas lire un titre ; les jours n'y montrent que leur nombre de fiches, et un jour touché liste les siennes sous le mois. Sur un écran plus large, trois titres par jour, puis « + N ».
+- **Fiches sans date** : elles ne sont pas placées, mais comptées sous la vue (« 2 fiches sans date n'apparaissent pas ici »), pour qu'aucune ne disparaisse sans qu'on le sache.
+- **La création guidée** peut proposer une frise ou un calendrier (`date_field` : le champ date, ou « Créée ») ; un champ qui n'est pas une date est remplacé par le premier champ date du type, sinon par la date de création.
+- **Grille des kana, rendue générique** : pas d'écran propre aux kana. Les choses à savoir d'une compétence s'affichent en grille dès qu'il y en a au moins 4, toutes de 10 caractères au plus (des kana, des accords, des notes) ; une case se coche d'un clic. « Liste » ramène la liste habituelle, avec son menu (renommer, déplacer, retirer) et les preuves. Le choix n'est pas enregistré : la grille revient à l'ouverture.
+

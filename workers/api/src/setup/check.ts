@@ -14,6 +14,7 @@ import {
   FILTER_OPS,
   filterOpsOf,
   isCoverKind,
+  isDateKind,
   isGroupKind,
   isTypeIconName,
   keyFromLabel,
@@ -464,10 +465,28 @@ function checkView(written: WrittenView, type: ViewType): Omit<ProposedView, 'na
         : (coverColumns[0]?.key ?? PICTURE_COVER);
   }
 
+  // A timeline or a calendar places its entries on a date field, or on their creation.
+  let dated: { date_by: string } | null = null;
+  if (layout === 'timeline' || layout === 'calendar') {
+    const dateColumn = column(written.date_field ?? null);
+    const isDate = dateColumn?.def
+      ? isDateKind(dateColumn.def.kind)
+      : DATE_KEYS.has(dateColumn?.key ?? '');
+    const firstDate = type.fields.find((def) => isDateKind(def.kind));
+    dated = { date_by: dateColumn && isDate ? dateColumn.key : (firstDate?.key ?? '$created') };
+  }
+
   return {
     layout,
     type_id: type.id,
-    config: { sort, filters, group_by: groupBy, hidden: [...hidden], cover },
+    config: {
+      sort,
+      filters,
+      group_by: layout === 'table' || layout === 'gallery' ? groupBy : null,
+      hidden: [...hidden],
+      cover,
+      ...dated,
+    },
   };
 }
 
