@@ -1,26 +1,32 @@
 import {
+  gridHasSound,
   cellText,
   minutesText,
   sectionHeading,
   totalMinutes,
   type Block,
 } from '@damdipedia/shared';
+import { Play, Square } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/form-controls';
 import { cn } from '@/lib/utils';
 import { blocksText } from '@/texts/blocks';
+import { GridCells } from './GridCells';
+import { canListen, listen } from './grid-sound';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
 
 /**
- * A block as it reads (spec 10.4): what it holds, nothing more. Steps can be ticked from here when
- * `onToggleStep` is given: the only change made without opening the block.
+ * A block as it reads (spec 10.4): what it holds, nothing more. When `onChange` is given, steps
+ * are ticked and grid cells checked from here: the only changes made without opening the block.
  */
 export function BlockDisplay({
   block,
-  onToggleStep,
+  onChange,
 }: {
   block: Block;
-  onToggleStep?: (index: number, done: boolean) => void;
+  onChange?: (block: Block) => void;
 }) {
   switch (block.kind) {
     case 'table':
@@ -28,8 +34,90 @@ export function BlockDisplay({
     case 'sections':
       return <SectionsDisplay block={block} />;
     case 'steps':
-      return <StepsDisplay block={block} onToggle={onToggleStep} />;
+      return (
+        <StepsDisplay
+          block={block}
+          onToggle={
+            onChange &&
+            ((index, done) =>
+              onChange({
+                ...block,
+                data: {
+                  steps: block.data.steps.map((step, at) =>
+                    at === index ? { ...step, done } : step,
+                  ),
+                },
+              }))
+          }
+        />
+      );
+    case 'grid':
+      return <GridDisplay block={block} onChange={onChange} />;
   }
+}
+
+/** A grid with its cells to check, and "Écouter" when one of its lines has a sound. */
+function GridDisplay({
+  block,
+  onChange,
+}: {
+  block: Of<'grid'>;
+  onChange?: (block: Block) => void;
+}) {
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [listening, setListening] = useState(false);
+  const stop = useRef<(() => void) | null>(null);
+  // The loop plays the grid as it is now: a cell checked while listening is heard at once.
+  const latest = useRef(block);
+  useEffect(() => {
+    latest.current = block;
+  });
+  const sound = gridHasSound(block) && canListen();
+
+  useEffect(() => () => stop.current?.(), []);
+
+  function toggle() {
+    if (stop.current) {
+      stop.current();
+      stop.current = null;
+      setListening(false);
+      setPlaying(null);
+      return;
+    }
+    stop.current = listen(latest.current, setPlaying);
+    setListening(stop.current !== null);
+  }
+
+  // Restart with the new settings or cells while listening, from the next loop.
+  const key = JSON.stringify([block.config, block.data]);
+  useEffect(() => {
+    if (!stop.current) return;
+    stop.current();
+    stop.current = listen(latest.current, setPlaying);
+  }, [key]);
+
+  if (block.config.rows.length === 0)
+    return <p className="text-sm text-muted-foreground">{blocksText.gridEmpty}</p>;
+  return (
+    <div className="flex flex-col gap-3">
+      <GridCells block={block} playing={playing} onChange={onChange} />
+      {sound && (
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={toggle}>
+            {listening ? (
+              <Square aria-hidden="true" className="size-4" />
+            ) : (
+              <Play aria-hidden="true" className="size-4" />
+            )}
+            {listening ? blocksText.stopListening : blocksText.listen}
+          </Button>
+          <span className="text-sm font-bold text-muted-foreground tabular-nums">
+            {blocksText.bpm(block.data.tempo)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Empty() {

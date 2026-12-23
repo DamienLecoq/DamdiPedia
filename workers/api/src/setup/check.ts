@@ -5,6 +5,8 @@ import {
   columnId,
   type Block,
   type Column as BlockColumn,
+  GRID_SOUNDS,
+  type GridRow,
   BUILT_IN_KEYS,
   EXERCISE_KINDS,
   FILTER_OPS,
@@ -262,8 +264,47 @@ export function checkBlocks(written: readonly WrittenBlock[]): Block[] {
           ),
         },
       };
-    } else {
+    } else if (kind === 'steps') {
       block = { kind, config: { title, durations: item.durations }, data: { steps: [] } };
+    } else {
+      const rows: GridRow[] = [];
+      const labels = new Set<string>();
+      for (const line of item.lines) {
+        const label = shortText(line.label, BLOCK_LIMITS.label);
+        const labelKey = normalizeWords(label);
+        if (labelKey === '' || labels.has(labelKey)) continue;
+        labels.add(labelKey);
+        const sound = GRID_SOUNDS.find((candidate) => candidate === line.sound?.trim()) ?? null;
+        rows.push({
+          id: columnId(
+            label,
+            rows.map((row) => row.id),
+          ),
+          label,
+          sound,
+        });
+        if (rows.length >= BLOCK_LIMITS.gridRows) break;
+      }
+      if (rows.length === 0) continue;
+      const days = item.days;
+      const whole = (value: number | null, min: number, max: number, fallback: number) =>
+        value !== null && Number.isFinite(value)
+          ? Math.min(max, Math.max(min, Math.round(value)))
+          : fallback;
+      block = {
+        kind,
+        config: {
+          title,
+          rows: days ? rows.map((row) => ({ ...row, sound: null })) : rows,
+          cells: whole(item.cells, 1, BLOCK_LIMITS.cells, days ? 7 : 16),
+          group: days ? 7 : whole(item.group, 1, BLOCK_LIMITS.group, 4),
+          count: days ? 'days' : 'beats',
+        },
+        data: {
+          tempo: whole(item.tempo, BLOCK_LIMITS.tempoMin, BLOCK_LIMITS.tempoMax, 90),
+          on: {},
+        },
+      };
     }
     if (key !== '') titles.add(key);
     blocks.push(block);

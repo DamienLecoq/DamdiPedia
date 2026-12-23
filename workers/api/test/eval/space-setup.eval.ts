@@ -203,7 +203,9 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     expect(steps?.kind === 'steps' && steps.config.durations).toBe(true);
   });
 
-  it('sets the template of a drum song: its sections, with a rhythm line', async ({ skip }) => {
+  it('sets the template of a drum song: its sections with a rhythm line, a grid with sounds', async ({
+    skip,
+  }) => {
     const proposal = await real(
       () => proposeSetup(setupDeps(), { ...DRUMS, answers: DRUMS_ANSWERS }),
       skip,
@@ -217,6 +219,14 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     if (sections?.kind !== 'sections') return;
     expect(normalizeWords(sections.config.line_label ?? '')).toMatch(/rythm/);
     expect(sections.data.sections.length).toBeGreaterThanOrEqual(2);
+    // A rhythm to check cell by cell and listen to (step 6, lot 4).
+    const grid = proposal.types
+      .flatMap((type) => type.blocks)
+      .find((block) => block.kind === 'grid');
+    expect(
+      grid?.kind === 'grid' && grid.config.rows.filter((row) => row.sound !== null).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(grid?.kind === 'grid' && grid.config.count).toBe('beats');
   });
 
   it('completes a bare recipe type: blocks it lacks, no field it has', async ({ skip }) => {

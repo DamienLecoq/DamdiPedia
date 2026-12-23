@@ -130,4 +130,5 @@ export const blockKindChoices: Record<BlockKind, string> = {
   table: 'Tableau (lignes et colonnes)',
   sections: 'Sections (parties nommées)',
   steps: 'Étapes (à cocher)',
+  grid: 'Grille (cases à cocher, avec un son)',
 };

@@ -1,6 +1,6 @@
 import { blockAttrs, readBlock, type Block } from '@damdipedia/shared';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
-import { ListOrdered, Pencil, Rows3, Table2, type LucideIcon } from 'lucide-react';
+import { Grid3x3, ListOrdered, Pencil, Rows3, Table2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { BlockDialog } from '@/blocks/BlockDialog';
 import { BlockDisplay } from '@/blocks/BlockDisplay';
@@ -13,6 +13,7 @@ const ICONS: Record<Block['kind'], LucideIcon> = {
   table: Table2,
   sections: Rows3,
   steps: ListOrdered,
+  grid: Grid3x3,
 };
 
 /** A general block in the content: shown as it reads, one action to change it. */
@@ -49,22 +50,7 @@ export function ConfigBlockView({ node, updateAttributes, editor, selected }: Re
           </Button>
         )}
       </div>
-      <BlockDisplay
-        block={block}
-        onToggleStep={
-          editor.isEditable && block.kind === 'steps'
-            ? (index, done) =>
-                save({
-                  ...block,
-                  data: {
-                    steps: block.data.steps.map((step, at) =>
-                      at === index ? { ...step, done } : step,
-                    ),
-                  },
-                })
-            : undefined
-        }
-      />
+      <BlockDisplay block={block} onChange={editor.isEditable ? save : undefined} />
       <BlockDialog
         open={editing}
         onOpenChange={setEditing}

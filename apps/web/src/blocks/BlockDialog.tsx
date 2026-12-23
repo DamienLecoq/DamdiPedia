@@ -1,7 +1,15 @@
 import {
   BLOCK_LIMITS,
+  blockAttrs,
   COLUMN_KINDS,
   columnId,
+  GRID_COUNTS,
+  GRID_SOUNDS,
+  gridHasSound,
+  readBlock,
+  type GridCount,
+  type GridRow,
+  type GridSound,
   type Block,
   type Cell,
   type Column,
@@ -25,6 +33,7 @@ import {
 import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { blocksText } from '@/texts/blocks';
+import { GridCells } from './GridCells';
 import { blockName } from './starter';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
@@ -129,6 +138,14 @@ function cleaned(block: Block): Block {
             .filter((step) => step.text !== ''),
         },
       };
+    case 'grid': {
+      const rows = block.config.rows.map((row, index) => ({
+        ...row,
+        label: row.label.trim() || `${blocksText.newGridRow} ${index + 1}`,
+      }));
+      // Read back as stored: cells of removed lines, or beyond the grid, are dropped.
+      return readBlock(blockAttrs({ ...block, config: { ...block.config, title, rows } })) ?? block;
+    }
   }
 }
 
@@ -172,6 +189,10 @@ function BlockForm({
           {blocksText.stepsDurations}
         </label>
       );
+      break;
+    case 'grid':
+      body = <GridBody block={block} onChange={setBlock} />;
+      settings = <GridSettings block={block} onChange={setBlock} />;
       break;
   }
 
@@ -703,6 +724,174 @@ function StepList({ block, onChange }: { block: Of<'steps'>; onChange: (block: B
           onClick={() => setSteps([...steps, { text: '', minutes: null, done: false }])}
         />
       )}
+    </div>
+  );
+}
+
+// Grid --------------------------------------------------------------------------------------------
+
+function GridBody({ block, onChange }: { block: Of<'grid'>; onChange: (block: Block) => void }) {
+  if (block.config.rows.length === 0) {
+    return <p className="text-sm text-muted-foreground">{blocksText.gridEmpty}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      {gridHasSound(block) && (
+        <FormField label={blocksText.tempo} htmlFor="block-tempo" className="w-40">
+          <NumberInput
+            id="block-tempo"
+            value={block.data.tempo}
+            onValueChange={(tempo) =>
+              onChange({
+                ...block,
+                data: {
+                  ...block.data,
+                  tempo: Math.min(
+                    BLOCK_LIMITS.tempoMax,
+                    Math.max(BLOCK_LIMITS.tempoMin, Math.round(tempo ?? 90)),
+                  ),
+                },
+              })
+            }
+          />
+        </FormField>
+      )}
+      <GridCells block={block} onChange={onChange} />
+    </div>
+  );
+}
+
+/** A whole number between bounds, from what was typed; the current value when empty. */
+function bounded(value: number | undefined, min: number, max: number, current: number): number {
+  return value === undefined ? current : Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function GridSettings({
+  block,
+  onChange,
+}: {
+  block: Of<'grid'>;
+  onChange: (block: Block) => void;
+}) {
+  const { rows } = block.config;
+  const setConfig = (patch: Partial<Of<'grid'>['config']>) =>
+    onChange({ ...block, config: { ...block.config, ...patch } });
+  const setRows = (next: GridRow[]) => setConfig({ rows: next });
+  const change = (index: number, patch: Partial<GridRow>) =>
+    setRows(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-[15px] font-extrabold">{blocksText.gridRows}</legend>
+        <ol className="flex flex-col gap-3">
+          {rows.map((row, index) => {
+            const id = `block-grid-${row.id}`;
+            const name = row.label || blocksText.newGridRow;
+            return (
+              <li key={row.id} className="flex flex-wrap items-end gap-3">
+                <FormField
+                  label={blocksText.gridRowLabel}
+                  htmlFor={`${id}-label`}
+                  className="min-w-40 flex-1"
+                >
+                  <Input
+                    id={`${id}-label`}
+                    maxLength={BLOCK_LIMITS.label}
+                    value={row.label}
+                    onChange={(event) => change(index, { label: event.target.value })}
+                  />
+                </FormField>
+                <FormField label={blocksText.gridRowSound} htmlFor={`${id}-sound`} className="w-36">
+                  <NativeSelect
+                    id={`${id}-sound`}
+                    value={row.sound ?? ''}
+                    onChange={(event) =>
+                      change(index, { sound: (event.target.value || null) as GridSound | null })
+                    }
+                  >
+                    <option value="">{blocksText.silent}</option>
+                    {GRID_SOUNDS.map((sound) => (
+                      <option key={sound} value={sound}>
+                        {blocksText.sounds[sound]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+                <span className="pb-1">
+                  <RowActions
+                    what={blocksText.gridRow(name)}
+                    index={index}
+                    count={rows.length}
+                    removeLabel={blocksText.removeGridRow(name)}
+                    onMove={(offset) => setRows(moved(rows, index, offset))}
+                    onRemove={() => setRows(rows.filter((_row, at) => at !== index))}
+                  />
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        {rows.length < BLOCK_LIMITS.gridRows && (
+          <AddButton
+            label={blocksText.addRow}
+            onClick={() => {
+              const label = `${blocksText.newGridRow} ${rows.length + 1}`;
+              setRows([
+                ...rows,
+                {
+                  id: columnId(
+                    label,
+                    rows.map((row) => row.id),
+                  ),
+                  label,
+                  sound: null,
+                },
+              ]);
+            }}
+          />
+        )}
+      </fieldset>
+      <div className="flex flex-wrap gap-3">
+        <FormField label={blocksText.count} htmlFor="block-grid-count" className="w-56">
+          <NativeSelect
+            id="block-grid-count"
+            value={block.config.count}
+            onChange={(event) => {
+              const count = event.target.value as GridCount;
+              setConfig(
+                count === 'days' ? { count, group: 7, cells: 7 } : { count, group: 4, cells: 16 },
+              );
+            }}
+          >
+            {GRID_COUNTS.map((count) => (
+              <option key={count} value={count}>
+                {blocksText.counts[count]}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        <FormField label={blocksText.cells} htmlFor="block-grid-cells" className="w-36">
+          <NumberInput
+            id="block-grid-cells"
+            value={block.config.cells}
+            onValueChange={(value) =>
+              setConfig({ cells: bounded(value, 1, BLOCK_LIMITS.cells, block.config.cells) })
+            }
+          />
+        </FormField>
+        {block.config.count === 'beats' && (
+          <FormField label={blocksText.group} htmlFor="block-grid-group" className="w-36">
+            <NumberInput
+              id="block-grid-group"
+              value={block.config.group}
+              onValueChange={(value) =>
+                setConfig({ group: bounded(value, 1, BLOCK_LIMITS.group, block.config.group) })
+              }
+            />
+          </FormField>
+        )}
+      </div>
     </div>
   );
 }

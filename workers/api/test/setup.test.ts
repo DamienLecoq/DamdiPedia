@@ -134,7 +134,7 @@ describe('buildProposalPrompt', () => {
       ...FILTER_OPS,
     ]);
     const block = [...TYPE_PROPERTIES, 'blocks', 'items', 'properties'];
-    expect(at(schema, [...block, 'kind'])?.enum).toEqual(['table', 'sections', 'steps']);
+    expect(at(schema, [...block, 'kind'])?.enum).toEqual(['table', 'sections', 'steps', 'grid']);
     expect(at(schema, [...block, 'columns', 'items', 'properties', 'kind'])?.enum).toEqual([
       'text',
       'number',
@@ -389,6 +389,11 @@ describe('the template of a type (spec 10.4)', () => {
     text_label: null,
     repeats: false,
     durations: false,
+    lines: [],
+    cells: null,
+    group: null,
+    days: false,
+    tempo: null,
     ...more,
   });
 
@@ -435,6 +440,60 @@ describe('the template of a type (spec 10.4)', () => {
             { name: 'Couplet', line: '', text: '', repeat: 1 },
           ],
         },
+      },
+    ]);
+  });
+
+  it('keeps a grid: lines with their sounds, cells and tempo held in bounds', () => {
+    expect(
+      checkBlocks([
+        written('grid', {
+          title: 'Rythme',
+          lines: [
+            { label: 'Charleston', sound: 'high' },
+            { label: 'Caisse claire', sound: ' snap ' },
+            { label: 'charleston', sound: 'low' },
+            { label: 'Grosse caisse', sound: 'boom' },
+          ],
+          cells: 16,
+          group: 4,
+          tempo: 500,
+        }),
+        written('grid', {
+          title: 'Semaine',
+          lines: [{ label: 'Squat', sound: 'low' }],
+          cells: null,
+          days: true,
+          tempo: null,
+        }),
+        written('grid', { title: 'Sans ligne' }),
+      ]),
+    ).toEqual([
+      {
+        kind: 'grid',
+        config: {
+          title: 'Rythme',
+          rows: [
+            { id: 'charleston', label: 'Charleston', sound: 'high' },
+            { id: 'caisse-claire', label: 'Caisse claire', sound: 'snap' },
+            { id: 'grosse-caisse', label: 'Grosse caisse', sound: null },
+          ],
+          cells: 16,
+          group: 4,
+          count: 'beats',
+        },
+        data: { tempo: 300, on: {} },
+      },
+      {
+        kind: 'grid',
+        config: {
+          title: 'Semaine',
+          rows: [{ id: 'squat', label: 'Squat', sound: null }],
+          cells: 7,
+          group: 7,
+          count: 'days',
+        },
+        data: { tempo: 90, on: {} },
       },
     ]);
   });
@@ -868,6 +927,11 @@ describe('proposeTypeContents ("Proposer" in the type editor)', () => {
     text_label: 'Paroles',
     repeats: true,
     durations: false,
+    lines: [],
+    cells: null,
+    group: null,
+    days: false,
+    tempo: null,
   };
 
   it('tells the AI the type, its spaces, its fields and its blocks, with the same rules', () => {
@@ -889,6 +953,7 @@ describe('proposeTypeContents ("Proposer" in the type editor)', () => {
       'table',
       'sections',
       'steps',
+      'grid',
     ]);
     expect(at(schema, ['properties', 'fields', 'items', 'properties', 'kind'])?.enum).toContain(
       'rating20',

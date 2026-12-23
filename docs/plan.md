@@ -47,7 +47,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Déployé, à valider |
 | 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, remplacé par les lots 35 à 37 (trop propre à la guitare) |
 | 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée ; champs et blocs réunis en une liste « Ce que contient une fiche » | Déployé, à valider |
-| 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | À faire |
+| 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Déployé, à valider |
 | 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | À faire |
 | 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | À faire |
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | À faire |
@@ -154,6 +154,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
    - Lignes × cases, regroupées par temps ou par jours ; cocher une case d'un clic.
    - Avec un son : « Écouter » joue la grille en boucle au tempo du bloc (un son par ligne, synthétisé dans le navigateur).
    - La création guidée le propose (rythme de batterie, grattage, semaine d'entraînement).
+   - Fait : bloc Grille (lignes nommées, chacune avec un son ou muette ; nombre de cases ; cases par temps ; compté par temps « 1 2 3 4 » ou par jours « Lun… Dim ») ; dans la fiche, chaque case se coche d’un clic ; « Écouter » / « Arrêter » joue les cases cochées en boucle au tempo du bloc (un temps = un groupe de cases), la case jouée est entourée ; quatre sons synthétisés en Web Audio, sans fichier (Grave, Claqué, Aigu, Note) ; tempo dans la fenêtre « Modifier » (30 à 300 bpm), réglages repliés ; recherche et Mémoire lisent « Charleston : x-x- x-x- » ou « Squat : Lun, Mer », l’export Markdown un bloc de code aligné ; la création guidée et « Proposer avec l’IA » proposent une grille (rythme, grattage, semaine) ; l’évaluation de la batterie demande une grille avec au moins deux sons.
 5. **Bloc Notation.**
    - Un texte affiché selon son format : partition (notation ABC, essayée d'abord sur une portée de batterie), formule (KaTeX), schéma (Mermaid), accords en diagrammes (guitare, ukulélé, clavier), texte à chasse fixe.
    - Les lecteurs lourds se chargent seulement quand un bloc en a besoin.

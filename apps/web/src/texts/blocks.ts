@@ -1,17 +1,19 @@
-import type { BlockKind, ColumnKind } from '@damdipedia/shared';
+import type { BlockKind, ColumnKind, GridCount, GridSound } from '@damdipedia/shared';
 
-/** General blocks of the content (spec 10.4): table, sections, steps; templates of the types. */
+/** General blocks of the content (spec 10.4): table, sections, steps, grid; templates of the types. */
 export const blocksText = {
   addBlock: 'Ajouter un bloc',
   kinds: {
     table: 'Tableau',
     sections: 'Sections',
     steps: 'Étapes',
+    grid: 'Grille',
   } satisfies Record<BlockKind, string>,
   kindHints: {
     table: 'Des lignes, en colonnes : ingrédients, séries, vocabulaire…',
     sections: 'Des parties nommées : structure d’un morceau, plan…',
     steps: 'Dans l’ordre, à cocher : recette, échauffement…',
+    grid: 'Des cases à cocher, à écouter : rythme, grattage, semaine…',
   } satisfies Record<BlockKind, string>,
   monospace: 'Texte à chasse fixe',
   monospaceHint: 'Gardé tel quel : tablature, grille…',
@@ -66,6 +68,37 @@ export const blocksText = {
   removeStep: (index: number) => `Retirer l’étape ${index}`,
   stepDone: (index: number) => `Étape ${index} faite`,
   total: (time: string) => `Total : ${time}`,
+
+  listen: 'Écouter',
+  stopListening: 'Arrêter',
+  bpm: (tempo: number) => `${tempo} bpm`,
+  tempo: 'Tempo (bpm)',
+  noSound: 'Aucune ligne n’a de son : rien à écouter.',
+  gridEmpty: 'Ajoute d’abord une ligne, dans les réglages.',
+  gridCell: (row: string, cell: string) => `${row}, ${cell}`,
+  cellNumber: (index: number) => `case ${index}`,
+  gridRows: 'Lignes',
+  gridRowLabel: 'Nom de la ligne',
+  gridRowSound: 'Son',
+  sounds: {
+    low: 'Grave',
+    snap: 'Claqué',
+    high: 'Aigu',
+    tone: 'Note',
+  } satisfies Record<GridSound, string>,
+  silent: 'Aucun',
+  gridRow: (label: string) => `la ligne ${label}`,
+  removeGridRow: (label: string) => `Retirer la ligne ${label}`,
+  newGridRow: 'Ligne',
+  cells: 'Nombre de cases',
+  group: 'Cases par temps',
+  count: 'Compter',
+  counts: {
+    beats: 'Par temps (1, 2, 3…)',
+    days: 'Par jours (Lun, Mar…)',
+  } satisfies Record<GridCount, string>,
+  cellCount: (count: number) => `${count} cases`,
+  withSound: 'avec un son',
 
   moveUp: (what: string) => `Monter : ${what}`,
   moveDown: (what: string) => `Descendre : ${what}`,

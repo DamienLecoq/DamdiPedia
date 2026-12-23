@@ -3,7 +3,7 @@ import type { DocNode } from './content';
 import { readSongSections, sectionLine } from './music';
 
 /**
- * General blocks of the content (spec 10.4): a table, sections, steps. They serve every domain:
+ * General blocks of the content (spec 10.4): a table, sections, steps, a grid. They serve every domain:
  * the AI chooses the blocks of a type and sets them for its domain, in the type's template; the
  * code knows no domain. Each block is one node of the document (`configBlock`), with its settings
  * (`config`, set by the AI or the type editor) and what the user filled in (`data`). Shared by the
@@ -12,11 +12,25 @@ import { readSongSections, sectionLine } from './music';
 
 export const BLOCK_NODE = 'configBlock';
 
-export const BLOCK_KINDS = ['table', 'sections', 'steps'] as const;
+export const BLOCK_KINDS = ['table', 'sections', 'steps', 'grid'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 export const COLUMN_KINDS = ['text', 'number', 'checkbox'] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
+
+/**
+ * The sounds of a grid's lines, synthesized in the browser: low (a deep thump), snap (a short
+ * burst of noise), high (a tick of high noise), tone (a short note). None: a silent line.
+ */
+export const GRID_SOUNDS = ['low', 'snap', 'high', 'tone'] as const;
+export type GridSound = (typeof GRID_SOUNDS)[number];
+
+/** How a grid's cells are counted: by beats (1, 2, 3, 4 over each group) or by days. */
+export const GRID_COUNTS = ['beats', 'days'] as const;
+export type GridCount = (typeof GRID_COUNTS)[number];
+
+/** The days of a grid counted by days, a week from Monday. */
+export const GRID_DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] as const;
 
 export const BLOCK_LIMITS = {
   title: 80,
@@ -33,6 +47,11 @@ export const BLOCK_LIMITS = {
   steps: 50,
   step: 1000,
   minutes: 24 * 60,
+  gridRows: 12,
+  cells: 64,
+  group: 16,
+  tempoMin: 30,
+  tempoMax: 300,
   /** Blocks of a template, as the AI proposes them. */
   perTemplate: 6,
 } as const;
@@ -98,24 +117,64 @@ export const stepsDataSchema = z.object({
   steps: z.array(stepSchema).max(BLOCK_LIMITS.steps).catch([]),
 });
 
+export const gridRowSchema = z.object({
+  id: z.string().min(1).max(40),
+  label: label.catch(''),
+  sound: z.enum(GRID_SOUNDS).nullable().catch(null),
+});
+export type GridRow = z.infer<typeof gridRowSchema>;
+
+export const gridConfigSchema = z.object({
+  title,
+  rows: z.array(gridRowSchema).max(BLOCK_LIMITS.gridRows).catch([]),
+  /** The number of cells of each line. */
+  cells: z.number().int().min(1).max(BLOCK_LIMITS.cells).catch(16),
+  /** Cells by group: a beat (4 sixteenths), a week (7 days). */
+  group: z.number().int().min(1).max(BLOCK_LIMITS.group).catch(4),
+  count: z.enum(GRID_COUNTS).catch('beats'),
+});
+export const gridDataSchema = z.object({
+  /** Beats a minute, when the grid is listened to: a beat is a group of cells. */
+  tempo: z.number().int().min(BLOCK_LIMITS.tempoMin).max(BLOCK_LIMITS.tempoMax).catch(90),
+  /** The cells checked on each line, by line id: their indexes, from 0. */
+  on: z
+    .record(
+      z.string(),
+      z
+        .array(
+          z
+            .number()
+            .int()
+            .min(0)
+            .max(BLOCK_LIMITS.cells - 1),
+        )
+        .catch([]),
+    )
+    .catch({}),
+});
+
 export type TableConfig = z.infer<typeof tableConfigSchema>;
 export type TableData = z.infer<typeof tableDataSchema>;
 export type SectionsConfig = z.infer<typeof sectionsConfigSchema>;
 export type SectionsData = z.infer<typeof sectionsDataSchema>;
 export type StepsConfig = z.infer<typeof stepsConfigSchema>;
 export type StepsData = z.infer<typeof stepsDataSchema>;
+export type GridConfig = z.infer<typeof gridConfigSchema>;
+export type GridData = z.infer<typeof gridDataSchema>;
 
 /** A block, checked: what a proposal or a template holds. */
 export const blockSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('table'), config: tableConfigSchema, data: tableDataSchema }),
   z.object({ kind: z.literal('sections'), config: sectionsConfigSchema, data: sectionsDataSchema }),
   z.object({ kind: z.literal('steps'), config: stepsConfigSchema, data: stepsDataSchema }),
+  z.object({ kind: z.literal('grid'), config: gridConfigSchema, data: gridDataSchema }),
 ]);
 
 export type Block =
   | { kind: 'table'; config: TableConfig; data: TableData }
   | { kind: 'sections'; config: SectionsConfig; data: SectionsData }
-  | { kind: 'steps'; config: StepsConfig; data: StepsData };
+  | { kind: 'steps'; config: StepsConfig; data: StepsData }
+  | { kind: 'grid'; config: GridConfig; data: GridData };
 
 /** The attributes of a block node as stored in a document. */
 export interface BlockAttrs {
@@ -162,6 +221,31 @@ export function readBlock(attrs: unknown): Block | null {
         config: parsed(stepsConfigSchema, config, { title: '', durations: false }),
         data: parsed(stepsDataSchema, data, { steps: [] }),
       };
+    case 'grid': {
+      const settings = parsed(gridConfigSchema, config, {
+        title: '',
+        rows: [],
+        cells: 16,
+        group: 4,
+        count: 'beats',
+      });
+      const seen = new Set<string>();
+      settings.rows = settings.rows.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      const filled = parsed(gridDataSchema, data, { tempo: 90, on: {} });
+      // Only the cells of lines that exist, inside the grid, once each, in order.
+      const on: Record<string, number[]> = {};
+      for (const row of settings.rows) {
+        const cells = [...new Set(filled.on[row.id] ?? [])]
+          .filter((index) => index < settings.cells)
+          .sort((a, b) => a - b);
+        if (cells.length > 0) on[row.id] = cells;
+      }
+      return { kind, config: settings, data: { tempo: filled.tempo, on } };
+    }
     default:
       return null;
   }
@@ -224,6 +308,53 @@ export function sectionHeading(section: Section, repeats: boolean): string {
   return repeats && section.repeat > 1 ? `${name} ×${section.repeat}`.trim() : name;
 }
 
+type GridBlock = Extract<Block, { kind: 'grid' }>;
+
+/** Whether a cell of a grid is checked. */
+export function gridCellOn(block: GridBlock, rowId: string, index: number): boolean {
+  return block.data.on[rowId]?.includes(index) ?? false;
+}
+
+/** The grid with a cell checked or unchecked. */
+export function toggleGridCell(block: GridBlock, rowId: string, index: number): GridBlock {
+  const cells = block.data.on[rowId] ?? [];
+  const next = cells.includes(index)
+    ? cells.filter((cell) => cell !== index)
+    : [...cells, index].sort((a, b) => a - b);
+  const on = { ...block.data.on, [rowId]: next };
+  if (next.length === 0) delete on[rowId];
+  return { ...block, data: { ...block.data, on } };
+}
+
+/** Whether a grid can be listened to: one of its lines has a sound. */
+export function gridHasSound(block: GridBlock): boolean {
+  return block.config.rows.some((row) => row.sound !== null);
+}
+
+/** What counts a cell: "1" over the first cell of each group of beats, "Lun"… for days. */
+export function gridCellLabel(block: GridBlock, index: number): string {
+  if (block.config.count === 'days') return GRID_DAYS[index % GRID_DAYS.length] ?? '';
+  return index % block.config.group === 0 ? String(index / block.config.group + 1) : '';
+}
+
+/** A line of a grid as text: "x--- x---" by groups of beats, "Lun, Mer" for days. */
+export function gridLineText(block: GridBlock, row: GridRow): string {
+  const cells = block.data.on[row.id] ?? [];
+  if (block.config.count === 'days') {
+    return cells.map((index) => gridCellLabel(block, index)).join(', ');
+  }
+  let text = '';
+  for (let index = 0; index < block.config.cells; index += 1) {
+    if (index > 0 && index % block.config.group === 0) text += ' ';
+    text += cells.includes(index) ? 'x' : '-';
+  }
+  return text;
+}
+
+function filledGridRows(block: GridBlock): GridRow[] {
+  return block.config.rows.filter((row) => (block.data.on[row.id] ?? []).length > 0);
+}
+
 function filledRows(block: Extract<Block, { kind: 'table' }>): Array<Record<string, Cell>> {
   return block.data.rows.filter((row) =>
     block.config.columns.some((column) => cellText(column, row[column.id]) !== ''),
@@ -262,6 +393,11 @@ export function blockToText(block: Block): string {
         const text = step.text.trim();
         if (text) lines.push(text);
       });
+      break;
+    case 'grid':
+      for (const row of filledGridRows(block)) {
+        lines.push(`${row.label} : ${gridLineText(block, row)}`);
+      }
       break;
   }
   if (lines.length > 0 && block.config.title) lines.unshift(block.config.title);
@@ -326,6 +462,19 @@ export function blockToMarkdown(block: Block): string {
       if (block.config.durations && totalMinutes(steps) > 0) {
         parts.push(`Total : ${minutesText(totalMinutes(steps))}`);
       }
+      break;
+    }
+    case 'grid': {
+      const rows = filledGridRows(block);
+      if (rows.length === 0) break;
+      if (block.config.count === 'days') {
+        parts.push(rows.map((row) => `- ${row.label} : ${gridLineText(block, row)}`).join('\n'));
+        break;
+      }
+      const width = Math.max(...rows.map((row) => row.label.length));
+      const lines = rows.map((row) => `${row.label.padEnd(width)} | ${gridLineText(block, row)}`);
+      const tempo = gridHasSound(block) ? `\n\n${block.data.tempo} bpm` : '';
+      parts.push(`\`\`\`\n${lines.join('\n')}\n\`\`\`${tempo}`);
       break;
     }
   }

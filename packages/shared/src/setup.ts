@@ -63,7 +63,7 @@ const writtenBlockSchema = z.object({
   kind: z
     .string()
     .describe(
-      'table : un tableau à colonnes ; sections : des parties nommées ; steps : des étapes dans l’ordre.',
+      'table : un tableau à colonnes ; sections : des parties nommées ; steps : des étapes dans l’ordre ; grid : une grille de cases à cocher.',
     ),
   title: z.string().describe('Titre court du bloc : Ingrédients, Structure, Préparation…'),
   columns: z
@@ -88,6 +88,29 @@ const writtenBlockSchema = z.object({
     .describe('sections : le nom du texte de chaque section (Paroles, Remarques), ou null.'),
   repeats: z.boolean().describe('sections : true si une section se répète (×2). Sinon false.'),
   durations: z.boolean().describe('steps : true si chaque étape a une durée. Sinon false.'),
+  lines: z
+    .array(
+      z.object({
+        label: z.string().describe('Nom court de la ligne : Grosse caisse, Bas, Squat…'),
+        sound: z
+          .string()
+          .nullable()
+          .describe('Son de la ligne : low, snap, high ou tone ; null pour une ligne muette.'),
+      }),
+    )
+    .describe('grid : les lignes, de 1 à 8. Sinon une liste vide.'),
+  cells: z.number().nullable().describe('grid : le nombre de cases de chaque ligne. Sinon null.'),
+  group: z
+    .number()
+    .nullable()
+    .describe(
+      'grid : les cases d’un temps (4 pour des doubles croches) ou 7 pour des jours. Sinon null.',
+    ),
+  days: z.boolean().describe('grid : true si chaque case est un jour (Lun, Mar…). Sinon false.'),
+  tempo: z
+    .number()
+    .nullable()
+    .describe('grid avec un son : le tempo de départ, en bpm. Sinon null.'),
 });
 
 /** A field, as the AI writes it: checked by the Worker. */

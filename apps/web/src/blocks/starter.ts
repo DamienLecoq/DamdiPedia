@@ -1,4 +1,4 @@
-import type { Block, BlockKind } from '@damdipedia/shared';
+import { gridHasSound, type Block, type BlockKind } from '@damdipedia/shared';
 import { blocksText } from '@/texts/blocks';
 
 /** A block added by hand (spec 10.4): a few starting settings, changed in its window. */
@@ -28,6 +28,21 @@ export function starterBlock(kind: BlockKind): Block {
         config: { title: '', durations: false },
         data: { steps: [{ text: '', minutes: null, done: false }] },
       };
+    case 'grid':
+      return {
+        kind,
+        config: {
+          title: '',
+          rows: [
+            { id: 'ligne-1', label: `${blocksText.newGridRow} 1`, sound: 'high' },
+            { id: 'ligne-2', label: `${blocksText.newGridRow} 2`, sound: 'low' },
+          ],
+          cells: 16,
+          group: 4,
+          count: 'beats',
+        },
+        data: { tempo: 90, on: {} },
+      };
   }
 }
 
@@ -51,6 +66,16 @@ export function blockDetail(block: Block): string {
     }
     case 'steps':
       return block.config.durations ? blocksText.withDurations : '';
+    case 'grid':
+      return [
+        block.config.rows.map((row) => row.label).join(', '),
+        block.config.count === 'days'
+          ? blocksText.counts.days
+          : blocksText.cellCount(block.config.cells),
+        gridHasSound(block) ? blocksText.withSound : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
   }
 }
 

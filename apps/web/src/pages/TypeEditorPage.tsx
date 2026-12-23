@@ -69,6 +69,8 @@ function blankBlock(kind: BlockKind, title: string): Block {
       return { ...block, config: { ...block.config, title }, data: { sections: [] } };
     case 'steps':
       return { ...block, config: { ...block.config, title }, data: { steps: [] } };
+    case 'grid':
+      return { ...block, config: { ...block.config, title } };
   }
 }
 

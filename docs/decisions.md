@@ -683,3 +683,11 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Création guidée** : une liste par type (« Ce que contient une fiche »), la ligne résumée « Contient : Note, Ingrédients, Préparation ».
 - **Liste des types** : « 3 éléments » (champs et blocs) au lieu de « 3 champs ».
 
+## Étape 6, lot 4 : bloc Grille, avec un son
+
+- **Forme** : `config` = titre, lignes (`id`, nom, son ou aucun), nombre de cases (1 à 64), cases par temps (1 à 16), compte (`beats` ou `days`) ; `data` = tempo (30 à 300 bpm, 90 par défaut) et cases cochées par ligne (leurs index). Le tempo est dans `data` : il change d'un morceau à l'autre, comme ce qu'on remplit ; il se règle dans la fenêtre « Modifier ».
+- **Sons génériques, pas d'instrument** : quatre sons synthétisés en Web Audio (grave, claqué, aigu, note), sans fichier à charger ni dépendance. L'IA les choisit pour le domaine (grosse caisse → grave, caisse claire → claqué, charleston → aigu). Pas de son par défaut pour une grille de jours.
+- **Écoute** : un ordonnanceur à courte avance (25 ms, 120 ms d'avance) pour garder le temps malgré les minuteurs du navigateur ; la case jouée est entourée ; une case cochée pendant l'écoute s'entend au tour suivant. Le contexte audio n'est créé qu'au premier clic sur « Écouter » (règle des navigateurs, et rien ne se joue tout seul).
+- **Cocher dans la fiche** : comme les étapes, les cases se cochent sans ouvrir la fenêtre (une action directe, P11) ; la fenêtre sert au tempo et aux réglages.
+- **Texte** : une ligne par ligne remplie, « x-x- x-x- » par temps, ou les jours ; en Markdown, un bloc de code aligné (et le tempo si la grille s'écoute).
+

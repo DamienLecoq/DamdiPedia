@@ -4,8 +4,11 @@ import {
   blockToMarkdown,
   columnId,
   contentWithTemplate,
+  blockToText,
   docBlocks,
+  gridLineText,
   minutesText,
+  toggleGridCell,
   readBlock,
   templateDoc,
   upgradeDoc,
@@ -172,5 +175,61 @@ describe('general blocks', () => {
     expect(columnId('!!', [])).toBe('colonne');
     expect(minutesText(45)).toBe('45 min');
     expect(minutesText(120)).toBe('2 h');
+  });
+
+  describe('grid', () => {
+    const rhythm = readBlock({
+      kind: 'grid',
+      config: {
+        title: 'Rythme',
+        rows: [
+          { id: 'hh', label: 'Charleston', sound: 'high' },
+          { id: 'bd', label: 'Grosse caisse', sound: 'thump' },
+          { id: 'hh', label: 'Double', sound: 'low' },
+        ],
+        cells: 8,
+        group: 4,
+        count: 'beats',
+      },
+      data: { tempo: 1000, on: { hh: [6, 0, 2, 4, 2, 12], bd: [0, 4], gone: [1] } },
+    });
+
+    it('reads a grid leniently: repeated lines, unknown sounds and stray cells left out', () => {
+      if (rhythm?.kind !== 'grid') throw new Error('no grid');
+      expect(rhythm.config.rows).toEqual([
+        { id: 'hh', label: 'Charleston', sound: 'high' },
+        { id: 'bd', label: 'Grosse caisse', sound: null },
+      ]);
+      expect(rhythm.data).toEqual({ tempo: 90, on: { hh: [0, 2, 4, 6], bd: [0, 4] } });
+    });
+
+    it('checks a cell, and gives its lines as text and Markdown', () => {
+      if (rhythm?.kind !== 'grid') throw new Error('no grid');
+      const next = toggleGridCell(toggleGridCell(rhythm, 'bd', 6), 'bd', 0);
+      expect(next.data.on.bd).toEqual([4, 6]);
+      expect(toggleGridCell(toggleGridCell(next, 'bd', 4), 'bd', 6).data.on.bd).toBeUndefined();
+      expect(gridLineText(rhythm, rhythm.config.rows[0]!)).toBe('x-x- x-x-');
+      expect(blockToText(rhythm)).toBe('Rythme\nCharleston : x-x- x-x-\nGrosse caisse : x--- x---');
+      expect(blockToMarkdown(rhythm)).toBe(
+        '**Rythme**\n\n```\nCharleston    | x-x- x-x-\nGrosse caisse | x--- x---\n```\n\n90 bpm',
+      );
+    });
+
+    it('names the days of a week grid', () => {
+      const week = readBlock({
+        kind: 'grid',
+        config: {
+          title: 'Semaine',
+          rows: [{ id: 'squat', label: 'Squat', sound: null }],
+          cells: 7,
+          group: 7,
+          count: 'days',
+        },
+        data: { on: { squat: [0, 2, 4] } },
+      });
+      if (week?.kind !== 'grid') throw new Error('no grid');
+      expect(blockToText(week)).toBe('Semaine\nSquat : Lun, Mer, Ven');
+      expect(blockToMarkdown(week)).toBe('**Semaine**\n\n- Squat : Lun, Mer, Ven');
+    });
   });
 });

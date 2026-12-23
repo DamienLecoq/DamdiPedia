@@ -1,6 +1,7 @@
 import { BLOCK_NODE, templateDoc, type Block, type DocNode } from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cellSeconds, gridSchedule } from '../src/blocks/grid-sound';
 import { newRepo, renderApp } from './render';
 
 const SAVE = { timeout: 3000 };
@@ -22,6 +23,62 @@ const STEPS: Block = {
   config: { title: 'Préparation', durations: true },
   data: { steps: [] },
 };
+
+const RHYTHM: Block = {
+  kind: 'grid',
+  config: {
+    title: 'Rythme',
+    rows: [
+      { id: 'charleston', label: 'Charleston', sound: 'high' },
+      { id: 'grosse-caisse', label: 'Grosse caisse', sound: 'low' },
+    ],
+    cells: 8,
+    group: 4,
+    count: 'beats',
+  },
+  data: { tempo: 90, on: {} },
+};
+
+/** Enough of Web Audio for "Écouter": nodes that connect, start and stop, and nothing more. */
+class FakeAudioContext {
+  static made = 0;
+  currentTime = 0;
+  sampleRate = 8000;
+  destination = {};
+  constructor() {
+    FakeAudioContext.made += 1;
+  }
+  resume() {
+    return Promise.resolve();
+  }
+  private node() {
+    const param = { value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
+    return {
+      gain: param,
+      frequency: param,
+      type: '',
+      buffer: null,
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+    };
+  }
+  createGain() {
+    return this.node();
+  }
+  createOscillator() {
+    return this.node();
+  }
+  createBiquadFilter() {
+    return this.node();
+  }
+  createBufferSource() {
+    return this.node();
+  }
+  createBuffer(_channels: number, length: number) {
+    return { getChannelData: () => new Float32Array(length) };
+  }
+}
 
 /** A cooking space whose type Recette has a template: ingredients, then steps (annex A8). */
 async function cooking() {
@@ -230,5 +287,98 @@ describe('general blocks', () => {
       expect(type?.fields.map((def) => def.label)).toEqual(['Note']);
       expect(blocksOf(type?.template).map((block) => block.kind)).toEqual(['table']);
     }, SAVE);
+  });
+
+  describe('grid', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('is checked cell by cell from the entry, and listened to in a loop', async () => {
+      vi.stubGlobal('AudioContext', FakeAudioContext);
+      const repo = newRepo();
+      const space = await repo.createSpace({ name: 'Batterie', color: 'blue', description: null });
+      const song = await repo.createType({
+        name: 'Morceau de batterie',
+        icon: 'music',
+        fields: [],
+        template: templateDoc([RHYTHM]),
+      });
+      const id = await repo.createEntry({
+        typeId: song.id,
+        spaceIds: [space.id],
+        title: 'Billie Jean',
+      });
+      const { user } = renderApp(`/fiches/${id}`, repo);
+
+      const first = await screen.findByRole('button', { name: 'Grosse caisse, case 1' });
+      expect(first.getAttribute('aria-pressed')).toBe('false');
+      await user.click(first);
+      await user.click(screen.getByRole('button', { name: 'Charleston, case 3' }));
+      expect(
+        screen.getByRole('button', { name: 'Grosse caisse, case 1' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+      expect(screen.getByText('90 bpm')).toBeTruthy();
+
+      await user.click(screen.getByRole('button', { name: 'Écouter' }));
+      expect(await screen.findByRole('button', { name: 'Arrêter' })).toBeTruthy();
+      expect(FakeAudioContext.made).toBe(1);
+      await user.click(screen.getByRole('button', { name: 'Arrêter' }));
+      expect(await screen.findByRole('button', { name: 'Écouter' })).toBeTruthy();
+
+      await waitFor(async () => {
+        const blocks = blocksOf((await repo.getEntry(id))?.content);
+        expect(blocks[0]?.data).toEqual({
+          tempo: 90,
+          on: { 'grosse-caisse': [0], charleston: [2] },
+        });
+      }, SAVE);
+    });
+
+    it('has its lines, sounds and tempo set in its window', async () => {
+      const repo = newRepo();
+      const space = await repo.createSpace({ name: 'Sport', color: 'lime', description: null });
+      const type = await repo.createType({ name: 'Séance type', icon: 'dumbbell', fields: [] });
+      const id = await repo.createEntry({
+        typeId: type.id,
+        spaceIds: [space.id],
+        title: 'Haut du corps',
+      });
+      const { user } = renderApp(`/fiches/${id}`, repo);
+
+      await user.click(await screen.findByRole('button', { name: 'Ajouter un bloc' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Grille/ }));
+      await user.click(await screen.findByRole('button', { name: 'Modifier « Grille »' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Modifier « Grille »' }));
+      await user.click(dialog.getByText('Réglages du bloc'));
+      await user.selectOptions(dialog.getByLabelText('Compter'), 'Par jours (Lun, Mar…)');
+      const names = dialog.getAllByLabelText('Nom de la ligne');
+      await user.clear(names[0]!);
+      await user.type(names[0]!, 'Pompes');
+      await user.click(dialog.getByRole('button', { name: 'Retirer la ligne Ligne 2' }));
+      await user.selectOptions(dialog.getByLabelText('Son'), 'Aucun');
+      // Without a sound, no tempo to set.
+      expect(dialog.queryByLabelText('Tempo (bpm)')).toBeNull();
+      await user.click(dialog.getByRole('button', { name: 'Pompes, Mer' }));
+      await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+
+      expect(await screen.findByRole('columnheader', { name: 'Dim' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Écouter' })).toBeNull();
+      await waitFor(async () => {
+        const [block] = blocksOf((await repo.getEntry(id))?.content);
+        expect(block).toMatchObject({
+          config: { rows: [{ label: 'Pompes', sound: null }], cells: 7, count: 'days' },
+          data: { on: { 'ligne-1': [2] } },
+        });
+      }, SAVE);
+    });
+
+    it('plays each checked cell with its line’s sound, a beat being a group of cells', () => {
+      if (RHYTHM.kind !== 'grid') throw new Error('no grid');
+      const grid = {
+        ...RHYTHM,
+        data: { tempo: 120, on: { charleston: [0, 2], 'grosse-caisse': [0] } },
+      };
+      expect(gridSchedule(grid).slice(0, 3)).toEqual([['high', 'low'], [], ['high']]);
+      expect(cellSeconds(120, 4)).toBe(0.125);
+    });
   });
 });
