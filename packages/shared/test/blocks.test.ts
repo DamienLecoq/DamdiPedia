@@ -15,6 +15,7 @@ import {
   type Block,
 } from '../src/blocks';
 import { docToText, type DocNode } from '../src/content';
+import { proposedTypeSchema, typeContentsResponseSchema } from '../src/setup';
 import { docToMarkdown } from '../src/export';
 
 const INGREDIENTS: Block = {
@@ -231,5 +232,19 @@ describe('general blocks', () => {
       expect(blockToText(week)).toBe('Semaine\nSquat : Lun, Mer, Ven');
       expect(blockToMarkdown(week)).toBe('**Semaine**\n\n- Squat : Lun, Mer, Ven');
     });
+  });
+
+  it('leaves out a proposed block of a kind this version does not know, not the proposal', () => {
+    const later = { kind: 'chart', config: { title: 'Courbe' }, data: {} };
+    const type = proposedTypeSchema.parse({
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Recette',
+      icon: null,
+      fields: [],
+      blocks: [later, INGREDIENTS],
+      reason: '',
+    });
+    expect(type.blocks.map((block) => block.kind)).toEqual(['table']);
+    expect(typeContentsResponseSchema.parse({ fields: [], blocks: [later] }).blocks).toEqual([]);
   });
 });

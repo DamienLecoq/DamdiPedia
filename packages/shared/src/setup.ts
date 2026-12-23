@@ -133,6 +133,20 @@ const writtenFieldSchema = z.object({
     ),
 });
 
+/**
+ * Proposed blocks, read one by one: a kind this version of the app does not know yet (the Worker
+ * deployed before the page is updated) is left out, instead of failing the whole proposal.
+ */
+const proposedBlocksSchema = z
+  .array(z.unknown())
+  .max(BLOCK_LIMITS.perTemplate)
+  .transform((items) =>
+    items.flatMap((item) => {
+      const block = blockSchema.safeParse(item);
+      return block.success ? [block.data] : [];
+    }),
+  );
+
 // The proposal ----------------------------------------------------------------------------------
 
 export const setupProposalRequestSchema = z.object({
@@ -244,7 +258,7 @@ export const proposedTypeSchema = z.object({
   icon: z.string().nullable(),
   fields: fieldDefsSchema,
   /** The blocks of its template (spec 10.4), set for the domain. */
-  blocks: z.array(blockSchema).max(BLOCK_LIMITS.perTemplate).default([]),
+  blocks: proposedBlocksSchema.default([]),
   reason: z.string(),
 });
 export type ProposedType = z.infer<typeof proposedTypeSchema>;
@@ -320,6 +334,6 @@ export type TypeContentsAnswer = z.infer<typeof typeContentsAnswerSchema>;
 
 export const typeContentsResponseSchema = z.object({
   fields: fieldDefsSchema,
-  blocks: z.array(blockSchema).max(BLOCK_LIMITS.perTemplate),
+  blocks: proposedBlocksSchema,
 });
 export type TypeContentsResponse = z.infer<typeof typeContentsResponseSchema>;

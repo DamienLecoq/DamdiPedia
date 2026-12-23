@@ -696,3 +696,8 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 
 - **Le problème** : un entraînement terminé ne change plus (étape 5, lot 1). Or retirer un fichier gardé comme photo d'une de ses réponses met `answer_file_id` à vide par la clé étrangère, et cette mise à jour était refusée. Le fichier ne pouvait donc pas être retiré, et le script qui efface les données de test échouait (« This training is finished »).
 - **La correction** (migration `20270112000000_training_file_removed`) : retirer seulement la photo est permis ; le reste d'un entraînement terminé ne change toujours pas.
+
+## Un bloc proposé d'un genre inconnu est ignoré, pas la proposition
+
+- **Vu en test** : la page ouverte avant le déploiement du bloc Grille (l'app attend qu'on clique « Mettre à jour ») ne connaissait pas `grid` ; le Worker, déjà à jour, en proposait un pour la batterie, et toute la proposition était refusée (« L'IA n'a pas pu t'aider cette fois »).
+- **Désormais** : les blocs d'une proposition (création guidée, « Proposer avec l'IA ») sont lus un par un ; un genre que cette version ne connaît pas est laissé de côté. Le bloc Notation (lot 5) n'empêchera donc pas une page restée sur l'ancienne version de recevoir le reste.
