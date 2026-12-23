@@ -63,7 +63,7 @@ const writtenBlockSchema = z.object({
   kind: z
     .string()
     .describe(
-      'table : un tableau à colonnes ; sections : des parties nommées ; steps : des étapes dans l’ordre ; grid : une grille de cases à cocher.',
+      'table : un tableau à colonnes ; sections : des parties nommées ; steps : des étapes dans l’ordre ; grid : une grille de cases à cocher ; notation : un texte affiché selon son format.',
     ),
   title: z.string().describe('Titre court du bloc : Ingrédients, Structure, Préparation…'),
   columns: z
@@ -111,6 +111,14 @@ const writtenBlockSchema = z.object({
     .number()
     .nullable()
     .describe('grid avec un son : le tempo de départ, en bpm. Sinon null.'),
+  format: z
+    .string()
+    .nullable()
+    .describe('notation : score, formula, diagram, chords ou monospace. Sinon null.'),
+  instrument: z
+    .string()
+    .nullable()
+    .describe('notation chords : guitar, ukulele ou keyboard. Sinon null.'),
 });
 
 /** A field, as the AI writes it: checked by the Worker. */

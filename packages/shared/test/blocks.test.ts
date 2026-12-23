@@ -234,6 +234,49 @@ describe('general blocks', () => {
     });
   });
 
+  describe('notation', () => {
+    it('reads a notation leniently: an unknown format is plain text, guitar by default', () => {
+      expect(
+        readBlock({ kind: 'notation', config: { title: 'Riff', format: 'midi' }, data: {} }),
+      ).toEqual({
+        kind: 'notation',
+        config: { title: 'Riff', format: 'monospace', instrument: 'guitar' },
+        data: { text: '' },
+      });
+    });
+
+    it('exports each format in the Markdown other tools read', () => {
+      const notation = (format: string, text: string) => {
+        const block = readBlock({
+          kind: 'notation',
+          config: { title: 'N', format },
+          data: { text },
+        });
+        if (!block) throw new Error('no block');
+        return blockToMarkdown(block);
+      };
+      expect(notation('formula', 'E = mc^2')).toBe('**N**\n\n$$\nE = mc^2\n$$');
+      expect(notation('score', 'X:1\nK:C\nCDEF')).toBe('**N**\n\n```abc\nX:1\nK:C\nCDEF\n```');
+      expect(notation('diagram', 'graph TD\nA --> B')).toContain('```mermaid\n');
+      expect(notation('chords', 'Em7 G')).toBe('**N**\n\nEm7 G');
+      expect(notation('monospace', 'e|--0--|')).toBe('**N**\n\n```\ne|--0--|\n```');
+    });
+
+    it('opens an older tablature as a notation in plain text', () => {
+      const old = {
+        type: 'doc',
+        content: [{ type: 'tablature', content: [{ type: 'text', text: 'e|--0--|' }] }],
+      };
+      expect(docBlocks(upgradeDoc(old))).toEqual([
+        {
+          kind: 'notation',
+          config: { title: '', format: 'monospace', instrument: 'guitar' },
+          data: { text: 'e|--0--|' },
+        },
+      ]);
+    });
+  });
+
   it('leaves out a proposed block of a kind this version does not know, not the proposal', () => {
     const later = { kind: 'chart', config: { title: 'Courbe' }, data: {} };
     const type = proposedTypeSchema.parse({

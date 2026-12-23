@@ -3,7 +3,7 @@ import type { DocNode } from './content';
 import { readSongSections, sectionLine } from './music';
 
 /**
- * General blocks of the content (spec 10.4): a table, sections, steps, a grid. They serve every domain:
+ * General blocks of the content (spec 10.4): a table, sections, steps, a grid, a notation. They serve every domain:
  * the AI chooses the blocks of a type and sets them for its domain, in the type's template; the
  * code knows no domain. Each block is one node of the document (`configBlock`), with its settings
  * (`config`, set by the AI or the type editor) and what the user filled in (`data`). Shared by the
@@ -12,7 +12,7 @@ import { readSongSections, sectionLine } from './music';
 
 export const BLOCK_NODE = 'configBlock';
 
-export const BLOCK_KINDS = ['table', 'sections', 'steps', 'grid'] as const;
+export const BLOCK_KINDS = ['table', 'sections', 'steps', 'grid', 'notation'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 export const COLUMN_KINDS = ['text', 'number', 'checkbox'] as const;
@@ -28,6 +28,17 @@ export type GridSound = (typeof GRID_SOUNDS)[number];
 /** How a grid's cells are counted: by beats (1, 2, 3, 4 over each group) or by days. */
 export const GRID_COUNTS = ['beats', 'days'] as const;
 export type GridCount = (typeof GRID_COUNTS)[number];
+
+/**
+ * The formats of a notation: a score (ABC notation), a formula (LaTeX, shown by KaTeX), a diagram
+ * (Mermaid), chords shown as diagrams, text in a fixed-width font (a tablature).
+ */
+export const NOTATION_FORMATS = ['score', 'formula', 'diagram', 'chords', 'monospace'] as const;
+export type NotationFormat = (typeof NOTATION_FORMATS)[number];
+
+/** The instruments of chord diagrams. */
+export const CHORD_INSTRUMENTS = ['guitar', 'ukulele', 'keyboard'] as const;
+export type ChordInstrument = (typeof CHORD_INSTRUMENTS)[number];
 
 /** The days of a grid counted by days, a week from Monday. */
 export const GRID_DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] as const;
@@ -52,6 +63,7 @@ export const BLOCK_LIMITS = {
   group: 16,
   tempoMin: 30,
   tempoMax: 300,
+  notation: 20000,
   /** Blocks of a template, as the AI proposes them. */
   perTemplate: 6,
 } as const;
@@ -153,6 +165,16 @@ export const gridDataSchema = z.object({
     .catch({}),
 });
 
+export const notationConfigSchema = z.object({
+  title,
+  format: z.enum(NOTATION_FORMATS).catch('monospace'),
+  /** For chords: the instrument of the diagrams. */
+  instrument: z.enum(CHORD_INSTRUMENTS).catch('guitar'),
+});
+export const notationDataSchema = z.object({
+  text: z.string().max(BLOCK_LIMITS.notation).catch(''),
+});
+
 export type TableConfig = z.infer<typeof tableConfigSchema>;
 export type TableData = z.infer<typeof tableDataSchema>;
 export type SectionsConfig = z.infer<typeof sectionsConfigSchema>;
@@ -161,6 +183,8 @@ export type StepsConfig = z.infer<typeof stepsConfigSchema>;
 export type StepsData = z.infer<typeof stepsDataSchema>;
 export type GridConfig = z.infer<typeof gridConfigSchema>;
 export type GridData = z.infer<typeof gridDataSchema>;
+export type NotationConfig = z.infer<typeof notationConfigSchema>;
+export type NotationData = z.infer<typeof notationDataSchema>;
 
 /** A block, checked: what a proposal or a template holds. */
 export const blockSchema = z.discriminatedUnion('kind', [
@@ -168,13 +192,15 @@ export const blockSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sections'), config: sectionsConfigSchema, data: sectionsDataSchema }),
   z.object({ kind: z.literal('steps'), config: stepsConfigSchema, data: stepsDataSchema }),
   z.object({ kind: z.literal('grid'), config: gridConfigSchema, data: gridDataSchema }),
+  z.object({ kind: z.literal('notation'), config: notationConfigSchema, data: notationDataSchema }),
 ]);
 
 export type Block =
   | { kind: 'table'; config: TableConfig; data: TableData }
   | { kind: 'sections'; config: SectionsConfig; data: SectionsData }
   | { kind: 'steps'; config: StepsConfig; data: StepsData }
-  | { kind: 'grid'; config: GridConfig; data: GridData };
+  | { kind: 'grid'; config: GridConfig; data: GridData }
+  | { kind: 'notation'; config: NotationConfig; data: NotationData };
 
 /** The attributes of a block node as stored in a document. */
 export interface BlockAttrs {
@@ -246,6 +272,16 @@ export function readBlock(attrs: unknown): Block | null {
       }
       return { kind, config: settings, data: { tempo: filled.tempo, on } };
     }
+    case 'notation':
+      return {
+        kind,
+        config: parsed(notationConfigSchema, config, {
+          title: '',
+          format: 'monospace',
+          instrument: 'guitar',
+        }),
+        data: parsed(notationDataSchema, data, { text: '' }),
+      };
     default:
       return null;
   }
@@ -399,6 +435,9 @@ export function blockToText(block: Block): string {
         lines.push(`${row.label} : ${gridLineText(block, row)}`);
       }
       break;
+    case 'notation':
+      if (block.data.text.trim()) lines.push(block.data.text.trim());
+      break;
   }
   if (lines.length > 0 && block.config.title) lines.unshift(block.config.title);
   return lines.filter((line) => line !== '').join('\n');
@@ -477,19 +516,45 @@ export function blockToMarkdown(block: Block): string {
       parts.push(`\`\`\`\n${lines.join('\n')}\n\`\`\`${tempo}`);
       break;
     }
+    case 'notation': {
+      const text = block.data.text.replace(/\s+$/, '');
+      if (!text.trim()) break;
+      if (block.config.format === 'formula') {
+        parts.push(`$$\n${text}\n$$`);
+      } else if (block.config.format === 'chords') {
+        parts.push(text);
+      } else {
+        const language = { score: 'abc', diagram: 'mermaid', monospace: '' }[block.config.format];
+        const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+        const fence = '`'.repeat(Math.max(3, longest + 1));
+        parts.push(`${fence}${language}\n${text}\n${fence}`);
+      }
+      break;
+    }
   }
   return parts.filter((part) => part !== '').join('\n\n');
 }
 
 /**
  * A document as this version reads it: song grids of step 6, lot 2, become sections blocks (a
- * line for the chords, a text for the lyrics), so that an older entry still opens. Returns the
- * same object when nothing changes.
+ * line for the chords, a text for the lyrics), and text in a fixed-width font becomes a notation
+ * block of that format, so that an older entry still opens. Returns the same object when nothing
+ * changes.
  */
 export function upgradeDoc<T>(doc: T): T {
   const visit = (node: unknown): unknown => {
     if (typeof node !== 'object' || node === null) return node;
     const current = node as DocNode;
+    if (current.type === 'tablature') {
+      const text = (current.content ?? [])
+        .map((child) => (typeof child.text === 'string' ? child.text : ''))
+        .join('');
+      return blockNode({
+        kind: 'notation',
+        config: { title: '', format: 'monospace', instrument: 'guitar' },
+        data: { text: text.slice(0, BLOCK_LIMITS.notation) },
+      });
+    }
     if (current.type === 'songGrid') {
       return blockNode({
         kind: 'sections',

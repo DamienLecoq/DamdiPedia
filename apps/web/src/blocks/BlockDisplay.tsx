@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/form-controls';
 import { cn } from '@/lib/utils';
 import { blocksText } from '@/texts/blocks';
 import { GridCells } from './GridCells';
+import { NotationDisplay } from './NotationDisplay';
 import { canListen, listen } from './grid-sound';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
@@ -53,6 +54,8 @@ export function BlockDisplay({
       );
     case 'grid':
       return <GridDisplay block={block} onChange={onChange} />;
+    case 'notation':
+      return <NotationDisplay block={block} />;
   }
 }
 

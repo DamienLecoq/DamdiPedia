@@ -26,7 +26,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -87,13 +86,7 @@ function Separator() {
  * One menu for the general blocks (spec 10.4), instead of a button per block: the blocks of a type
  * usually come from its template; this adds one by hand.
  */
-function AddBlockMenu({
-  editor,
-  monospaceDisabled,
-}: {
-  editor: Editor;
-  monospaceDisabled: boolean;
-}) {
+function AddBlockMenu({ editor }: { editor: Editor }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -118,16 +111,6 @@ function AddBlockMenu({
             </span>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={monospaceDisabled}
-          onSelect={() => editor.chain().focus().insertTablature().run()}
-        >
-          <span className="flex flex-col">
-            <span className="font-extrabold">{blocksText.monospace}</span>
-            <span className="text-sm text-muted-foreground">{blocksText.monospaceHint}</span>
-          </span>
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -149,7 +132,6 @@ export function Toolbar({ editor }: { editor: Editor }) {
       blockquote: current.isActive('blockquote'),
       callout: current.isActive('callout'),
       codeBlock: current.isActive('codeBlock'),
-      tablature: current.isActive('tablature'),
       table: current.isActive('table'),
       canUndo: current.can().undo(),
       canRedo: current.can().redo(),
@@ -252,7 +234,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
           onClick={() => chain().setHorizontalRule().run()}
         />
         <Separator />
-        <AddBlockMenu editor={editor} monospaceDisabled={state.tablature} />
+        <AddBlockMenu editor={editor} />
         <Separator />
         <ToolButton
           label={editorText.undo}

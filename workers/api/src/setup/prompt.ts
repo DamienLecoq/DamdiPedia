@@ -54,18 +54,20 @@ const BLOCK_RULES = `Le modèle de fiche (blocks)
   - sections : des parties nommées, chacune avec une ligne courte et un texte ; parts : les sections de départ ; line_label et text_label : les noms de la ligne et du texte, ou null s'il n'en faut pas ; repeats : true si une partie se répète (×2) ;
   - steps : des étapes dans l'ordre, à cocher ; durations : true si chaque étape a une durée ;
   - grid : une grille de cases à cocher, une ligne par chose (un instrument, un sens de grattage, un exercice) ; lines : de 1 à 8 lignes, chacune avec label et sound ; cells : le nombre de cases de chaque ligne ; group : les cases d'un temps ; days : true si chaque case est un jour de la semaine (cells 7) ; tempo : le tempo de départ en bpm, pour une grille qui s'écoute.
+  - notation : un texte affiché selon son format ; format : score (une partition en notation ABC, pour un instrument ou une portée de batterie), formula (des formules mathématiques ou de physique en LaTeX), diagram (un schéma Mermaid : étapes, liens entre notions), chords (des noms d'accords, montrés en diagrammes ; instrument : guitar, ukulele ou keyboard), monospace (un texte à chasse fixe : une tablature, une grille d'échecs).
 - sound, pour une grille qui s'écoute (un rythme) : low (un son grave, une grosse caisse), snap (un claquement, une caisse claire, un coup), high (un son aigu et court, un charleston, une cymbale), tone (une note courte, un clic, un grattage) ; null pour une ligne muette. Une grille de jours n'a pas de son.
-- columns, parts et lines sont des listes vides quand le genre n'en a pas ; line_label, text_label, cells, group et tempo sont null ; repeats, durations et days false.
+- columns, parts et lines sont des listes vides quand le genre n'en a pas ; line_label, text_label, cells, group, tempo, format et instrument sont null ; repeats, durations et days false.
 - En général 1 à 3 blocs par type. Aucun (une liste vide) quand les champs et le texte libre suffisent : un jeu, un film, un livre, une série.
 - title : court, avec une majuscule : « Ingrédients », « Structure ».
 - Exemples, à adapter au domaine :
-  - un morceau à jouer → sections « Structure » (parts : Intro, Couplet, Refrain ; line_label « Accords » pour un instrument à accords, « Rythme » pour la batterie ; text_label « Paroles » ou « Remarques » ; repeats true), et pour un instrument rythmique (batterie, percussions) une grid « Rythme » en plus ;
+  - un morceau à jouer → sections « Structure » (parts : Intro, Couplet, Refrain ; line_label « Accords » pour un instrument à accords, « Rythme » pour la batterie ; text_label « Paroles » ou « Remarques » ; repeats true), et pour un instrument rythmique (batterie, percussions) une grid « Rythme » en plus ; pour un instrument à accords, une notation « Accords » (format chords, instrument guitar, ukulele ou keyboard) en plus ;
   - un rythme à jouer (batterie, percussions) → grid « Rythme » (lines : Charleston en high, Caisse claire en snap, Grosse caisse en low ; cells 16, group 4, tempo 90) ;
   - un motif de grattage → grid « Grattage » (lines : Bas en tone, Haut en high ; cells 8, group 2) ;
   - un programme d'entraînement par semaine → grid « Semaine » (lines : les exercices, sans son ; days true) ;
   - une recette → table « Ingrédients » (Quantité en number, Unité en text, Ingrédient en text) et steps « Préparation » avec durations true ;
   - une séance type de sport → table « Exercices » (Exercice, Séries, Répétitions, Charge en number avec unit kg) ;
   - une leçon de langue → table « Vocabulaire » (Mot, Lecture, Sens) ;
+  - un chapitre de maths ou de physique → notation « Formules » (format formula) ;
   - un cours → sections « Plan » (parts : les grandes parties, line_label null, text_label « Notes ») ;
   - une marche à suivre dans un logiciel → steps « Étapes ».`;
 
@@ -162,6 +164,8 @@ function blockLine(block: Block): string {
       return `steps${title}`;
     case 'grid':
       return `grid${title} (${block.config.rows.map((row) => row.label).join(', ')})`;
+    case 'notation':
+      return `notation${title} (${block.config.format === 'chords' ? `chords, ${block.config.instrument}` : block.config.format})`;
   }
 }
 

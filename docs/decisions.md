@@ -701,3 +701,12 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 
 - **Vu en test** : la page ouverte avant le déploiement du bloc Grille (l'app attend qu'on clique « Mettre à jour ») ne connaissait pas `grid` ; le Worker, déjà à jour, en proposait un pour la batterie, et toute la proposition était refusée (« L'IA n'a pas pu t'aider cette fois »).
 - **Désormais** : les blocs d'une proposition (création guidée, « Proposer avec l'IA ») sont lus un par un ; un genre que cette version ne connaît pas est laissé de côté. Le bloc Notation (lot 5) n'empêchera donc pas une page restée sur l'ancienne version de recevoir le reste.
+
+## Étape 6, lot 5 : bloc Notation
+
+- **Forme** : `config` = titre, format (`score`, `formula`, `diagram`, `chords`, `monospace`), instrument des accords (`guitar`, `ukulele`, `keyboard`) ; `data` = un texte (20 000 caractères au plus). Un format inconnu est lu en texte à chasse fixe, un instrument inconnu en guitare.
+- **Bibliothèques** : abcjs (partition, notation ABC), KaTeX (formules), Mermaid (schémas). Ce sont les références de leur format, écrites par l'IA sans aide. Chacune se charge au premier bloc de son format (environ 3 Mo à elles trois, Mermaid surtout) ; un petit greffon du build les repère et les retire de ce que l'app installée télécharge d'avance (`vite.config.ts`).
+- **Erreurs** : une formule ou un schéma qui ne se lit pas s'affiche tel quel, sous un message ambre (pas de rouge). KaTeX tourne en mode sûr (pas de commande qui exécute du code), Mermaid en `securityLevel: 'strict'`.
+- **Accords** : guitare, la table de positions existante ; ukulélé, une recherche sur les quatre cordes (sol do mi la), cases 0 à 7, écart de trois cases au plus, la position la plus basse et la plus serrée d'abord ; clavier, l'accord en position fondamentale sur deux octaves, la basse en dessous pour un accord renversé (« C/E »). Dessinés en SVG, sans bibliothèque.
+- **Tablature** : le bloc « Texte à chasse fixe » de l'étape 6, lot 3, disparaît du menu : c'est le format `monospace` du bloc Notation. Une tablature déjà saisie s'ouvre en Notation à chasse fixe, et l'export lit encore l'ancienne forme d'une fiche pas encore rouverte.
+

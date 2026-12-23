@@ -131,4 +131,5 @@ export const blockKindChoices: Record<BlockKind, string> = {
   sections: 'Sections (parties nommées)',
   steps: 'Étapes (à cocher)',
   grid: 'Grille (cases à cocher, avec un son)',
+  notation: 'Notation (partition, formule, schéma, accords)',
 };

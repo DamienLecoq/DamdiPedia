@@ -1,20 +1,28 @@
+import type { ChordInstrument } from '@damdipedia/shared';
 import { musicText } from '@/texts/music';
 import { chordShape } from './chords';
+import { KeyboardDiagram } from './KeyboardDiagram';
+import { ukuleleShape } from './ukulele';
 
-const STRINGS = 6;
 const LEFT = 18;
 const TOP = 16;
 const GAP_X = 12;
 const GAP_Y = 15;
-const WIDTH = LEFT + GAP_X * (STRINGS - 1) + 10;
 
 /**
- * A chord diagram (spec 10.4): the six strings upright, low E on the left, the frets across, a dot
- * where a finger goes, ✕ over a string not played and ○ over an open one. Drawn here, without a
- * library: a few lines and circles.
+ * A chord diagram (spec 10.4): for a guitar or a ukulele, the strings upright, the lowest on the
+ * left, the frets across, a dot where a finger goes, ✕ over a string not played and ○ over an open
+ * one; for a keyboard, its keys. Drawn here, without a library: a few lines and circles.
  */
-export function ChordDiagram({ name }: { name: string }) {
-  const shape = chordShape(name);
+export function ChordDiagram({
+  name,
+  instrument = 'guitar',
+}: {
+  name: string;
+  instrument?: ChordInstrument;
+}) {
+  if (instrument === 'keyboard') return <KeyboardDiagram name={name} />;
+  const shape = instrument === 'ukulele' ? ukuleleShape(name) : chordShape(name);
   if (!shape) {
     return (
       <figure
@@ -29,6 +37,8 @@ export function ChordDiagram({ name }: { name: string }) {
       </figure>
     );
   }
+  const STRINGS = shape.frets.length;
+  const WIDTH = LEFT + GAP_X * (STRINGS - 1) + 10;
   const played = shape.frets.filter((fret): fret is number => fret !== null);
   const rows = Math.max(4, ...played);
   const height = TOP + GAP_Y * rows + 6;

@@ -48,7 +48,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, remplacé par les lots 35 à 37 (trop propre à la guitare) |
 | 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée ; champs et blocs réunis en une liste « Ce que contient une fiche » | Déployé, à valider |
 | 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Déployé, à valider |
-| 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | À faire |
+| 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Déployé, à valider |
 | 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | À faire |
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | À faire |
 | 40 | Étape 6, lot 8 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
@@ -158,6 +158,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
 5. **Bloc Notation.**
    - Un texte affiché selon son format : partition (notation ABC, essayée d'abord sur une portée de batterie), formule (KaTeX), schéma (Mermaid), accords en diagrammes (guitare, ukulélé, clavier), texte à chasse fixe.
    - Les lecteurs lourds se chargent seulement quand un bloc en a besoin.
+   - Fait : bloc Notation (titre, format, instrument pour les accords, un texte) dans « Ajouter un bloc », l’éditeur de types et les propositions de l’IA ; formats Partition (ABC, abcjs, y compris une portée de batterie `K:C clef=perc`), Formule (LaTeX, KaTeX, une formule par paragraphe), Schéma (Mermaid), Accords en diagrammes (guitare, ukulélé, clavier ; les diagrammes repliés sous les noms) et Texte à chasse fixe ; aperçu dans la fenêtre « Modifier » ; une formule ou un schéma mal écrit s’affiche tel quel sous un message ambre ; abcjs, KaTeX et Mermaid se chargent au premier bloc qui en a besoin, et l’app installée ne les télécharge pas d’avance ; les anciennes tablatures s’ouvrent en Notation à chasse fixe, le bouton « Texte à chasse fixe » du menu est remplacé par le bloc ; recherche et Mémoire lisent le texte, l’export Markdown l’écrit en `abc`, `$$…$$` ou `mermaid` ; la création guidée propose une notation « Accords » pour un instrument à accords et « Formules » pour un chapitre de maths ; une évaluation de la CI (un morceau de ukulélé).
 6. **Frise, calendrier, grille des kana.**
    - Vue frise et vue calendrier sur un champ date (ou la date de création).
    - Grille des kana : les choses à savoir de « Hiragana » et de « Katakana » en grille, un caractère par case, cochée ou non.

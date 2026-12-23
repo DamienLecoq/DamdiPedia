@@ -3,7 +3,11 @@ import {
   blockAttrs,
   COLUMN_KINDS,
   columnId,
+  CHORD_INSTRUMENTS,
   GRID_COUNTS,
+  NOTATION_FORMATS,
+  type ChordInstrument,
+  type NotationFormat,
   GRID_SOUNDS,
   gridHasSound,
   readBlock,
@@ -18,7 +22,7 @@ import {
   type Step,
 } from '@damdipedia/shared';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useDeferredValue, useState, type FormEvent, type ReactNode } from 'react';
 import { FormField } from '@/components/common';
 import { NumberInput } from '@/components/NumberInput';
 import { Button } from '@/components/ui/button';
@@ -34,6 +38,7 @@ import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls'
 import { Input } from '@/components/ui/input';
 import { blocksText } from '@/texts/blocks';
 import { GridCells } from './GridCells';
+import { NotationDisplay } from './NotationDisplay';
 import { blockName } from './starter';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
@@ -146,6 +151,12 @@ function cleaned(block: Block): Block {
       // Read back as stored: cells of removed lines, or beyond the grid, are dropped.
       return readBlock(blockAttrs({ ...block, config: { ...block.config, title, rows } })) ?? block;
     }
+    case 'notation':
+      return {
+        ...block,
+        config: { ...block.config, title },
+        data: { text: block.data.text.replace(/\s+$/, '') },
+      };
   }
 }
 
@@ -193,6 +204,10 @@ function BlockForm({
     case 'grid':
       body = <GridBody block={block} onChange={setBlock} />;
       settings = <GridSettings block={block} onChange={setBlock} />;
+      break;
+    case 'notation':
+      body = <NotationBody block={block} onChange={setBlock} />;
+      settings = null;
       break;
   }
 
@@ -892,6 +907,88 @@ function GridSettings({
           </FormField>
         )}
       </div>
+    </div>
+  );
+}
+
+// Notation ----------------------------------------------------------------------------------------
+
+/** The format first: it says what to type, and the preview shows the text as the entry will. */
+function NotationBody({
+  block,
+  onChange,
+}: {
+  block: Of<'notation'>;
+  onChange: (block: Block) => void;
+}) {
+  const { format, instrument } = block.config;
+  const preview = useDeferredValue(block);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-3">
+        <FormField label={blocksText.format} htmlFor="block-notation-format" className="w-60">
+          <NativeSelect
+            id="block-notation-format"
+            value={format}
+            onChange={(event) =>
+              onChange({
+                ...block,
+                config: { ...block.config, format: event.target.value as NotationFormat },
+              })
+            }
+          >
+            {NOTATION_FORMATS.map((option) => (
+              <option key={option} value={option}>
+                {blocksText.formats[option]}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        {format === 'chords' && (
+          <FormField
+            label={blocksText.instrument}
+            htmlFor="block-notation-instrument"
+            className="w-40"
+          >
+            <NativeSelect
+              id="block-notation-instrument"
+              value={instrument}
+              onChange={(event) =>
+                onChange({
+                  ...block,
+                  config: { ...block.config, instrument: event.target.value as ChordInstrument },
+                })
+              }
+            >
+              {CHORD_INSTRUMENTS.map((option) => (
+                <option key={option} value={option}>
+                  {blocksText.instruments[option]}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        )}
+      </div>
+      <FormField label={blocksText.notationText} htmlFor="block-notation-text">
+        <Textarea
+          id="block-notation-text"
+          rows={format === 'chords' ? 3 : 9}
+          spellCheck={false}
+          maxLength={BLOCK_LIMITS.notation}
+          className="font-mono text-sm"
+          value={block.data.text}
+          onChange={(event) => onChange({ ...block, data: { text: event.target.value } })}
+        />
+        <p className="text-sm text-muted-foreground">{blocksText.formatHints[format]}</p>
+      </FormField>
+      {format !== 'monospace' && preview.data.text.trim() !== '' && (
+        <section aria-label={blocksText.preview} className="flex flex-col gap-2">
+          <p className="text-[15px] font-extrabold">{blocksText.preview}</p>
+          <div className="rounded-xl border-2 border-border p-3">
+            <NotationDisplay block={preview} />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -289,6 +289,66 @@ describe('general blocks', () => {
     }, SAVE);
   });
 
+  describe('notation', () => {
+    async function blankEntry() {
+      const repo = newRepo();
+      const space = await repo.createSpace({ name: 'Musique', color: 'violet', description: null });
+      const type = await repo.createType({ name: 'Morceau', icon: 'music', fields: [] });
+      const id = await repo.createEntry({
+        typeId: type.id,
+        spaceIds: [space.id],
+        title: 'Riptide',
+      });
+      return { repo, id };
+    }
+
+    it('shows chords as text, their diagrams for the chosen instrument on demand', async () => {
+      const { repo, id } = await blankEntry();
+      const { user } = renderApp(`/fiches/${id}`, repo);
+
+      await user.click(await screen.findByRole('button', { name: 'Ajouter un bloc' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Notation/ }));
+      await user.click(await screen.findByRole('button', { name: 'Modifier « Notation »' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Modifier « Notation »' }));
+      await user.selectOptions(dialog.getByLabelText('Format'), 'Accords en diagrammes');
+      await user.selectOptions(dialog.getByLabelText('Instrument'), 'Ukulélé');
+      await user.type(dialog.getByLabelText('Texte'), 'Am G C');
+      expect(await dialog.findByRole('img', { name: 'Accord Am' })).toBeTruthy();
+      await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('Am G C')).toBeTruthy();
+      await user.click(screen.getByText('Diagrammes (ukulélé)'));
+      expect(screen.getByRole('img', { name: 'Accord G' })).toBeTruthy();
+      await waitFor(async () => {
+        const [block] = blocksOf((await repo.getEntry(id))?.content);
+        expect(block).toMatchObject({
+          config: { format: 'chords', instrument: 'ukulele' },
+          data: { text: 'Am G C' },
+        });
+      }, SAVE);
+    });
+
+    it('draws a formula, and says when one does not read', async () => {
+      const { repo, id } = await blankEntry();
+      const { user } = renderApp(`/fiches/${id}`, repo);
+
+      await user.click(await screen.findByRole('button', { name: 'Ajouter un bloc' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Notation/ }));
+      await user.click(await screen.findByRole('button', { name: 'Modifier « Notation »' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Modifier « Notation »' }));
+      await user.selectOptions(dialog.getByLabelText('Format'), 'Formule (LaTeX)');
+      await user.click(dialog.getByLabelText('Texte'));
+      await user.paste('x^2 + 1\n\n\\frac{1}{');
+      const preview = within(await dialog.findByRole('region', { name: 'Aperçu' }));
+      expect(await preview.findByText(/n’a pas pu être lue/)).toBeTruthy();
+      expect(preview.getByText('\\frac{1}{')).toBeTruthy();
+      expect(
+        preview.getAllByText((_, node) => node?.classList.contains('katex') ?? false),
+      ).not.toHaveLength(0);
+    });
+  });
+
   describe('grid', () => {
     afterEach(() => vi.unstubAllGlobals());
 

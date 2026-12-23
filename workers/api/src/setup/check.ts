@@ -6,6 +6,8 @@ import {
   type Block,
   type Column as BlockColumn,
   GRID_SOUNDS,
+  NOTATION_FORMATS,
+  CHORD_INSTRUMENTS,
   type GridRow,
   BUILT_IN_KEYS,
   EXERCISE_KINDS,
@@ -264,6 +266,12 @@ export function checkBlocks(written: readonly WrittenBlock[]): Block[] {
           ),
         },
       };
+    } else if (kind === 'notation') {
+      const format = NOTATION_FORMATS.find((candidate) => candidate === item.format?.trim());
+      if (!format) continue;
+      const instrument =
+        CHORD_INSTRUMENTS.find((candidate) => candidate === item.instrument?.trim()) ?? 'guitar';
+      block = { kind, config: { title, format, instrument }, data: { text: '' } };
     } else if (kind === 'steps') {
       block = { kind, config: { title, durations: item.durations }, data: { steps: [] } };
     } else {

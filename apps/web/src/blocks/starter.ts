@@ -43,6 +43,12 @@ export function starterBlock(kind: BlockKind): Block {
         },
         data: { tempo: 90, on: {} },
       };
+    case 'notation':
+      return {
+        kind,
+        config: { title: '', format: 'monospace', instrument: 'guitar' },
+        data: { text: '' },
+      };
   }
 }
 
@@ -76,6 +82,10 @@ export function blockDetail(block: Block): string {
       ]
         .filter(Boolean)
         .join(' · ');
+    case 'notation':
+      return block.config.format === 'chords'
+        ? `${blocksText.formats.chords} · ${blocksText.instruments[block.config.instrument]}`
+        : blocksText.formats[block.config.format];
   }
 }
 

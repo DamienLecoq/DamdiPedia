@@ -1,6 +1,14 @@
 import { blockAttrs, readBlock, type Block } from '@damdipedia/shared';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
-import { Grid3x3, ListOrdered, Pencil, Rows3, Table2, type LucideIcon } from 'lucide-react';
+import {
+  Grid3x3,
+  ListOrdered,
+  Pencil,
+  Rows3,
+  ScrollText,
+  Table2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { BlockDialog } from '@/blocks/BlockDialog';
 import { BlockDisplay } from '@/blocks/BlockDisplay';
@@ -14,6 +22,7 @@ const ICONS: Record<Block['kind'], LucideIcon> = {
   sections: Rows3,
   steps: ListOrdered,
   grid: Grid3x3,
+  notation: ScrollText,
 };
 
 /** A general block in the content: shown as it reads, one action to change it. */

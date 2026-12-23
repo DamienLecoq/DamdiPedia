@@ -89,6 +89,18 @@ const DRUMS_ANSWERS: SetupProposalRequest['answers'] = [
   },
 ];
 
+const UKULELE = { name: 'Ukulélé', description: 'J’apprends le ukulélé.' };
+const UKULELE_ANSWERS: SetupProposalRequest['answers'] = [
+  {
+    question: 'Que veux-tu suivre dans cet espace ?',
+    answer: 'Les morceaux que j’apprends à jouer.',
+  },
+  {
+    question: 'Que veux-tu noter pour chaque morceau ?',
+    answer: 'Les accords à connaître, avec leurs positions sur le manche, et mes remarques.',
+  },
+];
+
 function setupDeps(): SetupDeps {
   return { ai: createGeminiProvider({ apiKey, model }), store: fakeStore(), model };
 }
@@ -227,6 +239,20 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
       grid?.kind === 'grid' && grid.config.rows.filter((row) => row.sound !== null).length,
     ).toBeGreaterThanOrEqual(2);
     expect(grid?.kind === 'grid' && grid.config.count).toBe('beats');
+  });
+
+  it('sets the template of a ukulele song: its chords drawn for the ukulele', async ({ skip }) => {
+    const proposal = await real(
+      () => proposeSetup(setupDeps(), { ...UKULELE, answers: UKULELE_ANSWERS }),
+      skip,
+      WHAT,
+    );
+    console.log(JSON.stringify(proposal.types, null, 2));
+    // A notation of chords, shown as diagrams for the space's instrument (step 6, lot 5).
+    const chords = proposal.types
+      .flatMap((type) => type.blocks)
+      .find((block) => block.kind === 'notation' && block.config.format === 'chords');
+    expect(chords?.kind === 'notation' && chords.config.instrument).toBe('ukulele');
   });
 
   it('completes a bare recipe type: blocks it lacks, no field it has', async ({ skip }) => {

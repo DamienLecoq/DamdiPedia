@@ -70,7 +70,8 @@ function blankBlock(kind: BlockKind, title: string): Block {
     case 'steps':
       return { ...block, config: { ...block.config, title }, data: { steps: [] } };
     case 'grid':
-      return { ...block, config: { ...block.config, title } };
+    case 'notation':
+      return { ...block, config: { ...block.config, title } } as Block;
   }
 }
 

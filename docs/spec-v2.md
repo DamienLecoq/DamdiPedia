@@ -524,7 +524,7 @@ Ils sont créés pour chaque compte à l'inscription. Ce ne sont pas des modèle
 | **Notation** | un titre, un format | un texte, affiché selon son format | partition (notation ABC) ; formule (KaTeX) ; schéma (Mermaid) ; accords en diagrammes (guitare, ukulélé, clavier) ; texte à chasse fixe (tablature, grille d'échecs) |
 
 - **Écouter une grille** : quand une de ses lignes a un son, un bouton la joue en boucle, au tempo du bloc (un temps = un groupe de cases). Les sons sont génériques et synthétisés dans le navigateur, sans fichier : grave, claqué, aigu, note. Rien ne se joue tout seul. Les cases se cochent d'un clic dans la fiche ; le tempo se change dans la fenêtre du bloc.
-- **Un lecteur de notation sert un format**, pas un domaine : la partition sert à la batterie (portée de percussion), au piano, au chant. Un format s'ajoute quand un besoin apparaît.
+- **Un lecteur de notation sert un format**, pas un domaine : la partition sert à la batterie (portée de percussion), au piano, au chant. Un format s'ajoute quand un besoin apparaît. Les lecteurs (partition, formule, schéma) ne se chargent qu'au premier bloc qui en a besoin.
 - **Sobriété** (P11) : chaque bloc montre ce qu'il contient, avec une seule action (« Modifier », « Écouter ») ; les réglages et les détails (les diagrammes, par exemple) sont repliés.
 - **Ajout à la main** : un seul menu « Ajouter un bloc » dans la barre du contenu, avec des réglages de départ que l'on change ensuite.
 - **Texte** : chaque bloc donne son texte à la recherche, à la Mémoire et à l'export (Markdown lisible).

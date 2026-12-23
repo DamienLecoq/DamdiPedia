@@ -1,6 +1,13 @@
-import type { BlockKind, ColumnKind, GridCount, GridSound } from '@damdipedia/shared';
+import type {
+  BlockKind,
+  ChordInstrument,
+  ColumnKind,
+  GridCount,
+  GridSound,
+  NotationFormat,
+} from '@damdipedia/shared';
 
-/** General blocks of the content (spec 10.4): table, sections, steps, grid; templates of the types. */
+/** General blocks of the content (spec 10.4): table, sections, steps, grid, notation; templates. */
 export const blocksText = {
   addBlock: 'Ajouter un bloc',
   kinds: {
@@ -8,15 +15,15 @@ export const blocksText = {
     sections: 'Sections',
     steps: 'Étapes',
     grid: 'Grille',
+    notation: 'Notation',
   } satisfies Record<BlockKind, string>,
   kindHints: {
     table: 'Des lignes, en colonnes : ingrédients, séries, vocabulaire…',
     sections: 'Des parties nommées : structure d’un morceau, plan…',
     steps: 'Dans l’ordre, à cocher : recette, échauffement…',
     grid: 'Des cases à cocher, à écouter : rythme, grattage, semaine…',
+    notation: 'Un texte selon son format : partition, formule, schéma, accords, tablature…',
   } satisfies Record<BlockKind, string>,
-  monospace: 'Texte à chasse fixe',
-  monospaceHint: 'Gardé tel quel : tablature, grille…',
 
   edit: 'Modifier',
   editTitle: (title: string) => `Modifier « ${title} »`,
@@ -99,6 +106,35 @@ export const blocksText = {
   } satisfies Record<GridCount, string>,
   cellCount: (count: number) => `${count} cases`,
   withSound: 'avec un son',
+
+  format: 'Format',
+  formats: {
+    score: 'Partition (ABC)',
+    formula: 'Formule (LaTeX)',
+    diagram: 'Schéma (Mermaid)',
+    chords: 'Accords en diagrammes',
+    monospace: 'Texte à chasse fixe',
+  } satisfies Record<NotationFormat, string>,
+  formatHints: {
+    score:
+      'En notation ABC : X:1, puis K: (tonalité), puis les notes. Pour une batterie : K:C clef=perc.',
+    formula: 'En LaTeX, une formule par paragraphe : E = mc^2, \\frac{a}{b}…',
+    diagram: 'En Mermaid : graph TD, puis une ligne par lien, A --> B.',
+    chords: 'Les noms des accords, séparés par des espaces : Em7 G Dsus4 A7sus4.',
+    monospace: 'Gardé tel quel, espaces et lignes compris : une tablature, une grille.',
+  } satisfies Record<NotationFormat, string>,
+  instrument: 'Instrument',
+  instruments: {
+    guitar: 'Guitare',
+    ukulele: 'Ukulélé',
+    keyboard: 'Clavier',
+  } satisfies Record<ChordInstrument, string>,
+  notationText: 'Texte',
+  preview: 'Aperçu',
+  loading: 'Chargement…',
+  showDiagrams: (instrument: string) => `Diagrammes (${instrument.toLowerCase()})`,
+  formulaProblem: 'Cette formule n’a pas pu être lue : vérifie son écriture LaTeX.',
+  diagramProblem: 'Ce schéma n’a pas pu être dessiné : vérifie son écriture Mermaid.',
 
   moveUp: (what: string) => `Monter : ${what}`,
   moveDown: (what: string) => `Descendre : ${what}`,

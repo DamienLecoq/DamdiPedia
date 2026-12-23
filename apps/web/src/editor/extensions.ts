@@ -8,7 +8,6 @@ import { common, createLowlight } from 'lowlight';
 import { Callout } from './callout';
 import { ConfigBlock } from './config-block';
 import { MentionNode } from './mention';
-import { Tablature } from './tablature';
 
 const lowlight = createLowlight(common);
 
@@ -34,7 +33,6 @@ export function contentExtensions(placeholder: string, mention?: AnyExtension): 
     CodeBlockLowlight.configure({ lowlight }),
     Callout,
     ConfigBlock,
-    Tablature,
     mention ?? MentionNode,
     Placeholder.configure({ placeholder }),
   ];

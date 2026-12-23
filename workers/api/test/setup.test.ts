@@ -134,7 +134,13 @@ describe('buildProposalPrompt', () => {
       ...FILTER_OPS,
     ]);
     const block = [...TYPE_PROPERTIES, 'blocks', 'items', 'properties'];
-    expect(at(schema, [...block, 'kind'])?.enum).toEqual(['table', 'sections', 'steps', 'grid']);
+    expect(at(schema, [...block, 'kind'])?.enum).toEqual([
+      'table',
+      'sections',
+      'steps',
+      'grid',
+      'notation',
+    ]);
     expect(at(schema, [...block, 'columns', 'items', 'properties', 'kind'])?.enum).toEqual([
       'text',
       'number',
@@ -394,6 +400,8 @@ describe('the template of a type (spec 10.4)', () => {
     group: null,
     days: false,
     tempo: null,
+    format: null,
+    instrument: null,
     ...more,
   });
 
@@ -494,6 +502,27 @@ describe('the template of a type (spec 10.4)', () => {
           count: 'days',
         },
         data: { tempo: 90, on: {} },
+      },
+    ]);
+  });
+
+  it('keeps a notation of a known format, its instrument for chords, its text empty', () => {
+    expect(
+      checkBlocks([
+        written('notation', { title: 'Accords', format: 'chords', instrument: 'ukulele' }),
+        written('notation', { title: 'Formules', format: ' formula ', instrument: 'banjo' }),
+        written('notation', { title: 'Dessin', format: 'drawing' }),
+      ]),
+    ).toEqual([
+      {
+        kind: 'notation',
+        config: { title: 'Accords', format: 'chords', instrument: 'ukulele' },
+        data: { text: '' },
+      },
+      {
+        kind: 'notation',
+        config: { title: 'Formules', format: 'formula', instrument: 'guitar' },
+        data: { text: '' },
       },
     ]);
   });
@@ -932,6 +961,8 @@ describe('proposeTypeContents ("Proposer" in the type editor)', () => {
     group: null,
     days: false,
     tempo: null,
+    format: null,
+    instrument: null,
   };
 
   it('tells the AI the type, its spaces, its fields and its blocks, with the same rules', () => {
@@ -954,6 +985,7 @@ describe('proposeTypeContents ("Proposer" in the type editor)', () => {
       'sections',
       'steps',
       'grid',
+      'notation',
     ]);
     expect(at(schema, ['properties', 'fields', 'items', 'properties', 'kind'])?.enum).toContain(
       'rating20',
