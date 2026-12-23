@@ -136,6 +136,17 @@ type WrittenType = SetupProposalAnswer['types'][number];
 type WrittenField = WrittenType['fields'][number];
 type WrittenView = SetupProposalAnswer['views'][number];
 
+/**
+ * A number from 0 to 20, its unit "/20" or none: a mark out of 20, which the app has as a kind of
+ * its own (shown in stars). Gemini sometimes writes it as a plain number.
+ */
+function isMarkOutOf20(item: WrittenField): boolean {
+  if (item.kind.trim() !== 'number' || finite(item.max) !== 20) return false;
+  const min = finite(item.min);
+  const unit = shortText(item.unit, MAX_LENGTH.unit).toLowerCase();
+  return (min === undefined || min === 0) && (unit === '' || /^(\/|sur )\s*20$/.test(unit));
+}
+
 /** `target`: the type an entry_ref field links to, read from what the AI wrote; else undefined. */
 function checkFields(
   written: readonly WrittenField[],
@@ -146,7 +157,7 @@ function checkFields(
   for (const item of written) {
     const label = shortText(item.label, MAX_LENGTH.label);
     const labelKey = normalizeWords(label);
-    const kind = setupKind(item.kind);
+    const kind = isMarkOutOf20(item) ? 'rating20' : setupKind(item.kind);
     if (!kind || labelKey === '' || labels.has(labelKey) || BUILT_IN_LABELS.has(labelKey)) {
       continue;
     }

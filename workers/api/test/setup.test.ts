@@ -346,6 +346,31 @@ describe('checkProposal', () => {
   });
 });
 
+describe('a mark out of 20', () => {
+  it('is the kind of the app, even written as a number from 0 to 20', () => {
+    const fields = checked(
+      setupProposalAnswer({
+        types: [
+          {
+            name: 'Jeu',
+            icon: 'gamepad-2',
+            blocks: [],
+            fields: [
+              writtenField('Note', 'number', { unit: '/20', min: 0, max: 20 }),
+              writtenField('Avis', 'number', { unit: 'sur 20', max: 20 }),
+              writtenField('Temps', 'number', { unit: 'h', min: 0, max: 20 }),
+              writtenField('Niveau', 'number', { min: 1, max: 20 }),
+            ],
+            reason: '',
+          },
+        ],
+        reuse: [],
+      }),
+    ).types[0]?.fields;
+    expect(fields?.map((def) => def.kind)).toEqual(['rating20', 'rating20', 'number', 'number']);
+  });
+});
+
 describe('the template of a type (spec 10.4)', () => {
   const written = (
     kind: string,
