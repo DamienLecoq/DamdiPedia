@@ -1,6 +1,6 @@
-import type { BuiltInKey, FilterOp, ViewLayout } from '@damdipedia/shared';
+import type { BuiltInKey, FilterOp, TierColor, ViewLayout } from '@damdipedia/shared';
 
-/** Views of a space (spec 3): table and gallery, sorted, filtered, grouped. */
+/** Views of a space (spec 3): table, gallery, columns and tier lists, sorted, filtered, grouped. */
 export const viewsText = {
   allEntries: 'Toutes les fiches',
   tabs: 'Vues de l’espace',
@@ -10,11 +10,24 @@ export const viewsText = {
   name: 'Nom de la vue',
   namePlaceholder: 'Jeux en cours',
   layout: 'Disposition',
-  layouts: { table: 'Tableau', gallery: 'Galerie' } satisfies Record<ViewLayout, string>,
+  layouts: {
+    table: 'Tableau',
+    gallery: 'Galerie',
+    board: 'Colonnes',
+    tierlist: 'Tier list',
+  } satisfies Record<ViewLayout, string>,
   layoutHints: {
     table: 'Une ligne par fiche, une colonne par champ.',
     gallery: 'Une carte par fiche, avec une image de couverture.',
+    board: 'Une colonne par statut : glisse une carte pour le changer.',
+    tierlist: 'Des paliers S, A, B… où ranger les fiches à la souris.',
   } satisfies Record<ViewLayout, string>,
+  boardField: 'Colonnes selon',
+  boardFieldHint: 'Une colonne par option de ce champ.',
+  boardNeedsField:
+    'Une vue en colonnes montre un seul type, qui a un champ « Statut » ou « Choix ». Choisis-le au-dessus.',
+  boardNoField:
+    'Cette vue n’a plus de champ pour ses colonnes. Choisis-en un dans « Modifier la vue ».',
   type: 'Fiches affichées',
   allTypes: 'Tous les types',
   typeHint: 'Avec un seul type, ses champs deviennent des colonnes, des filtres et des groupes.',
@@ -50,6 +63,26 @@ export const viewsText = {
     not_empty: 'est rempli',
   } satisfies Record<FilterOp, string>,
   dateOps: { gte: 'à partir du', lte: 'jusqu’au' },
+  columnsTitle: 'Colonnes',
+  tiersTitle: 'Paliers',
+  tiersIntro:
+    'Du meilleur au moins bon. Renommer un palier garde ses fiches ; en retirer un les renvoie dans « À classer ».',
+  tierName: (index: number) => `Nom du palier ${index}`,
+  tierColor: (index: number) => `Couleur du palier ${index}`,
+  tierUp: (index: number) => `Monter le palier ${index}`,
+  tierDown: (index: number) => `Descendre le palier ${index}`,
+  removeTier: (index: number) => `Retirer le palier ${index}`,
+  addTier: 'Ajouter un palier',
+  tierColors: {
+    pink: 'Rose',
+    orange: 'Orange',
+    amber: 'Ambre',
+    lime: 'Vert clair',
+    teal: 'Turquoise',
+    blue: 'Bleu',
+    violet: 'Violet',
+    slate: 'Gris',
+  } satisfies Record<TierColor, string>,
   groupTitle: 'Regroupement',
   groupBy: 'Regrouper par',
   noGroup: 'Pas de regroupement',
@@ -69,7 +102,25 @@ export const viewsText = {
   deleteConfirm: 'Supprimer',
   problems: {
     name: 'La vue a besoin d’un nom.',
+    tierName: 'Chaque palier a besoin d’un nom.',
   },
+
+  board: (name: string) => `Colonnes de la vue « ${name} »`,
+  column: (label: string, count: number) =>
+    `${label}, ${count <= 1 ? `${count} fiche` : `${count} fiches`}`,
+  tierList: (name: string) => `Tier list « ${name} »`,
+  unplaced: 'À classer',
+  unplacedHint: 'Glisse une fiche dans un palier, ou passe par son menu « Déplacer ».',
+  allPlaced: 'Toutes les fiches sont classées.',
+  dropHere: 'Dépose une fiche ici',
+  move: (title: string) => `Déplacer « ${title} »`,
+  moveTo: (label: string) => `Vers « ${label} »`,
+  placeIn: (label: string) => `Ranger en ${label}`,
+  moveEarlier: 'Avancer d’une place',
+  moveLater: 'Reculer d’une place',
+  unplace: 'Remettre dans « À classer »',
+  moveFailed: 'Le déplacement n’a pas été enregistré. Réessaie.',
+  stars: (value: string) => `${value} sur 20`,
 
   columns: {
     $title: 'Titre',

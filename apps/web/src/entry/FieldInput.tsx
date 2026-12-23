@@ -11,6 +11,7 @@ import {
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { NumberInput } from '@/components/NumberInput';
+import { Stars } from '@/components/Stars';
 import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -111,6 +112,9 @@ export function FieldInput({
           <span className="font-bold text-muted-foreground">
             {def.kind === 'rating20' ? entriesText.outOf20 : def.unit}
           </span>
+          {def.kind === 'rating20' && typeof value === 'number' && value >= 0 && value <= 20 && (
+            <Stars value={value} className="[&_svg]:size-5" />
+          )}
         </div>
       );
       break;

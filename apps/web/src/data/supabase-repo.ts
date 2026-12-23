@@ -883,6 +883,40 @@ export function createSupabaseRepo(supabase: Client): Repo {
       );
     },
 
+    async listPlacements(viewId) {
+      return data(
+        await supabase
+          .from('tierlist_placements')
+          .select('view_id, entry_id, tier, rank')
+          .eq('view_id', viewId)
+          .order('rank')
+          .order('entry_id'),
+        { '22P02': 'not_found' },
+      );
+    },
+
+    async placeEntries(viewId, placements) {
+      if (placements.length === 0) return;
+      ok(
+        await supabase.from('tierlist_placements').upsert(
+          placements.map(({ entry_id, tier, rank }) => ({ view_id: viewId, entry_id, tier, rank })),
+          { onConflict: 'view_id,entry_id' },
+        ),
+        { '23503': 'not_found', '23514': 'invalid' },
+      );
+    },
+
+    async unplaceEntries(viewId, entryIds) {
+      if (entryIds.length === 0) return;
+      ok(
+        await supabase
+          .from('tierlist_placements')
+          .delete()
+          .eq('view_id', viewId)
+          .in('entry_id', entryIds),
+      );
+    },
+
     async getEntryTitles(ids) {
       if (ids.length === 0) return [];
       const rows = data(

@@ -771,6 +771,52 @@ export type Database = {
         };
         Relationships: [];
       };
+      tierlist_placements: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          owner_id: string;
+          rank: number;
+          tier: string;
+          updated_at: string;
+          view_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          owner_id?: string;
+          rank?: number;
+          tier: string;
+          updated_at?: string;
+          view_id: string;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          owner_id?: string;
+          rank?: number;
+          tier?: string;
+          updated_at?: string;
+          view_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tierlist_placements_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'tierlist_placements_view_id_owner_id_fkey';
+            columns: ['view_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'views';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       training_items: {
         Row: {
           answer: Json | null;

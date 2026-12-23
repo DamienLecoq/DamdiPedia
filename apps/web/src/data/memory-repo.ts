@@ -27,6 +27,7 @@ import {
   type SystemKind,
   type TrainingResult,
   type TranscriptSegment,
+  type TierPlacement,
   type View,
   type ViewConfig,
   type ViewLayout,
@@ -217,6 +218,8 @@ const PENDING: readonly Capture['status'][] = ['new', 'proposed'];
 export function createMemoryRepo(options: { systemTypes?: boolean } = {}): MemoryRepo {
   const spaces = new Map<string, Space>();
   const views = new Map<string, View>();
+  /** Where entries sit in tier lists, by `<view>:<entry>`. */
+  let placements = new Map<string, TierPlacement>();
   let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
@@ -2008,6 +2011,33 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       found(views.get(id));
       views.delete(id);
+      for (const [key, placement] of placements) {
+        if (placement.view_id === id) placements.delete(key);
+      }
+    },
+
+    async listPlacements(viewId) {
+      await settle();
+      return [...placements.values()]
+        .filter((placement) => placement.view_id === viewId)
+        .sort((a, b) => a.rank - b.rank || a.entry_id.localeCompare(b.entry_id))
+        .map(clone);
+    },
+
+    async placeEntries(viewId, placed) {
+      await settle();
+      // Like the base: a tier list of a known view, known entries.
+      const view = found(views.get(viewId));
+      if (view.layout !== 'tierlist') throw new RepoError('invalid', 'not a tier list');
+      for (const { entry_id } of placed) found(entries.get(entry_id));
+      for (const { entry_id, tier, rank } of placed) {
+        placements.set(`${viewId}:${entry_id}`, { view_id: viewId, entry_id, tier, rank });
+      }
+    },
+
+    async unplaceEntries(viewId, entryIds) {
+      await settle();
+      for (const entryId of entryIds) placements.delete(`${viewId}:${entryId}`);
     },
 
     async listEntryFiles(entryId) {
@@ -2880,6 +2910,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       );
       tables.training_items = rows(trainingItems.values());
       tables.views = rows(views.values());
+      tables.tierlist_placements = rows(placements.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
       tables.link_previews = rows(previews.values());
@@ -2894,6 +2925,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (mode === 'replace') {
         spaces.clear();
         views.clear();
+        placements = new Map();
         types = new Map();
         typeSpaces = new Map();
         for (const id of [...files.keys()]) dropFile(id);
@@ -2990,6 +3022,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       counts.transcripts = transcriptCount;
       add('training_items', trainingItems, tables.training_items, id);
       add('views', views, tables.views, id);
+      add(
+        'tierlist_placements',
+        placements,
+        tables.tierlist_placements,
+        (row) => `${String(row.view_id)}:${String(row.entry_id)}`,
+      );
       add('captures', captures, tables.captures, id);
       add('ai_proposals', proposals, tables.ai_proposals, id);
       add(

@@ -2,11 +2,55 @@ import { z } from 'zod';
 import type { FieldDef, FieldKind } from './fields';
 
 /**
- * Layouts of a view the app shows now (spec 3, step 1). The base accepts the others of the spec
- * (columns, tier list, timeline…); they arrive with step 6.
+ * Layouts of a view the app shows now (spec 3, step 1; columns and tier lists, step 6). The base
+ * accepts the others of the spec (timeline, calendar…); they arrive later in step 6.
  */
-export const VIEW_LAYOUTS = ['table', 'gallery'] as const;
+export const VIEW_LAYOUTS = ['table', 'gallery', 'board', 'tierlist'] as const;
 export type ViewLayout = (typeof VIEW_LAYOUTS)[number];
+
+/** The layouts the guided creation of a space proposes. */
+export const SETUP_VIEW_LAYOUTS = ['table', 'gallery'] as const satisfies readonly ViewLayout[];
+
+/** Colours of the tiers of a tier list, from the space colours of the mockup. */
+export const TIER_COLORS = [
+  'pink',
+  'orange',
+  'amber',
+  'lime',
+  'teal',
+  'blue',
+  'violet',
+  'slate',
+] as const;
+export type TierColor = (typeof TIER_COLORS)[number];
+
+/** A tier of a tier list: a stable id (where entries sit), a name shown, a colour. */
+export const tierSchema = z.object({
+  id: z.string().min(1).max(40),
+  label: z.string().trim().min(1).max(20),
+  color: z.enum(TIER_COLORS),
+});
+export type Tier = z.infer<typeof tierSchema>;
+
+/** At most this many tiers: the list stays readable. */
+export const MAX_TIERS = 10;
+
+/** The tiers of a new tier list. */
+export const DEFAULT_TIERS: readonly Tier[] = [
+  { id: 's', label: 'S', color: 'pink' },
+  { id: 'a', label: 'A', color: 'orange' },
+  { id: 'b', label: 'B', color: 'amber' },
+  { id: 'c', label: 'C', color: 'lime' },
+  { id: 'd', label: 'D', color: 'teal' },
+];
+
+/** Where an entry sits in a tier list: its tier, and its rank in it (smallest first). */
+export interface TierPlacement {
+  view_id: string;
+  entry_id: string;
+  tier: string;
+  rank: number;
+}
 
 /**
  * What every entry has besides the fields of its type. A field key starts with a letter, so these
@@ -60,8 +104,10 @@ export interface ViewConfig {
   group_by: string | null;
   /** Columns of a table, or lines of a card, not shown. */
   hidden: string[];
-  /** Gallery: the field whose picture covers each card. */
+  /** Gallery and tier list: the field whose picture covers each card. */
   cover: string | null;
+  /** Tier list: its tiers, from the best; none for a view of another layout. */
+  tiers?: Tier[];
 }
 
 /** The settings of a view as the app saves them. */
@@ -71,6 +117,7 @@ export const viewConfigSchema = z.object({
   group_by: z.string().min(1).nullable(),
   hidden: z.array(z.string().min(1)),
   cover: z.string().min(1).nullable(),
+  tiers: z.array(tierSchema).min(1).max(MAX_TIERS).optional(),
 }) satisfies z.ZodType<ViewConfig>;
 
 /** A gallery card covered by the first picture added to the entry (spec 8.8). */
@@ -86,6 +133,7 @@ const TEXT_KINDS: ReadonlySet<FieldKind> = new Set([
 ]);
 const ORDERED_KINDS: ReadonlySet<FieldKind> = new Set(['number', 'rating20', 'duration', 'date']);
 const GROUP_KINDS: ReadonlySet<FieldKind> = new Set(['select', 'status', 'checkbox', 'entry_ref']);
+const BOARD_KINDS: ReadonlySet<FieldKind> = new Set(['status', 'select']);
 const COVER_KINDS: ReadonlySet<FieldKind> = new Set(['url', 'youtube']);
 
 /**
@@ -109,6 +157,19 @@ export function filterOpsOf(key: string, def: Pick<FieldDef, 'kind'> | null): Fi
 /** A view can be grouped by a field holding one value among a few. */
 export function isGroupKind(kind: FieldKind): boolean {
   return GROUP_KINDS.has(kind);
+}
+
+/**
+ * A columns view has one column per option of a field holding one choice: moving a card changes
+ * that field of its entry.
+ */
+export function isBoardKind(kind: FieldKind): boolean {
+  return BOARD_KINDS.has(kind);
+}
+
+/** The tiers of a tier list: those saved, or the default ones. */
+export function tiersOf(config: Pick<ViewConfig, 'tiers'>): readonly Tier[] {
+  return config.tiers && config.tiers.length > 0 ? config.tiers : DEFAULT_TIERS;
 }
 
 /** A gallery card can be covered by a picture link or a YouTube video. */
@@ -145,6 +206,12 @@ export function readViewConfig(raw: unknown): ViewConfig {
         return parsed.success ? [parsed.data] : [];
       })
     : [];
+  const tiers = Array.isArray(value.tiers)
+    ? value.tiers.flatMap((item) => {
+        const parsed = tierSchema.safeParse(item);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
   const hidden = Array.isArray(value.hidden)
     ? value.hidden.filter((key): key is string => typeof key === 'string' && key !== '')
     : [];
@@ -154,6 +221,11 @@ export function readViewConfig(raw: unknown): ViewConfig {
     group_by: keyOrNull(value.group_by),
     hidden: [...new Set(hidden)],
     cover: keyOrNull(value.cover),
+    ...(tiers.length > 0 && {
+      tiers: tiers
+        .filter((tier, index) => tiers.findIndex((other) => other.id === tier.id) === index)
+        .slice(0, MAX_TIERS),
+    }),
   };
 }
 

@@ -1,11 +1,12 @@
 import {
   EMPTY_VIEW_CONFIG,
+  isBoardKind,
   type EntryType,
   type View,
   type ViewConfig,
   type ViewSort,
 } from '@damdipedia/shared';
-import { LayoutGrid, List, Plus, SlidersHorizontal, Table2 } from 'lucide-react';
+import { List, Plus, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { LoadError, Loading } from '@/components/common';
@@ -36,9 +37,12 @@ import {
   visibleColumns,
   type ViewContext,
 } from './engine';
+import { BoardView } from './BoardView';
 import { GalleryView } from './GalleryView';
+import { LAYOUT_ICONS, layoutOf } from './layouts';
 import { NewViewDialog } from './NewViewDialog';
 import { TableView } from './TableView';
+import { TierListView } from './TierListView';
 import { ViewSettingsDialog } from './ViewSettingsDialog';
 
 /** The view chosen, in the address: a link or a reload opens the same one. */
@@ -46,8 +50,8 @@ const VIEW_PARAM = 'vue';
 
 /**
  * The entries of a space through its views (spec 3): "Toutes les fiches" first, always there, then
- * the views made for this space, as tabs. A view shows its entries as a table or a gallery,
- * sorted, filtered and grouped as its settings say.
+ * the views made for this space, as tabs. A view shows its entries as a table, a gallery, columns
+ * or a tier list, sorted, filtered and grouped as its settings say.
  */
 export function SpaceViews({ spaceId }: { spaceId: string }) {
   const entries = useSpaceEntries(spaceId);
@@ -110,12 +114,13 @@ function LoadedViews({
   const columns = viewColumns(type);
   const shown = visibleColumns(columns, config.hidden);
   const titles = useEntryTitles(referencedEntryIds(entries, shown));
-  // The pictures added to the entries, for the covers of a gallery.
-  const covered = view?.layout === 'gallery' && config.cover !== null;
+  const layout = layoutOf(view);
+  // The pictures added to the entries, for the covers of a gallery or a tier list.
+  const covered = (layout === 'gallery' || layout === 'tierlist') && config.cover !== null;
   const pictures = useEntryPictures(
     covered
       ? entries
-          .filter((entry) => !view.type_id || entry.type_id === view.type_id)
+          .filter((entry) => !view?.type_id || entry.type_id === view.type_id)
           .map((entry) => entry.id)
       : [],
     covered,
@@ -155,10 +160,22 @@ function LoadedViews({
     });
   }
 
-  const result = applyView(entries, { typeId: view?.type_id ?? null, config }, columns, context);
-  const layout = view?.layout === 'gallery' ? 'gallery' : 'table';
+  // Columns and tier lists place their entries themselves: no groups.
+  const grouped = layout === 'table' || layout === 'gallery';
+  const result = applyView(
+    entries,
+    { typeId: view?.type_id ?? null, config: grouped ? config : { ...config, group_by: null } },
+    columns,
+    context,
+  );
   const name = view?.name ?? viewsText.allEntries;
-  const summary = describeConfig(config, columns);
+  const summary = describeConfig(grouped ? config : { ...config, group_by: null }, columns);
+  const shownEntries = result.groups.flatMap((group) => group.entries);
+  const boardField =
+    columns.find(
+      (column) => column.key === config.group_by && column.def && isBoardKind(column.def.kind),
+    )?.def ?? null;
+  const coverColumn = coverColumns(columns).find((column) => column.key === config.cover) ?? null;
 
   return (
     <section aria-label={spacesText.entries} className="flex flex-col gap-4">
@@ -175,7 +192,7 @@ function LoadedViews({
             <ViewTab
               key={candidate.id}
               selected={candidate.id === view?.id}
-              icon={candidate.layout === 'gallery' ? LayoutGrid : Table2}
+              icon={LAYOUT_ICONS[layoutOf(candidate)]}
               onClick={() => select(candidate.id)}
             >
               {candidate.name}
@@ -202,11 +219,32 @@ function LoadedViews({
 
       {result.count === 0 ? (
         <EmptyCard>{entries.length === 0 ? spacesText.noEntries : viewsText.noMatch}</EmptyCard>
+      ) : view && layout === 'board' ? (
+        boardField ? (
+          <BoardView
+            name={name}
+            spaceId={spaceId}
+            entries={shownEntries}
+            field={boardField}
+            columns={shown}
+            context={context}
+          />
+        ) : (
+          <EmptyCard>{viewsText.boardNoField}</EmptyCard>
+        )
+      ) : view && layout === 'tierlist' ? (
+        <TierListView
+          view={view}
+          entries={shownEntries}
+          cover={coverColumn}
+          pictures={pictures.data ?? {}}
+          context={context}
+        />
       ) : layout === 'gallery' ? (
         <GalleryView
           result={result}
           columns={shown}
-          cover={coverColumns(columns).find((column) => column.key === config.cover) ?? null}
+          cover={coverColumn}
           pictures={pictures.data ?? {}}
           context={context}
         />

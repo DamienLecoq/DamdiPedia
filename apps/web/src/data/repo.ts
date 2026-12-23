@@ -28,6 +28,7 @@ import type {
   TrainingCitation,
   TrainingDifficulty,
   TrainingResult,
+  TierPlacement,
   View,
   ViewConfig,
   ViewLayout,
@@ -186,6 +187,12 @@ export interface Repo {
   /** Renames a view or changes its settings; the type and the layout stay. */
   updateView(id: string, patch: ViewPatch): Promise<View>;
   deleteView(id: string): Promise<void>;
+  /** Where the entries sit in a tier list (step 6), the best rank first in each tier. */
+  listPlacements(viewId: string): Promise<TierPlacement[]>;
+  /** Puts entries in tiers of a tier list, at a rank: an entry already placed moves. */
+  placeEntries(viewId: string, placements: NewPlacement[]): Promise<void>;
+  /** Takes entries out of a tier list: they wait again, under the tiers. */
+  unplaceEntries(viewId: string, entryIds: string[]): Promise<void>;
 
   /** The files of an entry (spec 8.8), the first added first. */
   listEntryFiles(entryId: string): Promise<EntryFile[]>;
@@ -540,6 +547,8 @@ export interface NewView {
   layout: ViewLayout;
   config?: ViewConfig;
 }
+
+export type NewPlacement = Omit<TierPlacement, 'view_id'>;
 
 export interface ViewPatch {
   name?: string;

@@ -8,6 +8,7 @@ import type {
   PathSkill,
   PreviewKind,
   SkillLevel,
+  TierPlacement,
   View,
   ProposalEdit,
   SetupProposalRequest,
@@ -38,6 +39,7 @@ import {
   type LinkPreviewInput,
   type LinkKind,
   type NewEntry,
+  type NewPlacement,
   type NewSkill,
   type NewSpaceWithTypes,
   type NewTraining,
@@ -50,6 +52,7 @@ import {
   type SkillItem,
   type SkillItemPatch,
   type SpaceInput,
+  type SpaceEntry,
   type SpacePatch,
   type Training,
   type TrainingAnswer,
@@ -89,6 +92,7 @@ export const queryKeys = {
   versions: (entryId: string) => ['versions', entryId] as const,
   allViews: ['views'] as const,
   views: (spaceId: string) => ['views', spaceId] as const,
+  placements: (viewId: string) => ['placements', viewId] as const,
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
   fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
@@ -790,6 +794,72 @@ export function useDeleteView(spaceId: string) {
       );
       return queryClient.invalidateQueries({ queryKey: queryKeys.views(spaceId) });
     },
+  });
+}
+
+/** Where the entries sit in a tier list (step 6). */
+export function useTierPlacements(viewId: string, enabled = true) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.placements(viewId),
+    queryFn: () => repo.listPlacements(viewId),
+    enabled,
+  });
+}
+
+/**
+ * Moves entries in a tier list: into tiers at a rank, or back under the tiers. The list shows the
+ * move at once, and goes back if it fails.
+ */
+export function useMovePlacements(viewId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const key = queryKeys.placements(viewId);
+  return useMutation({
+    mutationFn: async ({ place, unplace }: { place: NewPlacement[]; unplace: string[] }) => {
+      await repo.placeEntries(viewId, place);
+      await repo.unplaceEntries(viewId, unplace);
+    },
+    onMutate: async ({ place, unplace }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<TierPlacement[]>(key);
+      const moved = new Set([...unplace, ...place.map((placement) => placement.entry_id)]);
+      queryClient.setQueryData<TierPlacement[]>(key, (old) => [
+        ...(old ?? []).filter((placement) => !moved.has(placement.entry_id)),
+        ...place.map((placement) => ({ ...placement, view_id: viewId })),
+      ]);
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      queryClient.setQueryData(key, saved?.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+/**
+ * A card moved to another column of a columns view: the field of its entry takes that option, or
+ * is emptied. The view shows the move at once, and goes back if it fails.
+ */
+export function useSetEntryChoice(spaceId: string) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const key = queryKeys.spaceEntries(spaceId);
+  return useMutation({
+    mutationFn: ({ entry, fields }: { entry: SpaceEntry; fields: Record<string, unknown> }) =>
+      repo.updateEntry(entry.id, { fields }),
+    onMutate: async ({ entry, fields }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<SpaceEntry[]>(key);
+      queryClient.setQueryData<SpaceEntry[]>(key, (old) =>
+        old?.map((candidate) => (candidate.id === entry.id ? { ...candidate, fields } : candidate)),
+      );
+      return { before };
+    },
+    onError: (_error, _input, saved) => {
+      queryClient.setQueryData(key, saved?.before);
+    },
+    onSettled: () => refreshEntries(queryClient),
   });
 }
 

@@ -14,7 +14,7 @@ import {
   SETUP_LIMITS,
   setupProposalSchema,
   TYPE_EDITOR_FIELD_KINDS,
-  VIEW_LAYOUTS,
+  SETUP_VIEW_LAYOUTS,
   type BuiltInKey,
   type FieldDef,
   type FieldKind,
@@ -281,7 +281,8 @@ interface ViewType {
 }
 
 function checkView(written: WrittenView, type: ViewType): Omit<ProposedView, 'name' | 'reason'> {
-  const layout = VIEW_LAYOUTS.find((candidate) => candidate === written.layout.trim()) ?? 'table';
+  const layout =
+    SETUP_VIEW_LAYOUTS.find((candidate) => candidate === written.layout.trim()) ?? 'table';
   const column = (text: string | null) => columnOf(type.fields, text);
 
   const sortColumn = column(written.sort_field);

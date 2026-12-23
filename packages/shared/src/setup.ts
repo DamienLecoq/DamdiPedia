@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fieldDefsSchema } from './fields';
 import { EXERCISE_KINDS } from './training';
-import { VIEW_LAYOUTS, viewConfigSchema } from './views';
+import { SETUP_VIEW_LAYOUTS, viewConfigSchema } from './views';
 
 /**
  * Guided creation of a space (spec 6.2): the AI asks a few questions, one at a time, then proposes
@@ -200,7 +200,7 @@ export type ReusedType = z.infer<typeof reusedTypeSchema>;
  */
 export const proposedViewSchema = z.object({
   name: z.string().min(1),
-  layout: z.enum(VIEW_LAYOUTS),
+  layout: z.enum(SETUP_VIEW_LAYOUTS),
   type_id: z.uuid(),
   config: viewConfigSchema,
   reason: z.string(),

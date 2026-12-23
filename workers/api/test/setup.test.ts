@@ -2,7 +2,7 @@ import {
   FILTER_OPS,
   TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
-  VIEW_LAYOUTS,
+  SETUP_VIEW_LAYOUTS,
   type AiProvider,
   type GenerateStructuredInput,
   type GenerateStructuredResult,
@@ -112,7 +112,7 @@ describe('buildProposalPrompt', () => {
     );
     expect(at(schema, REUSE_TYPE)?.enum).toEqual(['t1', 't2']);
     const view = ['properties', 'views', 'items', 'properties'];
-    expect(at(schema, [...view, 'layout'])?.enum).toEqual([...VIEW_LAYOUTS]);
+    expect(at(schema, [...view, 'layout'])?.enum).toEqual([...SETUP_VIEW_LAYOUTS]);
     expect(at(schema, [...view, 'filters', 'items', 'properties', 'op'])?.enum).toEqual([
       ...FILTER_OPS,
     ]);

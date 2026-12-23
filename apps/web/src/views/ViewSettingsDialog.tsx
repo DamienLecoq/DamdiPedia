@@ -1,5 +1,7 @@
 import {
+  isBoardKind,
   MAX_VIEW_FILTERS,
+  tiersOf,
   type EntryType,
   type FilterOp,
   type View,
@@ -22,7 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox, NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import { useDeleteView, useUpdateView } from '@/data/queries';
+import { useDeleteView, useMovePlacements, useTierPlacements, useUpdateView } from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
@@ -36,10 +38,13 @@ import {
   viewColumns,
   type ViewColumn,
 } from './engine';
+import { layoutOf } from './layouts';
+import { TierEditor } from './TierEditor';
 
 /**
- * The settings of a saved view (spec 3): its name, sort, filters, grouping, the fields shown and,
- * for a gallery, the cover. Changed here, saved together.
+ * The settings of a saved view (spec 3): its name, sort, filters, grouping (the field of the
+ * columns, for a columns view; the tiers, for a tier list), the fields shown and the cover of a
+ * gallery or a tier list. Changed here, saved together.
  */
 export function ViewSettingsDialog({
   view,
@@ -99,12 +104,19 @@ function SettingsForm({
   const update = useUpdateView(view.space_id ?? '');
   const remove = useDeleteView(view.space_id ?? '');
   const [name, setName] = useState(view.name);
-  const [config, setConfig] = useState<ViewConfig>(view.config);
+  const layout = layoutOf(view);
+  const [config, setConfig] = useState<ViewConfig>(() =>
+    layout === 'tierlist' ? { ...view.config, tiers: [...tiersOf(view.config)] } : view.config,
+  );
   const [deleting, setDeleting] = useState(false);
+  const placements = useTierPlacements(view.id, layout === 'tierlist');
+  const moves = useMovePlacements(view.id);
   const columns = viewColumns(type);
   const groupable = groupableColumns(columns);
+  const boardColumns = columns.filter((column) => column.def && isBoardKind(column.def.kind));
   const covers = coverColumns(columns);
   const named = name.trim() !== '';
+  const tiersNamed = (config.tiers ?? []).every((tier) => tier.label.trim() !== '');
 
   function change(patch: Partial<ViewConfig>) {
     setConfig((current) => ({ ...current, ...patch }));
@@ -119,9 +131,16 @@ function SettingsForm({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!named) return;
+    if (!named || !tiersNamed) return;
+    const tiers = config.tiers?.map((tier) => ({ ...tier, label: tier.label.trim() }));
     try {
-      await update.mutateAsync({ id: view.id, patch: { name, config } });
+      await update.mutateAsync({ id: view.id, patch: { name, config: { ...config, tiers } } });
+      // The entries of a tier taken away wait again, under the tiers.
+      const kept = new Set(tiers?.map((tier) => tier.id));
+      const orphans = (placements.data ?? []).filter((placement) => !kept.has(placement.tier));
+      if (layout === 'tierlist' && orphans.length > 0) {
+        moves.mutate({ place: [], unplace: orphans.map((placement) => placement.entry_id) });
+      }
       onDone();
     } catch {
       // Shown below from the mutation state.
@@ -243,47 +262,88 @@ function SettingsForm({
         )}
       </Section>
 
-      <Section title={viewsText.groupTitle}>
-        <FormField label={viewsText.groupBy} htmlFor="view-group" className="max-w-80">
-          <NativeSelect
-            id="view-group"
-            value={config.group_by ?? ''}
-            onChange={(event) => change({ group_by: event.target.value || null })}
+      {layout === 'board' && (
+        <Section title={viewsText.columnsTitle}>
+          <FormField
+            label={viewsText.boardField}
+            htmlFor="view-board-field"
+            hint={boardColumns.length === 0 ? viewsText.boardNeedsField : viewsText.boardFieldHint}
+            className="max-w-80"
           >
-            <option value="">{viewsText.noGroup}</option>
-            {groupable.map((column) => (
-              <option key={column.key} value={column.key}>
-                {column.label}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
-      </Section>
+            <NativeSelect
+              id="view-board-field"
+              value={
+                boardColumns.some((column) => column.key === config.group_by)
+                  ? (config.group_by ?? '')
+                  : ''
+              }
+              onChange={(event) => change({ group_by: event.target.value || null })}
+            >
+              {!boardColumns.some((column) => column.key === config.group_by) && (
+                <option value="">—</option>
+              )}
+              {boardColumns.map((column) => (
+                <option key={column.key} value={column.key}>
+                  {column.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        </Section>
+      )}
 
-      <Section title={viewsText.shownTitle}>
-        <p className="text-sm text-muted-foreground">{viewsText.shownIntro}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {columns
-            .filter((column) => column.key !== '$title')
-            .map((column) => (
-              <label key={column.key} className="flex min-h-9 items-center gap-3 font-bold">
-                <Checkbox
-                  checked={!config.hidden.includes(column.key)}
-                  onChange={(event) =>
-                    change({
-                      hidden: event.target.checked
-                        ? config.hidden.filter((key) => key !== column.key)
-                        : [...config.hidden, column.key],
-                    })
-                  }
-                />
-                {column.label}
-              </label>
-            ))}
-        </div>
-      </Section>
+      {layout === 'tierlist' && (
+        <Section title={viewsText.tiersTitle}>
+          <TierEditor tiers={config.tiers ?? []} onChange={(tiers) => change({ tiers })} />
+          {!tiersNamed && <Problem>{viewsText.problems.tierName}</Problem>}
+        </Section>
+      )}
 
-      {view.layout === 'gallery' && (
+      {(layout === 'table' || layout === 'gallery') && (
+        <Section title={viewsText.groupTitle}>
+          <FormField label={viewsText.groupBy} htmlFor="view-group" className="max-w-80">
+            <NativeSelect
+              id="view-group"
+              value={config.group_by ?? ''}
+              onChange={(event) => change({ group_by: event.target.value || null })}
+            >
+              <option value="">{viewsText.noGroup}</option>
+              {groupable.map((column) => (
+                <option key={column.key} value={column.key}>
+                  {column.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        </Section>
+      )}
+
+      {layout !== 'tierlist' && (
+        <Section title={viewsText.shownTitle}>
+          <p className="text-sm text-muted-foreground">{viewsText.shownIntro}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {columns
+              .filter((column) => column.key !== '$title')
+              .map((column) => (
+                <label key={column.key} className="flex min-h-9 items-center gap-3 font-bold">
+                  <Checkbox
+                    checked={!config.hidden.includes(column.key)}
+                    onChange={(event) =>
+                      change({
+                        hidden: event.target.checked
+                          ? config.hidden.filter((key) => key !== column.key)
+                          : [...config.hidden, column.key],
+                      })
+                    }
+                  />
+                  {column.label}
+                </label>
+              ))}
+          </div>
+        </Section>
+      )}
+
+      {(layout === 'gallery' || layout === 'tierlist') && (
         <Section title={viewsText.coverTitle}>
           <FormField
             label={viewsText.cover}
@@ -320,7 +380,7 @@ function SettingsForm({
           <Trash2 aria-hidden="true" className="size-5" />
           {viewsText.delete}
         </Button>
-        <Button type="submit" disabled={!named || update.isPending}>
+        <Button type="submit" disabled={!named || !tiersNamed || update.isPending}>
           {update.isPending ? viewsText.saving : viewsText.save}
         </Button>
       </DialogFooter>

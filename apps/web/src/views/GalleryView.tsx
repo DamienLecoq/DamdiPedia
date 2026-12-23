@@ -10,6 +10,7 @@ import {
   type ViewContext,
   type ViewResult,
 } from './engine';
+import { Cell } from './TableView';
 
 /** At most this many lines under the title of a card: the grid stays light. */
 const CARD_LINES = 4;
@@ -122,7 +123,13 @@ function EntryCard({
             {values.slice(0, CARD_LINES).map(({ column, text }) => (
               <div key={column.key} className="flex min-w-0 gap-1.5">
                 <dt className="shrink-0 text-muted-foreground">{column.label} :</dt>
-                <dd className="truncate font-bold text-sidebar-foreground">{text}</dd>
+                <dd className="truncate font-bold text-sidebar-foreground">
+                  {column.def?.kind === 'rating20' ? (
+                    <Cell entry={entry} column={column} context={context} />
+                  ) : (
+                    text
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

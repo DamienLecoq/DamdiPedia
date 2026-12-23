@@ -1,5 +1,10 @@
-import { VIEW_LAYOUTS, type EntryType, type ViewLayout } from '@damdipedia/shared';
-import { LayoutGrid, Table2 } from 'lucide-react';
+import {
+  DEFAULT_TIERS,
+  isBoardKind,
+  VIEW_LAYOUTS,
+  type EntryType,
+  type ViewLayout,
+} from '@damdipedia/shared';
 import { useState, type FormEvent } from 'react';
 import { FormField, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -18,8 +23,7 @@ import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
 import { coverColumns, DEFAULT_HIDDEN, viewColumns } from './engine';
-
-const LAYOUT_ICONS = { table: Table2, gallery: LayoutGrid } as const;
+import { LAYOUT_ICONS } from './layouts';
 
 /**
  * A new view of a space (spec 3): its layout and the entries it shows. The name can stay empty:
@@ -65,17 +69,35 @@ function NewViewForm({
   const [typeId, setTypeId] = useState(types.length === 1 ? (types[0]?.id ?? '') : '');
   const type = types.find((candidate) => candidate.id === typeId) ?? null;
   const defaultName = type?.name ?? viewsText.layouts[layout];
+  // A columns view needs a field of the type holding one choice: a column per option.
+  const boardFields = (type?.fields ?? []).filter((def) => isBoardKind(def.kind));
+  const [boardKey, setBoardKey] = useState('');
+  const boardField =
+    boardFields.find((def) => def.key === boardKey) ??
+    boardFields.find((def) => def.kind === 'status') ??
+    boardFields[0] ??
+    null;
+  const blocked = layout === 'board' && !boardField;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const cover = layout === 'gallery' ? (coverColumns(viewColumns(type))[0]?.key ?? null) : null;
+    if (blocked) return;
+    const covered = layout === 'gallery' || layout === 'tierlist';
+    const cover = covered ? (coverColumns(viewColumns(type))[0]?.key ?? null) : null;
     try {
       const view = await create.mutateAsync({
         spaceId,
         typeId: type?.id ?? null,
         name: name.trim() || defaultName,
         layout,
-        config: { sort: null, filters: [], group_by: null, hidden: DEFAULT_HIDDEN, cover },
+        config: {
+          sort: null,
+          filters: [],
+          group_by: layout === 'board' ? (boardField?.key ?? null) : null,
+          hidden: DEFAULT_HIDDEN,
+          cover,
+          ...(layout === 'tierlist' && { tiers: DEFAULT_TIERS.map((tier) => ({ ...tier })) }),
+        },
       });
       onCreated(view.id);
     } catch {
@@ -142,6 +164,29 @@ function NewViewForm({
         </NativeSelect>
       </FormField>
 
+      {layout === 'board' &&
+        (boardField ? (
+          <FormField
+            label={viewsText.boardField}
+            htmlFor="new-view-board-field"
+            hint={viewsText.boardFieldHint}
+          >
+            <NativeSelect
+              id="new-view-board-field"
+              value={boardField.key}
+              onChange={(event) => setBoardKey(event.target.value)}
+            >
+              {boardFields.map((def) => (
+                <option key={def.key} value={def.key}>
+                  {def.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        ) : (
+          <p className="text-sm text-muted-foreground">{viewsText.boardNeedsField}</p>
+        ))}
+
       <FormField label={viewsText.name} htmlFor="new-view-name">
         <Input
           id="new-view-name"
@@ -154,7 +199,7 @@ function NewViewForm({
 
       {create.isError && <Problem>{describeError(create.error)}</Problem>}
       <DialogFooter>
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" disabled={create.isPending || blocked}>
           {create.isPending ? viewsText.creating : viewsText.create}
         </Button>
       </DialogFooter>

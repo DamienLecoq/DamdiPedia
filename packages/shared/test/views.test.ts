@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_VIEW_CONFIG, isBuiltInKey, readViewConfig, viewSchema } from '../src/views';
+import {
+  DEFAULT_TIERS,
+  EMPTY_VIEW_CONFIG,
+  isBoardKind,
+  isBuiltInKey,
+  readViewConfig,
+  tiersOf,
+  viewSchema,
+} from '../src/views';
 
 describe('view settings', () => {
   it('reads nothing stored as the default settings', () => {
@@ -54,5 +62,38 @@ describe('view settings', () => {
       updated_at: '2026-12-14T10:00:00Z',
     });
     expect(view.config).toEqual({ ...EMPTY_VIEW_CONFIG, cover: 'couverture' });
+  });
+});
+
+describe('tiers of a tier list', () => {
+  it('reads the tiers saved, leaving out those that do not fit and the same id twice', () => {
+    const config = readViewConfig({
+      tiers: [
+        { id: 's', label: 'Top', color: 'pink' },
+        { id: 'x', label: '', color: 'pink' },
+        { id: 'a', label: 'A', color: 'red' },
+        { id: 's', label: 'Encore', color: 'lime' },
+        { id: 'b', label: 'B', color: 'lime' },
+      ],
+    });
+    expect(config.tiers).toEqual([
+      { id: 's', label: 'Top', color: 'pink' },
+      { id: 'b', label: 'B', color: 'lime' },
+    ]);
+    expect(tiersOf(config).map((tier) => tier.label)).toEqual(['Top', 'B']);
+  });
+
+  it('falls back on S, A, B, C, D', () => {
+    expect(readViewConfig({ tiers: 'S' }).tiers).toBeUndefined();
+    expect(tiersOf(readViewConfig({})).map((tier) => tier.label)).toEqual(
+      DEFAULT_TIERS.map((tier) => tier.label),
+    );
+  });
+
+  it('makes columns of a status or a choice only', () => {
+    expect(isBoardKind('status')).toBe(true);
+    expect(isBoardKind('select')).toBe(true);
+    expect(isBoardKind('multi_select')).toBe(false);
+    expect(isBoardKind('checkbox')).toBe(false);
   });
 });

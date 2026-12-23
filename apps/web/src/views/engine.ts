@@ -26,6 +26,9 @@ import { viewsText } from '@/texts/views';
  * in which groups. Everything happens in the app: a space holds a few hundred entries at most.
  */
 
+/** What a card dragged in a columns view or a tier list carries: the id of its entry. */
+export const ENTRY_DRAG_TYPE = 'application/x-damdipedia-entry';
+
 /** A column of a table, a line of a card, something to filter, sort or group by. */
 export interface ViewColumn {
   key: string;

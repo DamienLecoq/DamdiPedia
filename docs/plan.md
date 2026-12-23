@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-21.
+**Dernière mise à jour** : 2026-12-23.
 
 ## Ordre de travail
 
@@ -44,8 +44,12 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Déployé, à valider |
 | 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Déployé, à valider |
 | 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | Déployé, à valider |
-| 33 | Étape 6 : vues et blocs spéciaux | À découper |
-| 34 | Étape 7 : actions perso et automatisations | À découper |
+| 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Déployé, à valider |
+| 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | À faire |
+| 35 | Étape 6, lot 3 : frise, calendrier, grille des kana | À faire |
+| 36 | Étape 6, lot 4 : tableaux de bord à widgets (global et par espace) | À faire |
+| 37 | Étape 6, lot 5 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
+| 38 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
 
@@ -117,6 +121,29 @@ Découpée le 2026-12-21 (spec 6.6, 8.10 et annexe A7). L'étape est finie quand
    - Fait : questions ouvertes, traductions, code, explication inverse et écriture à la main écrits par l’IA, avec une réponse modèle et ce qui compte (`rubric`) ; réponse au clavier, ou « Sur papier » avec le numéro de l’exercice ; à la fin, « Corriger mes réponses » : jusqu’à 5 photos de la feuille, puis un seul appel qui corrige tout (juste, presque, faux, un retour court, ce qu’elle a lu sur la photo), la notion citée en lien ; une réponse tapée identique à l’attendue est juste sans appel ; « Corriger moi-même » quand l’IA ne peut pas ; tous les formats sont proposés (« Bientôt » retiré) ; deux évaluations de la CI sur le vrai Gemini (phrases à traduire en mode `base`, correction d’une feuille de kana en photo).
 4. **Entraînements à partir d'exercices importés en PDF.** L'IA extrait les exercices d'une fiche d'exercices en PDF, puis l'entraînement suit le même chemin, correction sur photo comprise.
    - Fait : dans « S’entraîner » d’une fiche qui a un fichier lu (PDF, PowerPoint, texte), « Les exercices » : « Écrits par l’IA » ou « Tirés de <fichier> », avec les pages (facultatif) et le nombre au plus ; l’IA recopie les exercices dans les mots du document, un par question, avec leur numéro et leur page, et choisit leur forme (QCM, question ouverte, traduction, code, explication, écriture à la main) ; la réponse vient du corrigé du document s’il en a un (cherché aussi hors des pages choisies), sinon de l’IA, et l’écran le dit (« Réponse proposée par l’IA ») ; les exercices pas encore faits d’abord ; la correction, sur photo comprise, est celle du lot 3 ; une évaluation de la CI sur le vrai Gemini (une fiche de particules avec son corrigé en page 2).
+
+## Étape 6 : vues et blocs spéciaux
+
+Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4). L'étape est finie quand la fiche Wonderwall (A3) est complète et lisible, et qu'une tier list de jeux Switch 2 se réordonne à la souris. L'import de playlist YouTube, prévu ici par la spec, est fait depuis l'étape 4 (lot 3).
+
+1. **Vues en colonnes et tier lists, note /20 en étoiles.**
+   - Vue en colonnes : une colonne par option d'un champ « Statut » ou « Choix » ; glisser une carte dans une autre colonne change ce champ de la fiche.
+   - Tier lists : plusieurs par espace (chacune est une vue, avec ses filtres : « Switch 2 », « Tous les temps ») ; paliers S, A, B, C, D au départ, qu'on renomme, ajoute, retire et recolore ; les fiches pas encore classées attendent en bas ; glisser-déposer entre paliers et dans un palier.
+   - Au clavier, un menu « Déplacer » par carte fait la même chose que la souris.
+   - Note /20 affichée en étoiles (20 = 5 étoiles, demi-étoiles) dans les fiches et les vues.
+   - Le classement des tier lists est gardé (table `tierlist_placements`) ; les sauvegardes (export et import) le gardent.
+   - Fait : « Colonnes » et « Tier list » dans « Nouvelle vue » ; colonnes selon un champ « Statut » ou « Choix » (choisi à la création, modifiable), la carte glissée change le champ de sa fiche ; tier list en paliers S à D au départ, renommés, recolorés, déplacés, ajoutés (jusqu’à 10) ou retirés dans « Modifier la vue », avec la couverture des cartes et les filtres de la vue ; une carte se glisse entre deux autres, à la fin d’un palier ou dans « À classer » ; menu « Déplacer » sur chaque carte (Ranger en…, Avancer, Reculer, Remettre dans « À classer ») ; note /20 en étoiles dans le tableau, la galerie, les colonnes et la fiche.
+2. **Morceaux de guitare.**
+   - Champ « Accords » rendu en diagrammes (base de positions d'accords), champ « Grattage » (↓, ↑, silence, étouffé).
+   - Dans le contenu, un bloc « Grille de morceau » (sections, accords, répétitions, paroles à côté) et un bloc « Tablature » en texte à chasse fixe.
+   - La fiche Wonderwall (A3) se saisit en entier et se lit d'un coup d'œil.
+3. **Frise, calendrier, grille des kana.**
+   - Vue frise et vue calendrier sur un champ date (ou la date de création).
+   - Grille des kana : les choses à savoir de « Hiragana » et de « Katakana » en grille, un caractère par case, cochée ou non.
+4. **Tableaux de bord à widgets.**
+   - Par espace (menu « Plus ») et global (replié dans le Journal) : des widgets à choisir (compteurs, progression des compétences, dernières séances, fiches d'une vue…). La liste des widgets du tableau de bord global (question ouverte 6) est fixée au début du lot.
+5. **Complétion web des jeux.**
+   - Un champ marqué « complétable depuis le web » (`web_fillable`) : durée moyenne, prix moyen, note globale. Étoffer propose une valeur trouvée sur le web, avec sa source (`fields._sources`), à valider.
 
 ## Lots ajoutés en cours de route
 

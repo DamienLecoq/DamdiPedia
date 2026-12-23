@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { TypeIcon } from '@/components/common';
+import { Stars } from '@/components/Stars';
 import type { SpaceEntry } from '@/data/repo';
 import { cn } from '@/lib/utils';
 import { librarianText } from '@/texts/capture';
@@ -144,6 +145,7 @@ export function Cell({
     );
   }
   if (text === null) return null;
+  if (def.kind === 'rating20' && typeof value === 'number') return <Stars value={value} />;
   if (def.kind === 'select' || def.kind === 'status') return <Pill>{text}</Pill>;
   if (def.kind === 'multi_select' && Array.isArray(value)) {
     const labels = value.map(

@@ -91,7 +91,7 @@ describe('views of a space', () => {
       'Bande-annonce',
       'Modifiée',
     ]);
-    expect(table.getByText('19 / 20')).toBeTruthy();
+    expect(table.getByRole('img', { name: '19 sur 20' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Modifier la vue' }));
     const settings = within(await screen.findByRole('dialog', { name: 'Modifier la vue' }));

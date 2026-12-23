@@ -4,7 +4,7 @@ import {
   setupQuestionsAnswerSchema,
   TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
-  VIEW_LAYOUTS,
+  SETUP_VIEW_LAYOUTS,
   type FieldKind,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
@@ -182,7 +182,7 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   if (kind) kind.enum = [...TYPE_EDITOR_FIELD_KINDS];
   const view = ['properties', 'views', 'items', 'properties'];
   const layout = node(schema, [...view, 'layout']);
-  if (layout) layout.enum = [...VIEW_LAYOUTS];
+  if (layout) layout.enum = [...SETUP_VIEW_LAYOUTS];
   const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
   if (op) op.enum = [...FILTER_OPS];
   const reused = node(schema, ['properties', 'reuse', 'items', 'properties', 'type']);

@@ -1424,6 +1424,74 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listViews(other.id)).toEqual([]);
   });
 
+  it('keeps where the entries sit in a tier list, in a backup too, and drops it with the view', async () => {
+    const games = await space('Jeux');
+    const game = await type('Jeu', [STATUS]);
+    const add = (title: string) =>
+      repo.createEntry({ typeId: game.id, spaceIds: [games.id], title });
+    const zelda = await add('Zelda');
+    const hades = await add('Hades');
+    const list = await repo.createView({
+      spaceId: games.id,
+      typeId: game.id,
+      name: 'Switch 2',
+      layout: 'tierlist',
+      config: {
+        sort: null,
+        filters: [],
+        group_by: null,
+        hidden: [],
+        cover: null,
+        tiers: [
+          { id: 's', label: 'S', color: 'pink' },
+          { id: 'a', label: 'A', color: 'orange' },
+        ],
+      },
+    });
+    expect(list.config.tiers?.map((tier) => tier.label)).toEqual(['S', 'A']);
+    expect(await repo.listPlacements(list.id)).toEqual([]);
+
+    await repo.placeEntries(list.id, [
+      { entry_id: zelda, tier: 's', rank: 1 },
+      { entry_id: hades, tier: 's', rank: 0.5 },
+    ]);
+    expect(await repo.listPlacements(list.id)).toEqual([
+      { view_id: list.id, entry_id: hades, tier: 's', rank: 0.5 },
+      { view_id: list.id, entry_id: zelda, tier: 's', rank: 1 },
+    ]);
+    // Placed again: it moves.
+    await repo.placeEntries(list.id, [{ entry_id: hades, tier: 'a', rank: 0 }]);
+    expect((await repo.listPlacements(list.id)).map((p) => `${p.tier}:${p.rank}`)).toEqual([
+      'a:0',
+      's:1',
+    ]);
+    // Only a tier list places entries, and only known entries.
+    const table = await repo.createView({
+      spaceId: games.id,
+      typeId: null,
+      name: 'Tout',
+      layout: 'table',
+    });
+    expect(
+      await codeOf(repo.placeEntries(table.id, [{ entry_id: zelda, tier: 's', rank: 0 }])),
+    ).toBe('invalid');
+    expect(
+      await codeOf(repo.placeEntries(list.id, [{ entry_id: MISSING, tier: 's', rank: 0 }])),
+    ).toBe('not_found');
+
+    const backup = await repo.exportTables();
+    expect(backup.tierlist_placements).toHaveLength(2);
+
+    await repo.unplaceEntries(list.id, [zelda]);
+    expect((await repo.listPlacements(list.id)).map((p) => p.entry_id)).toEqual([hades]);
+    await repo.deleteView(list.id);
+    expect(await repo.listPlacements(list.id)).toEqual([]);
+
+    const added = await repo.importBackup('add', backup);
+    expect(added).toMatchObject({ views: 1, tierlist_placements: 2 });
+    expect((await repo.listPlacements(list.id)).map((p) => p.entry_id)).toEqual([hades, zelda]);
+  });
+
   it('finds the entries of one type only, for a link field', async () => {
     const japanese = await space('Japonais');
     const chapter = await type('Chapitre');
