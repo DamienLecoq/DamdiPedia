@@ -34,19 +34,56 @@ import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
 import { ItemResourceLink } from './ItemResourceLink';
 
-/** Things to know this short, and this many, read best as a grid: kana, chords, notes. */
-const GRID_LABEL = 10;
+/** From this many things to know, a grid is offered; it opens first when all are this short. */
 const GRID_MIN = 4;
+const GRID_LABEL = 10;
 
-/** Do these things to know read as a grid, one per cell? */
+type Display = 'grid' | 'list';
+
+const length = (label: string) => [...label].length;
+
+/** Shown as a grid unless chosen otherwise: kana, chords, notes. */
 function fitsGrid(items: readonly Pick<SkillItem, 'label'>[]): boolean {
-  return items.length >= GRID_MIN && items.every((item) => [...item.label].length <= GRID_LABEL);
+  return items.length >= GRID_MIN && items.every((item) => length(item.label) <= GRID_LABEL);
+}
+
+/** A longer thing to know takes a wider cell, on two lines at most. */
+function cellSpan(label: string): string | undefined {
+  const size = length(label);
+  if (size <= GRID_LABEL) return undefined;
+  return size <= 24 ? 'col-span-2' : 'col-span-3';
+}
+
+function cellText(label: string): string {
+  const size = length(label);
+  if (size <= 2) return 'text-2xl';
+  return size <= GRID_LABEL ? 'text-base' : 'text-sm';
+}
+
+const displayKey = (skillId: string) => `damdipedia:skill-items-display:${skillId}`;
+
+function savedDisplay(skillId: string): Display | null {
+  try {
+    const value = localStorage.getItem(displayKey(skillId));
+    return value === 'grid' || value === 'list' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveDisplay(skillId: string, display: Display): void {
+  try {
+    localStorage.setItem(displayKey(skillId), display);
+  } catch {
+    // Storage blocked: the display chosen lasts until the page is left.
+  }
 }
 
 /**
  * The things to know of a skill (spec 6.4): checked with a click, renamed, put in order or
- * removed from their menu, and added one at a time at the end. Short ones (a character, a chord)
- * show as a grid, a cell each, checked with a click; the list stays one click away.
+ * removed from their menu, and added one at a time at the end. From four, they can show as a
+ * grid, a cell each, checked with a click: first when all are short (a character, a chord), and
+ * then as chosen for the skill.
  */
 export function SkillItems({ skillId }: { skillId: string }) {
   const items = useSkillItems(skillId);
@@ -54,14 +91,22 @@ export function SkillItems({ skillId }: { skillId: string }) {
   const remove = useDeleteSkillItem(skillId);
   const reorder = useReorderSkillItems(skillId);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [display, setDisplay] = useState<'grid' | 'list' | null>(null);
+  const [chosen, setChosen] = useState<{ skillId: string; display: Display } | null>(null);
 
   if (items.isPending) return <Loading />;
   if (items.isError) return <LoadError error={items.error} onRetry={() => void items.refetch()} />;
   const list = items.data;
   const failed = [update, remove, reorder].find((mutation) => mutation.isError);
-  const gridable = fitsGrid(list);
-  const shown = gridable ? (display ?? 'grid') : 'list';
+  const gridable = list.length >= GRID_MIN;
+  const display =
+    (chosen?.skillId === skillId ? chosen.display : savedDisplay(skillId)) ??
+    (fitsGrid(list) ? 'grid' : 'list');
+  const shown = gridable ? display : 'list';
+
+  function choose(option: Display) {
+    saveDisplay(skillId, option);
+    setChosen({ skillId, display: option });
+  }
 
   function move(index: number, by: -1 | 1) {
     const ids = list.map((item) => item.id);
@@ -87,7 +132,7 @@ export function SkillItems({ skillId }: { skillId: string }) {
                   key={option}
                   type="button"
                   aria-pressed={shown === option}
-                  onClick={() => setDisplay(option)}
+                  onClick={() => choose(option)}
                   className={cn(
                     'flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-extrabold',
                     shown === option
@@ -109,22 +154,23 @@ export function SkillItems({ skillId }: { skillId: string }) {
       {list.length === 0 ? (
         <p className="text-muted-foreground">{skillsText.noItems}</p>
       ) : shown === 'grid' ? (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
+        <ul className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
           {list.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className={cellSpan(item.label)}>
               <button
                 type="button"
                 aria-pressed={item.done}
+                title={length(item.label) > GRID_LABEL ? item.label : undefined}
                 onClick={() => update.mutate({ id: item.id, patch: { done: !item.done } })}
                 className={cn(
-                  'relative flex min-h-16 w-full items-center justify-center rounded-xl border-2 px-1.5 py-2 text-center font-extrabold break-words',
-                  [...item.label].length <= 2 ? 'text-2xl' : 'text-base',
+                  'relative flex h-full min-h-16 w-full items-center justify-center rounded-xl border-2 px-2 py-2 text-center font-extrabold break-words',
+                  cellText(item.label),
                   item.done
                     ? 'border-primary bg-primary/15 text-foreground'
                     : 'border-border text-sidebar-foreground hover:border-border-strong hover:bg-secondary',
                 )}
               >
-                {item.label}
+                <span className="line-clamp-2">{item.label}</span>
                 {item.done && (
                   <Check
                     aria-hidden="true"

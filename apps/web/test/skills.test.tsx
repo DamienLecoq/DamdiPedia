@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { newRepo, renderApp } from './render';
 
@@ -351,5 +351,27 @@ describe('the path, the tree and the goals of a space', () => {
     await user.click(items.getByRole('button', { name: 'Liste' }));
     expect(items.getByRole<HTMLInputElement>('checkbox', { name: 'ウ' }).checked).toBe(true);
     expect(items.getByRole('button', { name: 'Actions pour « ア »' })).toBeTruthy();
+  });
+
+  it('offers the grid with longer things to know too, and keeps the display chosen', async () => {
+    const { repo, space } = await japanese();
+    const skill = await repo.createSkill({ spaceId: space.id, title: 'Katakana' });
+    for (const label of ['ア', 'イ', 'ウ', 'エ', 'Les sons voisés']) {
+      await repo.addSkillItem(skill, label);
+    }
+    const first = renderApp(`/fiches/${skill}`, repo);
+
+    let items = within(await screen.findByRole('region', { name: 'Choses à savoir' }));
+    expect(await items.findByRole('button', { name: 'Liste', pressed: true })).toBeTruthy();
+    await first.user.click(items.getByRole('button', { name: 'Grille' }));
+    expect(
+      await items.findByRole('button', { name: 'Les sons voisés', pressed: false }),
+    ).toBeTruthy();
+    cleanup();
+
+    renderApp(`/fiches/${skill}`, repo);
+    items = within(await screen.findByRole('region', { name: 'Choses à savoir' }));
+    expect(await items.findByRole('button', { name: 'Grille', pressed: true })).toBeTruthy();
+    expect(items.getByRole('button', { name: 'ア', pressed: false })).toBeTruthy();
   });
 });

@@ -123,7 +123,7 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
   - le niveau choisi et la progression (choses cochées sur le total) ;
   - la prochaine étape (6.7), avec son bouton : « S'entraîner » (6.6), « C'est vu »…
 - Le reste est replié, une section ouverte à la fois :
-  - les choses à savoir, cochables, chacune pouvant pointer vers sa preuve (en grille quand elles sont courtes : des kana, des accords) ;
+  - les choses à savoir, cochables, chacune pouvant pointer vers sa preuve (en grille dès qu'il y en a 4, d'emblée quand elles sont courtes : des kana, des accords) ;
   - le niveau, avec la suggestion de l'app ;
   - les preuves, sur une frise ;
   - les prérequis, les compétences qu'elle débloque et les objectifs liés.
@@ -758,7 +758,7 @@ Japonais
 └─ Bases ............ romaji ✓ · arabiasuji ✓ · accents ✓ · la pause ✓
 ```
 
-- Les choses à savoir de « Hiragana » et de « Katakana » s'affichent en grille, une case par caractère, cochée d'un clic : c'est l'affichage de toute compétence dont les choses à savoir sont courtes, pas un écran propre aux kana.
+- Les choses à savoir de « Hiragana » et de « Katakana » s'affichent en grille, une case par caractère, cochée d'un clic : c'est l'affichage de toute compétence dont les choses à savoir sont courtes (et un choix offert à toute compétence qui en a au moins 4), pas un écran propre aux kana.
 - Les leçons de la playlist « Cours de japonais ! » sont des fiches « Leçon vidéo » qui servent de preuves.
 - L'utilisateur suit aussi Duolingo chaque jour, en dehors de l'app.
 
