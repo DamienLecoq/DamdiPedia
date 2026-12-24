@@ -85,7 +85,8 @@ const FIELD_RULES = `- label : court, avec une majuscule : « Capo », « Platef
   - entry_ref : un lien vers une autre de ses fiches, d'un type donné : un jeu et sa série, un morceau et son album, une notion et le cours où elle est vue.
 - Un statut sert pour ce qu'elle apprend, fait ou consomme dans le temps.
 - options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
-- unit, min et max : pour number seulement, sinon null.`;
+- unit, min et max : pour number seulement, sinon null.
+- web : true pour une information publique, la même pour tout le monde, qu'on trouve sur le web pour cette chose : la durée moyenne d'un jeu, son prix, sa note dans la presse, l'année de sortie d'un film, les calories d'un aliment. Claude pourra la chercher pour elle. false pour ce qu'elle note elle-même : son avis, sa note, son statut, son propre temps.`;
 
 const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches, leurs champs et leur modèle de fiche, des vues pour les voir, les compétences qu'elle y travaille, les formats de ses entraînements et le tableau de bord de l'espace. Elle gardera, modifiera ou refusera chaque élément.
 

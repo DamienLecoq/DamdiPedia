@@ -753,6 +753,74 @@ describe('propose_changes', () => {
   });
 });
 
+describe('values found on the web', () => {
+  const PAGE = 'https://www.ultimate-guitar.com/wonderwall-chords';
+  const GAME = {
+    id: IDS.lecon,
+    name: 'Jeu',
+    fields: [
+      { key: 'prix', label: 'Prix', kind: 'number' as const, unit: '€', web_fillable: true },
+      { key: 'avis', label: 'Avis', kind: 'long_text' as const, web_fillable: true },
+      { key: 'statut', label: 'Statut', kind: 'text' as const },
+    ],
+    space_ids: [IDS.guitare],
+  };
+
+  it('tells Claude which fields it may look up on the web', async () => {
+    const { mcp } = server({ types: [GAME] });
+    const result = data(await mcp.call('list_spaces', {}));
+    const game = (result.spaces as Array<{ types: Array<{ name: string; fields: unknown[] }> }>)
+      .flatMap((space) => space.types)
+      .find((type) => type.name === 'Jeu');
+    // A long text is no public value: the setting does not hold for it.
+    expect(game?.fields).toEqual([
+      { key: 'prix', label: 'Prix', kind: 'number', unit: '€', web: true },
+      { key: 'avis', label: 'Avis', kind: 'long_text' },
+      { key: 'statut', label: 'Statut', kind: 'text' },
+    ]);
+  });
+
+  it('proposes a value with the page it comes from, read that day', async () => {
+    const { store, mcp } = server();
+    const result = data(
+      await mcp.call('propose_changes', {
+        operations: [
+          {
+            op: 'update_entry',
+            entry_id: IDS.wonderwall,
+            fields: { capo: '3' },
+            sources: { capo: PAGE },
+          },
+        ],
+      }),
+    );
+    expect(storedProposals(store)[0]).toMatchObject({
+      op: 'update_entry',
+      payload: { fields: { capo: 3, _sources: { capo: { url: PAGE, date: '2026-12-14' } } } },
+    });
+    expect(result.summary).toContain('Capo = 3 (source : www.ultimate-guitar.com)');
+  });
+
+  it('refuses a source that is not a web page, or for a value not given', async () => {
+    const { store, mcp } = server();
+    const result = await mcp.call('propose_changes', {
+      operations: [
+        {
+          op: 'update_entry',
+          entry_id: IDS.wonderwall,
+          fields: { capo: '3' },
+          sources: { capo: 'le site de la Fnac', statut: PAGE },
+        },
+      ],
+    });
+    expect(result.isError).toBe(true);
+    const text = result.content[0]?.text ?? '';
+    expect(text).toContain('la source de « capo » doit être une adresse web');
+    expect(text).toContain('source pour « statut », qui ne reçoit pas de valeur ici');
+    expect(store.storeMcpProposals).not.toHaveBeenCalled();
+  });
+});
+
 describe('apply_proposals', () => {
   it('applies the proposals accepted, with a link to what was created', async () => {
     const { store, mcp } = server();

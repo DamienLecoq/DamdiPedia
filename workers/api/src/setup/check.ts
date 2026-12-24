@@ -30,6 +30,7 @@ import {
   TYPE_EDITOR_FIELD_KINDS,
   SETUP_VIEW_LAYOUTS,
   SESSIONS_SOURCE,
+  WEB_FILLABLE_KINDS,
   WIDGET_KINDS,
   WIDGET_PERIODS,
   type BuiltInKey,
@@ -206,6 +207,7 @@ export function checkFields(
       if (!typeId) continue;
       def.ref_type_id = typeId;
     }
+    if (item.web && WEB_FILLABLE_KINDS.includes(kind)) def.web_fillable = true;
     labels.add(labelKey);
     defs.push(def);
     if (defs.length >= SETUP_LIMITS.fields) break;

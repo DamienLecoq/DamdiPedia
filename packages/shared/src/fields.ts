@@ -260,3 +260,65 @@ export function formatDuration(minutes: number): string {
   if (hours === 0) return `${rest} min`;
   return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, '0')}`;
 }
+
+// Sources of the values found on the web (spec 10.3) ---------------------------------------------
+
+/** Kinds whose value can be found on the web: one public value (a price, a duration, a mark). */
+export const WEB_FILLABLE_KINDS: readonly FieldKind[] = [
+  'text',
+  'number',
+  'rating20',
+  'select',
+  'multi_select',
+  'date',
+  'duration',
+  'url',
+];
+
+export function canFillFromWeb(def: FieldDef): boolean {
+  return def.web_fillable === true && WEB_FILLABLE_KINDS.includes(def.kind);
+}
+
+/** Where an entry keeps the page each value found on the web comes from, by field key. */
+export const FIELD_SOURCES_KEY = '_sources';
+
+export const fieldSourceSchema = z.object({
+  url: httpUrlSchema,
+  /** The day it was read (AAAA-MM-JJ): a price or a mark changes with time. */
+  date: z.iso.date().optional(),
+});
+export type FieldSource = z.infer<typeof fieldSourceSchema>;
+
+/** The sources of an entry's values, read with indulgence: a broken one is left out. */
+export function readFieldSources(fields: Record<string, unknown>): Record<string, FieldSource> {
+  const raw = fields[FIELD_SOURCES_KEY];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const sources: Record<string, FieldSource> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const parsed = fieldSourceSchema.safeParse(value);
+    if (parsed.success) sources[key] = parsed.data;
+  }
+  return sources;
+}
+
+/**
+ * The fields with one value changed by hand (undefined empties it): the value no longer comes from
+ * the page its source names, so that source goes.
+ */
+export function withFieldValue(
+  fields: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): Record<string, unknown> {
+  const next = { ...fields };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  const raw = fields[FIELD_SOURCES_KEY];
+  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw) && key in raw) {
+    const rest: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+    delete rest[key];
+    if (Object.keys(rest).length > 0) next[FIELD_SOURCES_KEY] = rest;
+    else delete next[FIELD_SOURCES_KEY];
+  }
+  return next;
+}

@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-23.
+**Dernière mise à jour** : 2026-12-24.
 
 ## Ordre de travail
 
@@ -51,7 +51,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Déployé, à valider |
 | 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Déployé, à valider |
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Déployé, à valider |
-| 40 | Étape 6, lot 8 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
+| 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Déployé, à valider |
 | 41 | Étape 7 : actions perso et automatisations | À découper |
 
 ## Étape 3 : compétences
@@ -168,6 +168,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
    - Fait : cinq sortes de widgets, les mêmes partout : Chiffre (combien de séances ou de fiches d’un type, le temps passé, ou le total d’un champ nombre ou durée, ce mois-ci, cette année ou depuis toujours), Au fil des mois (le même nombre sur 6 ou 12 mois, en barres), Compétences (en cours, avec leur progression), Dernières fiches (séances, fiches d’un type ou d’une vue) et Objectifs (en cours, avec leur date) ; « Tableau de bord » dans le menu « Plus » d’un espace, et le tableau global replié en haut du Journal ; chaque widget se règle, se déplace (Avant, Après) ou se retire, « Ajouter un widget » en ajoute un ; tant qu’un tableau n’est pas modifié, l’app montre celui de départ (espace : temps de séance du mois, compétences en cours, dernières séances ; global : temps du mois par espace, temps mois par mois, compétences en cours, objectifs) ; la création guidée propose les widgets de l’espace, à garder ou non ; les tableaux sont dans la sauvegarde ; une évaluation de la CI (jeux et japonais).
 8. **Complétion web des jeux.**
    - Un champ marqué « complétable depuis le web » (`web_fillable`) : durée moyenne, prix moyen, note globale. Étoffer propose une valeur trouvée sur le web, avec sa source (`fields._sources`), à valider.
+   - Fait, autrement que prévu (le 2026-12-24) : la recherche Google de Gemini n’est pas gratuite sur les modèles Gemini 3 ; avec l’accord de l’utilisateur, c’est Claude (abonnement Pro, connecteur DamdiPedia) qui cherche sur le web. Case « Se trouve sur le web » d’un champ (éditeur de types, création guidée) ; « Compléter depuis le web » dans le menu « Plus » d’une fiche ouvre Claude avec la demande ; Claude propose chaque valeur avec la page qui la donne (`sources` de propose_changes), l’utilisateur accepte dans la conversation ; la fiche affiche « Source : site » sous la valeur, et une valeur modifiée à la main perd sa source.
 
 ## Lots ajoutés en cours de route
 

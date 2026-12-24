@@ -7,6 +7,7 @@ import {
   kindHasOptions,
   normalizeWords,
   TYPE_EDITOR_FIELD_KINDS,
+  WEB_FILLABLE_KINDS,
   type EntryType,
   type FieldDef,
   type FieldKind,
@@ -384,6 +385,15 @@ function FieldCard({
         />
         {typesText.required}
       </label>
+      {WEB_FILLABLE_KINDS.includes(def.kind) && (
+        <label className="flex items-center gap-3 font-bold">
+          <Checkbox
+            checked={def.web_fillable ?? false}
+            onChange={(event) => onChange({ ...def, web_fillable: event.target.checked })}
+          />
+          {typesText.webFillable}
+        </label>
+      )}
 
       {def.kind === 'number' && <NumberSettings id={id} def={def} onChange={onChange} />}
       {kindHasOptions(def.kind) && <OptionsEditor id={id} def={def} onChange={onChange} />}

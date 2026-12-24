@@ -1,6 +1,8 @@
 import {
   docToText,
+  FIELD_SOURCES_KEY,
   fieldValueFromText,
+  isHttpUrl,
   formatClock,
   LEVEL_NAMES,
   normalizeWords,
@@ -8,6 +10,7 @@ import {
   readSkillLevel,
   textToDoc,
   type FieldDef,
+  type FieldSource,
   type FieldValue,
   type ProposalInput,
   type ProposalPreview,
@@ -174,12 +177,24 @@ const inputs = {
                 "Valeurs des champs, par clé (voir list_spaces), écrites en texte ; pour un lien vers une fiche, l'id de la fiche.",
               ),
             note: z.string().max(5000).optional().describe('Un texte pour les notes de la fiche.'),
+            sources: z
+              .record(z.string(), z.string())
+              .optional()
+              .describe(
+                "Pour une valeur trouvée sur le web : l'adresse de la page qui la donne, par clé de champ (celles marquées web: true dans list_spaces). L'application l'affiche à côté de la valeur.",
+              ),
             reason: z.string().max(300).optional(),
           }),
           z.object({
             op: z.literal('update_entry'),
             entry_id: z.string(),
             fields: z.record(z.string(), z.string()).describe('Les nouvelles valeurs, par clé.'),
+            sources: z
+              .record(z.string(), z.string())
+              .optional()
+              .describe(
+                "Pour une valeur trouvée sur le web : l'adresse de la page qui la donne, par clé de champ (celles marquées web: true dans list_spaces). L'application l'affiche à côté de la valeur.",
+              ),
             reason: z.string().max(300).optional(),
           }),
           z.object({
@@ -340,7 +355,7 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'propose_changes',
     title: 'Proposer des changements',
     description:
-      "Prépare des changements (créer ou modifier des fiches, relier, ajouter une preuve, cocher une chose à savoir) sans les appliquer. Rend un résumé et les ids des propositions : montre le résumé à l'utilisateur et demande son accord.",
+      "Prépare des changements (créer ou modifier des fiches, relier, ajouter une preuve, cocher une chose à savoir) sans les appliquer. Rend un résumé et les ids des propositions : montre le résumé à l'utilisateur et demande son accord. Pour compléter une fiche depuis le web, cherche chaque valeur sur le web (les champs marqués web: true), puis donne-la avec la page qui la donne dans sources ; une valeur que tu ne trouves pas ne se propose pas.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -851,10 +866,55 @@ interface Proposing {
   problems: string[];
 }
 
-function fieldsText(values: ReadonlyArray<{ def: FieldDef; text: string }>): string {
+function fieldsText(
+  values: ReadonlyArray<{ def: FieldDef; text: string }>,
+  sources: Readonly<Record<string, FieldSource>> = {},
+): string {
   return values.length > 0
-    ? ` : ${values.map(({ def, text }) => `${def.label} = ${text}`).join(', ')}`
+    ? ` : ${values
+        .map(({ def, text }) => {
+          const source = sources[def.key];
+          return `${def.label} = ${text}${source ? ` (source : ${new URL(source.url).hostname})` : ''}`;
+        })
+        .join(', ')}`
     : '';
+}
+
+/**
+ * The pages the values come from, for the fields given a value here: an address that is not a web
+ * page, or for a field without a value, is noted as a problem.
+ */
+function readSources(
+  written: Record<string, string> | undefined,
+  values: ReadonlyMap<string, unknown>,
+  where: string,
+  context: Proposing,
+): Record<string, FieldSource> {
+  const sources: Record<string, FieldSource> = {};
+  for (const [key, url] of Object.entries(written ?? {})) {
+    if (!values.has(key)) {
+      context.problems.push(`${where} : source pour « ${key} », qui ne reçoit pas de valeur ici.`);
+    } else if (!isHttpUrl(url.trim())) {
+      context.problems.push(
+        `${where} : la source de « ${key} » doit être une adresse web (https://…).`,
+      );
+    } else {
+      sources[key] = { url: url.trim(), date: today(context.deps.now()) };
+    }
+  }
+  return sources;
+}
+
+/** The values to write, with the pages they come from. */
+function payloadFields(
+  values: ReadonlyArray<[string, { value: FieldValue }]>,
+  sources: Record<string, FieldSource>,
+): Record<string, unknown> {
+  const fields: Record<string, unknown> = Object.fromEntries(
+    values.map(([key, { value }]) => [key, value]),
+  );
+  if (Object.keys(sources).length > 0) fields[FIELD_SOURCES_KEY] = sources;
+  return fields;
 }
 
 /** Values written as text, read against the type's fields; problems are noted, not thrown. */
@@ -990,6 +1050,7 @@ async function checkCreate(
   context.titles.add(titleKey);
 
   const { values, titles } = await readValues(type, operation.fields ?? {}, null, where, context);
+  const sources = readSources(operation.sources, values, where, context);
   const note = operation.note?.trim() ?? '';
   const noteDoc = note ? textToDoc(note) : null;
   const proposalId = context.deps.newId();
@@ -1004,7 +1065,7 @@ async function checkCreate(
         type_id: type.id,
         space_ids: [spaceId],
         title,
-        fields: Object.fromEntries([...values].map(([key, { value }]) => [key, value])),
+        fields: payloadFields([...values], sources),
         ...(noteDoc ? { content: noteDoc, content_text: docToText(noteDoc) } : {}),
       },
       preview: {
@@ -1018,7 +1079,7 @@ async function checkCreate(
       reason: operation.reason?.trim() ?? '',
       quote: null,
     },
-    line: `Créer la fiche « ${title} » (${type.name}) dans « ${space?.name ?? '?'} »${fieldsText([...values.values()])}${note ? ', avec une note' : ''}`,
+    line: `Créer la fiche « ${title} » (${type.name}) dans « ${space?.name ?? '?'} »${fieldsText([...values.values()], sources)}${note ? ', avec une note' : ''}`,
   };
 }
 
@@ -1051,6 +1112,7 @@ async function checkUpdate(
   const changed = [...values].filter(
     ([key, { def, value }]) => !sameValue(readFieldValue(def, entry.fields[key]), value),
   );
+  const sources = readSources(operation.sources, new Map(changed), where, context);
   if (changed.length === 0) {
     if (values.size > 0)
       context.problems.push(`${where} : ces valeurs sont déjà celles de la fiche.`);
@@ -1072,7 +1134,7 @@ async function checkUpdate(
       id: context.deps.newId(),
       op: 'update_entry',
       target_entry_id: entry.id,
-      payload: { fields: Object.fromEntries(changed.map(([key, { value }]) => [key, value])) },
+      payload: { fields: payloadFields(changed, sources) },
       preview: {
         title,
         type_name: entry.type_name,
@@ -1084,7 +1146,10 @@ async function checkUpdate(
       reason: operation.reason?.trim() ?? '',
       quote: null,
     },
-    line: `Modifier « ${title} »${fieldsText(changed.map(([, value]) => value))}`,
+    line: `Modifier « ${title} »${fieldsText(
+      changed.map(([, value]) => value),
+      sources,
+    )}`,
   };
 }
 

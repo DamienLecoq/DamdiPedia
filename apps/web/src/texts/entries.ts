@@ -36,6 +36,14 @@ export const entriesText = {
   rawText: 'Texte d’origine',
 
   noValue: 'Aucun',
+  fillFromWeb: 'Compléter depuis le web',
+  fillFromWebHint:
+    'Ouvre Claude, qui cherche ces valeurs sur le web et te les propose avec leur source.',
+  /** What Claude is asked, through the DamdiPedia connector. */
+  fillFromWebPrompt: (title: string, typeName: string, labels: string[], id: string) =>
+    `Avec DamdiPedia, complète depuis le web la fiche « ${title} » (${typeName}, id ${id}) : ${labels.join(', ')}. Cherche chaque valeur sur le web et propose-la avec la page qui la donne.`,
+  fieldSource: (host: string) => `Source : ${host}`,
+  fieldSourceTitle: (url: string, day: string | null) => (day ? `${url}, lue ${day}` : url),
   openLink: 'Ouvrir le lien',
   outOf20: '/ 20',
   minutes: 'min',

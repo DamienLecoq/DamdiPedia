@@ -145,6 +145,11 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
       expect.arrayContaining([expect.stringMatching(/fini/), expect.stringMatching(/abandon/)]),
     );
 
+    // Public values (an average length, a price, the press's mark) for Claude to look up; what
+    // the user notes (the status) is not one.
+    expect(game.fields.some((field) => field.web_fillable)).toBe(true);
+    expect(status?.web_fillable).toBeUndefined();
+
     // A series of its own, that each game links to.
     const series = proposal.types.find((type) => normalizeWords(type.name).includes('serie'));
     expect(series).toBeDefined();

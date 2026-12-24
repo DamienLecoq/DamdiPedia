@@ -255,7 +255,17 @@ export function writtenField(
   kind: string,
   more: Partial<SetupProposalAnswer['types'][number]['fields'][number]> = {},
 ): SetupProposalAnswer['types'][number]['fields'][number] {
-  return { label, kind, options: [], unit: null, min: null, max: null, target: null, ...more };
+  return {
+    label,
+    kind,
+    options: [],
+    unit: null,
+    min: null,
+    max: null,
+    target: null,
+    web: false,
+    ...more,
+  };
 }
 
 /**

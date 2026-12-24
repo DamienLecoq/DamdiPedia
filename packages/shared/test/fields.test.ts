@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canFillFromWeb,
+  readFieldSources,
+  withFieldValue,
   fieldDefSchema,
   fieldDefsSchema,
   fieldValueProblem,
@@ -191,5 +194,34 @@ describe('links to an entry', () => {
       referencedIds([chapter, other, note], { chapitre: id, voir: id.toUpperCase(), note: id }),
     ).toEqual([id]);
     expect(referencedIds([chapter], { chapitre: 'pas un identifiant' })).toEqual([]);
+  });
+});
+
+describe('sources of the values found on the web', () => {
+  const page = { url: 'https://howlongtobeat.com/game/42818', date: '2026-12-24' };
+
+  it('reads them with indulgence and lets a value changed by hand forget its own', () => {
+    const fields = { prix: 20, duree: 480, _sources: { duree: page, prix: { url: 'Fnac' } } };
+    expect(readFieldSources(fields)).toEqual({ duree: page });
+    expect(readFieldSources({ _sources: 'x' })).toEqual({});
+    expect(withFieldValue(fields, 'prix', 15)).toEqual({
+      prix: 15,
+      duree: 480,
+      _sources: { duree: page },
+    });
+    expect(withFieldValue(fields, 'duree', undefined)).toEqual({
+      prix: 20,
+      _sources: { prix: { url: 'Fnac' } },
+    });
+    expect(withFieldValue({ duree: 480, _sources: { duree: page } }, 'duree', 500)).toEqual({
+      duree: 500,
+    });
+  });
+
+  it('holds for one public value only', () => {
+    const def = { key: 'avis', label: 'Avis', kind: 'long_text' as const, web_fillable: true };
+    expect(canFillFromWeb(def)).toBe(false);
+    expect(canFillFromWeb({ ...def, kind: 'number' })).toBe(true);
+    expect(canFillFromWeb({ ...def, kind: 'number', web_fillable: undefined })).toBe(false);
   });
 });

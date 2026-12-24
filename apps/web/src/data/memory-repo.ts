@@ -2,6 +2,7 @@ import {
   contentWithTemplate,
   aiPreferencesSchema,
   docToText,
+  FIELD_SOURCES_KEY,
   formatPoints,
   trainingScore,
   TRAINING_MAX_ITEMS,
@@ -835,7 +836,22 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           entry.fields = { ...entry.fields, ...filled };
           result = { ...result, filled };
         } else {
-          entry.fields = withoutNulls({ ...entry.fields, ...clone(fields) });
+          // The pages the values come from merge key by key; a value changed without one loses its.
+          const { [FIELD_SOURCES_KEY]: given, ...values } = clone(fields);
+          const before = entry.fields[FIELD_SOURCES_KEY];
+          const sources = {
+            ...Object.fromEntries(
+              Object.entries(isObject(before) ? before : {}).filter(([key]) => !(key in values)),
+            ),
+            ...(isObject(given) ? given : {}),
+          };
+          const kept = { ...entry.fields };
+          delete kept[FIELD_SOURCES_KEY];
+          entry.fields = withoutNulls({
+            ...kept,
+            ...values,
+            ...(Object.keys(sources).length > 0 ? { [FIELD_SOURCES_KEY]: sources } : {}),
+          });
         }
         entry.updated_at = now();
         Object.assign(proposal, decided, { result });

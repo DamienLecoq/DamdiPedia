@@ -309,6 +309,34 @@ describe('checkProposal', () => {
     expect(type?.fields).toHaveLength(12);
   });
 
+  it('marks the public values Claude may look up on the web, of a kind that holds one', () => {
+    const proposal = checked(
+      setupProposalAnswer({
+        types: [
+          {
+            name: 'Jeu',
+            icon: 'gamepad',
+            blocks: [],
+            fields: [
+              writtenField('Durée moyenne', 'duration', { web: true }),
+              writtenField('Prix', 'number', { unit: '€', web: true }),
+              writtenField('Avis', 'long_text', { web: true }),
+              writtenField('Ma note', 'rating20'),
+            ],
+            reason: 'Tes jeux.',
+          },
+        ],
+        reuse: [],
+      }),
+    );
+    expect(proposal.types[0]?.fields).toEqual([
+      { key: 'duree_moyenne', label: 'Durée moyenne', kind: 'duration', web_fillable: true },
+      { key: 'prix', label: 'Prix', kind: 'number', unit: '€', web_fillable: true },
+      { key: 'avis', label: 'Avis', kind: 'long_text' },
+      { key: 'ma_note', label: 'Ma note', kind: 'rating20' },
+    ]);
+  });
+
   it('uses again a type the user has instead of creating it twice', () => {
     const proposal = checked(
       setupProposalAnswer({

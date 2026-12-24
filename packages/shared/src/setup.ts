@@ -141,6 +141,13 @@ const writtenFieldSchema = z.object({
     .describe(
       'entry_ref : le type des fiches liées, le nom d’un type proposé ici ou la référence d’un type existant (t1…). Sinon null.',
     ),
+  // A default: answers written before this setting keep reading.
+  web: z
+    .boolean()
+    .default(false)
+    .describe(
+      'true pour une information publique qu’on trouve sur le web (durée moyenne, prix, note de la presse) ; false pour ce qu’elle note elle-même.',
+    ),
 });
 
 /**

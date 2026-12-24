@@ -2830,4 +2830,68 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       'サ',
     ]);
   });
+
+  it('keeps the page each value found on the web comes from, and drops it when the value changes', async () => {
+    const games = await space('Jeux');
+    const game = await type('Jeu', [
+      { key: 'prix', label: 'Prix', kind: 'number', unit: '€', web_fillable: true },
+      { key: 'duree', label: 'Durée moyenne', kind: 'duration', web_fillable: true },
+    ]);
+    const celeste = await repo.createEntry({
+      typeId: game.id,
+      spaceIds: [games.id],
+      title: 'Celeste',
+    });
+    const pages = {
+      price: { url: 'https://www.nintendo.com/fr-fr/celeste', date: '2026-12-24' },
+      length: { url: 'https://howlongtobeat.com/game/42818', date: '2026-12-24' },
+      again: { url: 'https://howlongtobeat.com/game/42818?v=2', date: '2026-12-25' },
+    };
+    let day = 13;
+    // A change proposed through the connector, applied as the user accepts it.
+    async function propose(fields: Record<string, unknown>) {
+      const capture = await repo.createCapture('Celeste');
+      const id = crypto.randomUUID();
+      day += 1;
+      await fileWithAi({
+        captureId: capture.id,
+        rawText: 'Celeste',
+        session: {
+          space_id: games.id,
+          date: `2026-12-${day}`,
+          duration_min: null,
+          content: textToDoc('Celeste'),
+          content_text: 'Celeste',
+        },
+        proposals: [
+          {
+            id,
+            op: 'update_entry',
+            target_entry_id: celeste,
+            payload: { fields },
+            preview: { title: 'Celeste', type_name: 'Jeu', fields: [], before: {}, note: null },
+            reason: '',
+            quote: null,
+          },
+        ],
+      });
+      await repo.decideProposals(capture.id, [id], {});
+    }
+
+    await propose({ prix: 20, duree: 480, _sources: { prix: pages.price, duree: pages.length } });
+    expect(await fieldsOf(celeste)).toEqual({
+      prix: 20,
+      duree: 480,
+      _sources: { prix: pages.price, duree: pages.length },
+    });
+    // A price given without a page loses the old one; a new length keeps its own.
+    await propose({ prix: 15, duree: 500, _sources: { duree: pages.again } });
+    expect(await fieldsOf(celeste)).toEqual({
+      prix: 15,
+      duree: 500,
+      _sources: { duree: pages.again },
+    });
+    await propose({ duree: 510 });
+    expect(await fieldsOf(celeste)).toEqual({ prix: 15, duree: 510 });
+  });
 }

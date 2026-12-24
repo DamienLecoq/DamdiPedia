@@ -1,4 +1,11 @@
-import { formatClock, LEVEL_NAMES, readSkillLevel, type FieldDef } from '@damdipedia/shared';
+import {
+  canFillFromWeb,
+  formatClock,
+  LEVEL_NAMES,
+  readFieldSources,
+  readSkillLevel,
+  type FieldDef,
+} from '@damdipedia/shared';
 import {
   day,
   describeFields,
@@ -113,6 +120,8 @@ export class Base {
         ? { options: def.options.map((option) => option.label) }
         : {}),
       ...(def.unit ? { unit: def.unit } : {}),
+      // A public value Claude may look for on the web, and give with its page.
+      ...(canFillFromWeb(def) ? { web: true } : {}),
       ...(def.kind === 'entry_ref'
         ? { value: "l'id d'une fiche", ...(def.ref_type_id ? { of_type: def.ref_type_id } : {}) }
         : {}),
@@ -160,6 +169,7 @@ export class Base {
       type_id: entry.type_id,
       spaces: await this.spaceNames(entry.space_ids),
       fields: describeFields(entry.fields, entry.type_fields),
+      ...sourcesOf(entry),
       notes: shorten(entry.content_text, NOTES_LIMIT),
       links: await Promise.all(
         links.map(async (link) => ({
@@ -194,4 +204,15 @@ export class Base {
     }
     return described;
   }
+}
+
+/** The pages the entry's values were found on, by field label: none when there is none. */
+function sourcesOf(entry: StoredEntry): { sources?: Record<string, string> } {
+  const sources = readFieldSources(entry.fields);
+  const described: Record<string, string> = {};
+  for (const def of entry.type_fields) {
+    const source = sources[def.key];
+    if (source) described[def.label] = source.url;
+  }
+  return Object.keys(described).length > 0 ? { sources: described } : {};
 }

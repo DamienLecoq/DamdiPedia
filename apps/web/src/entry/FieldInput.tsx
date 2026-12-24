@@ -6,14 +6,16 @@ import {
   RATING20,
   readFieldValue,
   type FieldDef,
+  type FieldSource,
   type FieldValue,
 } from '@damdipedia/shared';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Globe } from 'lucide-react';
 import { useState } from 'react';
 import { NumberInput } from '@/components/NumberInput';
 import { Stars } from '@/components/Stars';
 import { Checkbox, NativeSelect, Textarea } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
+import { formatDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { entriesText } from '@/texts/entries';
 import { LinkDetails } from '@/links/LinkDetails';
@@ -48,10 +50,13 @@ export function FieldInput({
   onChange,
   idPrefix = 'entry-field',
   entryId,
+  source,
 }: {
   def: FieldDef;
   raw: unknown;
   onChange: Change;
+  /** The page the value was found on, when it comes from the web. */
+  source?: FieldSource;
   /** Prefix of the ids, unique on the page: several entries' fields can be shown at once. */
   idPrefix?: string;
   /** The entry holding the field, when it exists: a link field never offers it. */
@@ -287,6 +292,7 @@ export function FieldInput({
       </label>
       <div className="flex min-w-0 flex-col gap-1.5">
         {control}
+        {source && <SourceLink source={source} />}
         {problem && (
           <p id={`${id}-problem`} aria-live="polite" className="text-sm font-bold text-destructive">
             {problem}
@@ -294,6 +300,25 @@ export function FieldInput({
         )}
       </div>
     </div>
+  );
+}
+
+/** Where a value found on the web comes from: its site, the whole address and the day on hover. */
+function SourceLink({ source }: { source: FieldSource }) {
+  return (
+    <a
+      href={source.url}
+      target="_blank"
+      rel="noreferrer"
+      title={entriesText.fieldSourceTitle(
+        source.url,
+        source.date ? formatDay(`${source.date}T12:00:00`) : null,
+      )}
+      className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-foreground hover:underline"
+    >
+      <Globe aria-hidden="true" className="size-3.5" />
+      {entriesText.fieldSource(new URL(source.url).hostname.replace(/^www\./, ''))}
+    </a>
   );
 }
 

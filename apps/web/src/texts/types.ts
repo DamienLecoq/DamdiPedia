@@ -27,6 +27,7 @@ export const typesText = {
   add: 'Ajouter',
   kindFixed: 'Le genre ne change plus après l’ajout.',
   required: 'À remplir dans chaque fiche',
+  webFillable: 'Se trouve sur le web (Claude peut la chercher)',
   unit: 'Unité',
   unitPlaceholder: 'bpm, kg…',
   min: 'Minimum',

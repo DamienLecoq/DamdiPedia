@@ -1,4 +1,4 @@
-import type { FieldDef } from '@damdipedia/shared';
+import { withFieldValue, type FieldDef } from '@damdipedia/shared';
 import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
 import { Problem } from '@/components/common';
@@ -62,9 +62,7 @@ export function BoardView({
 
   function move(entry: SpaceEntry, to: string) {
     if (valueOf(entry) === to) return;
-    const fields = { ...entry.fields };
-    if (to === EMPTY) delete fields[field.key];
-    else fields[field.key] = to;
+    const fields = withFieldValue(entry.fields, field.key, to === EMPTY ? undefined : to);
     setChoice.mutate({ entry, fields });
   }
 

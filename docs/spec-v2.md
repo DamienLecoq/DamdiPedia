@@ -138,7 +138,7 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
   - remplir des champs vides ;
   - relier la fiche à des fiches ou compétences existantes ;
   - ajouter une chose à savoir ;
-  - compléter un champ depuis le web, si ce champ le permet (`web_fillable`).
+  - compléter un champ depuis le web, si ce champ le permet (`web_fillable`) : « Compléter depuis le web » ouvre Claude, qui cherche et propose par le connecteur (8.3).
 
   Chaque proposition se valide.
 - Désactivable par type de fiche.
@@ -256,7 +256,7 @@ Chaque tâche IA déclare un mode :
 |---|---|---|---|
 | `base` | Résumés, fiches de révision, exercices sur les notions vues, corrections ; barre de questions par défaut | Uniquement les données de l'utilisateur. Si elles ne suffisent pas, le dire et suggérer quoi ajouter. Ne jamais inventer. | 📚 Ta base |
 | `base_general` | Conseils, parcours, explications, défis pratiques (technique de guitare, game design) | Connaissance générale autorisée. Chaque apport extérieur à la base est signalé. | 🧠 Connaissance générale |
-| `web` | Compléter une fiche (jeu : durée moyenne, prix, note globale) ; conseils avec recherche | Recherche web : ancrage Google Search côté Gemini (**À vérifier** en gratuit), recherche web côté Claude. Chaque information porte son URL. | 🌐 Web, avec lien |
+| `web` | Compléter une fiche (jeu : durée moyenne, prix, note globale) ; conseils avec recherche | Recherche web côté Claude, par le connecteur (8.6) : l’ancrage Google Search de Gemini n’est pas gratuit sur les modèles Gemini 3 (vérifié le 2026-12-24). Chaque information porte son URL. | 🌐 Web, avec lien |
 
 **Citations.** Format interne :
 - `[[e:<entry_id>]]` pour une fiche ;
@@ -506,7 +506,7 @@ Ils sont créés pour chaque compte à l'inscription. Ce ne sont pas des modèle
 | `file` | Fichier joint. |
 | `chords`, `strum` | Ajoutés à l'étape 6 (lot 2), puis remplacés par les blocs Notation et Grille (10.4), qui servent à tous les domaines. Ils ne sont plus proposés ; les valeurs déjà saisies restent et s'affichent en texte. |
 
-`web_fillable` signifie que le champ peut être complété depuis le web (mode `web`). La source est alors enregistrée dans `fields._sources`.
+`web_fillable` signifie que le champ peut être complété depuis le web (mode `web`) : une valeur publique, la même pour tout le monde (durée moyenne, prix, note de la presse), d’un genre qui tient en une valeur (texte court, nombre, note, choix, date, durée, lien). La source est alors enregistrée dans `fields._sources`, par clé : `{ url, date }`. La fiche l’affiche sous la valeur ; une valeur modifiée à la main la perd.
 
 ### 10.4 Blocs du contenu (Tiptap)
 

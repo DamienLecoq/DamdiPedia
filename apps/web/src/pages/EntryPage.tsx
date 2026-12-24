@@ -1,11 +1,14 @@
 import {
+  canFillFromWeb,
   mentionedIds,
+  readFieldSources,
   readFieldValue,
   readSkillLevel,
   youtubeVideosIn,
   rewriteBlocker,
   SKILL_FIELD_KEYS,
   type SkillLevel,
+  withFieldValue,
   type EntryType,
   type FieldValue,
   type Space,
@@ -14,6 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Dumbbell,
   FileDown,
+  Globe,
   History,
   Link2,
   Paperclip,
@@ -239,6 +243,23 @@ function EntryEditor({
     (def) => !isSkill || !SKILL_FIELD_KEYS.includes(def.key),
   );
 
+  // Public values (a price, an average length) are looked up by Claude, through the connector:
+  // the empty ones, or all of them to bring them up to date.
+  const sources = readFieldSources(fields);
+  const webFields = shownFields.filter(canFillFromWeb);
+  const webEmpty = webFields.filter((def) => readFieldValue(def, fields[def.key]) === undefined);
+  const webAsk =
+    type && webFields.length > 0
+      ? `https://claude.ai/new?q=${encodeURIComponent(
+          entriesText.fillFromWebPrompt(
+            title.trim() || entriesText.untitled,
+            type.name,
+            (webEmpty.length > 0 ? webEmpty : webFields).map((def) => def.label),
+            entry.id,
+          ),
+        )}`
+      : null;
+
   // A path of skills is built from a playlist, or from the files read (lot added to step 4).
   const isSource = type?.system_kind === 'source';
   const isPlaylist = isSource && fields.source_kind === 'playlist';
@@ -337,9 +358,7 @@ function EntryEditor({
   }
 
   function changeField(key: string, value: FieldValue | undefined) {
-    const next = { ...fields };
-    if (value === undefined) delete next[key];
-    else next[key] = value;
+    const next = withFieldValue(fields, key, value);
     setFields(next);
     queue({ fields: next });
     edited();
@@ -387,6 +406,14 @@ function EntryEditor({
             >
               <WandSparkles aria-hidden="true" />
               {entryAiText.rewrite}
+            </DropdownMenuItem>
+          )}
+          {webAsk && (
+            <DropdownMenuItem asChild>
+              <a href={webAsk} target="_blank" rel="noreferrer" title={entriesText.fillFromWebHint}>
+                <Globe aria-hidden="true" />
+                {entriesText.fillFromWeb}
+              </a>
             </DropdownMenuItem>
           )}
           {pathOffered && (
@@ -522,6 +549,7 @@ function EntryEditor({
               def={def}
               raw={fields[def.key]}
               entryId={entry.id}
+              source={sources[def.key]}
               onChange={(value) => changeField(def.key, value)}
             />
           ))}
