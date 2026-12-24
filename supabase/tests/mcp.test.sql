@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(17);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'a@example.test'),
@@ -76,6 +76,19 @@ select is(
 select is(
   (select done from public.skill_items where id = (select item_id from ids)), false,
   'Rien n''est appliqué sans accord');
+
+-- Outside a session (an entry filled from the web): a proposal of its own, in no group.
+create temporary table alone on commit drop as
+select unnest(public.store_mcp_proposals(jsonb_build_array(
+  jsonb_build_object('op', 'update_entry', 'target_entry_id', (select skill_id from ids),
+    'payload', '{"fields": {"level": 2}}'::jsonb)))) as id;
+grant select on alone to authenticated;
+
+select is(
+  (select count(*)::integer from public.ai_proposals
+   where id in (select id from alone)
+     and capture_id is null and subject_entry_id is null and status = 'pending'),
+  1, 'Une proposition de Claude hors séance attend, rattachée à rien');
 
 select throws_ok(
   $$ select public.store_mcp_proposals('[{"op": "add_evidence", "payload": {}}]'::jsonb) $$,

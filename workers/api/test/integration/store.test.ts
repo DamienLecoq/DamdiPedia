@@ -797,6 +797,90 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('lets Claude fill an entry from the web, with the pages, outside a session (step 6 lot 8)', async () => {
+    const account = await newAccount();
+    try {
+      const { client, store } = account;
+      const space = ok(
+        await client.from('spaces').insert({ name: 'Jeux', position: 1 }).select('id').single(),
+      ).id;
+      const game = ok(
+        await client
+          .from('entry_types')
+          .insert({
+            name: 'Jeu',
+            fields: [
+              { key: 'avancement', label: 'Avancement', kind: 'text' },
+              {
+                key: 'duree_moyenne',
+                label: 'Durée moyenne',
+                kind: 'duration',
+                web_fillable: true,
+              },
+              { key: 'prix', label: 'Prix', kind: 'number', unit: '€', web_fillable: true },
+            ],
+          })
+          .select('id')
+          .single(),
+      ).id;
+      const entry = ok(
+        await client.rpc('create_entry', {
+          p_type_id: game,
+          p_space_ids: [space],
+          p_title: 'Pokémon Pokopia',
+          p_fields: { avancement: 'En cours' },
+        }),
+      );
+      const mcp = createMcpServer({
+        store,
+        appUrl: 'https://app.example',
+        now: () => new Date('2026-12-24T12:00:00Z'),
+        newId: () => crypto.randomUUID(),
+        repos: { fetchFile: () => Promise.resolve({ status: 'not_found' as const }) },
+      });
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await mcp.call(name, args);
+        if (result.isError) throw new Error(result.content[0]?.text);
+        return result.structuredContent ?? {};
+      };
+
+      const proposed = await call('propose_changes', {
+        operations: [
+          {
+            op: 'update_entry',
+            entry_id: entry,
+            fields: { duree_moyenne: '40 h', prix: '69,99' },
+            sources: {
+              duree_moyenne: 'https://vandal.elespanol.com/juegos/switch2/pokopia',
+              prix: 'https://www.nintendolife.com/games/switch-2/pokemon_pokopia',
+            },
+          },
+        ],
+      });
+      const ids = (proposed.proposals as Array<{ id: string }>).map((one) => one.id);
+      await call('apply_proposals', { proposal_ids: ids });
+      expect(
+        ok(await client.from('entries').select('fields').eq('id', entry).single()).fields,
+      ).toEqual({
+        avancement: 'En cours',
+        duree_moyenne: 2400,
+        prix: 69.99,
+        _sources: {
+          duree_moyenne: {
+            url: 'https://vandal.elespanol.com/juegos/switch2/pokopia',
+            date: '2026-12-24',
+          },
+          prix: {
+            url: 'https://www.nintendolife.com/games/switch-2/pokemon_pokopia',
+            date: '2026-12-24',
+          },
+        },
+      });
+    } finally {
+      await account.cleanup();
+    }
+  });
+
   it('reads the transcripts of an entry, every segment, and finds their moments (step 4 lot 4)', async () => {
     const account = await newAccount();
     try {
