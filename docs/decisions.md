@@ -775,3 +775,12 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Règle fournie** : « Compétence : quand j'y travaille, « Niveau » passe à « En cours » s'il vaut « Pas commencé » ». « En cours » plutôt que « Découverte », comme l'utilisateur l'a dit ; modifiable. Elle tourne tant qu'elle n'est pas modifiée (la base la connaît sans ligne stockée), comme les actions fournies ; retirée, elle est masquée. Un niveau déjà choisi n'est jamais remplacé.
 - **Fiche ouverte** : enregistrer un champ relit les champs que la base a gardés (une requête de plus, seulement quand un champ change) ; la page montre ce qu'une règle a changé et le garde dans ce qui reste à enregistrer, sans toucher à ce que la personne a modifié entre-temps.
 - **Création guidée** : l'IA propose 0 à 2 règles évidentes, sur les champs à choix des types de l'espace, jamais pour les compétences (la règle fournie le fait) ; le Worker les vérifie (type de l'espace, champ et valeurs qu'il a) et la revue les coche ; une règle suit les champs et les choix renommés, et part si son champ est retiré. Créées dans la même transaction que l'espace.
+
+## Étape 8, lot 1 : navigation au téléphone
+
+- **Regarder avant de découper** : les écrans ont été rendus à 390 px de large (un aperçu local sur des données en mémoire, captures par Edge). Rien ne débordait ; les manques étaient l'accès à la capture (Menu → Aujourd'hui), les fenêtres au milieu de l'écran, loin du pouce, le nom d'un espace coupé, et le glisser-déposer, mal pris en charge au doigt (lot 2).
+- **Barre en bas plutôt que barre du haut** : la spec la prévoyait (partie 11). Cinq places : Aujourd'hui, Journal, le +, Chercher, Menu ; les espaces, la corbeille et les réglages restent dans le menu, qui glisse depuis la gauche comme avant. La barre du haut (logo et menu) disparaît : elle prenait une ligne sur chaque écran.
+- **Le + fait ce que fait N** : sur « Aujourd'hui », il met le curseur dans la zone de capture ; ailleurs, il ouvre la même fenêtre. Un seul chemin pour raconter, au clavier comme au pouce.
+- **Toutes les fenêtres en feuilles du bas** sous 640 px, par le composant commun : aucune fenêtre à reprendre une à une. Au-dessus, elles restent centrées.
+- **Encoche et clavier** : `viewport-fit=cover` et des marges `env(safe-area-inset-*)` pour l'app installée ; `interactive-widget=resizes-content` pour que le clavier d'Android réduise la page au lieu de cacher le champ.
+

@@ -192,7 +192,7 @@ Le but : qu'on ne se perde jamais dans l'app, sans qu'elle devienne un coach qui
 
 ## 7. Écrans
 
-**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (plus tard), une barre en bas avec un + central.
+**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (étape 8), une barre en bas avec un + central.
 
 | Écran | Contenu |
 |---|---|
@@ -702,6 +702,16 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 
 **Fini quand** : critères définis au début de l'étape, selon les besoins apparus à l'usage.
 
+### Étape 8 — Téléphone
+
+Ajoutée le 2026-12-24, choisie par l'utilisateur une fois la feuille de route finie. Le PC reste l'appareil principal.
+
+- Une barre en bas avec un + central pour raconter une séance, des fenêtres qui montent du bas, l'encoche respectée (lot 1).
+- Des écrans resserrés : tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt (lot 2).
+- Partager vers DamdiPedia depuis une autre app, sur Android (lot 3).
+
+**Fini quand** : raconter une séance, ouvrir une fiche, cocher une chose à savoir et ranger une fiche dans une colonne se font au pouce, sans zoomer ni viser.
+
 ## 15. Hors périmètre
 
 | Élément | Décision |
@@ -710,7 +720,7 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 | Entraînements programmés ou réclamés par l'app | Jamais : l'entraînement reste à la demande |
 | Révision espacée | Non prévue : Duolingo couvre le vocabulaire et la reconnaissance des caractères |
 | Révisions et examens blancs sur documents de cours dans l'app | Non : Gemini Notebook s'en charge (décidé) |
-| Optimisation pour téléphone | Plus tard : pour l'instant, un affichage adaptable suffit |
+| Optimisation pour téléphone | Faite à l'étape 8 (ajoutée le 2026-12-24) |
 | Hors ligne (capture et édition) | Plus tard |
 | Saisie vocale dans l'app | Non (gadget) ; possible en passant par Claude |
 | Lecture des vidéos dans l'app | Non : lien YouTube ou lecteur local |

@@ -77,11 +77,12 @@ function SpaceHeader({
   onExport: () => void;
 }) {
   return (
-    <header className="flex items-start gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+    // On a phone the name takes the whole first line, the buttons go below it.
+    <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="flex min-w-0 basis-full flex-col gap-2 sm:basis-0 sm:flex-1">
         <div className="flex min-w-0 items-center gap-3">
           <SpaceDot color={space.color} size={14} />
-          <PageTitle className="truncate">{space.name}</PageTitle>
+          <PageTitle className="min-w-0 break-words sm:truncate">{space.name}</PageTitle>
           {space.archived_at && (
             <span className="shrink-0 rounded-full border-2 border-border-strong px-3 py-0.5 text-[13px] font-extrabold text-muted-foreground">
               {spacesText.archived}

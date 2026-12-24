@@ -8,7 +8,7 @@ import { UpdateBanner } from '@/pwa/UpdateBanner';
 import { cn } from '@/lib/utils';
 import { SearchPalette } from '@/search/SearchPalette';
 import { useServices } from '@/services';
-import { Sidebar, TopBar } from './Sidebar';
+import { BottomBar, Sidebar } from './Sidebar';
 
 export function AppLayout() {
   const { repo } = useServices();
@@ -23,13 +23,13 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <TopBar />
       <Sidebar />
-      {/* Room below the page for the update notice, which floats over its bottom. */}
+      {/* Room below the page for the bottom bar of a phone, and for the update notice, which
+          floats over its bottom. Above it, room for the notch of an installed app. */}
       <main
         className={cn(
-          'min-w-0 flex-1 px-4 pt-6 pb-10 md:px-8 md:pt-10 md:pb-14',
-          updateReady && 'pb-36 md:pb-32',
+          'min-w-0 flex-1 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-10 md:pb-14',
+          updateReady && 'pb-[calc(13rem+env(safe-area-inset-bottom))] md:pb-32',
         )}
       >
         <div className="mx-auto flex max-w-[680px] flex-col gap-7">
@@ -40,6 +40,7 @@ export function AppLayout() {
       <CaptureShortcut />
       <SearchPalette />
       <UpdateBanner />
+      <BottomBar />
     </div>
   );
 }

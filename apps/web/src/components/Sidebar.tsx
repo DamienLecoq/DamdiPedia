@@ -16,10 +16,10 @@ import { useSpaces } from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { navText } from '@/texts/app';
 import { common } from '@/texts/common';
+import { openCapture } from '@/capture/open-capture';
 import { SpaceDot } from './common';
 import { Logo } from './Logo';
 import { NewSpaceDialog } from './NewSpaceDialog';
-import { Button } from './ui/button';
 import {
   Dialog,
   DialogClose,
@@ -124,7 +124,7 @@ function NavPanel({ className }: { className?: string }) {
         <NavLink to="/chercher" className={navClass}>
           <Search aria-hidden="true" className="size-5" />
           {navText.search}
-          <kbd className="ml-auto rounded-md border border-border-strong px-1.5 font-sans text-xs font-extrabold text-muted-foreground">
+          <kbd className="ml-auto rounded-md pointer-coarse:hidden border border-border-strong px-1.5 font-sans text-xs font-extrabold text-muted-foreground">
             {navText.searchShortcut}
           </kbd>
         </NavLink>
@@ -141,8 +141,38 @@ export function Sidebar() {
   );
 }
 
-/** On a phone (below 768 px): a bar with the logo, whose menu slides the navigation in. */
-export function TopBar() {
+function barClass({ isActive }: { isActive: boolean }) {
+  return cn(
+    'flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-extrabold',
+    isActive ? 'text-primary' : 'text-muted-foreground',
+  );
+}
+
+function BarLink({
+  to,
+  icon: Icon,
+  label,
+  end,
+}: {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  end?: boolean;
+}) {
+  return (
+    <NavLink to={to} end={end} className={barClass}>
+      <Icon aria-hidden="true" className="size-6" />
+      {label}
+    </NavLink>
+  );
+}
+
+/**
+ * On a phone (below 768 px), a bar at the bottom of the screen (spec 11), within reach of the
+ * thumb: Aujourd’hui, Journal, a + in the middle that opens the capture, Chercher, and a menu
+ * that slides the whole navigation in.
+ */
+export function BottomBar() {
   const location = useLocation();
   // The page the menu was opened on. Going anywhere else, by a link of the menu or after
   // creating a space from it, closes it; coming back later does not reopen it.
@@ -150,33 +180,56 @@ export function TopBar() {
   if (openedOn !== null && openedOn !== location.key) setOpenedOn(null);
 
   return (
-    <header className="flex items-center justify-between border-b border-sidebar-border bg-sidebar py-2.5 pr-2 pl-4 md:hidden">
-      <Logo />
-      <Dialog
-        open={openedOn !== null}
-        onOpenChange={(open) => setOpenedOn(open ? location.key : null)}
-      >
-        <DialogTrigger asChild>
-          <Button variant="ghost" size="sm">
-            <Menu aria-hidden="true" className="size-5" />
-            {navText.menu}
-          </Button>
-        </DialogTrigger>
-        <DialogPortal>
-          <DialogOverlay />
-          <DialogPrimitive.Content
-            aria-describedby={undefined}
-            className="fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] border-r border-sidebar-border outline-none"
+    <nav
+      aria-label={navText.bar}
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <ul className="mx-auto grid max-w-md grid-cols-5 items-center">
+        <li>
+          <BarLink to="/" end icon={Sun} label={navText.today} />
+        </li>
+        <li>
+          <BarLink to="/journal" icon={BookOpen} label={navText.journal} />
+        </li>
+        <li className="flex justify-center">
+          <button
+            type="button"
+            onClick={openCapture}
+            className="flex size-14 -translate-y-2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-shadow)] active:translate-y-[-4px] active:shadow-[0_2px_0_var(--primary-shadow)]"
           >
-            <DialogTitle className="sr-only">{navText.label}</DialogTitle>
-            <NavPanel className="min-w-0 flex-1" />
-            <DialogClose className="absolute top-5 right-2 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
-              <XIcon aria-hidden="true" className="size-5" />
-              <span className="sr-only">{common.close}</span>
-            </DialogClose>
-          </DialogPrimitive.Content>
-        </DialogPortal>
-      </Dialog>
-    </header>
+            <Plus aria-hidden="true" className="size-7" strokeWidth={2.75} />
+            <span className="sr-only">{navText.capture}</span>
+          </button>
+        </li>
+        <li>
+          <BarLink to="/chercher" icon={Search} label={navText.search} />
+        </li>
+        <li>
+          <Dialog
+            open={openedOn !== null}
+            onOpenChange={(open) => setOpenedOn(open ? location.key : null)}
+          >
+            <DialogTrigger className={barClass({ isActive: false })}>
+              <Menu aria-hidden="true" className="size-6" />
+              {navText.menu}
+            </DialogTrigger>
+            <DialogPortal>
+              <DialogOverlay />
+              <DialogPrimitive.Content
+                aria-describedby={undefined}
+                className="fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] border-r border-sidebar-border outline-none"
+              >
+                <DialogTitle className="sr-only">{navText.label}</DialogTitle>
+                <NavPanel className="min-w-0 flex-1 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]" />
+                <DialogClose className="absolute top-[calc(1.25rem+env(safe-area-inset-top))] right-2 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground">
+                  <XIcon aria-hidden="true" className="size-5" />
+                  <span className="sr-only">{common.close}</span>
+                </DialogClose>
+              </DialogPrimitive.Content>
+            </DialogPortal>
+          </Dialog>
+        </li>
+      </ul>
+    </nav>
   );
 }

@@ -56,6 +56,9 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Déployé, à valider |
 | 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Déployé, à valider |
 | 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
+| 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Déployé, à valider |
+| 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | À faire |
+| 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | À faire |
 
 ## Étape 3 : compétences
 
@@ -195,6 +198,23 @@ Découpée le 2026-12-24 avec l'utilisateur (spec 8.11, partie 14, annexe A6). U
    - Une règle « quand… alors… » sur les fiches d'un type change un de leurs champs à choix (liste, statut, case à cocher, niveau d'une compétence) : quand il y travaille, ou quand un autre de leurs champs prend une valeur. Jamais de notification.
    - Une règle fournie : une compétence travaillée passe de « Pas commencé » à « En cours ». La création guidée en propose d'autres pour l'espace.
    - Fait : carte « Automatisations » dans Réglages (liste des règles en une phrase, « Nouvelle règle », menu ⋯ Modifier / Retirer ; formulaire : Sur les fiches, Quand « J'y travaille » ou « « Champ » devient « Valeur » », Alors « « Champ » passe à « Valeur » », Seulement si le champ vaut une valeur ou peu importe) ; « Compétence · quand j'y travaille : « Niveau » passe à « En cours », s'il vaut « Pas commencé » », marquée « Fournie », modifiable, retirée elle reste masquée. La base fait tourner les règles, quoi qui fasse le changement (l'app, le Bibliothécaire, Claude) : « j'y travaille », c'est une séance ou un entraînement qui cite la fiche (mention, preuve) ou une de ses choses à savoir cochée. Un changement garde une version (« Avant une automatisation » dans l'historique) et peut en déclencher un autre ; une fiche ouverte montre aussitôt ce qu'une règle a changé, sans perdre ce qui est en train d'être saisi. L'import d'une sauvegarde n'en fait tourner aucune. La création guidée propose 0 à 2 règles (4 au plus) sur les types de l'espace, cochées dans la revue, qui suivent les champs et les choix renommés ; une règle part avec son type. Les règles sont dans la sauvegarde.
+
+## Étape 8 : téléphone
+
+Choisie le 2026-12-24 par l'utilisateur, après l'étape 7 (la feuille de route de la spec était finie ; la spec gardait l'optimisation pour le téléphone « pour plus tard »). Le PC reste l'appareil principal ; le téléphone sert surtout à raconter une séance juste après, à consulter une fiche et à cocher ce qu'on a vu. Les écrans ont été regardés à 390 px de large avant de découper : ils sont lisibles, sans débordement ; ce qui manquait, c'est un accès rapide à la capture, des fenêtres à portée de pouce, et le glisser-déposer au doigt.
+
+1. **Navigation au téléphone.**
+   - Une barre en bas (spec 11) : Aujourd'hui, Journal, un + au milieu qui ouvre « Qu'as-tu fait ? », Chercher, Menu (le reste de la navigation, qui glisse depuis la gauche). Elle remplace la barre du haut.
+   - Les fenêtres montent du bas de l'écran au lieu de s'ouvrir au milieu ; sur PC, rien ne change.
+   - L'encoche et la barre de gestes du téléphone ne cachent rien dans l'app installée ; le clavier réduit la page au lieu de la recouvrir.
+   - Fait : barre « Raccourcis » sous 768 px (le + met le curseur dans la zone de capture sur « Aujourd'hui », ouvre la capture ailleurs, comme la touche N) ; toutes les fenêtres en feuilles du bas sous 640 px ; marges de l'encoche et de la barre de gestes (viewport-fit=cover) ; bandeau « Mettre à jour » au-dessus de la barre ; le nom d'un espace passe à la ligne au lieu d'être coupé (« Gui… »), ses boutons dessous ; « Ctrl K » caché sur un écran tactile.
+2. **Écrans resserrés et toucher.**
+   - Les tableaux deviennent une liste de cartes au téléphone ; les colonnes défilent une par une.
+   - Au doigt, « Déplacer vers… » remplace le glisser-déposer des colonnes et des tier lists.
+   - La barre d'outils de l'éditeur tient sur une ligne qui défile.
+3. **Partager vers DamdiPedia.**
+   - Depuis une autre app (YouTube, le navigateur, les notes), « Partager » → DamdiPedia : un texte ou un lien devient un récit à ranger ; une vidéo YouTube propose « Importer la vidéo » dans un espace.
+   - Android seulement : Safari sur iPhone ne laisse pas une app web recevoir un partage.
 
 ## Lots ajoutés en cours de route
 

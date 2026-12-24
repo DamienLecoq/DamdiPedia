@@ -1,6 +1,9 @@
 export const navText = {
   label: 'Navigation principale',
   menu: 'Menu',
+  /** The bar at the bottom of a phone's screen. */
+  bar: 'Raccourcis',
+  capture: 'Raconter',
   today: 'Aujourd’hui',
   journal: 'Journal',
   spaces: 'Espaces',
