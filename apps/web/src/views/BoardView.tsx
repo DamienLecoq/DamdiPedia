@@ -80,7 +80,7 @@ export function BoardView({
       <div
         role="group"
         aria-label={viewsText.board(name)}
-        className="flex items-start gap-3 overflow-x-auto pb-2"
+        className="flex items-start gap-3 overflow-x-auto pb-2 max-sm:snap-x max-sm:snap-mandatory"
       >
         {board.map((column) => (
           <section
@@ -97,7 +97,7 @@ export function BoardView({
             }}
             onDrop={(event) => drop(event, column.key)}
             className={cn(
-              'flex w-72 shrink-0 flex-col gap-2 rounded-2xl border-2 bg-sidebar p-3',
+              'flex w-72 max-w-[82vw] shrink-0 snap-start flex-col gap-2 rounded-2xl border-2 bg-sidebar p-3',
               over === column.key ? 'border-primary' : 'border-border',
             )}
           >

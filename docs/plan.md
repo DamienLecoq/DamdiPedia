@@ -57,7 +57,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Déployé, à valider |
 | 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
 | 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Déployé, à valider |
-| 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | À faire |
+| 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Déployé, à valider |
 | 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | À faire |
 
 ## Étape 3 : compétences
@@ -212,6 +212,7 @@ Choisie le 2026-12-24 par l'utilisateur, après l'étape 7 (la feuille de route 
    - Les tableaux deviennent une liste de cartes au téléphone ; les colonnes défilent une par une.
    - Au doigt, « Déplacer vers… » remplace le glisser-déposer des colonnes et des tier lists.
    - La barre d'outils de l'éditeur tient sur une ligne qui défile.
+   - Fait : sous 640 px, une vue Tableau devient une liste de cartes (le titre, qui ouvre la fiche, puis jusqu'à 4 valeurs, avec les groupes) ; les colonnes s'arrêtent une par une en défilant, la suivante dépasse au bord ; « Déplacer » existait déjà sur chaque carte des colonnes, et celui des tier lists, qui n'apparaissait qu'au survol de la souris, reste visible sur un écran tactile ; barre d'outils de l'éditeur sur une ligne qui défile ; le panneau d'une compétence laisse la place de la barre du bas et de l'encoche ; cases à cocher un peu plus grandes au doigt.
 3. **Partager vers DamdiPedia.**
    - Depuis une autre app (YouTube, le navigateur, les notes), « Partager » → DamdiPedia : un texte ou un lien devient un récit à ranger ; une vidéo YouTube propose « Importer la vidéo » dans un espace.
    - Android seulement : Safari sur iPhone ne laisse pas une app web recevoir un partage.

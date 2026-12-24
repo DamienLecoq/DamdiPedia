@@ -784,3 +784,10 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Toutes les fenêtres en feuilles du bas** sous 640 px, par le composant commun : aucune fenêtre à reprendre une à une. Au-dessus, elles restent centrées.
 - **Encoche et clavier** : `viewport-fit=cover` et des marges `env(safe-area-inset-*)` pour l'app installée ; `interactive-widget=resizes-content` pour que le clavier d'Android réduise la page au lieu de cacher le champ.
 
+## Étape 8, lot 2 : écrans resserrés et toucher
+
+- **« Déplacer vers… » existait déjà** : chaque carte des colonnes et des tier lists a un menu « Déplacer » depuis l'étape 6, pour le clavier. Au doigt, il suffit donc qu'il soit visible : celui des tier lists n'apparaissait qu'au survol, il reste affiché sur un écran tactile (`pointer: coarse`). Le glisser-déposer reste tel quel ; Chrome sur Android le lance d'un appui long.
+- **Le tableau devient une liste au téléphone** : à 390 px, un tableau ne montrait que le titre et une colonne coupée. C'est le seul écran dont le balisage change selon la largeur (un crochet `usePhone`, sur `matchMedia`) ; ailleurs, seuls les styles changent. Le tri d'un clic sur un en-tête n'existe pas dans la liste : le tri de la vue (« Modifier la vue ») s'applique.
+- **Colonnes** : un aimant de défilement (`scroll-snap`) sous 640 px seulement ; sur PC, la molette et le glisser-déposer gardent un défilement libre.
+- **Barre du bas par-dessus le panneau d'une compétence** : le panneau prend tout l'écran du téléphone ; la barre reste visible (le + sert aussi depuis là), le panneau lui laisse la place en bas.
+

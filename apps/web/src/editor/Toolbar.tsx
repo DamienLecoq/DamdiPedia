@@ -140,11 +140,11 @@ export function Toolbar({ editor }: { editor: Editor }) {
   const chain = () => editor.chain().focus();
 
   return (
-    <div className="sticky top-0 z-10 rounded-t-2xl border-b-2 border-border bg-card">
+    <div className="sticky top-[env(safe-area-inset-top)] z-10 rounded-t-2xl border-b-2 border-border bg-card">
       <div
         role="toolbar"
         aria-label={editorText.toolbar}
-        className="flex flex-wrap items-center gap-0.5 px-2 py-2"
+        className="flex items-center gap-0.5 overflow-x-auto px-2 py-2 [scrollbar-width:none] *:shrink-0 sm:flex-wrap"
       >
         <ToolButton
           label={editorText.heading2}

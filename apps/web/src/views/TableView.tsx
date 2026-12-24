@@ -5,14 +5,19 @@ import { Link } from 'react-router';
 import { TypeIcon } from '@/components/common';
 import { Stars } from '@/components/Stars';
 import type { SpaceEntry } from '@/data/repo';
+import { usePhone } from '@/lib/use-phone';
 import { cn } from '@/lib/utils';
 import { librarianText } from '@/texts/capture';
 import { viewsText } from '@/texts/views';
 import { cellText, type ViewColumn, type ViewContext, type ViewResult } from './engine';
 
+/** At most this many values under the title of an entry, in the list of a phone. */
+const LIST_LINES = 4;
+
 /**
  * A table view (spec 3): one row per entry, one column per field shown. A click on a column header
- * sorts by it, increasing, then decreasing, then back to the view's default.
+ * sorts by it, increasing, then decreasing, then back to the view's default. On a phone, where a
+ * table only shows its first two columns, the entries are listed instead, each with its values.
  */
 export function TableView({
   name,
@@ -29,6 +34,8 @@ export function TableView({
   context: ViewContext;
   onSort: (key: string) => void;
 }) {
+  const phone = usePhone();
+  if (phone) return <EntryList name={name} result={result} columns={columns} context={context} />;
   return (
     <div className="relative overflow-x-auto rounded-2xl border-2 border-border bg-card">
       <table className="w-full border-collapse text-left">
@@ -107,6 +114,74 @@ export function TableView({
           </tbody>
         ))}
       </table>
+    </div>
+  );
+}
+
+/** The table of a phone: one card per entry, its title then its values, in the view's order. */
+function EntryList({
+  name,
+  result,
+  columns,
+  context,
+}: {
+  name: string;
+  result: ViewResult;
+  columns: ViewColumn[];
+  context: ViewContext;
+}) {
+  const title = columns.find((column) => column.key === '$title');
+  const lines = columns.filter((column) => column.key !== '$title');
+  return (
+    <div role="group" aria-label={viewsText.table(name)} className="flex flex-col gap-4">
+      {result.groups.map((group) => (
+        <section key={group.key} className="flex flex-col gap-2">
+          {result.grouped && (
+            <h3 className="px-1 text-[15px] font-extrabold">
+              {group.label}{' '}
+              <span className="font-bold text-muted-foreground">· {group.entries.length}</span>
+            </h3>
+          )}
+          <ul className="flex flex-col gap-2">
+            {group.entries.map((entry) => {
+              const values = lines
+                .filter((column) => cellText(entry, column, context) !== null)
+                .slice(0, LIST_LINES);
+              return (
+                <li
+                  key={entry.id}
+                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-border bg-card p-3"
+                >
+                  <Link
+                    to={`/fiches/${entry.id}`}
+                    className="-m-1 flex min-h-11 items-center gap-2 rounded-xl p-1 active:bg-secondary"
+                  >
+                    <TypeIcon
+                      icon={context.types.get(entry.type_id)?.icon ?? null}
+                      className="size-5 shrink-0 text-muted-foreground"
+                    />
+                    <span className="min-w-0 font-extrabold break-words">
+                      {title ? cellText(entry, title, context) : null}
+                    </span>
+                  </Link>
+                  {values.length > 0 && (
+                    <dl className="flex flex-col gap-1.5 text-sm">
+                      {values.map((column) => (
+                        <div key={column.key} className="flex min-w-0 items-center gap-1.5">
+                          <dt className="shrink-0 text-muted-foreground">{column.label} :</dt>
+                          <dd className="min-w-0 truncate font-bold text-sidebar-foreground">
+                            <Cell entry={entry} column={column} context={context} />
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

@@ -63,7 +63,8 @@ export function SkillPanel({
         }
       }}
     >
-      <div className="flex flex-col gap-6 px-6 pt-6 pb-10">
+      {/* On a phone the bottom bar stays over the panel: room for it, and for the notch. */}
+      <div className="flex flex-col gap-6 px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-6 md:pb-10">
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="text-[15px] font-extrabold text-muted-foreground">{skillsText.panel}</p>
