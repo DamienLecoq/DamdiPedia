@@ -1,3 +1,4 @@
+import { newWidget } from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MemoryRepo } from '../src/data/memory-repo';
@@ -101,7 +102,7 @@ describe('dashboard of a space', () => {
 });
 
 describe('dashboard of the account', () => {
-  it('is folded in the journal: the time of each space, month by month, skills and goals', async () => {
+  it('is folded in the journal: each space by its lead widget, month by month, skills and goals', async () => {
     const repo = newRepo();
     const guitar = await repo.createSpace({ name: 'Guitare', color: 'green', description: null });
     const japanese = await repo.createSpace({ name: 'Japonais', color: 'pink', description: null });
@@ -114,6 +115,14 @@ describe('dashboard of the account', () => {
     const [first] = await repo.listSkillItems(kana);
     await repo.updateSkillItem(first!.id, { done: true });
     await repo.createGoal({ spaceId: japanese.id, title: 'JLPT N5' });
+    // A space with its own dashboard stands by its first widget that is not skills or goals.
+    const games = await repo.createSpace({ name: 'Jeux vidéo', color: 'blue', description: null });
+    const game = await repo.createType({ name: 'Jeu', icon: 'gamepad', fields: [] });
+    await repo.createEntry({ typeId: game.id, spaceIds: [games.id], title: 'Celeste' });
+    await repo.saveDashboard(games.id, [
+      newWidget('skills', 'a'),
+      newWidget('latest', 'b', { source: game.id, title: 'Mes jeux' }),
+    ]);
     const { user } = renderApp('/journal', repo);
 
     expect(screen.queryByRole('region', { name: /Temps de séance/ })).toBeNull();
@@ -125,6 +134,11 @@ describe('dashboard of the account', () => {
     expect(within(guitarTime!).getByText('Guitare')).toBeTruthy();
     expect(within(guitarTime!).getByText('45 min')).toBeTruthy();
     expect(within(japaneseTime!).getByText('20 min')).toBeTruthy();
+    await waitFor(() =>
+      expect(widget('Mes jeux').getByRole('link', { name: 'Celeste' })).toBeTruthy(),
+    );
+    expect(widget('Mes jeux').getByText('Jeux vidéo')).toBeTruthy();
+    expect(await repo.getDashboard(null)).toBeNull();
 
     const table = await screen.findByRole('table', {
       name: 'Temps de séance par mois, mois par mois',

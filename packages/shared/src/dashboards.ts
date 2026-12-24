@@ -112,20 +112,33 @@ export function defaultSpaceWidgets(): Widget[] {
   ];
 }
 
+/** Kinds the account's dashboard already shows for every space: never a space's lead widget. */
+const SHOWN_FOR_ALL: readonly WidgetKind[] = ['skills', 'goals'];
+
 /**
- * The account's dashboard until it is changed (open question 6 of the spec): the time spent this
- * month in each space, the time month by month, the skills being worked on, the goals. The latest
- * sessions are not there: the journal shows them right under it.
+ * The widget that stands for a space on the account's dashboard: the first of its own dashboard
+ * (as shown, the usual one while it was never changed) that is not a list of skills or goals; the
+ * time spent this month when there is none.
  */
-export function defaultGlobalWidgets(spaceIds: readonly string[]): Widget[] {
+export function leadWidget(spaceId: string, widgets: readonly Widget[] | null): Widget {
+  const usual = defaultSpaceWidgets();
+  const lead =
+    (widgets ?? usual).find((widget) => !SHOWN_FOR_ALL.includes(widget.kind)) ?? usual[0]!;
+  return { ...lead, id: `space-${spaceId}`, space_id: spaceId };
+}
+
+/**
+ * The account's dashboard until it is changed (open question 6 of the spec): each space's lead
+ * widget, the time month by month, the skills being worked on, the goals. The latest sessions are
+ * not there: the journal shows them right under it.
+ */
+export function defaultGlobalWidgets(
+  spaces: ReadonlyArray<{ id: string; widgets: readonly Widget[] | null }>,
+): Widget[] {
   return [
-    ...spaceIds.slice(0, DASHBOARD_LIMITS.widgets - 3).map((spaceId): Widget => ({
-      ...WIDGET_DEFAULTS,
-      id: `time-${spaceId}`,
-      kind: 'number',
-      space_id: spaceId,
-      measure: DURATION_MEASURE,
-    })),
+    ...spaces
+      .slice(0, DASHBOARD_LIMITS.widgets - 3)
+      .map((space) => leadWidget(space.id, space.widgets)),
     { ...WIDGET_DEFAULTS, id: 'months', kind: 'monthly', measure: DURATION_MEASURE },
     { ...WIDGET_DEFAULTS, id: 'skills', kind: 'skills' },
     { ...WIDGET_DEFAULTS, id: 'goals', kind: 'goals' },

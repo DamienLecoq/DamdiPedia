@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultGlobalWidgets,
   defaultSpaceWidgets,
+  leadWidget,
   newWidget,
   readWidgets,
   widgetsSchema,
@@ -32,9 +33,34 @@ describe('widgets of a dashboard', () => {
       ['skills', '$count'],
       ['latest', '$count'],
     ]);
-    const global = defaultGlobalWidgets([SPACE]);
+    const global = defaultGlobalWidgets([{ id: SPACE, widgets: null }]);
+    expect(global.map((widget) => [widget.kind, widget.space_id, widget.measure])).toEqual([
+      ['number', SPACE, '$duration'],
+      ['monthly', null, '$duration'],
+      ['skills', null, '$count'],
+      ['goals', null, '$count'],
+    ]);
+    expect(widgetsSchema.safeParse(global).success).toBe(true);
+  });
+
+  it("stands a space on the account's dashboard by the lead of its own", () => {
+    const games = [
+      newWidget('skills', 'a'),
+      newWidget('latest', 'b', { source: 'type-game', title: 'Mes jeux' }),
+      newWidget('number', 'c', { source: 'type-game' }),
+    ];
+    expect(leadWidget(SPACE, games)).toEqual({
+      ...games[1],
+      id: `space-${SPACE}`,
+      space_id: SPACE,
+    });
+    // Only skills or goals, or nothing at all: the time spent this month.
+    for (const widgets of [[newWidget('goals', 'g')], []]) {
+      expect(leadWidget(SPACE, widgets)).toMatchObject({ kind: 'number', measure: '$duration' });
+    }
+    const global = defaultGlobalWidgets([{ id: SPACE, widgets: games }]);
     expect(global.map((widget) => [widget.kind, widget.space_id])).toEqual([
-      ['number', SPACE],
+      ['latest', SPACE],
       ['monthly', null],
       ['skills', null],
       ['goals', null],

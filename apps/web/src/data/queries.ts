@@ -24,6 +24,7 @@ import {
   keepPreviousData,
   useMutation,
   useMutationState,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -803,6 +804,24 @@ export function useDashboard(spaceId: string | null) {
   return useQuery({
     queryKey: queryKeys.dashboard(spaceId),
     queryFn: () => repo.getDashboard(spaceId),
+  });
+}
+
+/**
+ * The dashboards of these spaces, for the account's own until it is changed: null for one never
+ * changed or that could not be read (the usual widgets then stand for it); pending while any loads.
+ */
+export function useSpaceDashboards(spaceIds: readonly string[]) {
+  const { repo } = useServices();
+  return useQueries({
+    queries: spaceIds.map((spaceId) => ({
+      queryKey: queryKeys.dashboard(spaceId),
+      queryFn: () => repo.getDashboard(spaceId),
+    })),
+    combine: (results) => ({
+      isPending: results.some((result) => result.isPending),
+      widgets: results.map((result) => result.data ?? null),
+    }),
   });
 }
 

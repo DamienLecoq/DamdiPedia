@@ -26,6 +26,7 @@ import {
   useSessions,
   useSkills,
   useSpaceEntries,
+  useSpaceDashboards,
   useSpaces,
   useTypes,
   useViews,
@@ -65,16 +66,25 @@ export function Dashboard({ spaceId }: { spaceId: string | null }) {
   const types = useTypes();
   const save = useSaveDashboard(spaceId);
   const [editing, setEditing] = useState<Widget | 'new' | null>(null);
+  const openSpaces = (spaces.data ?? []).filter((space) => space.archived_at === null);
+  // The account's dashboard, while never changed, stands each space by its own dashboard's lead.
+  const usual = spaceId === null && saved.isSuccess && saved.data === null;
+  const leads = useSpaceDashboards(usual ? openSpaces.map((space) => space.id) : []);
 
   const failed = saved.isError ? saved : spaces.isError ? spaces : types.isError ? types : null;
   if (failed) return <LoadError error={failed.error} onRetry={() => void failed.refetch()} />;
-  if (!saved.isSuccess || !spaces.isSuccess || !types.isSuccess) return <Loading />;
+  if (!saved.isSuccess || !spaces.isSuccess || !types.isSuccess || leads.isPending)
+    return <Loading />;
 
-  const openSpaces = spaces.data.filter((space) => space.archived_at === null);
   const widgets =
     saved.data ??
     (spaceId === null
-      ? defaultGlobalWidgets(openSpaces.map((space) => space.id))
+      ? defaultGlobalWidgets(
+          openSpaces.map((space, index) => ({
+            id: space.id,
+            widgets: leads.widgets[index] ?? null,
+          })),
+        )
       : defaultSpaceWidgets());
   const typeById = new Map(types.data.map((type) => [type.id, type]));
   const change = (next: Widget[]) => save.mutate(next);
