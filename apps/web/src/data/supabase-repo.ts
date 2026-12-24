@@ -22,6 +22,11 @@ import {
   readWidgets,
   widgetsSchema,
   aiActionDraftSchema,
+  automationDraftSchema,
+  AUTOMATION_TRIGGERS,
+  BUILTIN_AUTOMATIONS,
+  type Automation,
+  type AutomationValue,
   ACTION_PERIODS,
   AI_ACTION_OUTPUTS,
   BUILTIN_ACTIONS,
@@ -320,6 +325,39 @@ function actionOf(row: {
   };
 }
 
+const AUTOMATION_COLUMNS =
+  'id, type_id, trigger, when_field, when_value, field, value, only_from, builtin, hidden, position';
+
+function automationValue(value: Json | null): AutomationValue | null {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? value
+    : null;
+}
+
+/** A rule as stored; a value the app does not know reads as none. */
+function automationOf(row: {
+  id: string;
+  type_id: string;
+  trigger: string;
+  when_field: string | null;
+  when_value: Json | null;
+  field: string;
+  value: Json;
+  only_from: Json | null;
+  builtin: string | null;
+  hidden: boolean;
+  position: number;
+}): Automation {
+  return {
+    ...row,
+    trigger: AUTOMATION_TRIGGERS.find((trigger) => trigger === row.trigger) ?? 'worked_on',
+    when_value: automationValue(row.when_value),
+    value: automationValue(row.value) ?? '',
+    only_from: Array.isArray(row.only_from) ? row.only_from.map(automationValue) : null,
+    builtin: BUILTIN_AUTOMATIONS.find((key) => key === row.builtin) ?? null,
+  };
+}
+
 function readFields(value: Json): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
 }
@@ -549,7 +587,14 @@ export function createSupabaseRepo(supabase: Client): Repo {
       if (patch.fields !== undefined) update.fields = toJson(patch.fields);
       if (patch.content !== undefined) update.content = toJson(patch.content);
       if (patch.content_text !== undefined) update.content_text = patch.content_text;
-      found(data(await supabase.from('entries').update(update).eq('id', id).select('id')));
+      const rows = data(
+        await supabase.from('entries').update(update).eq('id', id).select('id, fields'),
+      );
+      found(rows);
+      if (patch.fields === undefined) return readFields(rows[0]?.fields ?? {});
+      // The rules of its type run after the change (the base's triggers): read what they left.
+      const [stored] = data(await supabase.from('entries').select('fields').eq('id', id));
+      return readFields(stored?.fields ?? rows[0]?.fields ?? {});
     },
 
     async setEntrySpaces(id, spaceIds) {
@@ -1045,6 +1090,69 @@ export function createSupabaseRepo(supabase: Client): Repo {
             knowledge: action.knowledge,
             output: action.output,
             result_type_id: action.result_type_id,
+            hidden: true,
+          },
+          { onConflict: 'owner_id,builtin' },
+        ),
+      );
+    },
+
+    async listAutomations() {
+      const rows = data(
+        await supabase
+          .from('automations')
+          .select(AUTOMATION_COLUMNS)
+          .order('position')
+          .order('created_at'),
+      );
+      return rows.map(automationOf);
+    },
+
+    async saveAutomation({ id, builtin, draft }) {
+      const parsed = automationDraftSchema.safeParse(draft);
+      if (!parsed.success) throw new RepoError('invalid', parsed.error.message);
+      const errors = { '23503': 'not_found', '23514': 'invalid', '22P02': 'not_found' } as const;
+      const values = { ...parsed.data, hidden: false };
+      const saved =
+        builtin !== null
+          ? await supabase
+              .from('automations')
+              .upsert({ ...values, builtin }, { onConflict: 'owner_id,builtin' })
+              .select(AUTOMATION_COLUMNS)
+              .single()
+          : id !== null
+            ? await supabase
+                .from('automations')
+                .update(values)
+                .eq('id', id)
+                .select(AUTOMATION_COLUMNS)
+                .single()
+            : await supabase
+                .from('automations')
+                .insert({ ...values, position: Date.now() / 1000 })
+                .select(AUTOMATION_COLUMNS)
+                .single();
+      ok(saved, errors);
+      if (!saved.data) throw new RepoError('not_found');
+      return automationOf(saved.data);
+    },
+
+    async removeAutomation(rule) {
+      if (rule.builtin === null) {
+        found(data(await supabase.from('automations').delete().eq('id', rule.id).select('id')));
+        return;
+      }
+      ok(
+        await supabase.from('automations').upsert(
+          {
+            builtin: rule.builtin,
+            type_id: rule.type_id,
+            trigger: rule.trigger,
+            when_field: rule.when_field,
+            when_value: rule.when_value,
+            field: rule.field,
+            value: rule.value,
+            only_from: rule.only_from,
             hidden: true,
           },
           { onConflict: 'owner_id,builtin' },

@@ -75,7 +75,7 @@ import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
 import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
-import { useAutosave, type SaveStatus } from '@/entry/useAutosave';
+import { mergeStoredFields, useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { useTranscription } from '@/entry/transcription';
 import { VersionsDialog } from '@/entry/VersionsDialog';
 import { useEntryNotebookExport } from '@/export/entry-notebook';
@@ -204,10 +204,20 @@ function EntryEditor({
   const typeSpaces = useTypeSpaces();
   const createFromAction = useCreateFromAction();
   const waiting = useEntryProposals(entry.id);
-  const { status, queue, flush } = useAutosave(entry.id);
+  const { status, queue, flush, rebase } = useAutosave(entry.id);
   const notebook = useEntryNotebookExport(flush);
   const [title, setTitle] = useState(entry.title);
   const [fields, setFields] = useState<Record<string, unknown>>(entry.fields);
+  // The fields as the base last gave them. A change there that this page did not make (an
+  // automation of the type, spec 8.11) shows at once, and what is being typed stays.
+  const storedFields = useRef(entry.fields);
+  useEffect(() => {
+    const base = storedFields.current;
+    if (base === entry.fields) return;
+    storedFields.current = entry.fields;
+    setFields((current) => mergeStoredFields(current, base, entry.fields));
+    rebase(base, entry.fields);
+  }, [entry.fields, rebase]);
   // The editor opens on this content; a new version remounts it (after the AI changed the text).
   const [content, setContent] = useState<{ doc: unknown; version: number }>({
     doc: entry.content,

@@ -372,7 +372,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
 - Exemples : annexe A6.
 - Des actions sont fournies d'office, et modifiables : Résumer, Fiche de révision (mode `base`). Les exercices passent par « S'entraîner » (6.6).
 - Mise en œuvre (étape 7) : une action est lancée par la Mémoire (8.6), centrée sur la fiche, qu'elle lit d'abord ; sa réponse s'affiche sur la fiche avec ses citations. Le mode web passe par Claude (8.3, complétion web). Créées et modifiées dans Réglages → « Actions IA », lancées depuis le menu « Plus » de la fiche. Une action fournie n'est stockée qu'une fois modifiée ; retirée, elle est masquée. Sortie « nouvelle fiche » : la réponse est montrée, la personne crée la fiche d'un geste (reliée à celle de départ). Sortie « propositions » : valeurs de champs et liens, validés comme ceux d'Étoffer (8.4). Une action peut aussi porter sur un espace entier, sur ses 7, 30 ou 365 derniers jours ou sur tout (« Bilan du mois », fournie) : lancée depuis l'espace, elle lit d'abord ses séances de la période et ses compétences. La création guidée (6.2) propose des actions pour l'espace, à garder ou non.
-- Les automatisations « quand… alors… » sont reportées jusqu'à ce qu'un besoin réel apparaisse à l'usage. Elles ne pourront jamais notifier.
+- Les automatisations « quand… alors… » (étape 7, lot 4, pour le besoin apparu : une compétence commencée passe d'elle-même « En cours ») : une règle sur les fiches d'un type change un de leurs champs à choix (liste, statut, case à cocher, niveau d'une compétence), quand la personne y travaille (une séance ou un entraînement cite la fiche, ou une de ses choses à savoir est cochée) ou quand un autre de leurs champs prend une valeur ; seulement depuis des valeurs données, si elle le précise. La base les fait tourner, quelle que soit l'origine du changement, et garde une version. Créées dans Réglages → « Automatisations », proposées par la création guidée (6.2) ; une règle fournie : « Pas commencé » → « En cours » pour une compétence travaillée. Elles ne notifient jamais.
 
 ## 9. Connecteur MCP
 
@@ -698,7 +698,7 @@ Chaque étape livre quelque chose d'utilisable. Une étape est finie quand ses c
 ### Étape 7 — Actions perso et automatisations
 
 - Actions IA perso, et actions fournies (Résumer, Fiche de révision).
-- Automatisations, si un besoin est apparu.
+- Automatisations, si un besoin est apparu : apparu (une compétence commencée passe « En cours »), elles sont faites au lot 4.
 
 **Fini quand** : critères définis au début de l'étape, selon les besoins apparus à l'usage.
 

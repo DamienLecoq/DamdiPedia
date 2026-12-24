@@ -105,11 +105,15 @@ describe('skills of a space', () => {
     expect(
       within(box).getByRole('button', { name: 'Choses à savoir', expanded: false }),
     ).toBeTruthy();
-    expect(within(box).getByRole('radio', { name: 'Pas commencé' })).toHaveProperty(
-      'checked',
-      true,
-    );
-    expect(within(box).getByText('Suggestion de l’app : En cours (1 sur 2 cochées).')).toBeTruthy();
+    // A thing to know checked started it: the app's automation took it to « En cours ».
+    expect(within(box).getByRole('radio', { name: 'En cours' })).toHaveProperty('checked', true);
+    expect(within(box).queryByText(/Suggestion de l’app/)).toBeNull();
+
+    await user.click(within(box).getByRole('radio', { name: 'Pas commencé' }));
+    await waitFor(async () => expect((await repo.listSkills())[0]?.level).toBe(0), SAVE);
+    expect(
+      await within(box).findByText('Suggestion de l’app : En cours (1 sur 2 cochées).'),
+    ).toBeTruthy();
 
     await user.click(within(box).getByRole('button', { name: 'Choisir « En cours »' }));
     await waitFor(async () => expect((await repo.listSkills())[0]?.level).toBe(2), SAVE);

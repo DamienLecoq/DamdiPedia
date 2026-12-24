@@ -1,4 +1,8 @@
 import {
+  automationFields,
+  type AutomationField,
+  type AutomationValue,
+  type ProposedAutomation,
   BLOCK_KINDS,
   BLOCK_LIMITS,
   COLUMN_KINDS,
@@ -565,6 +569,118 @@ export function checkActions(
   return kept;
 }
 
+// Automations ------------------------------------------------------------------------------------
+
+type WrittenAutomation = SetupProposalAnswer['automations'][number];
+
+const EMPTY_NAMES: ReadonlySet<string> = new Set(['vide', 'aucun', 'aucune', 'rien', 'empty']);
+const YES_NAMES: ReadonlySet<string> = new Set(['oui', 'coche', 'cochee', 'vrai', 'true']);
+const NO_NAMES: ReadonlySet<string> = new Set([
+  'non',
+  'pas coche',
+  'pas cochee',
+  'decoche',
+  'faux',
+  'false',
+]);
+
+/** A field a rule names, by its key or its label. */
+function ruleField(
+  fields: readonly AutomationField[],
+  text: string | null,
+): AutomationField | undefined {
+  const wanted = normalizeWords(text ?? '');
+  if (wanted === '') return undefined;
+  return fields.find(
+    (field) => normalizeWords(field.key) === wanted || normalizeWords(field.label) === wanted,
+  );
+}
+
+/**
+ * A value a rule names: an option by its value or its label, yes or no for a checkbox, « vide »
+ * for an empty field (null). Undefined when the field cannot hold it.
+ */
+function ruleValue(
+  field: AutomationField,
+  text: string | null,
+): AutomationValue | null | undefined {
+  const wanted = normalizeWords(text ?? '');
+  if (wanted === '') return undefined;
+  if (EMPTY_NAMES.has(wanted)) return field.can_be_empty ? null : undefined;
+  const choice = field.choices.find(
+    (one) => normalizeWords(String(one.value)) === wanted || normalizeWords(one.label) === wanted,
+  );
+  if (choice) return choice.value;
+  if (field.choices.some((one) => typeof one.value === 'boolean')) {
+    if (YES_NAMES.has(wanted)) return true;
+    if (NO_NAMES.has(wanted)) return false;
+  }
+  return undefined;
+}
+
+/**
+ * The automations of the new space: each on a type of the space, changing one of its fields that
+ * holds a choice to a value it can hold, when worked on or when another such field takes a value.
+ * One that names a field or a value the type does not have is left out, and so is one that does
+ * what another does.
+ */
+export function checkAutomations(
+  written: readonly WrittenAutomation[] | undefined,
+  types: ReadonlyMap<string, ViewType>,
+  typeNamed: (text: string | null) => string | undefined,
+): ProposedAutomation[] {
+  const kept: ProposedAutomation[] = [];
+  for (const item of written ?? []) {
+    if (kept.length >= SETUP_LIMITS.automations) break;
+    const typeId = typeNamed(item.on);
+    const type = typeId ? types.get(typeId) : undefined;
+    if (!typeId || !type) continue;
+    const fields = automationFields({ system_kind: null, fields: [...type.fields] });
+    const changed = ruleField(fields, item.field);
+    const value = changed ? ruleValue(changed, item.value) : undefined;
+    if (!changed || value === undefined || value === null) continue;
+    let whenField: string | null = null;
+    let whenValue: AutomationValue | null = null;
+    if ((item.when_field ?? '').trim() !== '') {
+      const watched = ruleField(fields, item.when_field);
+      const taken = watched ? ruleValue(watched, item.when_value) : undefined;
+      if (!watched || watched.key === changed.key || taken === undefined || taken === null)
+        continue;
+      whenField = watched.key;
+      whenValue = taken;
+    }
+    const from: (AutomationValue | null)[] = [];
+    for (const text of item.only_from) {
+      const one = ruleValue(changed, text);
+      if (one !== undefined && one !== value && !from.includes(one)) from.push(one);
+    }
+    const rule: ProposedAutomation = {
+      type_id: typeId,
+      trigger: whenField === null ? 'worked_on' : 'field_set',
+      when_field: whenField,
+      when_value: whenValue,
+      field: changed.key,
+      value,
+      only_from: from.length > 0 ? from : null,
+      reason: shortText(item.reason, MAX_LENGTH.reason),
+    };
+    if (
+      kept.some(
+        (other) =>
+          other.type_id === rule.type_id &&
+          other.trigger === rule.trigger &&
+          other.when_field === rule.when_field &&
+          other.when_value === rule.when_value &&
+          other.field === rule.field,
+      )
+    ) {
+      continue;
+    }
+    kept.push(rule);
+  }
+  return kept;
+}
+
 // Widgets of the dashboard ------------------------------------------------------------------------
 
 type WrittenWidget = SetupProposalAnswer['widgets'][number];
@@ -834,6 +950,7 @@ export function checkProposal({
   const trainingFormats = checkFormats(answer.training_formats);
   const widgets = checkWidgets(answer.widgets, viewTypes, typeNamed, newId);
   const actions = checkActions(answer.actions, viewTypes, typeNamed);
+  const automations = checkAutomations(answer.automations, viewTypes, typeNamed);
 
   // The same rules as any type and view the app saves: valid definitions, keys used once.
   return setupProposalSchema.parse({
@@ -844,5 +961,6 @@ export function checkProposal({
     training_formats: trainingFormats,
     widgets,
     actions,
+    automations,
   });
 }

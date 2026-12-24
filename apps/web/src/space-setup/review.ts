@@ -1,4 +1,7 @@
 import {
+  automationDraftSchema,
+  checkAutomation,
+  type ProposedAutomation,
   type Block,
   templateDoc,
   type ExerciseKind,
@@ -15,7 +18,14 @@ import {
   COUNT_MEASURE,
 } from '@damdipedia/shared';
 import { widgetTitle } from '@/dashboards/widgets';
-import type { NewSpaceAction, NewSpaceSkill, NewSpaceWithTypes, TypeInput } from '@/data/repo';
+import { describeRule } from '@/automations/describe';
+import type {
+  NewSpaceAction,
+  NewSpaceAutomation,
+  NewSpaceSkill,
+  NewSpaceWithTypes,
+  TypeInput,
+} from '@/data/repo';
 import { actionsText } from '@/texts/actions';
 import { common } from '@/texts/common';
 import { spaceSetupText } from '@/texts/spaces';
@@ -39,6 +49,16 @@ export interface SetupReview {
   widgets: WidgetLine[];
   /** The actions proposed for the space (step 7, lot 3). */
   actions: ActionLine[];
+  /** The automations proposed for the space (step 7, lot 4). */
+  automations: AutomationLine[];
+}
+
+export interface AutomationLine {
+  key: string;
+  kept: boolean;
+  /** On a new type (its id in the proposal) or an existing one, its fields by the AI's keys. */
+  rule: Omit<ProposedAutomation, 'reason'>;
+  reason: string;
 }
 
 export interface ActionLine {
@@ -215,7 +235,43 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
         ? [{ key: `action-${index}`, kept: true, action, reason }]
         : [],
     ),
+    automations: (proposal.automations ?? []).flatMap(
+      ({ reason, ...rule }, index): AutomationLine[] =>
+        shown.has(rule.type_id) ? [{ key: `automation-${index}`, kept: true, rule, reason }] : [],
+    ),
   };
+}
+
+/** The type of an automation's entries: a new type or an existing one. */
+function automationType(
+  review: SetupReview,
+  line: AutomationLine,
+): TypeLine | ReuseLine | undefined {
+  const id = line.rule.type_id;
+  return (
+    review.types.find((type) => type.id === id) ?? review.reuse.find((type) => type.typeId === id)
+  );
+}
+
+/** An automation is created when it is kept and its type is part of the space. */
+export function automationAvailable(review: SetupReview, line: AutomationLine): boolean {
+  return automationType(review, line)?.kept ?? false;
+}
+
+/** « Règle : Morceau · quand j’y travaille, « Statut » passe à « En cours » ». */
+export function automationLabel(review: SetupReview, line: AutomationLine): string {
+  const type = automationType(review, line);
+  const fields = !type
+    ? []
+    : 'typeId' in type
+      ? type.fields
+      : type.fields.map((field) => field.def);
+  const { title, effect } = describeRule(
+    line.rule,
+    type?.name.trim() || spaceSetupText.unnamedType,
+    { system_kind: null, fields },
+  );
+  return spaceSetupText.proposeAutomation(title, effect);
 }
 
 /** The type an action's entries are of, when it names one: a new type or an existing one. */
@@ -319,7 +375,8 @@ export function lineCount(review: SetupReview): number {
     review.skills.length +
     review.formats.length +
     review.widgets.length +
-    review.actions.length
+    review.actions.length +
+    review.automations.length
   );
 }
 
@@ -330,7 +387,8 @@ export function keptCount(review: SetupReview): number {
     ).length +
     review.views.filter((line) => line.kept && viewAvailable(review, line)).length +
     review.widgets.filter((line) => line.kept && widgetAvailable(review, line)).length +
-    review.actions.filter((line) => line.kept && actionAvailable(review, line)).length
+    review.actions.filter((line) => line.kept && actionAvailable(review, line)).length +
+    review.automations.filter((line) => line.kept && automationAvailable(review, line)).length
   );
 }
 
@@ -544,7 +602,11 @@ function renamedConfig(config: ViewConfig, renames: Renames | undefined): ViewCo
 export function creationOf(
   review: SetupReview,
   newId: () => string = () => crypto.randomUUID(),
-): Omit<NewSpaceWithTypes, 'space'> & { dashboard: Widget[]; actions: NewSpaceAction[] } {
+): Omit<NewSpaceWithTypes, 'space'> & {
+  dashboard: Widget[];
+  actions: NewSpaceAction[];
+  automations: NewSpaceAutomation[];
+} {
   const kept = review.types.filter((line) => line.kept);
   const ids = new Map(kept.map((line) => [line.id, newId()]));
   const left = new Set(review.types.filter((line) => !line.kept).map((line) => line.id));
@@ -617,9 +679,43 @@ export function creationOf(
       output: action.output,
     }));
 
+  // The automations follow their type's new id, its fields and choices renamed; one whose field
+  // was left out, or no longer holds its values, goes.
+  const finalTypes = new Map(types.map((type) => [type.id, type]));
+  const automations = review.automations
+    .filter((line) => line.kept && automationAvailable(review, line))
+    .flatMap(({ rule }): NewSpaceAutomation[] => {
+      const rename = renames.get(rule.type_id);
+      if (!rename) return [{ ...rule }];
+      const typeId = ids.get(rule.type_id) ?? rule.type_id;
+      const valueOf = <T>(key: string | null, value: T): T | string =>
+        typeof value === 'string' && key !== null
+          ? (rename.values.get(key)?.get(value) ?? value)
+          : value;
+      const whenField = rule.when_field === null ? null : rename.keys.get(rule.when_field);
+      const field = rename.keys.get(rule.field);
+      if (whenField === undefined || field === undefined) return [];
+      const draft = automationDraftSchema.safeParse({
+        type_id: typeId,
+        trigger: rule.trigger,
+        when_field: whenField,
+        when_value: valueOf(rule.when_field, rule.when_value),
+        field,
+        value: valueOf(rule.field, rule.value),
+        only_from: rule.only_from?.map((value) => valueOf(rule.field, value)) ?? null,
+      });
+      const type = finalTypes.get(typeId);
+      return draft.success &&
+        type &&
+        checkAutomation(draft.data, { id: typeId, system_kind: null, fields: type.fields })
+        ? [draft.data]
+        : [];
+    });
+
   return {
     dashboard,
     actions,
+    automations,
     skills,
     types,
     typeIds: review.reuse.filter((line) => line.kept).map((line) => line.typeId),

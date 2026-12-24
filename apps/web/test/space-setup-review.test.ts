@@ -20,6 +20,7 @@ import {
   viewSummary,
   widgetLabel,
   actionLabel,
+  automationLabel,
   type SetupReview,
 } from '../src/space-setup/review';
 
@@ -128,6 +129,7 @@ describe('review of a proposed space', () => {
       skills: [],
       dashboard: [],
       actions: [],
+      automations: [],
     });
 
     exercise.fields = exercise.fields.map((field) => ({ ...field, kept: false }));
@@ -148,6 +150,7 @@ describe('review of a proposed space', () => {
       skills: [],
       dashboard: [],
       actions: [],
+      automations: [],
     });
   });
 
@@ -583,5 +586,90 @@ describe('widgets of a proposed space', () => {
     expect(creationOf(lines, newIds()).actions.map((action) => action.name)).toEqual([
       'Bilan de la semaine',
     ]);
+  });
+  it('names each automation proposed, and creates it on the final type, fields and choices', () => {
+    const lines = reviewOf(
+      {
+        ...PROPOSAL,
+        automations: [
+          {
+            type_id: EXERCISE,
+            trigger: 'worked_on',
+            when_field: null,
+            when_value: null,
+            field: 'statut',
+            value: 'acquis',
+            only_from: [null, 'a_travailler'],
+            reason: 'Il avance seul.',
+          },
+          {
+            type_id: SONG,
+            trigger: 'worked_on',
+            when_field: null,
+            when_value: null,
+            field: 'statut',
+            value: 'acquis',
+            only_from: null,
+            reason: '',
+          },
+          {
+            type_id: GONE,
+            trigger: 'worked_on',
+            when_field: null,
+            when_value: null,
+            field: 'statut',
+            value: 'acquis',
+            only_from: null,
+            reason: '',
+          },
+        ],
+      },
+      [SONG_TYPE],
+    );
+    expect(lines.automations.map((line) => automationLabel(lines, line))).toEqual([
+      'Règle « Exercice · quand j’y travaille » : « Statut » passe à « Acquis », s’il vaut « Vide » ou « À travailler »',
+      'Règle « Morceau · quand j’y travaille » : « Statut » passe à « Acquis »',
+    ]);
+
+    // The field renamed, its choices too: the rule follows.
+    const exercise = lines.types.find((line) => line.id === EXERCISE);
+    if (!exercise) throw new Error('Missing line');
+    exercise.fields = exercise.fields.map((field) =>
+      field.def.key === 'statut'
+        ? {
+            ...field,
+            def: {
+              ...STATUS,
+              label: 'État',
+              options: [
+                { value: 'a_travailler', label: 'À faire' },
+                { value: 'acquis', label: 'Su' },
+              ],
+            },
+          }
+        : field,
+    );
+    expect(creationOf(lines, newIds()).automations).toEqual([
+      {
+        type_id: NEW_EXERCISE,
+        trigger: 'worked_on',
+        when_field: null,
+        when_value: null,
+        field: 'etat',
+        value: 'su',
+        only_from: [null, 'a_faire'],
+      },
+      expect.objectContaining({ type_id: SONG, field: 'statut', value: 'acquis' }),
+    ]);
+
+    // Its field left out, or its type: the rule goes.
+    exercise.fields = exercise.fields.map((field) => ({
+      ...field,
+      kept: field.def.key !== 'statut',
+    }));
+    expect(creationOf(lines, newIds()).automations.map((rule) => rule.type_id)).toEqual([SONG]);
+    const [song] = lines.reuse;
+    if (song) song.kept = false;
+    expect(creationOf(lines, newIds()).automations).toEqual([]);
   });
 });

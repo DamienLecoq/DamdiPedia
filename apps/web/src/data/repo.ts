@@ -1,6 +1,9 @@
 import type {
   AiAction,
   AiActionDraft,
+  Automation,
+  AutomationDraft,
+  BuiltinAutomation,
   BuiltinAction,
   DocNode,
   AddedFileKind,
@@ -53,6 +56,13 @@ export interface SavedAction {
   draft: AiActionDraft;
 }
 
+/** A rule as saved: which one, and what the user set. */
+export interface SavedAutomation {
+  id: string | null;
+  builtin: BuiltinAutomation | null;
+  draft: AutomationDraft;
+}
+
 export interface Repo {
   listSpaces(): Promise<Space[]>;
   createSpace(input: SpaceInput): Promise<Space>;
@@ -84,7 +94,11 @@ export interface Repo {
   getEntry(id: string): Promise<EntryDetail | null>;
   /** Also proposes the type in the entry's spaces. Returns the new entry's id. */
   createEntry(input: NewEntry): Promise<string>;
-  updateEntry(id: string, patch: EntryPatch): Promise<void>;
+  /**
+   * Returns the entry's fields as stored: the automations of its type (spec 8.11) may have changed
+   * some after the patch.
+   */
+  updateEntry(id: string, patch: EntryPatch): Promise<Record<string, unknown>>;
   setEntrySpaces(id: string, spaceIds: string[]): Promise<void>;
   trashEntry(id: string): Promise<void>;
   /** Entries in the trash, the latest put there first. They go for good TRASH_DAYS later. */
@@ -222,6 +236,16 @@ export interface Repo {
   saveAction(input: SavedAction): Promise<AiAction>;
   /** Deletes an action of the user; hides one of the app's. */
   removeAction(action: AiAction): Promise<void>;
+
+  /**
+   * The automations as stored (spec 8.11): the user's, and those of the app once changed or
+   * hidden. `shownAutomations` adds the app's own never changed.
+   */
+  listAutomations(): Promise<Automation[]>;
+  /** Saves a rule: a new one (id null), a stored one, or one of the app's, by its key. */
+  saveAutomation(input: SavedAutomation): Promise<Automation>;
+  /** Deletes a rule of the user; hides one of the app's. */
+  removeAutomation(rule: Automation): Promise<void>;
 
   /** The files of an entry (spec 8.8), the first added first. */
   listEntryFiles(entryId: string): Promise<EntryFile[]>;
@@ -671,6 +695,9 @@ export type NewSpaceAction = Pick<
   'name' | 'instruction' | 'target' | 'type_id' | 'period_days' | 'knowledge' | 'output'
 >;
 
+/** An automation of a new space (step 7, lot 4), on one of its types. */
+export type NewSpaceAutomation = AutomationDraft;
+
 export interface NewSpaceWithTypes {
   /** With the formats of training kept (spec 6.6). */
   space: SpaceInput & {
@@ -678,6 +705,8 @@ export interface NewSpaceWithTypes {
     dashboard?: Widget[];
     /** Actions kept (step 7, lot 3): on the space, or on entries of one of its types or all. */
     actions?: NewSpaceAction[];
+    /** Automations kept (step 7, lot 4): each on one of its types. */
+    automations?: NewSpaceAutomation[];
   };
   /**
    * New types, proposed in the new space, with the ids the app chose: a field of one can link to

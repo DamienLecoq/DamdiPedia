@@ -1704,6 +1704,160 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listSpaces()).toHaveLength(spaces);
   });
 
+  it('creates a space with the automations kept from its proposal, or nothing (step 7 lot 4)', async () => {
+    const songId = crypto.randomUUID();
+    const rule = {
+      type_id: songId,
+      trigger: 'worked_on' as const,
+      when_field: null,
+      when_value: null,
+      field: 'statut',
+      value: 'en_cours',
+      only_from: [null, 'a_apprendre'],
+    };
+    await repo.createSpaceWithTypes({
+      space: { name: 'Guitare', color: null, description: null, automations: [rule] },
+      types: [{ id: songId, name: 'Morceau', icon: null, fields: [STATUS] }],
+      typeIds: [],
+      views: [],
+    });
+    expect(await repo.listAutomations()).toMatchObject([{ ...rule, builtin: null }]);
+
+    // A rule on a type outside the space: nothing is created.
+    const spaces = (await repo.listSpaces()).length;
+    expect(
+      await codeOf(
+        repo.createSpaceWithTypes({
+          space: { name: 'Jeux', color: null, description: null, automations: [rule] },
+          types: [],
+          typeIds: [],
+          views: [],
+        }),
+      ),
+    ).toBe('invalid');
+    expect(await repo.listSpaces()).toHaveLength(spaces);
+  });
+
+  it('runs the automations of a type, whatever made the change (step 7 lot 4)', async () => {
+    const japanese = await space('Japonais');
+    // The app's rule: a thing to know checked takes the skill from « Pas commencé » to « En cours ».
+    const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
+    const a = await repo.addSkillItem(kana, 'あ');
+    expect((await repo.getEntry(kana))?.fields.level).toBe(0);
+    await repo.updateSkillItem(a.id, { done: true });
+    expect((await repo.getEntry(kana))?.fields.level).toBe(2);
+    expect((await repo.listVersions(kana)).map((version) => version.reason)).toContain(
+      'automation',
+    );
+    // A level chosen stays.
+    await repo.setSkillLevel(kana, 3, '2026-12-24');
+    await repo.updateSkillItem((await repo.addSkillItem(kana, 'い')).id, { done: true });
+    expect((await repo.getEntry(kana))?.fields.level).toBe(3);
+
+    // The user's rules: a session that mentions a song works on it; its status set off another.
+    const guitar = await space('Guitare');
+    const song = await type('Morceau', [
+      STATUS,
+      { key: 'joue', label: 'Je le joue', kind: 'checkbox' },
+    ]);
+    expect(await repo.listAutomations()).toEqual([]);
+    const started = await repo.saveAutomation({
+      id: null,
+      builtin: null,
+      draft: {
+        type_id: song.id,
+        trigger: 'worked_on',
+        when_field: null,
+        when_value: null,
+        field: 'statut',
+        value: 'en_cours',
+        only_from: [null, 'a_apprendre'],
+      },
+    });
+    expect(started).toMatchObject({
+      builtin: null,
+      field: 'statut',
+      only_from: [null, 'a_apprendre'],
+    });
+    await repo.saveAutomation({
+      id: null,
+      builtin: null,
+      draft: {
+        type_id: song.id,
+        trigger: 'field_set',
+        when_field: 'statut',
+        when_value: 'appris',
+        field: 'joue',
+        value: true,
+        only_from: null,
+      },
+    });
+    const wonderwall = await repo.createEntry({
+      typeId: song.id,
+      spaceIds: [guitar.id],
+      title: 'Wonderwall',
+    });
+    const session = await repo.fileCaptureAsSession((await repo.createCapture('Wonderwall')).id, {
+      spaceId: guitar.id,
+      date: '2026-12-24',
+    });
+    await repo.updateEntry(session, { content: withMentions(mention(wonderwall, 'Wonderwall')) });
+    expect((await repo.getEntry(wonderwall))?.fields).toEqual({ statut: 'en_cours' });
+    // The fields an update gives back are those the rules left.
+    expect(await repo.updateEntry(wonderwall, { fields: { statut: 'appris' } })).toEqual({
+      statut: 'appris',
+      joue: true,
+    });
+    expect(
+      await codeOf(
+        repo.saveAutomation({
+          id: null,
+          builtin: null,
+          draft: { ...started, trigger: 'field_set', when_field: null, when_value: null },
+        }),
+      ),
+    ).toBe('invalid');
+    expect(
+      await codeOf(
+        repo.saveAutomation({ id: null, builtin: null, draft: { ...started, type_id: MISSING } }),
+      ),
+    ).toBe('not_found');
+
+    // The app's rule, changed, then removed: stored once under its key, then hidden.
+    const skillType = defined((await repo.listTypes()).find((one) => one.system_kind === 'skill'));
+    const given = {
+      type_id: skillType.id,
+      trigger: 'worked_on' as const,
+      when_field: null,
+      when_value: null,
+      field: 'level',
+      value: 1,
+      only_from: [0],
+    };
+    await repo.saveAutomation({ id: null, builtin: 'skill_started', draft: given });
+    const changed = await repo.saveAutomation({ id: null, builtin: 'skill_started', draft: given });
+    expect(changed).toMatchObject({ builtin: 'skill_started', value: 1, hidden: false });
+    const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
+    await repo.updateSkillItem((await repo.addSkillItem(kanji, '日')).id, { done: true });
+    expect((await repo.getEntry(kanji))?.fields.level).toBe(1);
+    await repo.removeAutomation(changed);
+    expect((await repo.listAutomations()).find((rule) => rule.builtin !== null)?.hidden).toBe(true);
+    const kata = await repo.createSkill({ spaceId: japanese.id, title: 'Katakana' });
+    await repo.updateSkillItem((await repo.addSkillItem(kata, 'ア')).id, { done: true });
+    expect((await repo.getEntry(kata))?.fields.level).toBe(0);
+
+    // In a backup; a rule goes with its type.
+    const backup = await repo.exportTables();
+    expect(backup.automations).toHaveLength(3);
+    const own = (await repo.listAutomations()).filter((rule) => rule.builtin === null);
+    await repo.removeAutomation(defined(own[0]));
+    expect(await repo.importBackup('add', backup)).toMatchObject({ automations: 1 });
+    await repo.trashEntry(wonderwall);
+    await repo.deleteEntryForever(wonderwall);
+    await repo.deleteType(song.id);
+    expect((await repo.listAutomations()).map((rule) => rule.builtin)).toEqual(['skill_started']);
+  });
+
   it('finds the entries of one type only, for a link field', async () => {
     const japanese = await space('Japonais');
     const chapter = await type('Chapitre');

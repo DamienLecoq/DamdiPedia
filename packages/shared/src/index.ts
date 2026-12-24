@@ -9,6 +9,7 @@ export * from './entry-ai';
 export * from './export';
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types';
 export * from './ai-actions';
+export * from './automations';
 export * from './fields';
 export * from './files';
 export * from './links';

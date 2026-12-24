@@ -255,6 +255,12 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
       grid?.kind === 'grid' && grid.config.rows.filter((row) => row.sound !== null).length,
     ).toBeGreaterThanOrEqual(2);
     expect(grid?.kind === 'grid' && grid.config.count).toBe('beats');
+    // Its automations (step 7, lot 4), if any: a rule run while practising never overwrites a
+    // value chosen, it starts from given ones.
+    console.log(JSON.stringify(proposal.automations, null, 2));
+    for (const rule of proposal.automations ?? []) {
+      if (rule.trigger === 'worked_on') expect(rule.only_from).not.toBeNull();
+    }
   });
 
   it('sets the template of a ukulele song: its chords drawn for the ukulele', async ({ skip }) => {

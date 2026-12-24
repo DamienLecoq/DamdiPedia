@@ -55,6 +55,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Déployé, à valider |
 | 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Déployé, à valider |
 | 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Déployé, à valider |
+| 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -190,7 +191,10 @@ Découpée le 2026-12-24 avec l'utilisateur (spec 8.11, partie 14, annexe A6). U
    - La création guidée propose des actions adaptées à l'espace, à garder ou non.
    - Fait : « Sur » d’une action offre aussi « Un espace entier » (chaque espace, ou un espace), avec « Sur la période » (7 derniers jours, 30 derniers jours, 12 derniers mois, depuis toujours) ; sur un espace, pas de propositions. Ces actions sont dans le menu « Plus » de l’espace ; la Mémoire lit d’abord l’espace (ses séances de la période, leur nombre, le temps noté, ses compétences), puis suit la consigne ; la réponse s’affiche en haut de l’espace, et « Créer la fiche » la garde comme fiche de l’espace (« Bilan du mois : Guitare (24 décembre 2026) »). « Bilan du mois » fournie (30 jours). La création guidée propose 1 à 3 actions (sur l’espace, sur un type proposé, ou sur toutes les fiches de l’espace), cochées, à garder ou non ; une action sur un type décoché part avec lui ; une évaluation de la CI (japonais : au moins une action, pas « Résumer »).
 
-**Automatisations** : reportées (choix de l'utilisateur, le 2026-12-24). Besoin déjà ressenti, à reprendre : quand il commence une compétence, qu'elle passe d'elle-même « en cours ».
+4. **Automatisations.** Reportées d'abord (choix de l'utilisateur, le 2026-12-24), puis reprises le même jour, après le lot 3, pour le besoin déjà ressenti : quand il commence une compétence, qu'elle passe d'elle-même « en cours ».
+   - Une règle « quand… alors… » sur les fiches d'un type change un de leurs champs à choix (liste, statut, case à cocher, niveau d'une compétence) : quand il y travaille, ou quand un autre de leurs champs prend une valeur. Jamais de notification.
+   - Une règle fournie : une compétence travaillée passe de « Pas commencé » à « En cours ». La création guidée en propose d'autres pour l'espace.
+   - Fait : carte « Automatisations » dans Réglages (liste des règles en une phrase, « Nouvelle règle », menu ⋯ Modifier / Retirer ; formulaire : Sur les fiches, Quand « J'y travaille » ou « « Champ » devient « Valeur » », Alors « « Champ » passe à « Valeur » », Seulement si le champ vaut une valeur ou peu importe) ; « Compétence · quand j'y travaille : « Niveau » passe à « En cours », s'il vaut « Pas commencé » », marquée « Fournie », modifiable, retirée elle reste masquée. La base fait tourner les règles, quoi qui fasse le changement (l'app, le Bibliothécaire, Claude) : « j'y travaille », c'est une séance ou un entraînement qui cite la fiche (mention, preuve) ou une de ses choses à savoir cochée. Un changement garde une version (« Avant une automatisation » dans l'historique) et peut en déclencher un autre ; une fiche ouverte montre aussitôt ce qu'une règle a changé, sans perdre ce qui est en train d'être saisi. L'import d'une sauvegarde n'en fait tourner aucune. La création guidée propose 0 à 2 règles (4 au plus) sur les types de l'espace, cochées dans la revue, qui suivent les champs et les choix renommés ; une règle part avec son type. Les règles sont dans la sauvegarde.
 
 ## Lots ajoutés en cours de route
 

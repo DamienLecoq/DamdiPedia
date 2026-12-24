@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BLOCK_LIMITS, blockSchema } from './blocks';
 import { widgetSchema } from './dashboards';
+import { AUTOMATION_TRIGGERS, automationValueSchema } from './automations';
 import { fieldDefsSchema } from './fields';
 import { EXERCISE_KINDS } from './training';
 import { SETUP_VIEW_LAYOUTS, viewConfigSchema } from './views';
@@ -25,6 +26,7 @@ export const SETUP_LIMITS = {
   items: 15,
   widgets: 6,
   actions: 4,
+  automations: 4,
 } as const;
 
 const spaceBasics = {
@@ -329,6 +331,37 @@ export const setupProposalAnswerSchema = z.object({
       }),
     )
     .default([]),
+  automations: z
+    .array(
+      z.object({
+        on: z
+          .string()
+          .describe('Le nom d’un type proposé ici, ou la référence d’un type existant (t1…).'),
+        when_field: z
+          .string()
+          .nullable()
+          .describe(
+            'null : quand elle y travaille (une séance ou un entraînement la cite) ; sinon le champ à choix (liste, statut, case à cocher) du type qui, en prenant une valeur, déclenche la règle.',
+          ),
+        when_value: z
+          .string()
+          .nullable()
+          .describe('La valeur que prend when_field (une option, ou oui / non). Sinon null.'),
+        field: z
+          .string()
+          .describe('Le champ à choix (liste, statut, case à cocher) du type que la règle change.'),
+        value: z
+          .string()
+          .describe('La valeur qu’il prend : une de ses options, ou oui / non pour une case.'),
+        only_from: z
+          .array(z.string())
+          .describe(
+            'Les valeurs qu’il doit avoir pour changer (« vide » pour un champ vide) ; liste vide : toujours.',
+          ),
+        reason: z.string().describe('Pourquoi cette règle, en une phrase courte.'),
+      }),
+    )
+    .default([]),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
@@ -412,6 +445,22 @@ export const proposedActionSchema = z.object({
 });
 export type ProposedAction = z.infer<typeof proposedActionSchema>;
 
+/**
+ * An automation proposed for the new space (step 7, lot 4), on one of its types (named by its id in
+ * the proposal, as views name it). The same rule the app saves (`automationDraftSchema`).
+ */
+export const proposedAutomationSchema = z.object({
+  type_id: z.uuid(),
+  trigger: z.enum(AUTOMATION_TRIGGERS),
+  when_field: z.string().nullable(),
+  when_value: automationValueSchema.nullable(),
+  field: z.string().min(1),
+  value: automationValueSchema,
+  only_from: z.array(automationValueSchema.nullable()).min(1).nullable(),
+  reason: z.string(),
+});
+export type ProposedAutomation = z.infer<typeof proposedAutomationSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
@@ -420,6 +469,7 @@ export const setupProposalSchema = z.object({
   training_formats: z.array(proposedFormatSchema).max(EXERCISE_KINDS.length).optional(),
   widgets: z.array(proposedWidgetSchema).max(SETUP_LIMITS.widgets).optional(),
   actions: z.array(proposedActionSchema).max(SETUP_LIMITS.actions).optional(),
+  automations: z.array(proposedAutomationSchema).max(SETUP_LIMITS.automations).optional(),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;
 

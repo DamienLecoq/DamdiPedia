@@ -33,6 +33,7 @@ import {
   keptFormats,
   widgetLabel,
   actionLabel,
+  automationLabel,
   fieldSummary,
   hasProblems,
   keptCount,
@@ -166,7 +167,7 @@ export function SpaceSetupFlow({
   async function validate() {
     if (!review) return;
     try {
-      const { dashboard, actions, ...creation } = creationOf(review);
+      const { dashboard, actions, automations, ...creation } = creationOf(review);
       finish(
         await createWithTypes.mutateAsync({
           space: {
@@ -175,6 +176,7 @@ export function SpaceSetupFlow({
             training_formats: keptFormats(review),
             dashboard,
             actions,
+            automations,
           },
           ...creation,
         }),
@@ -864,6 +866,25 @@ function ReviewStep({
                 onChange({
                   ...review,
                   actions: review.actions.map((candidate) =>
+                    candidate.key === line.key ? { ...candidate, kept: on } : candidate,
+                  ),
+                })
+              }
+              open={false}
+              onOpenChange={() => undefined}
+            />
+          ))}
+          {review.automations.map((line) => (
+            <LineItem
+              key={line.key}
+              id={`space-setup-${line.key}`}
+              label={automationLabel(review, line)}
+              detail={line.reason || undefined}
+              checked={line.kept}
+              onCheckedChange={(on) =>
+                onChange({
+                  ...review,
+                  automations: review.automations.map((candidate) =>
                     candidate.key === line.key ? { ...candidate, kept: on } : candidate,
                   ),
                 })

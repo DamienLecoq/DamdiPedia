@@ -82,6 +82,7 @@ export const spaceSetupText = {
   actionOnSpace: (period: string) => `sur l’espace (${period.toLowerCase()})`,
   actionOnType: (type: string) => `sur les fiches « ${type} »`,
   actionOnEntries: 'sur les fiches de l’espace',
+  proposeAutomation: (title: string, effect: string) => `Règle « ${title} » : ${effect}`,
   noField: 'Le titre et le texte seulement.',
   typeName: 'Nom du type',
   unnamedType: 'Type sans nom',

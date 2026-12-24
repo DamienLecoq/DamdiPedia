@@ -172,6 +172,12 @@ Les actions (actions)
 - Exemples : une langue → « Fiche mémo » sur une leçon (new_entry, base_general : une page avec des exemples) ; des jeux vidéo → « Comparer à mes favoris » sur un jeu (answer, base) ; un logiciel → « Exemple concret » sur une note (answer, base_general) ; un instrument → « Bilan de la semaine » sur l'espace (answer, base, 7).
 - instruction : la consigne, en s'adressant à l'IA (« Compare ce jeu à ceux que j'ai le mieux notés… »), une ou deux phrases. reason : pourquoi cette action, en une phrase courte.
 
+Les automatisations (automations)
+- Une règle change toute seule un champ à choix (liste, statut, case à cocher) des fiches d'un type de l'espace (on) : quand elle y travaille (when_field null : une séance ou un entraînement cite la fiche), ou quand un autre champ à choix de la fiche prend une valeur (when_field, when_value). field et value : le champ qu'elle change et la valeur qu'il prend (une option, ou oui / non). only_from : les valeurs qu'il doit avoir pour changer, pour ne jamais écraser ce qu'elle a choisi (« vide » pour un champ vide), ou une liste vide.
+- Propose 0 à 2 règles évidentes pour ce thème, 4 au plus, seulement sur des champs proposés ici ; aucune si rien ne s'y prête. N'en propose pas pour les compétences : une règle de l'app les fait déjà passer de « Pas commencé » à « En cours ».
+- Exemples : un instrument → Morceau : quand elle y travaille, Statut passe à « En cours » s'il vaut « À apprendre » ou vide ; des cours → Leçon : quand elle y travaille, « Vue » passe à oui ; une liste de lecture → Livre : quand Statut devient « Lu », « À lire » passe à non.
+- reason : pourquoi cette règle, en une phrase courte.
+
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 
 /** A block of an existing type's template, as the AI reads it: its kind and what it holds. */
@@ -267,8 +273,10 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
   if (op) op.enum = [...FILTER_OPS];
   // Required, as the other lists: the AI says when there is none.
-  if (Array.isArray(schema.required) && !schema.required.includes('actions')) {
-    schema.required.push('actions');
+  for (const list of ['actions', 'automations']) {
+    if (Array.isArray(schema.required) && !schema.required.includes(list)) {
+      schema.required.push(list);
+    }
   }
   const widget = ['properties', 'widgets', 'items', 'properties'];
   const widgetKind = node(schema, [...widget, 'kind']);

@@ -286,6 +286,46 @@ describe('checkProposal', () => {
     ).toEqual([expect.objectContaining({ period_days: null })]);
   });
 
+  it('keeps the automations proposed on a type of the space, with fields and values it has', () => {
+    const rule = (extra: Record<string, unknown> = {}) => ({
+      on: 'Exercice',
+      when_field: null,
+      when_value: null,
+      field: 'Statut',
+      value: 'En cours',
+      only_from: [],
+      reason: 'Utile.',
+      ...extra,
+    });
+    const proposal = checked(
+      setupProposalAnswer({
+        automations: [
+          rule({ only_from: ['À travailler', 'vide', 'Inconnu', 'En cours'] }),
+          rule({ when_field: 'tempo', when_value: '120', field: 'statut', value: 'acquis' }),
+          // A field without choices, a value it cannot hold, the same field watched and changed,
+          // a type outside the space, the same rule again: left out.
+          rule({ field: 'Tempo', value: '120' }),
+          rule({ value: 'Fini' }),
+          rule({ when_field: 'Statut', when_value: 'Acquis' }),
+          rule({ on: 'Recette' }),
+          rule({ only_from: ['vide'] }),
+        ],
+      }),
+    );
+    expect(proposal.automations).toEqual([
+      {
+        type_id: NEW_1,
+        trigger: 'worked_on',
+        when_field: null,
+        when_value: null,
+        field: 'statut',
+        value: 'en_cours',
+        only_from: ['a_travailler', null],
+        reason: 'Utile.',
+      },
+    ]);
+  });
+
   it('makes complete definitions, as the type editor would', () => {
     expect(checked(setupProposalAnswer())).toEqual({
       types: [
@@ -317,6 +357,7 @@ describe('checkProposal', () => {
       training_formats: [],
       widgets: [],
       actions: [],
+      automations: [],
     });
   });
 
@@ -423,6 +464,7 @@ describe('checkProposal', () => {
       training_formats: [],
       widgets: [],
       actions: [],
+      automations: [],
     });
   });
 

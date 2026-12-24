@@ -19,7 +19,14 @@ import type {
   TrainingResult,
   YoutubePlaylist,
 } from '@damdipedia/shared';
-import { docToText, LESSON_FIELDS, shownActions, type AiAction } from '@damdipedia/shared';
+import {
+  docToText,
+  LESSON_FIELDS,
+  shownActions,
+  shownAutomations,
+  type AiAction,
+  type Automation,
+} from '@damdipedia/shared';
 import {
   keepPreviousData,
   useMutation,
@@ -46,6 +53,7 @@ import {
   type NewSkill,
   type NewSpaceWithTypes,
   type SavedAction,
+  type SavedAutomation,
   type NewTraining,
   type NewVideoLesson,
   type NewView,
@@ -99,6 +107,7 @@ export const queryKeys = {
   /** null: the account's dashboard. */
   dashboard: (spaceId: string | null) => ['dashboard', spaceId ?? ''] as const,
   actions: ['actions'] as const,
+  automations: ['automations'] as const,
   placements: (viewId: string) => ['placements', viewId] as const,
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
@@ -126,6 +135,18 @@ export const queryKeys = {
 
 /** Signed links last an hour: they are asked again a little before. */
 const FILE_URL_STALE_MS = 50 * 60_000;
+
+/**
+ * A session, a training or a thing to know worked on entries: the automations of their types
+ * (spec 8.11) may have changed their fields; the screens that show them read them again.
+ */
+export function refreshAutomated(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['entry'] }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+  ]);
+}
 
 /** An entry came back, went for good or changed back: every list that shows entries follows. */
 function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
@@ -198,6 +219,7 @@ export function useCreateSpaceWithTypes() {
         queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
         queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
         queryClient.invalidateQueries({ queryKey: queryKeys.actions }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.automations }),
       ]),
   });
 }
@@ -253,8 +275,10 @@ export function useDeleteType() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.types });
       void queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces });
-      // Its views went with it.
+      // Its views, its actions and its automations went with it.
       void queryClient.invalidateQueries({ queryKey: queryKeys.allViews });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.actions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.automations });
     },
   });
 }
@@ -868,6 +892,37 @@ export function useRemoveAction() {
   });
 }
 
+/** The automations to show and run (spec 8.11): the app's own on the skill type, then the user's. */
+export function useAutomations() {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.automations,
+    queryFn: async () => {
+      const [stored, types] = await Promise.all([repo.listAutomations(), repo.listTypes()]);
+      const skillType = types.find((type) => type.system_kind === 'skill');
+      return shownAutomations(stored, skillType?.id ?? null);
+    },
+  });
+}
+
+export function useSaveAutomation() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SavedAutomation) => repo.saveAutomation(input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.automations }),
+  });
+}
+
+export function useRemoveAutomation() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (rule: Automation) => repo.removeAutomation(rule),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.automations }),
+  });
+}
+
 /** The widgets of a dashboard; null while it was never changed. */
 export function useDashboard(spaceId: string | null) {
   const { repo } = useServices();
@@ -1199,7 +1254,7 @@ function useItemsChanged(skillId: string) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.skillItems(skillId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.openSkillItems }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+      refreshAutomated(queryClient),
     ]);
 }
 
@@ -1628,7 +1683,11 @@ export function useTraining(id: string) {
 
 export function useStartTraining() {
   const { repo } = useServices();
-  return useMutation({ mutationFn: (input: NewTraining) => repo.startTraining(input) });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewTraining) => repo.startTraining(input),
+    onSuccess: () => refreshAutomated(queryClient),
+  });
 }
 
 /** A training written by the AI (spec 6.6): one call, nothing stored yet. */
@@ -1731,6 +1790,7 @@ export function useReviewTraining(trainingId: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.allSkillEvidence }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
         queryClient.invalidateQueries({ queryKey: queryKeys.nextStep }),
+        refreshAutomated(queryClient),
       ]),
   });
 }

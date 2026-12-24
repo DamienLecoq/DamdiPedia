@@ -228,6 +228,66 @@ export type Database = {
         };
         Relationships: [];
       };
+      automations: {
+        Row: {
+          builtin: string | null;
+          created_at: string;
+          field: string;
+          hidden: boolean;
+          id: string;
+          only_from: Json | null;
+          owner_id: string;
+          position: number;
+          trigger: string;
+          type_id: string;
+          updated_at: string;
+          value: NonNullable<Json>;
+          when_field: string | null;
+          when_value: Json | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          builtin?: string | null;
+          created_at?: string;
+          field: string;
+          hidden?: boolean;
+          id?: string;
+          only_from?: Json | null;
+          owner_id?: string;
+          position?: number;
+          trigger: string;
+          type_id: string;
+          updated_at?: string;
+          value: NonNullable<Json>;
+          when_field?: string | null;
+          when_value?: Json | null;
+        };
+        Update: {
+          builtin?: string | null;
+          created_at?: string;
+          field?: string;
+          hidden?: boolean;
+          id?: string;
+          only_from?: Json | null;
+          owner_id?: string;
+          position?: number;
+          trigger?: string;
+          type_id?: string;
+          updated_at?: string;
+          value?: NonNullable<Json>;
+          when_field?: string | null;
+          when_value?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'automations_type_id_owner_id_fkey';
+            columns: ['type_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       captures: {
         Row: {
           attachments: NonNullable<Json>;

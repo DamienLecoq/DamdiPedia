@@ -2,6 +2,11 @@ import {
   contentWithTemplate,
   aiPreferencesSchema,
   aiActionDraftSchema,
+  automationDraftSchema,
+  runAutomations,
+  shownAutomations,
+  type Automation,
+  type AutomationEvent,
   docToText,
   FIELD_SOURCES_KEY,
   formatPoints,
@@ -231,6 +236,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   // By space id, '' for the account's dashboard.
   let dashboards = new Map<string, { id: string; space_id: string | null; widgets: Widget[] }>();
   let actions = new Map<string, AiAction>();
+  let automations = new Map<string, Automation>();
   const setDashboard = (spaceId: string | null, widgets: Widget[]) => {
     const key = spaceId ?? '';
     dashboards.set(key, {
@@ -666,7 +672,39 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     if (existing) return existing.id;
     const id = crypto.randomUUID();
     relations.set(id, { id, from_id: fromId, to_id: toId, kind, created_at: now() });
+    linked(fromId, toId, kind);
     return id;
+  }
+
+  /**
+   * Like the base's triggers (private.run_automations): the rules of the entry's type run for an
+   * event; a change they make keeps a version, and may set off other rules.
+   */
+  function automate(entryId: string, event: AutomationEvent, depth = 0): void {
+    const entry = entries.get(entryId);
+    const type = entry ? types.get(entry.type_id) : undefined;
+    if (!entry || !type || entry.deleted_at !== null || depth > 5) return;
+    const skillType = [...types.values()].find((one) => one.system_kind === 'skill');
+    const rules = shownAutomations([...automations.values()], skillType?.id ?? null);
+    const next = runAutomations(rules, type, entry.fields, event);
+    if (!next) return;
+    keepVersion(entry, 'automation');
+    const before = entry.fields;
+    changeEntry(entry, { fields: next, updated_at: now() });
+    automate(entryId, { trigger: 'field_set', before }, depth + 1);
+  }
+
+  /** A link was made: one from a session or a training works on the entry it points to. */
+  function linked(fromId: string, toId: string, kind: string): void {
+    if (kind !== 'mentions' && kind !== 'evidence_for') return;
+    const from = entries.get(fromId);
+    const fromKind = from ? types.get(from.type_id)?.system_kind : undefined;
+    if (fromKind === 'session' || fromKind === 'training') automate(toId, { trigger: 'worked_on' });
+  }
+
+  /** The fields of an entry changed: the rules watching a field run. */
+  function fieldsChanged(entry: StoredEntry, before: Record<string, unknown>): void {
+    if (!sameValue(before, entry.fields)) automate(entry.id, { trigger: 'field_set', before });
   }
 
   /** The entries an entry points to: its @ mentions and its entry_ref fields. */
@@ -823,6 +861,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           rewrite ? 'rewrite' : proposal.capture_id === null ? 'enrich' : 'librarian',
           'ai_app',
         );
+        const fieldsBefore = entry.fields;
         let result: Record<string, unknown> = { version_id: versionId };
         if (rewrite) {
           changeEntry(entry, {
@@ -859,6 +898,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
         entry.updated_at = now();
         Object.assign(proposal, decided, { result });
+        fieldsChanged(entry, fieldsBefore);
         return;
       }
       case 'add_field': {
@@ -905,6 +945,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             kind,
             created_at: now(),
           });
+          linked(from, to, kind);
         }
         Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
         return;
@@ -939,6 +980,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             note: note || null,
             created_at: now(),
           });
+          linked(from, skill.id, 'evidence_for');
         }
         Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
         return;
@@ -960,6 +1002,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           status: 'applied',
           result: { item_id: item.id, evidence_before: before },
         });
+        automate(skill.id, { trigger: 'worked_on' });
         return;
       }
     }
@@ -1227,6 +1270,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           throw new RepoError('invalid', 'action on a type outside the space');
         }
       }
+      for (const rule of input.automations ?? []) {
+        if (!proposed.has(rule.type_id)) {
+          throw new RepoError('invalid', 'automation on a type outside the space');
+        }
+      }
       const space = addSpace({
         name: input.name.trim(),
         color: input.color,
@@ -1306,6 +1354,18 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           ...parsed.data,
         });
       }
+      for (const rule of input.automations ?? []) {
+        const parsed = automationDraftSchema.safeParse(rule);
+        if (!parsed.success) continue;
+        const id = crypto.randomUUID();
+        automations.set(id, {
+          id,
+          builtin: null,
+          hidden: false,
+          position: automations.size + 1,
+          ...clone(parsed.data),
+        });
+      }
       return clone(space);
     },
 
@@ -1340,6 +1400,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       types.delete(id);
       for (const [key, view] of views) if (view.type_id === id) views.delete(key);
       for (const [key, action] of actions) if (action.type_id === id) actions.delete(key);
+      for (const [key, rule] of automations) if (rule.type_id === id) automations.delete(key);
       for (const action of actions.values()) {
         if (action.result_type_id === id) action.result_type_id = null;
       }
@@ -1413,7 +1474,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       const entry = found(entries.get(id));
       noteEdit(entry, patch);
+      const before = entry.fields;
       changeEntry(entry, { ...clone(patch), updated_at: now() });
+      if (patch.fields !== undefined) fieldsChanged(entry, before);
+      return clone(entry.fields);
     },
 
     async setEntrySpaces(id, spaceIds) {
@@ -2167,6 +2231,45 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       actions.set(id, { ...clone(action), id, hidden: true });
     },
 
+    async listAutomations() {
+      await settle();
+      return clone([...automations.values()].sort((a, b) => a.position - b.position));
+    },
+
+    async saveAutomation({ id, builtin, draft }) {
+      await settle();
+      const parsed = automationDraftSchema.safeParse(draft);
+      if (!parsed.success) throw new RepoError('invalid', parsed.error.message);
+      // Like the foreign key: a type that exists.
+      found(types.get(parsed.data.type_id));
+      const before =
+        builtin !== null
+          ? [...automations.values()].find((rule) => rule.builtin === builtin)
+          : id !== null
+            ? found(automations.get(id))
+            : undefined;
+      const rule: Automation = {
+        id: before?.id ?? crypto.randomUUID(),
+        builtin,
+        hidden: false,
+        position: before?.position ?? automations.size + 1,
+        ...clone(parsed.data),
+      };
+      automations.set(rule.id, rule);
+      return clone(rule);
+    },
+
+    async removeAutomation(rule) {
+      await settle();
+      if (rule.builtin === null) {
+        automations.delete(found(automations.get(rule.id)).id);
+        return;
+      }
+      const stored = [...automations.values()].find((one) => one.builtin === rule.builtin);
+      const id = stored?.id ?? crypto.randomUUID();
+      automations.set(id, { ...clone(rule), id, hidden: true });
+    },
+
     async listEntryFiles(entryId) {
       await settle();
       return [...files.values()]
@@ -2749,6 +2852,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (done !== undefined && done !== item.done) {
         item.done = done;
         item.done_at = done ? now() : null;
+        if (done) automate(item.skill_id, { trigger: 'worked_on' });
       }
       return itemOf(item);
     },
@@ -2974,6 +3078,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           const item = skillItems.get(itemId);
           if (item && !item.done) {
             Object.assign(item, { done: true, done_at: now(), evidence_entry_id: proof });
+            automate(item.skill_id, { trigger: 'worked_on' });
           }
         }
         training.fields = { ...training.fields, reviewed: true };
@@ -3040,6 +3145,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.tierlist_placements = rows(placements.values());
       tables.dashboards = rows(dashboards.values());
       tables.ai_actions = rows(actions.values());
+      tables.automations = rows(automations.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
       tables.link_previews = rows(previews.values());
@@ -3057,6 +3163,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         placements = new Map();
         dashboards = new Map();
         actions = new Map();
+        automations = new Map();
         types = new Map();
         typeSpaces = new Map();
         for (const id of [...files.keys()]) dropFile(id);
@@ -3169,6 +3276,15 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         actions,
         tables.ai_actions.filter(
           (row) => row.builtin === null || !builtins.has(row.builtin as never),
+        ),
+        id,
+      );
+      const givenRules = new Set([...automations.values()].map((rule) => rule.builtin));
+      add(
+        'automations',
+        automations,
+        tables.automations.filter(
+          (row) => row.builtin === null || !givenRules.has(row.builtin as never),
         ),
         id,
       );

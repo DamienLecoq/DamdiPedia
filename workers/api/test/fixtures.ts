@@ -295,6 +295,7 @@ export function setupProposalAnswer(
     training_formats: [],
     widgets: [],
     actions: [],
+    automations: [],
     ...overrides,
   };
 }

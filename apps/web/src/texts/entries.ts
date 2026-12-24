@@ -205,6 +205,7 @@ export const historyText = {
     rewrite: 'Avant « Réécrire proprement »',
     undo: 'Avant une annulation',
     restore: 'Avant une restauration',
+    automation: 'Avant une automatisation',
   } as Record<string, string>,
   other: 'Version',
   viaClaude: ' (via Claude)',
