@@ -93,7 +93,8 @@ export interface AiFilingInput {
 /** What the `api` Worker gives `store_entry_proposals` after Étoffer or a rewrite. */
 export interface EntryProposalsInput {
   entryId: string;
-  kind: 'enrich' | 'rewrite';
+  /** 'action': the changes an action proposes (step 7, lot 2), any field. */
+  kind: 'enrich' | 'rewrite' | 'action';
   proposals: ProposalInput[];
 }
 
@@ -1317,6 +1318,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       types.delete(id);
       for (const [key, view] of views) if (view.type_id === id) views.delete(key);
       for (const [key, action] of actions) if (action.type_id === id) actions.delete(key);
+      for (const action of actions.values()) {
+        if (action.result_type_id === id) action.result_type_id = null;
+      }
       for (const [key, link] of typeSpaces) if (link.type_id === id) typeSpaces.delete(key);
     },
 
@@ -1641,7 +1645,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
             return proposal.op === 'rewrite_entry' && proposal.target_entry_id === entryId;
           }
           if (proposal.op === 'update_entry') {
-            return proposal.target_entry_id === entryId && payload.only_empty === true;
+            return (
+              proposal.target_entry_id === entryId &&
+              (kind === 'action' || payload.only_empty === true)
+            );
           }
           const from = isObject(payload.from) ? payload.from.entry_id : undefined;
           return proposal.op === 'link' && from === entryId && payload.kind === 'related_to';
@@ -2108,6 +2115,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       // Like the foreign keys: a type or a space that exists.
       if (parsed.data.type_id !== null) found(types.get(parsed.data.type_id));
       if (parsed.data.space_id !== null) found(spaces.get(parsed.data.space_id));
+      if (parsed.data.result_type_id !== null) found(types.get(parsed.data.result_type_id));
       const before =
         builtin !== null
           ? [...actions.values()].find((action) => action.builtin === builtin)
@@ -2117,7 +2125,6 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const action: AiAction = {
         id: before?.id ?? crypto.randomUUID(),
         icon: before?.icon ?? null,
-        output: before?.output ?? 'answer',
         builtin,
         hidden: false,
         position: before?.position ?? actions.size + 1,

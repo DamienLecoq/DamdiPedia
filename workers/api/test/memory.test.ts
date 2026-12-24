@@ -6,6 +6,7 @@ import type {
   MemoryEvent,
 } from '@damdipedia/shared';
 import { MEMORY_MAX_STEPS } from '@damdipedia/shared';
+import type { StoredEntry } from '../src/librarian/store';
 import { describe, expect, it, vi } from 'vitest';
 import { askMemory, cleanAnswer, MemoryError } from '../src/memory/ask';
 import {
@@ -70,6 +71,8 @@ function katakanaStore() {
     profile: 'Étudiant, j’apprends le japonais pour voyager.',
   });
 }
+
+const GAME = '00000000-0000-4000-8000-0000000000d1';
 
 const REQUEST: MemoryAskRequest = {
   question: 'Qu’est-ce que je n’ai pas encore vu en katakana ?',
@@ -235,6 +238,103 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     expect(store.logUsage).toHaveBeenCalledWith(
       expect.objectContaining({ feature: 'action', ok: true }),
     );
+  });
+
+  it('turns the answer of an action into changes to validate, any field, and links read (lot 2)', async () => {
+    const game: StoredEntry = {
+      id: GAME,
+      type_id: '00000000-0000-4000-8000-0000000000e9',
+      title: 'Hades',
+      fields: { note: 14, genre: 'action' },
+      content: null,
+      content_text: 'Un rogue-lite nerveux.',
+      deleted_at: null,
+      type_name: 'Jeu',
+      system_kind: null,
+      type_fields: [
+        { key: 'note', label: 'Note', kind: 'number' },
+        {
+          key: 'genre',
+          label: 'Genre',
+          kind: 'select',
+          options: [
+            { value: 'action', label: 'Action' },
+            { value: 'rogue', label: 'Rogue-lite' },
+          ],
+        },
+      ],
+      space_ids: [IDS.japonais],
+    };
+    const ai = scripted([
+      { calls: [{ name: 'search_entries', args: { query: 'katakana' } }] },
+      { text: '- Genre : Rogue-lite [[e1]]\n- La note reste 14.\n- À relier à Katakana [[e2]].' },
+    ]);
+    ai.generateStructured.mockResolvedValue({
+      data: {
+        fields: [
+          { key: 'genre', value: 'Rogue-lite', reason: 'Ses notes le disent.' },
+          { key: 'note', value: '14', reason: 'Inchangée.' },
+        ],
+        links: [{ entry: 'e2', reason: 'Même soirée.' }],
+      },
+      model: 'gemini-test-001',
+      usage: { inputTokens: 50, outputTokens: 10 },
+    });
+    const store = fakeStore({ entry: game, hits: [KATAKANA_HIT], stored: [KATAKANA_ENTRY] });
+    const events = await run(ai, store, {
+      question: 'Classe ce jeu selon mes critères.',
+      mode: 'base',
+      now: NOW,
+      entry_id: GAME,
+      output: 'proposals',
+      action_name: 'Classer',
+    });
+
+    expect(ai.chat.mock.calls[0]?.[0].system).toContain('Dis ce que tu changerais sur la fiche');
+    const prompt = (ai.generateStructured.mock.calls[0]?.[0] as { prompt: string }).prompt;
+    expect(prompt).toContain('- note (« Note », nombre) : 14');
+    expect(prompt).toContain('- e2 : « Katakana »');
+    expect(store.storeEntryProposals).toHaveBeenCalledWith(GAME, 'action', [
+      expect.objectContaining({
+        op: 'update_entry',
+        target_entry_id: GAME,
+        // Any field, not only an empty one; an unchanged value is not proposed.
+        payload: { fields: { genre: 'rogue' } },
+        preview: expect.objectContaining({
+          before: { genre: 'action' },
+          note: 'Classer',
+        }) as unknown,
+      }),
+      expect.objectContaining({
+        op: 'link',
+        payload: {
+          from: { entry_id: GAME },
+          to: { entry_id: IDS.katakana },
+          kind: 'related_to',
+        },
+      }),
+    ]);
+    expect(events.slice(-3)).toEqual([
+      expect.objectContaining({ type: 'answer' }),
+      { type: 'step', text: 'Je prépare les changements…' },
+      { type: 'proposals', pending: 2, applied: 0 },
+    ]);
+    expect(store.logUsage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ feature: 'action', ok: true }),
+    );
+  });
+
+  it('writes the text of a new entry for an action that creates one', async () => {
+    const ai = scripted([{ text: 'À retenir :\n- les katakana [[e1]]' }]);
+    await run(ai, katakanaStore(), {
+      question: 'Fais une fiche de révision.',
+      mode: 'base',
+      now: NOW,
+      entry_id: IDS.katakana,
+      output: 'new_entry',
+    });
+    expect(ai.chat.mock.calls[0]?.[0].system).toContain("le texte d'une nouvelle fiche");
+    expect(ai.generateStructured).not.toHaveBeenCalled();
   });
 
   it('fails when the entry of an action is gone', async () => {

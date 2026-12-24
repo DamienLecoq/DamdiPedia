@@ -31,6 +31,7 @@ import {
   type EntryAiResponse,
   type LibrarianFileRequest,
   type LibrarianFileResponse,
+  type AiActionOutput,
   type MemoryAskRequest,
   type MemoryEvent,
   type MemoryMode,
@@ -103,6 +104,9 @@ export interface ApiClient {
     signal?: AbortSignal,
     /** For an action of the user: the entry it runs on, `question` being its instruction. */
     entryId?: string,
+    /** And what it gives, and its name: proposals are stored on the entry after the answer. */
+    output?: AiActionOutput,
+    actionName?: string,
   ): Promise<void>;
   /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
@@ -306,12 +310,14 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       return trainingCorrectResponseSchema.parse(await post(API_ROUTES.trainingCorrect, request));
     },
 
-    async askMemory(question, mode, onEvent, signal, entryId) {
+    async askMemory(question, mode, onEvent, signal, entryId, output, actionName) {
       const token = await accessToken();
       const request: MemoryAskRequest = {
         question,
         mode,
         ...(entryId ? { entry_id: entryId } : {}),
+        ...(entryId && output ? { output } : {}),
+        ...(entryId && actionName ? { action_name: actionName } : {}),
         now: localMoment(),
       };
       const timeout = AbortSignal.timeout(TIMEOUT_MS);

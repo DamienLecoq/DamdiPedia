@@ -15,16 +15,25 @@ import { describeError } from '@/texts/errors';
 export function ActionRun({
   name,
   state,
+  create,
   onWiden,
   onRetry,
   onClose,
 }: {
   name: string;
   state: MemoryAnswer;
+  /** An action that creates an entry: its type (null: none to create it with), and the gesture. */
+  create?: {
+    typeName: string | null;
+    pending: boolean;
+    error: unknown;
+    onCreate: () => void;
+  };
   onWiden: () => void;
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const done = state.status === 'done';
   return (
     <section
       aria-label={actionsText.running(name)}
@@ -52,7 +61,31 @@ export function ActionRun({
         <div aria-label={memoryText.answer} role="group" className="flex flex-col gap-3">
           <ModeBadge state={state} />
           <AnswerText text={state.answer} sources={state.sources} onOpen={() => undefined} />
-          {state.mode === 'base' && <Widen onWiden={onWiden} />}
+          {state.mode === 'base' && done && <Widen onWiden={onWiden} />}
+        </div>
+      )}
+      {state.proposals && (
+        <p className="font-bold">
+          {state.proposals.pending > 0
+            ? actionsText.proposalsWaiting(state.proposals.pending)
+            : state.proposals.applied > 0
+              ? actionsText.proposalsApplied(state.proposals.applied)
+              : actionsText.proposalsNone}
+        </p>
+      )}
+      {create && done && state.answer !== null && (
+        <div className="flex flex-col gap-3 border-t-2 border-border pt-4">
+          {create.typeName === null ? (
+            <Problem>{actionsText.noType}</Problem>
+          ) : (
+            <>
+              <p className="text-muted-foreground">{actionsText.willCreate(create.typeName)}</p>
+              {create.error !== null && <Problem>{describeError(create.error)}</Problem>}
+              <Button className="self-start" disabled={create.pending} onClick={create.onCreate}>
+                {actionsText.create}
+              </Button>
+            </>
+          )}
         </div>
       )}
     </section>

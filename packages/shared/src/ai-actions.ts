@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { MEMORY_MODES, MEMORY_QUESTION_MAX, type MemoryMode } from './memory';
+import {
+  AI_ACTION_OUTPUTS,
+  MEMORY_MODES,
+  MEMORY_QUESTION_MAX,
+  type AiActionOutput,
+  type MemoryMode,
+} from './memory';
 
 /**
  * Custom AI actions (spec 8.11, annex A6, step 7): a button the user makes, a name and an
@@ -10,10 +16,6 @@ import { MEMORY_MODES, MEMORY_QUESTION_MAX, type MemoryMode } from './memory';
  */
 
 export const AI_ACTION_LIMITS = { name: 60, instruction: MEMORY_QUESTION_MAX } as const;
-
-/** What an action gives: an answer shown (lot 1), a new entry or proposals (lot 2). */
-export const AI_ACTION_OUTPUTS = ['answer', 'new_entry', 'proposals'] as const;
-export type AiActionOutput = (typeof AI_ACTION_OUTPUTS)[number];
 
 export const BUILTIN_ACTIONS = ['summarize', 'revision_sheet', 'month_review'] as const;
 export type BuiltinAction = (typeof BUILTIN_ACTIONS)[number];
@@ -28,6 +30,8 @@ export interface AiAction {
   space_id: string | null;
   knowledge: MemoryMode;
   output: AiActionOutput;
+  /** A new entry's type; null: the entry's own, or one of its space (`resultTypeFor`). */
+  result_type_id: string | null;
   builtin: BuiltinAction | null;
   hidden: boolean;
   position: number;
@@ -41,10 +45,16 @@ export const aiActionDraftSchema = z
     type_id: z.uuid().nullable(),
     space_id: z.uuid().nullable(),
     knowledge: z.enum(MEMORY_MODES),
+    output: z.enum(AI_ACTION_OUTPUTS),
+    result_type_id: z.uuid().nullable(),
   })
   .refine((draft) => draft.type_id === null || draft.space_id === null, {
     message: 'a type or a space, not both',
     path: ['space_id'],
+  })
+  .refine((draft) => draft.output === 'new_entry' || draft.result_type_id === null, {
+    message: 'a type for a new entry only',
+    path: ['result_type_id'],
   });
 export type AiActionDraft = z.infer<typeof aiActionDraftSchema>;
 
@@ -64,6 +74,19 @@ const GIVEN: ReadonlyArray<
     space_id: null,
     knowledge: 'base',
     output: 'answer',
+    result_type_id: null,
+  },
+  {
+    builtin: 'revision_sheet',
+    name: 'Fiche de révision',
+    icon: null,
+    instruction:
+      'Fais une fiche de révision de cette fiche : l’essentiel à retenir en quelques points, puis 5 questions pour te tester, chacune suivie de sa réponse.',
+    type_id: null,
+    space_id: null,
+    knowledge: 'base',
+    output: 'new_entry',
+    result_type_id: null,
   },
 ];
 
@@ -97,4 +120,30 @@ export function actionAppliesTo(
   if (action.type_id !== null) return action.type_id === entry.type_id;
   if (action.space_id !== null) return entry.space_ids.includes(action.space_id);
   return true;
+}
+
+/** The title of the entry an action creates: « Fiche de révision : Les kana ». */
+export function actionEntryTitle(actionName: string, entryTitle: string): string {
+  return `${actionName} : ${entryTitle}`.slice(0, 200);
+}
+
+/**
+ * The type of the entry an action creates: the action's, else the entry's own when it is a type of
+ * the user, else one proposed in the entry's space, else any type of the user; null when there is
+ * none (only system types).
+ */
+export function resultTypeFor(
+  action: Pick<AiAction, 'result_type_id'>,
+  entry: { type_id: string; space_ids: readonly string[] },
+  types: ReadonlyArray<{ id: string; system_kind: string | null; space_ids?: readonly string[] }>,
+): string | null {
+  const own = types.filter((type) => type.system_kind === null);
+  if (action.result_type_id !== null && own.some((type) => type.id === action.result_type_id)) {
+    return action.result_type_id;
+  }
+  if (own.some((type) => type.id === entry.type_id)) return entry.type_id;
+  const inSpace = own.find((type) =>
+    (type.space_ids ?? []).some((id) => entry.space_ids.includes(id)),
+  );
+  return inSpace?.id ?? own[0]?.id ?? null;
 }

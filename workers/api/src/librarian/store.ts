@@ -293,7 +293,8 @@ export interface StoredRepo {
   tree_truncated: boolean;
 }
 
-export type EntryProposalsKind = 'enrich' | 'rewrite';
+/** 'action': the changes an action of the user proposes (step 7, lot 2). */
+export type EntryProposalsKind = 'enrich' | 'rewrite' | 'action';
 
 export interface LibrarianStore {
   getCapture(id: string): Promise<StoredCapture | null>;

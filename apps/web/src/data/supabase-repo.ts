@@ -290,7 +290,7 @@ function toJson(value: unknown): NonNullable<Json> {
 }
 
 const ACTION_COLUMNS =
-  'id, name, icon, instruction, type_id, space_id, knowledge, output, builtin, hidden, position';
+  'id, name, icon, instruction, type_id, space_id, knowledge, output, result_type_id, builtin, hidden, position';
 
 /** An action as stored; a value the app does not know takes its usual one. */
 function actionOf(row: {
@@ -302,6 +302,7 @@ function actionOf(row: {
   space_id: string | null;
   knowledge: string;
   output: string;
+  result_type_id: string | null;
   builtin: string | null;
   hidden: boolean;
   position: number;
@@ -1036,6 +1037,7 @@ export function createSupabaseRepo(supabase: Client): Repo {
             space_id: action.space_id,
             knowledge: action.knowledge,
             output: action.output,
+            result_type_id: action.result_type_id,
             hidden: true,
           },
           { onConflict: 'owner_id,builtin' },

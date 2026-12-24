@@ -371,7 +371,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
   - une sortie : réponse affichée, propositions ou nouvelle fiche.
 - Exemples : annexe A6.
 - Des actions sont fournies d'office, et modifiables : Résumer, Fiche de révision (mode `base`). Les exercices passent par « S'entraîner » (6.6).
-- Mise en œuvre (étape 7) : une action est lancée par la Mémoire (8.6), centrée sur la fiche, qu'elle lit d'abord ; sa réponse s'affiche sur la fiche avec ses citations. Le mode web passe par Claude (8.3, complétion web). Créées et modifiées dans Réglages → « Actions IA », lancées depuis le menu « Plus » de la fiche. Une action fournie n'est stockée qu'une fois modifiée ; retirée, elle est masquée.
+- Mise en œuvre (étape 7) : une action est lancée par la Mémoire (8.6), centrée sur la fiche, qu'elle lit d'abord ; sa réponse s'affiche sur la fiche avec ses citations. Le mode web passe par Claude (8.3, complétion web). Créées et modifiées dans Réglages → « Actions IA », lancées depuis le menu « Plus » de la fiche. Une action fournie n'est stockée qu'une fois modifiée ; retirée, elle est masquée. Sortie « nouvelle fiche » : la réponse est montrée, la personne crée la fiche d'un geste (reliée à celle de départ). Sortie « propositions » : valeurs de champs et liens, validés comme ceux d'Étoffer (8.4).
 - Les automatisations « quand… alors… » sont reportées jusqu'à ce qu'un besoin réel apparaisse à l'usage. Elles ne pourront jamais notifier.
 
 ## 9. Connecteur MCP

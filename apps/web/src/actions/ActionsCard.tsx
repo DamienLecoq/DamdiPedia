@@ -3,6 +3,7 @@ import {
   AI_ACTION_LIMITS,
   type AiAction,
   type AiActionDraft,
+  type AiActionOutput,
   type EntryType,
   type MemoryMode,
   type Space,
@@ -141,13 +142,19 @@ export function ActionsCard() {
 }
 
 function scopeText(action: AiAction, types: EntryType[], spaces: Space[]): string {
-  if (action.type_id !== null) {
-    return actionsText.ofType(types.find((type) => type.id === action.type_id)?.name ?? '?');
-  }
-  if (action.space_id !== null) {
-    return actionsText.inSpace(spaces.find((space) => space.id === action.space_id)?.name ?? '?');
-  }
-  return actionsText.everyEntry;
+  const scope =
+    action.type_id !== null
+      ? actionsText.ofType(types.find((type) => type.id === action.type_id)?.name ?? '?')
+      : action.space_id !== null
+        ? actionsText.inSpace(spaces.find((space) => space.id === action.space_id)?.name ?? '?')
+        : actionsText.everyEntry;
+  const gives =
+    action.output === 'new_entry'
+      ? actionsText.createsEntry
+      : action.output === 'proposals'
+        ? actionsText.proposesChanges
+        : null;
+  return gives ? `${scope} · ${gives}` : scope;
 }
 
 /** "type:<id>", "space:<id>" or "" (every entry): the one select for where an action applies. */
@@ -176,12 +183,16 @@ function ActionForm({
   const [instruction, setInstruction] = useState(initial?.instruction ?? '');
   const [scope, setScope] = useState(initial ? scopeOf(initial) : '');
   const [knowledge, setKnowledge] = useState<MemoryMode>(initial?.knowledge ?? 'base');
+  const [output, setOutput] = useState<AiActionOutput>(initial?.output ?? 'answer');
+  const [resultType, setResultType] = useState(initial?.result_type_id ?? '');
   const draft = aiActionDraftSchema.safeParse({
     name,
     instruction,
     type_id: scope.startsWith('type:') ? scope.slice(5) : null,
     space_id: scope.startsWith('space:') ? scope.slice(6) : null,
     knowledge,
+    output,
+    result_type_id: output === 'new_entry' && resultType !== '' ? resultType : null,
   });
 
   function submit(event: FormEvent) {
@@ -252,6 +263,39 @@ function ActionForm({
           <option value="base_general">{actionsText.knowledgeGeneral}</option>
         </NativeSelect>
       </FormField>
+      <FormField label={actionsText.output} htmlFor="action-output">
+        <NativeSelect
+          id="action-output"
+          value={output}
+          onChange={(event) =>
+            setOutput(
+              event.target.value === 'new_entry' || event.target.value === 'proposals'
+                ? event.target.value
+                : 'answer',
+            )
+          }
+        >
+          <option value="answer">{actionsText.outputAnswer}</option>
+          <option value="new_entry">{actionsText.outputNewEntry}</option>
+          <option value="proposals">{actionsText.outputProposals}</option>
+        </NativeSelect>
+      </FormField>
+      {output === 'new_entry' && (
+        <FormField label={actionsText.resultType} htmlFor="action-result-type">
+          <NativeSelect
+            id="action-result-type"
+            value={resultType}
+            onChange={(event) => setResultType(event.target.value)}
+          >
+            <option value="">{actionsText.resultTypeAuto}</option>
+            {types.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+      )}
       {error !== null && <Problem>{describeError(error)}</Problem>}
       <DialogFooter>
         <Button type="submit" disabled={!draft.success || pending}>

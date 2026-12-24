@@ -16,6 +16,7 @@ export type Database = {
           output: string;
           owner_id: string;
           position: number;
+          result_type_id: string | null;
           space_id: string | null;
           type_id: string | null;
           updated_at: string;
@@ -33,6 +34,7 @@ export type Database = {
           output?: string;
           owner_id?: string;
           position?: number;
+          result_type_id?: string | null;
           space_id?: string | null;
           type_id?: string | null;
           updated_at?: string;
@@ -49,11 +51,19 @@ export type Database = {
           output?: string;
           owner_id?: string;
           position?: number;
+          result_type_id?: string | null;
           space_id?: string | null;
           type_id?: string | null;
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'ai_actions_result_type_id_fkey';
+            columns: ['result_type_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'ai_actions_space_id_owner_id_fkey';
             columns: ['space_id', 'owner_id'];

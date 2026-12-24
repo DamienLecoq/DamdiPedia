@@ -3,6 +3,7 @@ import {
   LEVEL_NAMES,
   MEMORY_MAX_STEPS,
   readSkillLevel,
+  type AiActionOutput,
   type AiProvider,
   type ChatResult,
   type ChatTurn,
@@ -38,6 +39,7 @@ import {
   type RepoReader,
 } from '../github/repos';
 import { profileSection } from '../profile';
+import { proposeFromAnswer } from './action-proposals';
 import { logUsage } from '../usage';
 
 /**
@@ -172,7 +174,11 @@ const TOOLS: ToolDeclaration[] = [
 const REPO_README_LIMIT = 6000;
 const REPO_FILE_LIMIT = 12000;
 
-function systemPrompt(mode: MemoryAskRequest['mode'], action: boolean): string {
+function systemPrompt(
+  mode: MemoryAskRequest['mode'],
+  action: boolean,
+  output: AiActionOutput = 'answer',
+): string {
   const scope =
     mode === 'base'
       ? `- Réponds seulement à partir de sa base. Si elle ne contient pas la réponse, dis-le simplement (« Je ne trouve rien là-dessus dans ta base. ») et n'ajoute rien de ta connaissance générale.`
@@ -180,9 +186,14 @@ function systemPrompt(mode: MemoryAskRequest['mode'], action: boolean): string {
   const task = action
     ? `Elle lance une de ses actions sur une de ses fiches : tu suis sa consigne, sur cette fiche, que tu as déjà lue (e1). Tu peux lire le reste de sa base (ses fiches liées, ses séances, ses fichiers) quand la consigne le demande.`
     : `Elle te pose une question sur ce qu'elle a noté : ses espaces, ses fiches, ses séances, ses compétences et leurs choses à savoir, ses fichiers, les transcriptions de ses cours enregistrés.`;
-  const form = action
-    ? `- La forme et la longueur que demande sa consigne : des paragraphes, des listes à puces (« - »), du gras (**…**), sans titre (#). En français, en la tutoyant.`
-    : `- Court et concret : quelques phrases, ou une liste à puces (« - ») quand il y a plusieurs choses. Sans titre. En français, en la tutoyant.`;
+  const form =
+    output === 'new_entry'
+      ? `- Ta réponse devient le texte d'une nouvelle fiche qu'elle gardera : écris directement ce texte, sans phrase d'introduction ni de conclusion qui s'adresse à elle. Des paragraphes, des listes à puces (« - ») ou numérotées (« 1. »), du gras (**…**), sans titre (#). En français, en la tutoyant si tu t'adresses à elle.`
+      : output === 'proposals'
+        ? `- Dis ce que tu changerais sur la fiche, en quelques puces (« - ») : la nouvelle valeur d'un de ses champs (son nom et la valeur), ou une fiche lue à relier à celle-ci, chaque fois avec la raison. Elle validera chaque changement ensuite. Si rien n'est à changer, dis-le simplement. En français, en la tutoyant.`
+        : action
+          ? `- La forme et la longueur que demande sa consigne : des paragraphes, des listes à puces (« - »), du gras (**…**), sans titre (#). En français, en la tutoyant.`
+          : `- Court et concret : quelques phrases, ou une liste à puces (« - ») quand il y a plusieurs choses. Sans titre. En français, en la tutoyant.`;
   return `Tu es la Mémoire de DamdiPedia, le journal de bord personnel d'une seule personne. ${task}
 
 Comment chercher
@@ -653,7 +664,7 @@ export async function askMemory(
   ]);
   const refs = new Refs(spaces, types);
   const action = request.entry_id !== undefined;
-  const system = systemPrompt(request.mode, action);
+  const system = systemPrompt(request.mode, action, request.output);
   // An action runs on its entry: read first, it is e1, given with the instruction.
   let subject: Record<string, unknown> | null = null;
   if (request.entry_id !== undefined) {
@@ -682,6 +693,14 @@ export async function askMemory(
       const answer = cleanAnswer(result.text, refs.sources);
       if (answer === '') throw new MemoryError('bad_answer');
       await emit({ type: 'answer', text: answer, mode: request.mode });
+      if (request.entry_id !== undefined && request.output === 'proposals') {
+        await emit({ type: 'step', text: 'Je prépare les changements…' });
+        const stored = await proposeFromAnswer(deps, request.entry_id, answer, refs.sources, {
+          actionName: request.action_name ?? null,
+        });
+        if (!stored) throw new MemoryError('bad_answer');
+        await emit({ type: 'proposals', ...stored });
+      }
       return;
     }
     contents.push({ role: 'model', parts: result.parts });

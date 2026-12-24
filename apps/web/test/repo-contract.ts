@@ -36,6 +36,8 @@ function draftOf(action: AiAction): AiActionDraft {
     type_id: action.type_id,
     space_id: action.space_id,
     knowledge: action.knowledge,
+    output: action.output,
+    result_type_id: action.result_type_id,
   };
 }
 
@@ -1562,6 +1564,8 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         type_id: lesson.id,
         space_id: null,
         knowledge: 'base',
+        output: 'answer',
+        result_type_id: null,
       },
     });
     expect(memo).toMatchObject({ name: 'Fiche mémo', type_id: lesson.id, builtin: null });
@@ -1578,6 +1582,8 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       type_id: null,
       space_id: japanese.id,
       knowledge: 'base_general' as const,
+      output: 'answer' as const,
+      result_type_id: null,
     };
     await repo.saveAction({ id: null, builtin: 'summarize', draft: summary });
     await repo.saveAction({ id: null, builtin: 'summarize', draft: summary });
@@ -1610,6 +1616,20 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listActions()).toHaveLength(1);
     expect(await repo.importBackup('add', backup)).toMatchObject({ ai_actions: 1 });
     expect(await repo.listActions()).toHaveLength(2);
+
+    // An action that creates an entry keeps the type of it; the type gone, it is the entry's own.
+    const word = await type('Mot');
+    const examples = await repo.saveAction({
+      id: null,
+      builtin: null,
+      draft: { ...summary, space_id: null, output: 'new_entry', result_type_id: word.id },
+    });
+    expect(examples).toMatchObject({ output: 'new_entry', result_type_id: word.id });
+    await repo.deleteType(word.id);
+    expect((await repo.listActions()).find((one) => one.id === examples.id)?.result_type_id).toBe(
+      null,
+    );
+    await repo.removeAction(examples);
 
     // An action goes with its type.
     await repo.deleteType(lesson.id);

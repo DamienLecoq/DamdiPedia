@@ -20,6 +20,24 @@ export const actionsText = {
   knowledge: 'L’IA s’appuie sur',
   knowledgeBase: 'Ta base seulement',
   knowledgeGeneral: 'Ta base et sa connaissance générale',
+  output: 'Ce que fait l’IA',
+  outputAnswer: 'Répondre sur la fiche',
+  outputNewEntry: 'Créer une fiche avec sa réponse',
+  outputProposals: 'Proposer des changements à la fiche',
+  resultType: 'Type de la nouvelle fiche',
+  resultTypeAuto: 'Celui de la fiche, ou un type de son espace',
+  createsEntry: 'crée une fiche',
+  proposesChanges: 'propose des changements',
+  create: 'Créer la fiche',
+  willCreate: (type: string) => `Nouvelle fiche « ${type} », reliée à celle-ci.`,
+  noType: 'Crée d’abord un type de fiche : la nouvelle fiche en a besoin.',
+  proposalsNone: 'Aucun changement à proposer.',
+  proposalsWaiting: (count: number) =>
+    count === 1
+      ? '1 changement à valider, juste dessous.'
+      : `${count} changements à valider, juste dessous.`,
+  proposalsApplied: (count: number) =>
+    count === 1 ? '1 changement appliqué.' : `${count} changements appliqués.`,
   save: 'Enregistrer',
   menu: (name: string) => `Actions pour « ${name} »`,
   edit: 'Modifier',

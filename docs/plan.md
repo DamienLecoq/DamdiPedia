@@ -53,7 +53,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Déployé, à valider |
 | 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Déployé, à valider |
 | 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Déployé, à valider |
-| 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | À faire |
+| 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Déployé, à valider |
 | 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | À faire |
 
 ## Étape 3 : compétences
@@ -184,6 +184,7 @@ Découpée le 2026-12-24 avec l'utilisateur (spec 8.11, partie 14, annexe A6). U
 2. **Sorties « nouvelle fiche » et « propositions ».**
    - Une action peut créer une fiche (reliée à celle d'où elle part) ou proposer des changements à valider.
    - « Fiche de révision » fournie d'office.
+   - Fait : « Ce que fait l’IA » dans le formulaire d’une action (Répondre sur la fiche, Créer une fiche avec sa réponse, Proposer des changements à la fiche) et, pour une fiche créée, « Type de la nouvelle fiche » (par défaut celui de la fiche, ou un type de son espace si c’est une compétence ou une autre fiche du système). Créer : la réponse s’affiche, puis « Créer la fiche » crée « <action> : <titre> » dans les mêmes espaces, reliée à la fiche de départ, les fiches citées devenant des mentions, et l’ouvre. Proposer : la Mémoire dit ce qu’elle changerait, puis ses changements (valeur de n’importe quel champ, l’ancienne affichée, ou lien vers une fiche lue) arrivent dans le panneau de validation habituel, titré du nom de l’action ; les réglages « L’IA applique seule » valent aussi pour eux. « Fiche de révision » fournie : l’essentiel à retenir, puis 5 questions avec leurs réponses.
 3. **Actions sur un espace, proposées par la création guidée.**
    - Une action lancée depuis un espace, sur une période (« Bilan du mois »).
    - La création guidée propose des actions adaptées à l'espace, à garder ou non.

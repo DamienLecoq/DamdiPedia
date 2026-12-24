@@ -120,6 +120,9 @@ export const entryAiText = {
   close: 'Fermer',
 
   enrichIntro: 'Tiré de ta fiche et de tes séances. Décoche ce que tu ne veux pas.',
+  actionTitle: (name: string) => `✨ ${name}`,
+  actionIntro: 'Les changements que ton action propose. Décoche ce que tu ne veux pas.',
+  before: (value: string) => `avant : ${value}`,
   fieldLine: (label: string, value: string) => `${label} : ${value}`,
   linkLine: (title: string) => `Relier à « ${title} »`,
   quote: (quote: string) => `Tu as écrit : « ${quote} »`,

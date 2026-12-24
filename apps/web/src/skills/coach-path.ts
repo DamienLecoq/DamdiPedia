@@ -76,9 +76,7 @@ export function pathToBlocks(saved: SavedPath, day: string, label: string): DocN
     type: 'orderedList',
     attrs: { start: 1 },
     content: saved.path.steps.map((step) => {
-      const parts: DocNode[] = [
-        { type: 'text', text: step.label, marks: [{ type: 'bold' }] } as DocNode,
-      ];
+      const parts: DocNode[] = [{ type: 'text', text: step.label, marks: [{ type: 'bold' }] }];
       const rest = [step.advice.trim(), step.general ? `(${label})` : ''].filter(
         (text) => text !== '',
       );

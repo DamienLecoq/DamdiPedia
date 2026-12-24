@@ -27,14 +27,16 @@ function memory(answers: Partial<Record<MemoryMode, string>>) {
   });
 }
 
-describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
+describe('custom AI actions (spec 8.11, step 7)', () => {
   it('lists the app’s « Résumer », adds, changes and removes actions in Réglages', async () => {
     const { repo, lesson } = await japanese();
     const { user } = renderApp('/reglages', repo);
 
     const card = within(await screen.findByRole('region', { name: 'Actions IA' }));
     expect(await card.findByText('Résumer')).toBeTruthy();
-    expect(card.getByText('Fournie')).toBeTruthy();
+    expect(card.getAllByText('Fournie')).toHaveLength(2);
+    expect(card.getByText('Fiche de révision')).toBeTruthy();
+    expect(card.getByText('Toutes les fiches · crée une fiche')).toBeTruthy();
 
     await user.click(card.getByRole('button', { name: 'Nouvelle action' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Nouvelle action' }));
@@ -66,7 +68,8 @@ describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
     await waitFor(() => expect(card.queryByText('Résumé')).toBeNull());
     await user.click(card.getByRole('button', { name: 'Actions pour « Fiche mémo »' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Retirer' }));
-    expect(await card.findByText('Aucune action pour l’instant.')).toBeTruthy();
+    await waitFor(() => expect(card.queryByText('Fiche mémo')).toBeNull());
+    expect(await repo.listActions()).toHaveLength(1);
   });
 
   it('runs an action from the entry’s menu, shows its answer, and widens it', async () => {
@@ -80,6 +83,8 @@ describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
         type_id: lesson.id,
         space_id: null,
         knowledge: 'base',
+        output: 'answer',
+        result_type_id: null,
       },
     });
     const askMemory = memory({
@@ -98,6 +103,8 @@ describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
       expect.any(Function),
       expect.any(AbortSignal),
       kana,
+      'answer',
+      'Fiche mémo',
     );
     const run = within(await screen.findByRole('region', { name: 'Action « Fiche mémo »' }));
     expect(await run.findByText('hiragana')).toBeTruthy();
@@ -110,6 +117,8 @@ describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
       expect.any(Function),
       expect.any(AbortSignal),
       kana,
+      'answer',
+      'Fiche mémo',
     );
 
     await user.click(run.getByRole('button', { name: 'Fermer' }));
@@ -127,11 +136,174 @@ describe('custom AI actions (spec 8.11, step 7 lot 1)', () => {
         type_id: lesson.id,
         space_id: null,
         knowledge: 'base',
+        output: 'answer',
+        result_type_id: null,
       },
     });
     const { user } = renderApp(`/fiches/${neko}`, repo);
     await user.click(await screen.findByRole('button', { name: 'Plus' }));
     expect(await screen.findByRole('menuitem', { name: 'Résumer' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Fiche mémo' })).toBeNull();
+  });
+
+  it('creates an entry from the answer: « Fiche de révision », linked, in the same spaces', async () => {
+    const { repo, lesson, kana, space } = await japanese();
+    const askMemory = vi.fn(
+      (_instruction: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+        onEvent({
+          type: 'source',
+          source: {
+            ref: 'e1',
+            kind: 'entry',
+            entry_id: kana,
+            title: 'Les kana',
+            file_id: null,
+            page: null,
+          },
+        });
+        onEvent({
+          type: 'answer',
+          text: 'À retenir :\n- **46** hiragana [[e1]]\n1. Combien de kana ? 46',
+          mode,
+        });
+        return Promise.resolve();
+      },
+    );
+    const { user, router } = renderApp(`/fiches/${kana}`, repo, { askMemory });
+
+    await user.click(await screen.findByRole('button', { name: 'Plus' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fiche de révision' }));
+    expect(askMemory.mock.calls[0]?.slice(4)).toEqual([kana, 'new_entry', 'Fiche de révision']);
+    const run = within(await screen.findByRole('region', { name: 'Action « Fiche de révision »' }));
+    expect(await run.findByText('Nouvelle fiche « Leçon », reliée à celle-ci.')).toBeTruthy();
+    await user.click(run.getByRole('button', { name: 'Créer la fiche' }));
+
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/fiches/${kana}`));
+    const id = router.state.location.pathname.split('/').at(-1) ?? '';
+    const created = await repo.getEntry(id);
+    expect(created).toMatchObject({
+      title: 'Fiche de révision : Les kana',
+      type_id: lesson.id,
+      space_ids: [space.id],
+    });
+    expect(created?.content).toEqual({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'À retenir :' }] },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    { type: 'text', text: '46', marks: [{ type: 'bold' }] },
+                    { type: 'text', text: ' hiragana ' },
+                    { type: 'mention', attrs: { id: kana, label: 'Les kana' } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: 'orderedList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: 'Combien de kana ? 46' }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect((await repo.listEntryLinks(id)).map((link) => link.entry_id)).toContain(kana);
+  });
+
+  it('proposes changes to the entry, any field, to validate in the usual panel', async () => {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Jeux', color: 'blue', description: null });
+    const game = await repo.createType({
+      name: 'Jeu',
+      icon: 'gamepad',
+      fields: [{ key: 'note', label: 'Note', kind: 'number' }],
+    });
+    const hades = await repo.createEntry({ typeId: game.id, spaceIds: [space.id], title: 'Hades' });
+    await repo.updateEntry(hades, { fields: { note: 14 } });
+    await repo.saveAction({
+      id: null,
+      builtin: null,
+      draft: {
+        name: 'Noter selon mes critères',
+        instruction: 'Note ce jeu sur 20 selon mes critères.',
+        type_id: game.id,
+        space_id: null,
+        knowledge: 'base',
+        output: 'proposals',
+        result_type_id: null,
+      },
+    });
+    const askMemory = vi.fn(
+      async (_instruction: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+        onEvent({ type: 'answer', text: '- Note : 17, pour sa rejouabilité.', mode });
+        const stored = await repo.storeEntryProposals({
+          entryId: hades,
+          kind: 'action',
+          proposals: [
+            {
+              id: crypto.randomUUID(),
+              op: 'update_entry',
+              target_entry_id: hades,
+              payload: { fields: { note: 17 } },
+              preview: {
+                title: 'Hades',
+                type_name: 'Jeu',
+                fields: [{ key: 'note', label: 'Note', kind: 'number' }],
+                before: { note: 14 },
+                note: 'Noter selon mes critères',
+              },
+              reason: 'Sa rejouabilité.',
+              quote: null,
+            },
+          ],
+        });
+        onEvent({ type: 'proposals', pending: stored.pending, applied: stored.applied });
+      },
+    );
+    const { user } = renderApp(`/fiches/${hades}`, repo, { askMemory });
+
+    await user.click(await screen.findByRole('button', { name: 'Plus' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Noter selon mes critères' }));
+    expect(await screen.findByText('1 changement à valider, juste dessous.')).toBeTruthy();
+    const panel = within(
+      await screen.findByRole('region', { name: '✨ Noter selon mes critères' }),
+    );
+    expect(panel.getByText('Note : 17')).toBeTruthy();
+    expect(panel.getByText('avant : 14')).toBeTruthy();
+    await user.click(panel.getByRole('button', { name: 'Tout valider' }));
+    await waitFor(async () => expect((await repo.getEntry(hades))?.fields.note).toBe(17));
+  });
+
+  it('sets what an action gives, and the type of the entry it creates', async () => {
+    const { repo, word } = await japanese();
+    const { user } = renderApp('/reglages', repo);
+    const card = within(await screen.findByRole('region', { name: 'Actions IA' }));
+    await user.click(await card.findByRole('button', { name: 'Nouvelle action' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nouvelle action' }));
+    await user.type(dialog.getByLabelText('Nom'), 'Exemples');
+    await user.type(dialog.getByLabelText('Consigne'), 'Donne 5 exemples.');
+    expect(dialog.queryByLabelText('Type de la nouvelle fiche')).toBeNull();
+    await user.selectOptions(dialog.getByLabelText('Ce que fait l’IA'), 'new_entry');
+    await user.selectOptions(dialog.getByLabelText('Type de la nouvelle fiche'), word.id);
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(async () =>
+      expect(await repo.listActions()).toEqual([
+        expect.objectContaining({ name: 'Exemples', output: 'new_entry', result_type_id: word.id }),
+      ]),
+    );
   });
 });

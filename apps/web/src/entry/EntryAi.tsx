@@ -206,6 +206,8 @@ function EnrichReview({ state, proposals, setState, reload }: StepProps) {
   const [edits, setEdits] = useState<Record<string, ProposalEdit>>({});
   const pending = proposals.filter((proposal) => proposal.status === 'pending');
   const automatic = proposals.filter((proposal) => proposal.status === 'applied');
+  // Proposed by an action of the user (step 7): its name is kept with them.
+  const actionName = proposals.find((proposal) => proposal.preview.note)?.preview.note ?? null;
   const accepted = pending
     .filter((proposal) => !unchecked.has(proposal.id))
     .map((proposal) => proposal.id);
@@ -268,8 +270,15 @@ function EnrichReview({ state, proposals, setState, reload }: StepProps) {
     const def = proposal.preview.fields[0];
     if (!def) return null;
     const value = formatFieldValue(def, values[def.key], proposal.preview.titles) ?? '—';
+    // An action may change a value given already: the one before shows.
+    const before = formatFieldValue(def, proposal.preview.before[def.key], proposal.preview.titles);
     return (
-      <LineItem key={proposal.id} {...shared} label={entryAiText.fieldLine(def.label, value)}>
+      <LineItem
+        key={proposal.id}
+        {...shared}
+        label={entryAiText.fieldLine(def.label, value)}
+        {...(before ? { detail: entryAiText.before(before) } : {})}
+      >
         <Why proposal={proposal} />
         <FieldInput
           idPrefix={`${id}-field`}
@@ -282,8 +291,10 @@ function EnrichReview({ state, proposals, setState, reload }: StepProps) {
   }
 
   return (
-    <Panel title={entryAiText.enrichTitle}>
-      <p className="text-muted-foreground">{entryAiText.enrichIntro}</p>
+    <Panel title={actionName ? entryAiText.actionTitle(actionName) : entryAiText.enrichTitle}>
+      <p className="text-muted-foreground">
+        {actionName ? entryAiText.actionIntro : entryAiText.enrichIntro}
+      </p>
       {pending.length > 0 && <ul className="flex flex-col gap-3">{pending.map(line)}</ul>}
       {automatic.length > 0 && (
         <p className="text-sidebar-foreground">

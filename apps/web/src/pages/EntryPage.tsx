@@ -1,10 +1,13 @@
 import {
   actionAppliesTo,
+  actionEntryTitle,
+  answerToDoc,
   canFillFromWeb,
   mentionedIds,
   readFieldSources,
   readFieldValue,
   readSkillLevel,
+  resultTypeFor,
   youtubeVideosIn,
   rewriteBlocker,
   SKILL_FIELD_KEYS,
@@ -44,6 +47,7 @@ import {
   queryKeys,
   useActions,
   useAiSettings,
+  useCreateFromAction,
   useEntry,
   useEntryAi,
   useEntryFiles,
@@ -53,8 +57,10 @@ import {
   useTranscripts,
   useSpaces,
   useTrashEntry,
+  useTypeSpaces,
   useTypes,
   type EntryAiKind,
+  type MemoryAnswer,
 } from '@/data/queries';
 import { ActionRun } from '@/actions/ActionRun';
 import { TRASH_DAYS, type EntryDetail } from '@/data/repo';
@@ -194,6 +200,8 @@ function EntryEditor({
   const actions = useActions();
   const memory = useMemoryAsk();
   const [action, setAction] = useState<AiAction | null>(null);
+  const typeSpaces = useTypeSpaces();
+  const createFromAction = useCreateFromAction();
   const waiting = useEntryProposals(entry.id);
   const { status, queue, flush } = useAutosave(entry.id);
   const notebook = useEntryNotebookExport(flush);
@@ -275,8 +283,53 @@ function EntryEditor({
   );
   const runAction = (one: AiAction, mode = one.knowledge) => {
     setAction(one);
-    memory.ask(one.instruction, mode, entry.id);
+    createFromAction.reset();
+    memory.ask(one.instruction, mode, { entryId: entry.id, output: one.output, name: one.name });
   };
+  // An action that creates an entry: of the action's type, else of this one or of its space.
+  const resultTypeId =
+    action?.output === 'new_entry'
+      ? resultTypeFor(
+          action,
+          { type_id: entry.type_id, space_ids: entry.space_ids },
+          types.map((one) => ({
+            id: one.id,
+            system_kind: one.system_kind,
+            space_ids: (typeSpaces.data ?? [])
+              .filter((link) => link.type_id === one.id)
+              .map((link) => link.space_id),
+          })),
+        )
+      : null;
+  function createEntryFromAction(one: AiAction, answer: string, sources: MemoryAnswer['sources']) {
+    if (resultTypeId === null) return;
+    createFromAction.mutate(
+      {
+        sourceId: entry.id,
+        typeId: resultTypeId,
+        spaceIds: entry.space_ids,
+        title: actionEntryTitle(one.name, title.trim() || entriesText.untitled),
+        content: answerToDoc(answer, (ref) => {
+          const source = sources[ref];
+          return source?.kind === 'entry' ? { id: source.entry_id, label: source.title } : null;
+        }),
+      },
+      {
+        onSuccess: (id) => {
+          memory.reset();
+          setAction(null);
+          void navigate(`/fiches/${id}`);
+        },
+      },
+    );
+  }
+
+  // Changes an action applied at once (as the settings allow) show in the editor.
+  const appliedByAction = memory.state?.proposals?.applied ?? 0;
+  useEffect(() => {
+    if (appliedByAction > 0) void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per run that applied changes
+  }, [memory.state?.proposals]);
 
   // A path of skills is built from a playlist, or from the files read (lot added to step 4).
   const isSource = type?.system_kind === 'source';
@@ -562,6 +615,22 @@ function EntryEditor({
         <ActionRun
           name={action.name}
           state={memory.state}
+          {...(action.output === 'new_entry'
+            ? {
+                create: {
+                  typeName:
+                    resultTypeId === null
+                      ? null
+                      : (types.find((one) => one.id === resultTypeId)?.name ?? ''),
+                  pending: createFromAction.isPending,
+                  error: createFromAction.isError ? createFromAction.error : null,
+                  onCreate: () => {
+                    const state = memory.state;
+                    if (state?.answer) createEntryFromAction(action, state.answer, state.sources);
+                  },
+                },
+              }
+            : {})}
           onWiden={() => runAction(action, 'base_general')}
           onRetry={() => runAction(action, memory.state?.mode ?? action.knowledge)}
           onClose={() => {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { answerToDoc } from '../src/content';
 import {
   actionAppliesTo,
+  actionEntryTitle,
   aiActionDraftSchema,
+  resultTypeFor,
   isGivenActionId,
   shownActions,
   type AiAction,
@@ -20,6 +23,7 @@ function action(change: Partial<AiAction>): AiAction {
     space_id: null,
     knowledge: 'base',
     output: 'answer',
+    result_type_id: null,
     builtin: null,
     hidden: false,
     position: 1,
@@ -30,7 +34,8 @@ function action(change: Partial<AiAction>): AiAction {
 describe('custom AI actions (spec 8.11)', () => {
   it('shows the app’s « Résumer » first until changed, then the user’s in order', () => {
     const shown = shownActions([]);
-    expect(shown.map((one) => one.name)).toEqual(['Résumer']);
+    expect(shown.map((one) => one.name)).toEqual(['Résumer', 'Fiche de révision']);
+    expect(shown[1]).toMatchObject({ output: 'new_entry', knowledge: 'base' });
     expect(isGivenActionId(shown[0]?.id ?? '')).toBe(true);
 
     const later = action({ name: 'B', position: 2 });
@@ -38,11 +43,13 @@ describe('custom AI actions (spec 8.11)', () => {
     const changed = action({ name: 'Résumé court', builtin: 'summarize', position: 0 });
     expect(shownActions([later, changed, sooner]).map((one) => one.name)).toEqual([
       'Résumé court',
+      'Fiche de révision',
       'A',
       'B',
     ]);
     // Removed: hidden, not given again.
     expect(shownActions([{ ...changed, hidden: true }, sooner]).map((one) => one.name)).toEqual([
+      'Fiche de révision',
       'A',
     ]);
   });
@@ -65,10 +72,73 @@ describe('custom AI actions (spec 8.11)', () => {
       type_id: TYPE,
       space_id: null,
       knowledge: 'base_general',
+      output: 'answer',
+      result_type_id: null,
     };
     expect(aiActionDraftSchema.parse(draft).name).toBe('Mémo');
     expect(aiActionDraftSchema.safeParse({ ...draft, name: ' ' }).success).toBe(false);
     expect(aiActionDraftSchema.safeParse({ ...draft, instruction: '' }).success).toBe(false);
     expect(aiActionDraftSchema.safeParse({ ...draft, space_id: SPACE }).success).toBe(false);
+    // A type for the entry it creates, only for an action that creates one.
+    expect(aiActionDraftSchema.safeParse({ ...draft, result_type_id: TYPE }).success).toBe(false);
+    expect(
+      aiActionDraftSchema.safeParse({ ...draft, output: 'new_entry', result_type_id: TYPE })
+        .success,
+    ).toBe(true);
+  });
+
+  it('chooses the type of the entry an action creates', () => {
+    const OTHER = '00000000-0000-4000-8000-000000000003';
+    const SKILL = '00000000-0000-4000-8000-000000000004';
+    const types = [
+      { id: SKILL, system_kind: 'skill', space_ids: [SPACE] },
+      { id: TYPE, system_kind: null, space_ids: [] },
+      { id: OTHER, system_kind: null, space_ids: [SPACE] },
+    ];
+    const lesson = { type_id: TYPE, space_ids: [SPACE] };
+    const skill = { type_id: SKILL, space_ids: [SPACE] };
+    expect(resultTypeFor({ result_type_id: OTHER }, lesson, types)).toBe(OTHER);
+    expect(resultTypeFor({ result_type_id: null }, lesson, types)).toBe(TYPE);
+    // A skill is a type of the system: one of its space instead.
+    expect(resultTypeFor({ result_type_id: null }, skill, types)).toBe(OTHER);
+    expect(resultTypeFor({ result_type_id: null }, skill, [types[0]!])).toBeNull();
+    expect(actionEntryTitle('Fiche de révision', 'Les kana')).toBe('Fiche de révision : Les kana');
+  });
+
+  it('writes an answer as a document: lists, bold, citations of entries as mentions', () => {
+    const entry = (ref: string) => (ref === 'e1' ? { id: TYPE, label: 'Katakana' } : null);
+    expect(answerToDoc('Vu [[e1]] et [[p2]].\n\n- un\n- **deux**\n## Titre', entry)).toEqual({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Vu ' },
+            { type: 'mention', attrs: { id: TYPE, label: 'Katakana' } },
+            { type: 'text', text: ' et ' },
+            { type: 'text', text: '.' },
+          ],
+        },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'un' }] }],
+            },
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'deux', marks: [{ type: 'bold' }] }],
+                },
+              ],
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Titre' }] },
+      ],
+    });
   });
 });
