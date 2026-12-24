@@ -101,6 +101,8 @@ export interface ApiClient {
     mode: MemoryMode,
     onEvent: (event: MemoryEvent) => void,
     signal?: AbortSignal,
+    /** For an action of the user: the entry it runs on, `question` being its instruction. */
+    entryId?: string,
   ): Promise<void>;
   /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
@@ -304,9 +306,14 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       return trainingCorrectResponseSchema.parse(await post(API_ROUTES.trainingCorrect, request));
     },
 
-    async askMemory(question, mode, onEvent, signal) {
+    async askMemory(question, mode, onEvent, signal, entryId) {
       const token = await accessToken();
-      const request: MemoryAskRequest = { question, mode, now: localMoment() };
+      const request: MemoryAskRequest = {
+        question,
+        mode,
+        ...(entryId ? { entry_id: entryId } : {}),
+        now: localMoment(),
+      };
       const timeout = AbortSignal.timeout(TIMEOUT_MS);
       const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
       try {

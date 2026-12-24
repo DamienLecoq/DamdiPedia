@@ -1,4 +1,7 @@
 import type {
+  AiAction,
+  AiActionDraft,
+  BuiltinAction,
   DocNode,
   AddedFileKind,
   AiProposal,
@@ -43,6 +46,13 @@ import { trainingCitationSchema } from '@damdipedia/shared';
  * Everything the screens read and write. Two implementations: Supabase for the app, and an
  * in-memory one for the screen tests. The same contract tests run against both.
  */
+/** An action as saved: which one, and what the user set. */
+export interface SavedAction {
+  id: string | null;
+  builtin: BuiltinAction | null;
+  draft: AiActionDraft;
+}
+
 export interface Repo {
   listSpaces(): Promise<Space[]>;
   createSpace(input: SpaceInput): Promise<Space>;
@@ -202,6 +212,16 @@ export interface Repo {
    */
   getDashboard(spaceId: string | null): Promise<Widget[] | null>;
   saveDashboard(spaceId: string | null, widgets: Widget[]): Promise<void>;
+
+  /**
+   * The AI actions as stored (spec 8.11): the user's, and those of the app once changed or hidden.
+   * `shownActions` adds the app's own never changed.
+   */
+  listActions(): Promise<AiAction[]>;
+  /** Saves an action: a new one (id null), a stored one, or one of the app's, by its key. */
+  saveAction(input: SavedAction): Promise<AiAction>;
+  /** Deletes an action of the user; hides one of the app's. */
+  removeAction(action: AiAction): Promise<void>;
 
   /** The files of an entry (spec 8.8), the first added first. */
   listEntryFiles(entryId: string): Promise<EntryFile[]>;

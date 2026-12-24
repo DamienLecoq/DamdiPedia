@@ -20,6 +20,11 @@ export const MEMORY_QUESTION_MAX = 500;
 export const memoryAskRequestSchema = z.object({
   question: z.string().trim().min(1).max(MEMORY_QUESTION_MAX),
   mode: z.enum(MEMORY_MODES),
+  /**
+   * For an action of the user (step 7): the entry it runs on, read first. The question is then the
+   * action's instruction, about this entry.
+   */
+  entry_id: z.uuid().optional(),
   /** The user's local date and time, with its offset. */
   now: z.iso.datetime({ offset: true }),
 });

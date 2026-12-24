@@ -19,7 +19,7 @@ import type {
   TrainingResult,
   YoutubePlaylist,
 } from '@damdipedia/shared';
-import { docToText, LESSON_FIELDS } from '@damdipedia/shared';
+import { docToText, LESSON_FIELDS, shownActions, type AiAction } from '@damdipedia/shared';
 import {
   keepPreviousData,
   useMutation,
@@ -44,6 +44,7 @@ import {
   type NewPlacement,
   type NewSkill,
   type NewSpaceWithTypes,
+  type SavedAction,
   type NewTraining,
   type NewVideoLesson,
   type NewView,
@@ -96,6 +97,7 @@ export const queryKeys = {
   views: (spaceId: string) => ['views', spaceId] as const,
   /** null: the account's dashboard. */
   dashboard: (spaceId: string | null) => ['dashboard', spaceId ?? ''] as const,
+  actions: ['actions'] as const,
   placements: (viewId: string) => ['placements', viewId] as const,
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
@@ -798,6 +800,33 @@ export function useUpdateView(spaceId: string) {
   });
 }
 
+/** The AI actions to offer (spec 8.11): the app's own, unless hidden, then the user's. */
+export function useActions() {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.actions,
+    queryFn: async () => shownActions(await repo.listActions()),
+  });
+}
+
+export function useSaveAction() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SavedAction) => repo.saveAction(input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.actions }),
+  });
+}
+
+export function useRemoveAction() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: AiAction) => repo.removeAction(action),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.actions }),
+  });
+}
+
 /** The widgets of a dashboard; null while it was never changed. */
 export function useDashboard(spaceId: string | null) {
   const { repo } = useServices();
@@ -1358,6 +1387,8 @@ export function useCreateGoal() {
 export interface MemoryAnswer {
   question: string;
   mode: MemoryMode;
+  /** For an action: the entry it runs on. */
+  entryId?: string;
   status: 'asking' | 'done' | 'error';
   /** What it did, in order. */
   steps: string[];
@@ -1393,7 +1424,7 @@ export function useMemoryAsk() {
   useEffect(() => () => running.current?.abort(), []);
 
   const ask = useCallback(
-    (question: string, mode: MemoryMode) => {
+    (question: string, mode: MemoryMode, entryId?: string) => {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
@@ -1403,19 +1434,18 @@ export function useMemoryAsk() {
       setState({
         question,
         mode,
+        ...(entryId ? { entryId } : {}),
         status: 'asking',
         steps: [],
         sources: {},
         answer: null,
         error: null,
       });
-      api
-        .askMemory(
-          question,
-          mode,
-          (event) => update((current) => withEvent(current, event)),
-          controller.signal,
-        )
+      const onEvent = (event: MemoryEvent) => update((current) => withEvent(current, event));
+      (entryId === undefined
+        ? api.askMemory(question, mode, onEvent, controller.signal)
+        : api.askMemory(question, mode, onEvent, controller.signal, entryId)
+      )
         .then(() => update((current) => ({ ...current, status: 'done' })))
         .catch((error: unknown) => update((current) => ({ ...current, status: 'error', error })))
         .finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.aiUsage }));

@@ -479,7 +479,7 @@ describe('planExport', () => {
       page: 1,
       text: 'x',
     });
-    expect(Object.keys(data.tables)).toHaveLength(24);
+    expect(Object.keys(data.tables)).toHaveLength(25);
   });
 
   it('lists in the readme the files that could not be read', () => {

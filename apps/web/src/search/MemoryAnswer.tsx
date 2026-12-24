@@ -30,7 +30,6 @@ export function MemoryAnswer({
   /** Closes the palette: a source was opened. */
   onClose: () => void;
 }) {
-  const asking = state.status === 'asking';
   return (
     <div className="flex flex-col gap-4 p-5">
       <div className="flex items-start gap-3">
@@ -40,33 +39,7 @@ export function MemoryAnswer({
         <p className="min-w-0 flex-1 pt-2 text-lg font-extrabold break-words">{state.question}</p>
       </div>
 
-      <ol aria-label={memoryText.steps} className="flex flex-col gap-1.5 text-muted-foreground">
-        {state.steps.map((step, index) => {
-          const current = asking && index === state.steps.length - 1;
-          return (
-            <li key={index} className="flex items-center gap-2.5">
-              {current ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
-                />
-              ) : (
-                <Check aria-hidden="true" className="size-4 shrink-0" />
-              )}
-              <span>{step}</span>
-            </li>
-          );
-        })}
-        {asking && state.steps.length === 0 && (
-          <li className="flex items-center gap-2.5">
-            <LoaderCircle
-              aria-hidden="true"
-              className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
-            />
-            <span>{memoryText.starting}</span>
-          </li>
-        )}
-      </ol>
+      <MemorySteps state={state} />
 
       {state.status === 'error' && (
         <Problem onRetry={onRetry}>
@@ -76,21 +49,67 @@ export function MemoryAnswer({
 
       {state.answer !== null && (
         <section aria-label={memoryText.answer} className="flex flex-col gap-3">
-          <span className="self-start rounded-full bg-secondary px-3 py-1 text-sm font-bold">
-            {state.mode === 'base' ? memoryText.modeBase : memoryText.modeGeneral}
-          </span>
+          <ModeBadge state={state} />
           <AnswerText text={state.answer} sources={state.sources} onOpen={onClose} />
-          {state.mode === 'base' && (
-            <div className="flex flex-col items-start gap-2 border-t-2 border-border pt-3">
-              <p className="text-sm text-muted-foreground">{memoryText.widenHint}</p>
-              <Button variant="outline" size="sm" onClick={onWiden}>
-                {memoryText.widen}
-              </Button>
-            </div>
-          )}
+          {state.mode === 'base' && <Widen onWiden={onWiden} />}
         </section>
       )}
     </div>
+  );
+}
+
+/** Where the answer comes from: the base only, or with general knowledge. */
+export function ModeBadge({ state }: { state: Answer }) {
+  return (
+    <span className="self-start rounded-full bg-secondary px-3 py-1 text-sm font-bold">
+      {state.mode === 'base' ? memoryText.modeBase : memoryText.modeGeneral}
+    </span>
+  );
+}
+
+/** Asks again, general knowledge allowed. */
+export function Widen({ onWiden }: { onWiden: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-2 border-t-2 border-border pt-3">
+      <p className="text-sm text-muted-foreground">{memoryText.widenHint}</p>
+      <Button variant="outline" size="sm" onClick={onWiden}>
+        {memoryText.widen}
+      </Button>
+    </div>
+  );
+}
+
+/** What the Memory does, as it goes. */
+export function MemorySteps({ state }: { state: Answer }) {
+  const asking = state.status === 'asking';
+  return (
+    <ol aria-label={memoryText.steps} className="flex flex-col gap-1.5 text-muted-foreground">
+      {state.steps.map((step, index) => {
+        const current = asking && index === state.steps.length - 1;
+        return (
+          <li key={index} className="flex items-center gap-2.5">
+            {current ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+              />
+            ) : (
+              <Check aria-hidden="true" className="size-4 shrink-0" />
+            )}
+            <span>{step}</span>
+          </li>
+        );
+      })}
+      {asking && state.steps.length === 0 && (
+        <li className="flex items-center gap-2.5">
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          <span>{memoryText.starting}</span>
+        </li>
+      )}
+    </ol>
   );
 }
 
@@ -98,7 +117,7 @@ const CITATION = /(\[\[[epm]\d+\]\])/;
 const BULLET = /^[-*•]\s+/;
 
 /** Paragraphs and lists of the answer, its citations as chips. */
-function AnswerText({
+export function AnswerText({
   text,
   sources,
   onOpen,

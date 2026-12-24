@@ -52,7 +52,9 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Déployé, à valider |
 | 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Déployé, à valider |
 | 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Déployé, à valider |
-| 41 | Étape 7 : actions perso et automatisations | À découper |
+| 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Déployé, à valider |
+| 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | À faire |
+| 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | À faire |
 
 ## Étape 3 : compétences
 
@@ -169,6 +171,24 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
 8. **Complétion web des jeux.**
    - Un champ marqué « complétable depuis le web » (`web_fillable`) : durée moyenne, prix moyen, note globale. Étoffer propose une valeur trouvée sur le web, avec sa source (`fields._sources`), à valider.
    - Fait, autrement que prévu (le 2026-12-24) : la recherche Google de Gemini n’est pas gratuite sur les modèles Gemini 3 ; avec l’accord de l’utilisateur, c’est Claude (abonnement Pro, connecteur DamdiPedia) qui cherche sur le web. Case « Se trouve sur le web » d’un champ (éditeur de types, création guidée) ; « Compléter depuis le web » dans le menu « Plus » d’une fiche ouvre Claude avec la demande ; Claude propose chaque valeur avec la page qui la donne (`sources` de propose_changes), l’utilisateur accepte dans la conversation ; la fiche affiche « Source : site » sous la valeur, et une valeur modifiée à la main perd sa source.
+
+## Étape 7 : actions perso et automatisations
+
+Découpée le 2026-12-24 avec l'utilisateur (spec 8.11, partie 14, annexe A6). Une action perso est un bouton qu'il crée : un nom, une consigne, sur un type de fiche ou un espace, un mode de connaissance (sa base, ou sa base et la connaissance générale ; le web passe par Claude, voir le lot 8 de l'étape 6). L'étape est finie quand les exemples A6 marchent : « Fiche mémo » sur une leçon de japonais (une page, avec des exemples tirés de ses fiches et leurs citations), « Comparer à mes favoris » sur un jeu, « Exemple en Blueprints » sur une note UE5, et « Bilan du mois » sur un espace.
+
+1. **Actions sur une fiche, réponse affichée.**
+   - Réglages → « Actions IA » : créer, modifier, retirer une action (nom, consigne, sur toutes les fiches, un type ou les fiches d'un espace, connaissance).
+   - « Résumer » fournie d'office, modifiable.
+   - Sur une fiche, les actions qui s'y appliquent sont dans le menu « Plus » ; la réponse s'affiche sur la fiche, avec ses citations, comme celle de la Mémoire (qui fait le travail, centrée sur la fiche).
+   - Fait : carte « Actions IA » dans Réglages (liste, « Nouvelle action », menu ⋯ Modifier / Retirer ; Nom, Consigne, Sur : toutes les fiches, les fiches d’un type ou d’un espace, et « L’IA s’appuie sur » : ta base seulement, ou ta base et sa connaissance générale) ; « Résumer » fournie (marquée « Fournie »), modifiable, et retirée elle reste masquée ; dans le menu « Plus » d’une fiche, les actions qui s’y appliquent ; la Mémoire lit d’abord la fiche (e1), suit la consigne (réponse jusqu’à une page), lit le reste de la base si besoin ; la réponse s’affiche en haut de la fiche avec ses citations, « Élargir à la connaissance générale » pour une réponse de la base seule, « Fermer » ; les actions sont dans la sauvegarde et partent avec leur type ou leur espace ; l’usage est compté à part (« Actions IA ») dans Réglages. Au passage : la Mémoire gardait mal l’espace avant « : ; ! ? » (« Il te reste: »), corrigé.
+2. **Sorties « nouvelle fiche » et « propositions ».**
+   - Une action peut créer une fiche (reliée à celle d'où elle part) ou proposer des changements à valider.
+   - « Fiche de révision » fournie d'office.
+3. **Actions sur un espace, proposées par la création guidée.**
+   - Une action lancée depuis un espace, sur une période (« Bilan du mois »).
+   - La création guidée propose des actions adaptées à l'espace, à garder ou non.
+
+**Automatisations** : reportées (choix de l'utilisateur, le 2026-12-24). Besoin déjà ressenti, à reprendre : quand il commence une compétence, qu'elle passe d'elle-même « en cours ».
 
 ## Lots ajoutés en cours de route
 

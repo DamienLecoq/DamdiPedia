@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 368 passed | 68 skipped » (app : les 68 tests d'intégration attendent la base locale, voir 0.3), « 286 passed | 11 skipped » (API : 11 tests d'intégration, de même), « 141 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 372 passed | 69 skipped » (app : les 69 tests d'intégration attendent la base locale, voir 0.3), « 288 passed | 11 skipped » (API : 11 tests d'intégration, de même), « 144 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 61 passed » (app), « 9 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 69 passed » (app), « 11 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 

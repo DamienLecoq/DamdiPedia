@@ -3,6 +3,73 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      ai_actions: {
+        Row: {
+          builtin: string | null;
+          created_at: string;
+          hidden: boolean;
+          icon: string | null;
+          id: string;
+          instruction: string;
+          knowledge: string;
+          name: string;
+          output: string;
+          owner_id: string;
+          position: number;
+          space_id: string | null;
+          type_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          builtin?: string | null;
+          created_at?: string;
+          hidden?: boolean;
+          icon?: string | null;
+          id?: string;
+          instruction: string;
+          knowledge?: string;
+          name: string;
+          output?: string;
+          owner_id?: string;
+          position?: number;
+          space_id?: string | null;
+          type_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          builtin?: string | null;
+          created_at?: string;
+          hidden?: boolean;
+          icon?: string | null;
+          id?: string;
+          instruction?: string;
+          knowledge?: string;
+          name?: string;
+          output?: string;
+          owner_id?: string;
+          position?: number;
+          space_id?: string | null;
+          type_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'ai_actions_space_id_owner_id_fkey';
+            columns: ['space_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'spaces';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'ai_actions_type_id_owner_id_fkey';
+            columns: ['type_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       ai_profile: {
         Row: {
           created_at: string;

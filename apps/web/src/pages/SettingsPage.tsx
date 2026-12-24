@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
+import { ActionsCard } from '../actions/ActionsCard';
 import { useAuth } from '../auth/auth-context';
 import { Card, CardTitle, PageTitle, SpaceDot } from '../components/common';
 import { Button } from '../components/ui/button';
@@ -51,6 +52,7 @@ export function SettingsPage() {
       <InstallCard />
       <NextStepCard />
       <AiSettingsCards />
+      <ActionsCard />
       <ConnectorCard />
       <ExportCard />
       <ArchivedSpaces />

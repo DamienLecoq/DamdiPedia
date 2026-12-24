@@ -1,4 +1,6 @@
 import {
+  type AiAction,
+  type AiActionDraft,
   createdEntryId,
   EMPTY_VIEW_CONFIG,
   newWidget,
@@ -27,6 +29,16 @@ export interface TestAccount {
 export const MISSING = '8d4f8c6e-0a6b-4f0e-9f53-2f1f9c1c0b7e';
 
 /** The error code a call ends with, or 'none'. */
+function draftOf(action: AiAction): AiActionDraft {
+  return {
+    name: action.name,
+    instruction: action.instruction,
+    type_id: action.type_id,
+    space_id: action.space_id,
+    knowledge: action.knowledge,
+  };
+}
+
 export async function codeOf(call: Promise<unknown>): Promise<string> {
   try {
     await call;
@@ -1534,6 +1546,74 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       views: [],
     });
     expect((await repo.getDashboard(created.id))?.map((widget) => widget.id)).toEqual(['months']);
+  });
+
+  it('keeps the custom AI actions, changes and hides those of the app, in a backup too', async () => {
+    const japanese = await space('Japonais');
+    const lesson = await type('Leçon');
+    expect(await repo.listActions()).toEqual([]);
+
+    const memo = await repo.saveAction({
+      id: null,
+      builtin: null,
+      draft: {
+        name: 'Fiche mémo',
+        instruction: 'Fais une fiche mémo.',
+        type_id: lesson.id,
+        space_id: null,
+        knowledge: 'base',
+      },
+    });
+    expect(memo).toMatchObject({ name: 'Fiche mémo', type_id: lesson.id, builtin: null });
+    const changed = await repo.saveAction({
+      id: memo.id,
+      builtin: null,
+      draft: { ...draftOf(memo), name: 'Mémo', space_id: null },
+    });
+    expect(changed).toMatchObject({ id: memo.id, name: 'Mémo' });
+    // An action of the app, changed: stored once under its key, however often.
+    const summary = {
+      name: 'Résumé court',
+      instruction: 'Résume en 3 points.',
+      type_id: null,
+      space_id: japanese.id,
+      knowledge: 'base_general' as const,
+    };
+    await repo.saveAction({ id: null, builtin: 'summarize', draft: summary });
+    await repo.saveAction({ id: null, builtin: 'summarize', draft: summary });
+    expect((await repo.listActions()).map((action) => action.name).sort()).toEqual([
+      'Mémo',
+      'Résumé court',
+    ]);
+    expect(
+      await codeOf(
+        repo.saveAction({ id: null, builtin: null, draft: { ...summary, space_id: MISSING } }),
+      ),
+    ).toBe('not_found');
+    expect(
+      await codeOf(repo.saveAction({ id: null, builtin: null, draft: { ...summary, name: '  ' } })),
+    ).toBe('invalid');
+
+    // Removing the app's one hides it; removing one's own deletes it.
+    const stored = await repo.listActions();
+    const given = stored.find((action) => action.builtin === 'summarize');
+    if (!given) throw new Error('no summary');
+    await repo.removeAction(given);
+    const hidden = (await repo.listActions()).find((action) => action.builtin === 'summarize');
+    expect(hidden?.hidden).toBe(true);
+
+    const backup = await repo.exportTables();
+    expect(backup.ai_actions).toHaveLength(2);
+    const mine = (await repo.listActions()).find((action) => action.builtin === null);
+    if (!mine) throw new Error('no own action');
+    await repo.removeAction(mine);
+    expect(await repo.listActions()).toHaveLength(1);
+    expect(await repo.importBackup('add', backup)).toMatchObject({ ai_actions: 1 });
+    expect(await repo.listActions()).toHaveLength(2);
+
+    // An action goes with its type.
+    await repo.deleteType(lesson.id);
+    expect((await repo.listActions()).map((action) => action.builtin)).toEqual(['summarize']);
   });
 
   it('finds the entries of one type only, for a link field', async () => {

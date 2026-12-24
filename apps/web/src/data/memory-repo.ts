@@ -1,6 +1,7 @@
 import {
   contentWithTemplate,
   aiPreferencesSchema,
+  aiActionDraftSchema,
   docToText,
   FIELD_SOURCES_KEY,
   formatPoints,
@@ -13,6 +14,7 @@ import {
   textToDoc,
   viewSchema,
   readWidgets,
+  type AiAction,
   type Widget,
   widgetsSchema,
   EMPTY_VIEW_CONFIG,
@@ -227,6 +229,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let placements = new Map<string, TierPlacement>();
   // By space id, '' for the account's dashboard.
   let dashboards = new Map<string, { id: string; space_id: string | null; widgets: Widget[] }>();
+  let actions = new Map<string, AiAction>();
   const setDashboard = (spaceId: string | null, widgets: Widget[]) => {
     const key = spaceId ?? '';
     dashboards.set(key, {
@@ -1193,6 +1196,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       }
       spaces.delete(id);
       dashboards.delete(id);
+      for (const [key, action] of actions) if (action.space_id === id) actions.delete(key);
       for (const [key, view] of views) if (view.space_id === id) views.delete(key);
       for (const entry of entries.values()) entry.space_ids.delete(id);
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
@@ -1312,6 +1316,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       }
       types.delete(id);
       for (const [key, view] of views) if (view.type_id === id) views.delete(key);
+      for (const [key, action] of actions) if (action.type_id === id) actions.delete(key);
       for (const [key, link] of typeSpaces) if (link.type_id === id) typeSpaces.delete(key);
     },
 
@@ -2089,6 +2094,48 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       if (spaceId !== null) found(spaces.get(spaceId));
       setDashboard(spaceId, widgets);
+    },
+
+    async listActions() {
+      await settle();
+      return clone([...actions.values()].sort((a, b) => a.position - b.position));
+    },
+
+    async saveAction({ id, builtin, draft }) {
+      await settle();
+      const parsed = aiActionDraftSchema.safeParse(draft);
+      if (!parsed.success) throw new RepoError('invalid', parsed.error.message);
+      // Like the foreign keys: a type or a space that exists.
+      if (parsed.data.type_id !== null) found(types.get(parsed.data.type_id));
+      if (parsed.data.space_id !== null) found(spaces.get(parsed.data.space_id));
+      const before =
+        builtin !== null
+          ? [...actions.values()].find((action) => action.builtin === builtin)
+          : id !== null
+            ? found(actions.get(id))
+            : undefined;
+      const action: AiAction = {
+        id: before?.id ?? crypto.randomUUID(),
+        icon: before?.icon ?? null,
+        output: before?.output ?? 'answer',
+        builtin,
+        hidden: false,
+        position: before?.position ?? actions.size + 1,
+        ...parsed.data,
+      };
+      actions.set(action.id, action);
+      return clone(action);
+    },
+
+    async removeAction(action) {
+      await settle();
+      if (action.builtin === null) {
+        actions.delete(found(actions.get(action.id)).id);
+        return;
+      }
+      const stored = [...actions.values()].find((one) => one.builtin === action.builtin);
+      const id = stored?.id ?? crypto.randomUUID();
+      actions.set(id, { ...clone(action), id, hidden: true });
     },
 
     async listEntryFiles(entryId) {
@@ -2963,6 +3010,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.views = rows(views.values());
       tables.tierlist_placements = rows(placements.values());
       tables.dashboards = rows(dashboards.values());
+      tables.ai_actions = rows(actions.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
       tables.link_previews = rows(previews.values());
@@ -2979,6 +3027,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         views.clear();
         placements = new Map();
         dashboards = new Map();
+        actions = new Map();
         types = new Map();
         typeSpaces = new Map();
         for (const id of [...files.keys()]) dropFile(id);
@@ -3083,6 +3132,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       );
       add('dashboards', dashboards, tables.dashboards, (row) =>
         typeof row.space_id === 'string' ? row.space_id : '',
+      );
+      // An action of the app already changed here stays as it is (one per key, as in the base).
+      const builtins = new Set([...actions.values()].map((action) => action.builtin));
+      add(
+        'ai_actions',
+        actions,
+        tables.ai_actions.filter(
+          (row) => row.builtin === null || !builtins.has(row.builtin as never),
+        ),
+        id,
       );
       add('captures', captures, tables.captures, id);
       add('ai_proposals', proposals, tables.ai_proposals, id);

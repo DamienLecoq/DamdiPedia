@@ -1,4 +1,5 @@
 import {
+  actionAppliesTo,
   canFillFromWeb,
   mentionedIds,
   readFieldSources,
@@ -9,6 +10,7 @@ import {
   SKILL_FIELD_KEYS,
   type SkillLevel,
   withFieldValue,
+  type AiAction,
   type EntryType,
   type FieldValue,
   type Space,
@@ -27,6 +29,7 @@ import {
   Trash2,
   Video,
   WandSparkles,
+  Zap,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -39,11 +42,13 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   queryKeys,
+  useActions,
   useAiSettings,
   useEntry,
   useEntryAi,
   useEntryFiles,
   useEntryProposals,
+  useMemoryAsk,
   useRestoreEntry,
   useTranscripts,
   useSpaces,
@@ -51,6 +56,7 @@ import {
   useTypes,
   type EntryAiKind,
 } from '@/data/queries';
+import { ActionRun } from '@/actions/ActionRun';
 import { TRASH_DAYS, type EntryDetail } from '@/data/repo';
 import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { DropFrame, EntryFiles } from '@/entry/EntryFiles';
@@ -185,6 +191,9 @@ function EntryEditor({
   const trash = useTrashEntry();
   const entryAi = useEntryAi();
   const settings = useAiSettings();
+  const actions = useActions();
+  const memory = useMemoryAsk();
+  const [action, setAction] = useState<AiAction | null>(null);
   const waiting = useEntryProposals(entry.id);
   const { status, queue, flush } = useAutosave(entry.id);
   const notebook = useEntryNotebookExport(flush);
@@ -259,6 +268,15 @@ function EntryEditor({
           ),
         )}`
       : null;
+
+  // The custom actions offered here (spec 8.11): of its type, of one of its spaces, or on any entry.
+  const applicable = (actions.data ?? []).filter((one) =>
+    actionAppliesTo(one, { type_id: entry.type_id, space_ids: entry.space_ids }),
+  );
+  const runAction = (one: AiAction, mode = one.knowledge) => {
+    setAction(one);
+    memory.ask(one.instruction, mode, entry.id);
+  };
 
   // A path of skills is built from a playlist, or from the files read (lot added to step 4).
   const isSource = type?.system_kind === 'source';
@@ -416,6 +434,16 @@ function EntryEditor({
               </a>
             </DropdownMenuItem>
           )}
+          {applicable.map((one) => (
+            <DropdownMenuItem
+              key={one.id}
+              disabled={memory.state?.status === 'asking'}
+              onSelect={() => runAction(one)}
+            >
+              <Zap aria-hidden="true" />
+              {one.name}
+            </DropdownMenuItem>
+          ))}
           {pathOffered && (
             <DropdownMenuItem onSelect={() => setPathOpen(true)}>
               <Route aria-hidden="true" />
@@ -529,6 +557,19 @@ function EntryEditor({
           )}
         </div>
       </div>
+
+      {action && memory.state && (
+        <ActionRun
+          name={action.name}
+          state={memory.state}
+          onWiden={() => runAction(action, 'base_general')}
+          onRetry={() => runAction(action, memory.state?.mode ?? action.knowledge)}
+          onClose={() => {
+            memory.reset();
+            setAction(null);
+          }}
+        />
+      )}
 
       <EntryAiPanel
         state={shown}

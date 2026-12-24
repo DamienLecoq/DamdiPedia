@@ -201,6 +201,50 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     });
   });
 
+  it('runs an action on its entry: read first as e1, then the instruction (step 7)', async () => {
+    const ai = scripted([
+      { text: 'En bref :\n- les **katakana** notent les mots étrangers [[e1]]' },
+    ]);
+    const store = katakanaStore();
+    const events = await run(ai, store, {
+      question: 'Résume cette fiche en quelques points.',
+      mode: 'base',
+      now: NOW,
+      entry_id: IDS.katakana,
+    });
+
+    expect(events[0]).toEqual({ type: 'step', text: 'Je lis la fiche…' });
+    expect(events[1]).toEqual({
+      type: 'source',
+      source: expect.objectContaining({ ref: 'e1', entry_id: IDS.katakana }) as unknown,
+    });
+    expect(events.at(-1)).toEqual({
+      type: 'answer',
+      text: 'En bref :\n- les **katakana** notent les mots étrangers [[e1]]',
+      mode: 'base',
+    });
+    const input = ai.chat.mock.calls[0]?.[0];
+    const first = input?.contents[0]?.parts[0]?.text ?? '';
+    expect(first).toContain('La fiche (déjà lue) :');
+    expect(first).toContain('"to_see":["règles de katakanisation"]');
+    expect(first).toContain(
+      'La consigne de son action, sur cette fiche :\n<<<\nRésume cette fiche en quelques points.',
+    );
+    expect(input?.system).toContain('tu suis sa consigne, sur cette fiche');
+    expect(input?.maxOutputTokens).toBe(4096);
+    expect(store.logUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'action', ok: true }),
+    );
+  });
+
+  it('fails when the entry of an action is gone', async () => {
+    const ai = scripted([{ text: 'Rien.' }]);
+    await expect(
+      run(ai, katakanaStore(), { ...REQUEST, entry_id: '00000000-0000-4000-8000-00000000dead' }),
+    ).rejects.toEqual(new MemoryError('not_found'));
+    expect(ai.chat).not.toHaveBeenCalled();
+  });
+
   it(`stops after ${MEMORY_MAX_STEPS} tool calls and makes the AI answer`, async () => {
     const searching = { calls: [{ name: 'search_entries', args: { query: 'kana' } }] };
     const ai = scripted([...Array<Turn>(10).fill(searching), { text: 'Voilà ce que j’ai.' }]);
@@ -521,5 +565,9 @@ describe('cleanAnswer', () => {
       'Ceci [[e1]], cela et.',
     );
     expect(cleanAnswer('Vu [[ e1 ]].', sources)).toBe('Vu [[e1]].');
+    // French spaces these.
+    expect(cleanAnswer('Il te reste : les règles ! Tu vois ?', sources)).toBe(
+      'Il te reste : les règles ! Tu vois ?',
+    );
   });
 });

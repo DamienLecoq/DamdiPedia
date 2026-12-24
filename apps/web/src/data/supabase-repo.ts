@@ -21,6 +21,11 @@ import {
   viewSchema,
   readWidgets,
   widgetsSchema,
+  aiActionDraftSchema,
+  AI_ACTION_OUTPUTS,
+  BUILTIN_ACTIONS,
+  MEMORY_MODES,
+  type AiAction,
   emptyExportTables,
   exportRow,
   EXPORT_PAGE_SIZE,
@@ -282,6 +287,31 @@ function oneOf<T extends string>(values: readonly T[], value: string, fallback: 
 /** Values written here come from JSON-safe sources: Tiptap documents and field values. */
 function toJson(value: unknown): NonNullable<Json> {
   return value as NonNullable<Json>;
+}
+
+const ACTION_COLUMNS =
+  'id, name, icon, instruction, type_id, space_id, knowledge, output, builtin, hidden, position';
+
+/** An action as stored; a value the app does not know takes its usual one. */
+function actionOf(row: {
+  id: string;
+  name: string;
+  icon: string | null;
+  instruction: string;
+  type_id: string | null;
+  space_id: string | null;
+  knowledge: string;
+  output: string;
+  builtin: string | null;
+  hidden: boolean;
+  position: number;
+}): AiAction {
+  return {
+    ...row,
+    knowledge: MEMORY_MODES.find((mode) => mode === row.knowledge) ?? 'base',
+    output: AI_ACTION_OUTPUTS.find((output) => output === row.output) ?? 'answer',
+    builtin: BUILTIN_ACTIONS.find((key) => key === row.builtin) ?? null,
+  };
 }
 
 function readFields(value: Json): Record<string, unknown> {
@@ -948,6 +978,68 @@ export function createSupabaseRepo(supabase: Client): Repo {
             { onConflict: 'owner_id,space_id' },
           ),
         { '23503': 'not_found', '22P02': 'not_found' },
+      );
+    },
+
+    async listActions() {
+      const rows = data(
+        await supabase
+          .from('ai_actions')
+          .select(ACTION_COLUMNS)
+          .order('position')
+          .order('created_at'),
+      );
+      return rows.map(actionOf);
+    },
+
+    async saveAction({ id, builtin, draft }) {
+      const parsed = aiActionDraftSchema.safeParse(draft);
+      if (!parsed.success) throw new RepoError('invalid', parsed.error.message);
+      const errors = { '23503': 'not_found', '23514': 'invalid', '22P02': 'not_found' } as const;
+      const values = { ...parsed.data, hidden: false };
+      const saved =
+        builtin !== null
+          ? await supabase
+              .from('ai_actions')
+              .upsert({ ...values, builtin }, { onConflict: 'owner_id,builtin' })
+              .select(ACTION_COLUMNS)
+              .single()
+          : id !== null
+            ? await supabase
+                .from('ai_actions')
+                .update(values)
+                .eq('id', id)
+                .select(ACTION_COLUMNS)
+                .single()
+            : await supabase
+                .from('ai_actions')
+                .insert({ ...values, position: Date.now() / 1000 })
+                .select(ACTION_COLUMNS)
+                .single();
+      ok(saved, errors);
+      if (!saved.data) throw new RepoError('not_found');
+      return actionOf(saved.data);
+    },
+
+    async removeAction(action) {
+      if (action.builtin === null) {
+        found(data(await supabase.from('ai_actions').delete().eq('id', action.id).select('id')));
+        return;
+      }
+      ok(
+        await supabase.from('ai_actions').upsert(
+          {
+            builtin: action.builtin,
+            name: action.name,
+            instruction: action.instruction,
+            type_id: action.type_id,
+            space_id: action.space_id,
+            knowledge: action.knowledge,
+            output: action.output,
+            hidden: true,
+          },
+          { onConflict: 'owner_id,builtin' },
+        ),
       );
     },
 

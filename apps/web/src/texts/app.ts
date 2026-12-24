@@ -169,6 +169,7 @@ export const settingsText = {
     rewrite: 'Réécriture',
     coach_path: 'Parcours (Coach)',
     memory: 'Questions (Mémoire)',
+    action: 'Actions IA',
     ai_test: 'Test de l’IA',
   } as Record<string, string>,
   otherFeature: 'Autre',
