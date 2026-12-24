@@ -10,6 +10,7 @@ import type {
   SkillLevel,
   TierPlacement,
   View,
+  Widget,
   ProposalEdit,
   SetupProposalRequest,
   SetupQuestionsRequest,
@@ -92,6 +93,8 @@ export const queryKeys = {
   versions: (entryId: string) => ['versions', entryId] as const,
   allViews: ['views'] as const,
   views: (spaceId: string) => ['views', spaceId] as const,
+  /** null: the account's dashboard. */
+  dashboard: (spaceId: string | null) => ['dashboard', spaceId ?? ''] as const,
   placements: (viewId: string) => ['placements', viewId] as const,
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
@@ -154,11 +157,12 @@ export function useTypeSpaces() {
   return useQuery({ queryKey: queryKeys.typeSpaces, queryFn: () => repo.listTypeSpaces() });
 }
 
-export function useSpaceEntries(spaceId: string) {
+export function useSpaceEntries(spaceId: string, enabled = true) {
   const { repo } = useServices();
   return useQuery({
     queryKey: queryKeys.spaceEntries(spaceId),
     queryFn: () => repo.listSpaceEntries(spaceId),
+    enabled,
   });
 }
 
@@ -736,9 +740,13 @@ export function useUndoEntryProposals() {
   });
 }
 
-export function useViews(spaceId: string) {
+export function useViews(spaceId: string, enabled = true) {
   const { repo } = useServices();
-  return useQuery({ queryKey: queryKeys.views(spaceId), queryFn: () => repo.listViews(spaceId) });
+  return useQuery({
+    queryKey: queryKeys.views(spaceId),
+    queryFn: () => repo.listViews(spaceId),
+    enabled,
+  });
 }
 
 export function useCreateView() {
@@ -784,6 +792,35 @@ export function useUpdateView(spaceId: string) {
     },
     onError: (_error, _input, saved) => {
       if (saved?.before) queryClient.setQueryData(key, saved.before);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+/** The widgets of a dashboard; null while it was never changed. */
+export function useDashboard(spaceId: string | null) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.dashboard(spaceId),
+    queryFn: () => repo.getDashboard(spaceId),
+  });
+}
+
+/** Saves a dashboard's widgets: shown at once, back as they were if saving fails. */
+export function useSaveDashboard(spaceId: string | null) {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  const key = queryKeys.dashboard(spaceId);
+  return useMutation({
+    mutationFn: (widgets: Widget[]) => repo.saveDashboard(spaceId, widgets),
+    onMutate: async (widgets) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<Widget[] | null>(key);
+      queryClient.setQueryData<Widget[] | null>(key, widgets);
+      return { before };
+    },
+    onError: (_error, _widgets, saved) => {
+      if (saved) queryClient.setQueryData(key, saved.before ?? null);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });

@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SpaceDashboardPage } from './pages/SpaceDashboardPage';
 import { SpacePage } from './pages/SpacePage';
 import { SpaceSettingsPage } from './pages/SpaceSettingsPage';
 import { TodayPage } from './pages/TodayPage';
@@ -35,6 +36,7 @@ export const routes: RouteObject[] = [
           { path: 'chercher', element: <SearchPage /> },
           { path: 'espaces/:spaceId', element: <SpacePage /> },
           { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },
+          { path: 'espaces/:spaceId/tableau-de-bord', element: <SpaceDashboardPage /> },
           { path: 'fiches/:entryId', element: <EntryPage /> },
           { path: 'corbeille', element: <TrashPage /> },
           { path: 'reglages', element: <SettingsPage /> },

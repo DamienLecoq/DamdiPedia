@@ -1,20 +1,29 @@
 import { formatDuration, type Space } from '@damdipedia/shared';
+import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FormField, LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
 import { EmptyCard } from '@/components/EmptyCard';
 import { NativeSelect } from '@/components/ui/form-controls';
+import { Dashboard } from '@/dashboards/Dashboard';
 import type { SessionSummary } from '@/data/repo';
 import { useSessions, useSpaces } from '@/data/queries';
 import { formatLongDay } from '@/lib/dates';
 import { journalText } from '@/texts/app';
+import { dashboardsText } from '@/texts/dashboards';
 
-/** The journal (spec 7): the sessions, day by day, the most recent first, filtered by space. */
+/**
+ * The journal (spec 7): the sessions, day by day, the most recent first, filtered by space. The
+ * account's dashboard is folded above them.
+ */
 export function JournalPage() {
   const sessions = useSessions();
   const spaces = useSpaces();
   const [params, setParams] = useSearchParams();
   const spaceFilter = params.get('espace') ?? '';
   const spaceList = spaces.data ?? [];
+  // Folded at first (spec 7): its widgets load once it is opened.
+  const [dashboardOpen, setDashboardOpen] = useState(false);
 
   let body;
   if (sessions.isPending) body = <Loading />;
@@ -36,6 +45,24 @@ export function JournalPage() {
   return (
     <>
       <PageTitle>{journalText.title}</PageTitle>
+      <details
+        open={dashboardOpen}
+        onToggle={(event) => setDashboardOpen(event.currentTarget.open)}
+        className="group rounded-2xl border-2 border-border"
+      >
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-[17px] font-extrabold hover:bg-secondary [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-5 transition-transform group-open:rotate-90"
+          />
+          {dashboardsText.globalTitle}
+        </summary>
+        {dashboardOpen && (
+          <div className="px-4 pt-1 pb-4">
+            <Dashboard spaceId={null} />
+          </div>
+        )}
+      </details>
       {spaceList.length > 0 && (
         <FormField label={journalText.filter} htmlFor="journal-space" className="sm:max-w-80">
           <NativeSelect

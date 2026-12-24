@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BLOCK_LIMITS, blockSchema } from './blocks';
+import { widgetSchema } from './dashboards';
 import { fieldDefsSchema } from './fields';
 import { EXERCISE_KINDS } from './training';
 import { SETUP_VIEW_LAYOUTS, viewConfigSchema } from './views';
@@ -8,8 +9,8 @@ import { SETUP_VIEW_LAYOUTS, viewConfigSchema } from './views';
  * Guided creation of a space (spec 6.2): the AI asks a few questions, one at a time, then proposes
  * types of entries with their fields (links to an entry of a given type included), existing types
  * to use in the space too, views of the space, and skills with their things to know and their
- * prerequisites (spec 6.4, annex A2), and the formats of training of the space (spec 6.6). Each element is kept, changed or refused before anything is
- * created. Shared by the `api` Worker and the app.
+ * prerequisites (spec 6.4, annex A2), the formats of training of the space (spec 6.6) and the
+ * widgets of its dashboard. Each element is kept, changed or refused before anything is created. Shared by the `api` Worker and the app.
  */
 
 /** Bounds of what the AI may ask and propose: the conversation and the review stay short. */
@@ -22,6 +23,7 @@ export const SETUP_LIMITS = {
   views: 6,
   skills: 12,
   items: 15,
+  widgets: 6,
 } as const;
 
 const spaceBasics = {
@@ -262,6 +264,33 @@ export const setupProposalAnswerSchema = z.object({
       reason: z.string().describe('Pourquoi ce format pour ce thème, en une phrase courte.'),
     }),
   ),
+  widgets: z.array(
+    z.object({
+      kind: z
+        .string()
+        .describe(
+          'number : un chiffre ; monthly : un chiffre mois par mois ; skills : les compétences en cours ; latest : les dernières fiches ; goals : les objectifs.',
+        ),
+      source: z
+        .string()
+        .nullable()
+        .describe(
+          'number, monthly et latest : « séances », le nom d’un type proposé ici, ou la référence d’un type existant proposé dans reuse (t1…). Sinon null.',
+        ),
+      measure: z
+        .string()
+        .nullable()
+        .describe(
+          'number et monthly : « nombre » (combien de fiches), « durée » (le temps des séances), ou le nom d’un champ nombre ou durée du type, additionné. Sinon null.',
+        ),
+      period: z
+        .string()
+        .nullable()
+        .describe('number : month (ce mois-ci), year (cette année) ou all (depuis toujours).'),
+      title: z.string().describe('Un titre court, ou une chaîne vide pour le titre habituel.'),
+      reason: z.string().describe('Pourquoi ce widget, en une phrase courte.'),
+    }),
+  ),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
@@ -322,12 +351,20 @@ export const proposedFormatSchema = z.object({
 });
 export type ProposedFormat = z.infer<typeof proposedFormatSchema>;
 
+/**
+ * A widget of the new space's dashboard. A new type is named by its id in the proposal, as views
+ * name it.
+ */
+export const proposedWidgetSchema = widgetSchema.extend({ reason: z.string() });
+export type ProposedWidget = z.infer<typeof proposedWidgetSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
   views: z.array(proposedViewSchema).max(SETUP_LIMITS.views).default([]),
   skills: z.array(proposedSkillSchema).max(SETUP_LIMITS.skills).default([]),
   training_formats: z.array(proposedFormatSchema).max(EXERCISE_KINDS.length).optional(),
+  widgets: z.array(proposedWidgetSchema).max(SETUP_LIMITS.widgets).optional(),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;
 

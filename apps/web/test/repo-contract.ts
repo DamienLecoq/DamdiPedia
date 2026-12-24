@@ -1,6 +1,7 @@
 import {
   createdEntryId,
   EMPTY_VIEW_CONFIG,
+  newWidget,
   planExport,
   textToDoc,
   type EntryAiResponse,
@@ -1490,6 +1491,49 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     const added = await repo.importBackup('add', backup);
     expect(added).toMatchObject({ views: 1, tierlist_placements: 2 });
     expect((await repo.listPlacements(list.id)).map((p) => p.entry_id)).toEqual([hades, zelda]);
+  });
+
+  it('keeps a dashboard for the account and one per space, in a backup too', async () => {
+    const guitar = await space('Guitare');
+    expect(await repo.getDashboard(null)).toBeNull();
+    expect(await repo.getDashboard(guitar.id)).toBeNull();
+
+    const time = newWidget('number', 'time', { measure: '$duration', space_id: guitar.id });
+    await repo.saveDashboard(null, [time, newWidget('goals', 'goals')]);
+    await repo.saveDashboard(guitar.id, [newWidget('skills', 'skills')]);
+    // Saved again: the same dashboard changes, no second one.
+    await repo.saveDashboard(null, [time]);
+    expect(await repo.getDashboard(null)).toEqual([time]);
+    expect((await repo.getDashboard(guitar.id))?.map((widget) => widget.kind)).toEqual(['skills']);
+    expect(await codeOf(repo.saveDashboard(MISSING, [time]))).toBe('not_found');
+
+    const backup = await repo.exportTables();
+    expect(backup.dashboards).toHaveLength(2);
+    await repo.saveDashboard(null, []);
+    expect(await repo.importBackup('add', backup)).toMatchObject({ dashboards: 0 });
+    expect(await repo.getDashboard(null)).toEqual([]);
+    await repo.importBackup('replace', backup);
+    expect(await repo.getDashboard(null)).toEqual([time]);
+
+    // A space's dashboard goes with it.
+    const empty = await space('Vide');
+    await repo.saveDashboard(empty.id, [time]);
+    await repo.deleteSpace(empty.id);
+    expect(await repo.getDashboard(empty.id)).toBeNull();
+
+    // The guided creation keeps the widgets it was given.
+    const created = await repo.createSpaceWithTypes({
+      space: {
+        name: 'Course',
+        color: null,
+        description: null,
+        dashboard: [newWidget('monthly', 'months', { measure: '$duration' })],
+      },
+      types: [],
+      typeIds: [],
+      views: [],
+    });
+    expect((await repo.getDashboard(created.id))?.map((widget) => widget.id)).toEqual(['months']);
   });
 
   it('finds the entries of one type only, for a link field', async () => {

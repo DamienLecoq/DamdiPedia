@@ -9,6 +9,7 @@ import {
   TYPE_EDITOR_FIELD_KINDS,
   TYPE_ICON_NAMES,
   SETUP_VIEW_LAYOUTS,
+  WIDGET_KINDS,
   type FieldKind,
   type SetupProposalRequest,
   type SetupQuestionsRequest,
@@ -86,7 +87,7 @@ const FIELD_RULES = `- label : court, avec une majuscule : « Capo », « Platef
 - options : de 2 à 8 choix courts pour select, multi_select et status ; une liste vide pour les autres genres.
 - unit, min et max : pour number seulement, sinon null.`;
 
-const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches, leurs champs et leur modèle de fiche, des vues pour les voir, les compétences qu'elle y travaille et les formats de ses entraînements. Elle gardera, modifiera ou refusera chaque élément.
+const PROPOSAL_SYSTEM = `Tu aides une personne à créer un espace dans DamdiPedia, son journal de bord personnel. Un espace est un thème qu'elle suit. Tu proposes de quoi y ranger ses fiches : des types de fiches, leurs champs et leur modèle de fiche, des vues pour les voir, les compétences qu'elle y travaille, les formats de ses entraînements et le tableau de bord de l'espace. Elle gardera, modifiera ou refusera chaque élément.
 
 Ce que l'app fait déjà, sans rien à créer :
 - chaque fiche a un titre et un contenu libre (texte, notes, listes, liens, code) ;
@@ -150,6 +151,18 @@ Les formats d'entraînement (training_formats)
 - Exemples : une langue → recognition, translation, handwriting, mcq ; un instrument → practical, mcq ; un logiciel ou du code → practical, open, reverse_explanation ; des cours → open, mcq, flashcard.
 - Pour ce qui se collectionne ou se consomme (des jeux, des films), training_formats est une liste vide.
 - reason : pourquoi ce format, en une phrase courte.
+
+Le tableau de bord (widgets)
+- Le tableau de bord de l'espace montre en un coup d'œil où elle en est, sans aucune pression : ni série de jours, ni retard, ni compte à rebours. Propose 2 à 4 widgets, 6 au plus, chacun utile pour ce thème. kind parmi :
+  - number : un chiffre sur une période (period : month, year ou all) : le temps passé (source « séances », measure « durée »), le nombre de séances, le nombre de fiches d'un type (measure « nombre »), ou la somme d'un champ nombre ou durée d'un type (measure : le nom de ce champ) ;
+  - monthly : le même chiffre, mois par mois ;
+  - skills : les compétences en cours, avec leur progression ; seulement si tu proposes des compétences ;
+  - latest : les dernières fiches d'un type, ou les dernières séances (source) ;
+  - goals : ses objectifs en cours ; seulement si le thème s'y prête (un examen, un niveau à atteindre).
+- source : « séances », le nom d'un type proposé ici, ou la référence d'un type existant proposé dans reuse ; null pour skills et goals.
+- Exemples : une langue → skills, number « séances » « durée » month, latest « séances » ; un instrument → number « séances » « durée » month, monthly « séances » « durée », latest « Morceau » ; des jeux vidéo → number « Jeu » « nombre » all, latest « Jeu » ; du sport → number « séances » « nombre » month, monthly d'un champ distance.
+- title : un titre court qui dit ce qu'il montre (« Temps de pratique ce mois-ci », « Jeux finis »), ou une chaîne vide.
+- reason : pourquoi ce widget, en une phrase courte.
 
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 
@@ -245,6 +258,9 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   if (columnKind) columnKind.enum = [...COLUMN_KINDS];
   const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
   if (op) op.enum = [...FILTER_OPS];
+  const widget = ['properties', 'widgets', 'items', 'properties'];
+  const widgetKind = node(schema, [...widget, 'kind']);
+  if (widgetKind) widgetKind.enum = [...WIDGET_KINDS];
   const reused = node(schema, ['properties', 'reuse', 'items', 'properties', 'type']);
   if (reused && typeRefs.length > 0) reused.enum = typeRefs;
   return schema;

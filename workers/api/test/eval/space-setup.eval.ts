@@ -161,6 +161,10 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     // Games are played, not learned: no skills, no training.
     expect(proposal.skills).toEqual([]);
     expect(proposal.training_formats).toEqual([]);
+    // Its dashboard counts or lists the games; no skills widget without skills.
+    const widgets = proposal.widgets ?? [];
+    expect(widgets.some((widget) => widget.source === game.id)).toBe(true);
+    expect(widgets.map((widget) => widget.kind)).not.toContain('skills');
   });
 
   it('proposes the skills of the reference tree A2', async ({ skip }) => {
@@ -175,6 +179,8 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     const formats = (proposal.training_formats ?? []).map((one) => one.format);
     expect(formats).toContain('recognition');
     expect(formats.length).toBeGreaterThanOrEqual(2);
+    // A language learned: its dashboard shows the skills being worked on.
+    expect((proposal.widgets ?? []).map((widget) => widget.kind)).toContain('skills');
 
     const named = (word: string) =>
       proposal.skills.find((skill) => normalizeWords(skill.title).includes(word));

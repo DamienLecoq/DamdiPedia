@@ -10,7 +10,10 @@ import {
   type ViewConfig,
   type ViewFilter,
   type ViewLayout,
+  type Widget,
+  COUNT_MEASURE,
 } from '@damdipedia/shared';
+import { widgetTitle } from '@/dashboards/widgets';
 import type { NewSpaceSkill, NewSpaceWithTypes, TypeInput } from '@/data/repo';
 import { common } from '@/texts/common';
 import { spaceSetupText } from '@/texts/spaces';
@@ -30,6 +33,16 @@ export interface SetupReview {
   skills: SkillLine[];
   /** The training formats proposed (spec 6.6), in the AI's order. */
   formats: FormatLine[];
+  /** The widgets of the space's dashboard, in the AI's order. */
+  widgets: WidgetLine[];
+}
+
+export interface WidgetLine {
+  key: string;
+  kept: boolean;
+  /** On the sessions, or on a new type (its id in the proposal) or an existing one. */
+  widget: Widget;
+  reason: string;
 }
 
 export interface FormatLine {
@@ -177,7 +190,49 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
       format: proposed.format,
       reason: proposed.reason,
     })),
+    widgets: (proposal.widgets ?? []).flatMap(({ reason, ...widget }, index): WidgetLine[] =>
+      widget.kind === 'skills' ||
+      widget.kind === 'goals' ||
+      widget.source === '$sessions' ||
+      shown.has(widget.source)
+        ? [{ key: `widget-${index}`, kept: true, widget, reason }]
+        : [],
+    ),
   };
+}
+
+/** The type a widget counts or lists, when it is one: a new type or an existing one proposed. */
+function widgetType(review: SetupReview, widget: Widget): TypeLine | ReuseLine | undefined {
+  return (
+    review.types.find((line) => line.id === widget.source) ??
+    review.reuse.find((line) => line.typeId === widget.source)
+  );
+}
+
+/** A widget is created when it is kept and the type it shows, if any, is part of the space. */
+export function widgetAvailable(review: SetupReview, line: WidgetLine): boolean {
+  if (
+    line.widget.source === '$sessions' ||
+    line.widget.kind === 'skills' ||
+    line.widget.kind === 'goals'
+  ) {
+    return true;
+  }
+  return widgetType(review, line.widget)?.kept ?? false;
+}
+
+/** « Temps de séance », « Fiches « Jeu » »: as its dashboard will name it. */
+export function widgetLabel(review: SetupReview, line: WidgetLine): string {
+  return widgetTitle(line.widget, {
+    type: () => {
+      const type = widgetType(review, line.widget);
+      if (!type) return undefined;
+      return 'typeId' in type
+        ? { name: type.name, fields: type.fields }
+        : { name: type.name.trim() || spaceSetupText.unnamedType, fields: keptFields(type) };
+    },
+    view: () => undefined,
+  });
 }
 
 /** The type a new type's field links to, or a view shows: its name, and whether it will exist. */
@@ -217,7 +272,8 @@ export function lineCount(review: SetupReview): number {
     review.reuse.length +
     review.views.length +
     review.skills.length +
-    review.formats.length
+    review.formats.length +
+    review.widgets.length
   );
 }
 
@@ -225,7 +281,9 @@ export function keptCount(review: SetupReview): number {
   return (
     [...review.types, ...review.reuse, ...review.skills, ...review.formats].filter(
       (line) => line.kept,
-    ).length + review.views.filter((line) => line.kept && viewAvailable(review, line)).length
+    ).length +
+    review.views.filter((line) => line.kept && viewAvailable(review, line)).length +
+    review.widgets.filter((line) => line.kept && widgetAvailable(review, line)).length
   );
 }
 
@@ -439,7 +497,7 @@ function renamedConfig(config: ViewConfig, renames: Renames | undefined): ViewCo
 export function creationOf(
   review: SetupReview,
   newId: () => string = () => crypto.randomUUID(),
-): Omit<NewSpaceWithTypes, 'space'> {
+): Omit<NewSpaceWithTypes, 'space'> & { dashboard: Widget[] } {
   const kept = review.types.filter((line) => line.kept);
   const ids = new Map(kept.map((line) => [line.id, newId()]));
   const left = new Set(review.types.filter((line) => !line.kept).map((line) => line.id));
@@ -479,7 +537,28 @@ export function creationOf(
       after: line.after.filter((id) => keptSkills.has(id)),
     }));
 
+  // The widgets follow their type's new id and its fields renamed; one on a field left out counts.
+  const dashboard = review.widgets
+    .filter((line) => line.kept && widgetAvailable(review, line))
+    .map(({ widget }): Widget => {
+      const rename = renames.get(widget.source);
+      if (!rename) return widget;
+      const measure = widget.measure.startsWith('$')
+        ? widget.measure
+        : (rename.keys.get(widget.measure) ?? COUNT_MEASURE);
+      const dateBy = widget.date_by.startsWith('$')
+        ? widget.date_by
+        : (rename.keys.get(widget.date_by) ?? '$created');
+      return {
+        ...widget,
+        source: ids.get(widget.source) ?? widget.source,
+        measure,
+        date_by: dateBy,
+      };
+    });
+
   return {
+    dashboard,
     skills,
     types,
     typeIds: review.reuse.filter((line) => line.kept).map((line) => line.typeId),

@@ -11,6 +11,9 @@ import {
   referencedIds,
   textToDoc,
   viewSchema,
+  readWidgets,
+  type Widget,
+  widgetsSchema,
   EMPTY_VIEW_CONFIG,
   validationPolicySchema,
   type AiProposal,
@@ -221,6 +224,16 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   const views = new Map<string, View>();
   /** Where entries sit in tier lists, by `<view>:<entry>`. */
   let placements = new Map<string, TierPlacement>();
+  // By space id, '' for the account's dashboard.
+  let dashboards = new Map<string, { id: string; space_id: string | null; widgets: Widget[] }>();
+  const setDashboard = (spaceId: string | null, widgets: Widget[]) => {
+    const key = spaceId ?? '';
+    dashboards.set(key, {
+      id: dashboards.get(key)?.id ?? crypto.randomUUID(),
+      space_id: spaceId,
+      widgets: clone(widgetsSchema.parse(widgets)),
+    });
+  };
   let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
@@ -1163,6 +1176,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
       }
       spaces.delete(id);
+      dashboards.delete(id);
       for (const [key, view] of views) if (view.space_id === id) views.delete(key);
       for (const entry of entries.values()) entry.space_ids.delete(id);
       for (const [key, link] of typeSpaces) if (link.space_id === id) typeSpaces.delete(key);
@@ -1248,6 +1262,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           }
         }
       }
+      if (input.dashboard && input.dashboard.length > 0) setDashboard(space.id, input.dashboard);
       return clone(space);
     },
 
@@ -2046,6 +2061,18 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async unplaceEntries(viewId, entryIds) {
       await settle();
       for (const entryId of entryIds) placements.delete(`${viewId}:${entryId}`);
+    },
+
+    async getDashboard(spaceId) {
+      await settle();
+      const dashboard = dashboards.get(spaceId ?? '');
+      return dashboard ? readWidgets(clone(dashboard.widgets)) : null;
+    },
+
+    async saveDashboard(spaceId, widgets) {
+      await settle();
+      if (spaceId !== null) found(spaces.get(spaceId));
+      setDashboard(spaceId, widgets);
     },
 
     async listEntryFiles(entryId) {
@@ -2919,6 +2946,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       tables.training_items = rows(trainingItems.values());
       tables.views = rows(views.values());
       tables.tierlist_placements = rows(placements.values());
+      tables.dashboards = rows(dashboards.values());
       tables.captures = rows(captures.values());
       tables.ai_proposals = rows(proposals.values());
       tables.link_previews = rows(previews.values());
@@ -2934,6 +2962,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         spaces.clear();
         views.clear();
         placements = new Map();
+        dashboards = new Map();
         types = new Map();
         typeSpaces = new Map();
         for (const id of [...files.keys()]) dropFile(id);
@@ -3035,6 +3064,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         placements,
         tables.tierlist_placements,
         (row) => `${String(row.view_id)}:${String(row.entry_id)}`,
+      );
+      add('dashboards', dashboards, tables.dashboards, (row) =>
+        typeof row.space_id === 'string' ? row.space_id : '',
       );
       add('captures', captures, tables.captures, id);
       add('ai_proposals', proposals, tables.ai_proposals, id);

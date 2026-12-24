@@ -2,6 +2,7 @@ import {
   type Block,
   EMPTY_VIEW_CONFIG,
   type FieldDef,
+  newWidget,
   type SetupProposal,
 } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +18,7 @@ import {
   targetLeftOut,
   typeTargets,
   viewSummary,
+  widgetLabel,
   type SetupReview,
 } from '../src/space-setup/review';
 
@@ -123,6 +125,7 @@ describe('review of a proposed space', () => {
       typeIds: [SONG],
       views: [],
       skills: [],
+      dashboard: [],
     });
 
     exercise.fields = exercise.fields.map((field) => ({ ...field, kept: false }));
@@ -141,6 +144,7 @@ describe('review of a proposed space', () => {
       typeIds: [],
       views: [],
       skills: [],
+      dashboard: [],
     });
   });
 
@@ -471,5 +475,47 @@ describe('the template of a proposed type (spec 10.4)', () => {
         { type: 'paragraph' },
       ],
     });
+  });
+});
+
+describe('widgets of a proposed space', () => {
+  const WITH_WIDGETS: SetupProposal = {
+    ...PROPOSAL,
+    widgets: [
+      { ...newWidget('number', 'w1', { measure: '$duration' }), reason: 'Ton temps.' },
+      {
+        ...newWidget('monthly', 'w2', { source: EXERCISE, measure: 'tempo' }),
+        reason: 'Ton tempo.',
+      },
+      { ...newWidget('latest', 'w3', { source: CHORD }), reason: 'Tes accords.' },
+      { ...newWidget('latest', 'w4', { source: GONE }), reason: 'Supprimé depuis.' },
+    ],
+  };
+
+  it('names each widget as its dashboard will, and creates it on the final type and field', () => {
+    const lines = review(WITH_WIDGETS);
+    expect(lines.widgets.map((line) => widgetLabel(lines, line))).toEqual([
+      'Temps de séance',
+      'Total : Tempo par mois',
+      'Dernières fiches « Accord »',
+    ]);
+    const [exercise, chord] = lines.types;
+    exercise!.fields = exercise!.fields.map((field) =>
+      field.def.key === 'tempo' ? { ...field, def: { ...field.def, label: 'BPM' } } : field,
+    );
+    chord!.kept = false;
+    expect(keptCount(lines)).toBe(4);
+    expect(
+      creationOf(lines, newIds()).dashboard.map(({ id, source, measure }) => [id, source, measure]),
+    ).toEqual([
+      ['w1', '$sessions', '$duration'],
+      ['w2', NEW_EXERCISE, 'bpm'],
+    ]);
+
+    exercise!.fields = exercise!.fields.map((field) => ({ ...field, kept: false }));
+    lines.widgets[0]!.kept = false;
+    expect(
+      creationOf(lines, newIds()).dashboard.map(({ id, source, measure }) => [id, source, measure]),
+    ).toEqual([['w2', NEW_EXERCISE, '$count']]);
   });
 });

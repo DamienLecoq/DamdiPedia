@@ -33,6 +33,7 @@ import type {
   View,
   ViewConfig,
   ViewLayout,
+  Widget,
   YoutubePlaylist,
   YoutubePreview,
 } from '@damdipedia/shared';
@@ -194,6 +195,13 @@ export interface Repo {
   placeEntries(viewId: string, placements: NewPlacement[]): Promise<void>;
   /** Takes entries out of a tier list: they wait again, under the tiers. */
   unplaceEntries(viewId: string, entryIds: string[]): Promise<void>;
+
+  /**
+   * The widgets of a dashboard (spec 7): the account's (null) or a space's; null while it was never
+   * changed, and the app shows its usual one.
+   */
+  getDashboard(spaceId: string | null): Promise<Widget[] | null>;
+  saveDashboard(spaceId: string | null, widgets: Widget[]): Promise<void>;
 
   /** The files of an entry (spec 8.8), the first added first. */
   listEntryFiles(entryId: string): Promise<EntryFile[]>;
@@ -639,7 +647,7 @@ export interface SpaceInput {
 
 export interface NewSpaceWithTypes {
   /** With the formats of training kept (spec 6.6). */
-  space: SpaceInput & { training_formats?: string[] };
+  space: SpaceInput & { training_formats?: string[]; dashboard?: Widget[] };
   /**
    * New types, proposed in the new space, with the ids the app chose: a field of one can link to
    * another, and a view can show it.

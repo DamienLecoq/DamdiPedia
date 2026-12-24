@@ -10,6 +10,9 @@ import {
   CHORD_INSTRUMENTS,
   type GridRow,
   BUILT_IN_KEYS,
+  COUNT_MEASURE,
+  DASHBOARD_LIMITS,
+  DURATION_MEASURE,
   EXERCISE_KINDS,
   FILTER_OPS,
   filterOpsOf,
@@ -26,6 +29,9 @@ import {
   setupProposalSchema,
   TYPE_EDITOR_FIELD_KINDS,
   SETUP_VIEW_LAYOUTS,
+  SESSIONS_SOURCE,
+  WIDGET_KINDS,
+  WIDGET_PERIODS,
   type BuiltInKey,
   type FieldDef,
   type FieldKind,
@@ -34,6 +40,7 @@ import {
   type ProposedSkill,
   type ProposedType,
   type ProposedView,
+  type ProposedWidget,
   type ReusedType,
   type SetupProposal,
   type SetupProposalAnswer,
@@ -506,6 +513,90 @@ export function checkFormats(
   return kept;
 }
 
+// Widgets of the dashboard ------------------------------------------------------------------------
+
+type WrittenWidget = SetupProposalAnswer['widgets'][number];
+
+const SESSION_NAMES: ReadonlySet<string> = new Set([
+  'seance',
+  'seances',
+  'session',
+  'sessions',
+  'journal',
+]);
+const DURATION_NAMES: ReadonlySet<string> = new Set(['duree', 'temps', 'duration', 'heures']);
+
+/**
+ * The widgets of the new space's dashboard: known kinds, on the sessions or on a type of the space,
+ * a number field of it summed or entries counted. One showing what another shows already is left
+ * out, and so is one on a type that is not part of the space.
+ */
+export function checkWidgets(
+  written: readonly WrittenWidget[] | undefined,
+  types: ReadonlyMap<string, ViewType>,
+  typeNamed: (text: string | null) => string | undefined,
+  newId: () => string,
+): ProposedWidget[] {
+  const kept: ProposedWidget[] = [];
+  for (const item of written ?? []) {
+    if (kept.length >= SETUP_LIMITS.widgets) break;
+    const kind = WIDGET_KINDS.find((candidate) => candidate === item.kind.trim().toLowerCase());
+    if (!kind) continue;
+    const sourceName = normalizeWords(item.source ?? '');
+    let source: string = SESSIONS_SOURCE;
+    let type: ViewType | undefined;
+    if (
+      kind !== 'skills' &&
+      kind !== 'goals' &&
+      sourceName !== '' &&
+      !SESSION_NAMES.has(sourceName)
+    ) {
+      const typeId = typeNamed(item.source);
+      type = typeId ? types.get(typeId) : undefined;
+      if (!type) continue;
+      source = type.id;
+    }
+    const measureName = normalizeWords(item.measure ?? '');
+    let measure = COUNT_MEASURE;
+    if (kind === 'number' || kind === 'monthly') {
+      if (!type && DURATION_NAMES.has(measureName)) measure = DURATION_MEASURE;
+      const summed = type?.fields.find(
+        (def) =>
+          (def.kind === 'number' || def.kind === 'duration') &&
+          (normalizeWords(def.label) === measureName || def.key === measureName),
+      );
+      if (summed) measure = summed.key;
+    }
+    const period =
+      WIDGET_PERIODS.find((candidate) => candidate === item.period?.trim().toLowerCase()) ??
+      (type ? 'all' : 'month');
+    const dateField = type?.fields.find((def) => isDateKind(def.kind));
+    const widget: ProposedWidget = {
+      id: newId(),
+      kind,
+      title: shortText(item.title, DASHBOARD_LIMITS.title),
+      space_id: null,
+      source,
+      measure,
+      period,
+      months: 6,
+      date_by: dateField?.key ?? '$created',
+      count: 5,
+      reason: shortText(item.reason, MAX_LENGTH.reason),
+    };
+    const same = (other: ProposedWidget) =>
+      other.kind === widget.kind &&
+      (kind === 'skills' ||
+        kind === 'goals' ||
+        (other.source === widget.source &&
+          other.measure === widget.measure &&
+          (kind !== 'number' || other.period === widget.period)));
+    if (kept.some(same)) continue;
+    kept.push(widget);
+  }
+  return kept;
+}
+
 // Skills ------------------------------------------------------------------------------------------
 
 type WrittenSkill = SetupProposalAnswer['skills'][number];
@@ -689,6 +780,7 @@ export function checkProposal({
 
   const skills = checkSkills(answer.skills, newId);
   const trainingFormats = checkFormats(answer.training_formats);
+  const widgets = checkWidgets(answer.widgets, viewTypes, typeNamed, newId);
 
   // The same rules as any type and view the app saves: valid definitions, keys used once.
   return setupProposalSchema.parse({
@@ -697,5 +789,6 @@ export function checkProposal({
     views,
     skills,
     training_formats: trainingFormats,
+    widgets,
   });
 }

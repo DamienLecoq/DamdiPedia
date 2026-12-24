@@ -50,7 +50,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Déployé, à valider |
 | 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Déployé, à valider |
 | 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Déployé, à valider |
-| 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | À faire |
+| 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Déployé, à valider |
 | 40 | Étape 6, lot 8 : complétion web des jeux (durée, prix, note globale, avec sources) | À faire |
 | 41 | Étape 7 : actions perso et automatisations | À découper |
 
@@ -165,6 +165,7 @@ Découpée le 2026-12-23 (spec 10.1, 10.3, 10.4, partie 14 et annexes A3, A4, A8
    - Fait : dispositions « Frise » et « Calendrier » dans « Nouvelle vue », placées selon un champ « Date » du type, ou la date de création ou de modification (« Placer selon », modifiable dans « Modifier la vue ») ; frise mois par mois, jour par jour, les plus anciennes d’abord ou les plus récentes (« Ordre ») ; calendrier d’un mois en semaines du lundi, flèches mois précédent / suivant, « Aujourd’hui », trois titres par jour puis « + N », un jour choisi liste ses fiches dessous (sur téléphone, les jours ne montrent que leur nombre de fiches) ; les fiches sans date sont comptées sous la vue ; la création guidée peut proposer une frise ou un calendrier sur un champ date ; les choses à savoir d’une compétence s’affichent en grille quand il y en a au moins 4 de 10 caractères au plus (des kana, des accords), une case cochée d’un clic, « Liste » pour renommer, déplacer ou retirer.
 7. **Tableaux de bord à widgets.**
    - Par espace (menu « Plus ») et global (replié dans le Journal) : des widgets à choisir (compteurs, progression des compétences, dernières séances, fiches d'une vue…). La liste des widgets du tableau de bord global (question ouverte 6) est fixée au début du lot.
+   - Fait : cinq sortes de widgets, les mêmes partout : Chiffre (combien de séances ou de fiches d’un type, le temps passé, ou le total d’un champ nombre ou durée, ce mois-ci, cette année ou depuis toujours), Au fil des mois (le même nombre sur 6 ou 12 mois, en barres), Compétences (en cours, avec leur progression), Dernières fiches (séances, fiches d’un type ou d’une vue) et Objectifs (en cours, avec leur date) ; « Tableau de bord » dans le menu « Plus » d’un espace, et le tableau global replié en haut du Journal ; chaque widget se règle, se déplace (Avant, Après) ou se retire, « Ajouter un widget » en ajoute un ; tant qu’un tableau n’est pas modifié, l’app montre celui de départ (espace : temps de séance du mois, compétences en cours, dernières séances ; global : temps du mois par espace, temps mois par mois, compétences en cours, objectifs) ; la création guidée propose les widgets de l’espace, à garder ou non ; les tableaux sont dans la sauvegarde ; une évaluation de la CI (jeux et japonais).
 8. **Complétion web des jeux.**
    - Un champ marqué « complétable depuis le web » (`web_fillable`) : durée moyenne, prix moyen, note globale. Étoffer propose une valeur trouvée sur le web, avec sa source (`fields._sources`), à valider.
 

@@ -77,6 +77,7 @@ export const spaceSetupText = {
   createType: (name: string) => `Créer le type « ${name} »`,
   reuseType: (name: string) => `Utiliser aussi ton type « ${name} »`,
   proposeFormat: (name: string) => `S’entraîner d’abord en « ${name} »`,
+  proposeWidget: (name: string) => `Au tableau de bord : « ${name} »`,
   noField: 'Le titre et le texte seulement.',
   typeName: 'Nom du type',
   unnamedType: 'Type sans nom',

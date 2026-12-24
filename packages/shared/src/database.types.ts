@@ -193,6 +193,42 @@ export type Database = {
           },
         ];
       };
+      dashboards: {
+        Row: {
+          created_at: string;
+          id: string;
+          owner_id: string;
+          space_id: string | null;
+          updated_at: string;
+          widgets: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          owner_id?: string;
+          space_id?: string | null;
+          updated_at?: string;
+          widgets?: NonNullable<Json>;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          owner_id?: string;
+          space_id?: string | null;
+          updated_at?: string;
+          widgets?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'dashboards_space_id_owner_id_fkey';
+            columns: ['space_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'spaces';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       entries: {
         Row: {
           content: Json | null;

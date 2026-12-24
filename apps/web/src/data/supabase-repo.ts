@@ -19,6 +19,8 @@ import {
   MAX_FILE_BYTES,
   EMPTY_VIEW_CONFIG,
   viewSchema,
+  readWidgets,
+  widgetsSchema,
   emptyExportTables,
   exportRow,
   EXPORT_PAGE_SIZE,
@@ -923,6 +925,29 @@ export function createSupabaseRepo(supabase: Client): Repo {
           .delete()
           .eq('view_id', viewId)
           .in('entry_id', entryIds),
+      );
+    },
+
+    async getDashboard(spaceId) {
+      const rows = supabase.from('dashboards').select('widgets');
+      const result =
+        spaceId === null
+          ? await rows.is('space_id', null).maybeSingle()
+          : await rows.eq('space_id', spaceId).maybeSingle();
+      // No row: the dashboard was never changed.
+      ok(result, { '22P02': 'not_found' });
+      return result.data ? readWidgets(result.data.widgets) : null;
+    },
+
+    async saveDashboard(spaceId, widgets) {
+      ok(
+        await supabase
+          .from('dashboards')
+          .upsert(
+            { space_id: spaceId, widgets: toJson(widgetsSchema.parse(widgets)) },
+            { onConflict: 'owner_id,space_id' },
+          ),
+        { '23503': 'not_found', '22P02': 'not_found' },
       );
     },
 

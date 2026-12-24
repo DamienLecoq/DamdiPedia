@@ -1,5 +1,14 @@
 import type { Space } from '@damdipedia/shared';
-import { BookOpen, ExternalLink, FileDown, ListVideo, Plus, Settings, Video } from 'lucide-react';
+import {
+  BookOpen,
+  ExternalLink,
+  FileDown,
+  LayoutDashboard,
+  ListVideo,
+  Plus,
+  Settings,
+  Video,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
@@ -17,6 +26,7 @@ import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
 import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
 import { VideoImportDialog } from '@/sources/VideoImportDialog';
+import { dashboardsText } from '@/texts/dashboards';
 import { notebookText } from '@/texts/notebook';
 import { playlistText, videoImportText } from '@/texts/playlist';
 import { spacesText } from '@/texts/spaces';
@@ -84,6 +94,12 @@ function SpaceHeader({
         </a>
       )}
       <MoreMenu>
+        <DropdownMenuItem asChild>
+          <Link to={`/espaces/${space.id}/tableau-de-bord`}>
+            <LayoutDashboard aria-hidden="true" />
+            {dashboardsText.menu}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onImport}>
           <ListVideo aria-hidden="true" />
           {playlistText.menu}

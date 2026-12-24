@@ -283,6 +283,7 @@ export function setupProposalAnswer(
     views: [],
     skills: [],
     training_formats: [],
+    widgets: [],
     ...overrides,
   };
 }

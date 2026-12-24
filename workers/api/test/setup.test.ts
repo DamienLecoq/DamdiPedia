@@ -260,6 +260,7 @@ describe('checkProposal', () => {
       views: [],
       skills: [],
       training_formats: [],
+      widgets: [],
     });
   });
 
@@ -336,6 +337,7 @@ describe('checkProposal', () => {
       views: [],
       skills: [],
       training_formats: [],
+      widgets: [],
     });
   });
 
@@ -773,6 +775,42 @@ describe('checkProposal: views', () => {
         },
       ],
     ]);
+  });
+
+  it('proposes widgets on the sessions or on a type of the space, each once', () => {
+    const widget = (
+      kind: string,
+      source: string | null,
+      measure: string | null,
+      period: string | null = null,
+    ) => ({ kind, source, measure, period, title: '', reason: 'Utile.' });
+    const proposal = checked(
+      setupProposalAnswer({
+        widgets: [
+          widget('number', 'séances', 'durée', 'month'),
+          widget('number', 'Séances', 'Durée', 'month'),
+          widget('monthly', 'Exercice', 'Tempo'),
+          widget('latest', 'Exercice', null),
+          widget('number', 'Exercice', 'Statut', 'nope'),
+          widget('skills', 'Exercice', 'durée'),
+          widget('skills', null, null),
+          widget('latest', 'Partition', null),
+          widget('chart', 'séances', null),
+        ],
+      }),
+    );
+    const exercise = proposal.types[0]?.id;
+    const widgets = proposal.widgets ?? [];
+    expect(
+      widgets.map(({ kind, source, measure, period }) => [kind, source, measure, period]),
+    ).toEqual([
+      ['number', '$sessions', '$duration', 'month'],
+      ['monthly', exercise, 'tempo', 'all'],
+      ['latest', exercise, '$count', 'all'],
+      ['number', exercise, '$count', 'all'],
+      ['skills', '$sessions', '$count', 'month'],
+    ]);
+    expect(widgets[0]).toMatchObject({ space_id: null, months: 6, count: 5 });
   });
 
   it('drops a view of a type outside the space, and settings that do not fit', () => {
