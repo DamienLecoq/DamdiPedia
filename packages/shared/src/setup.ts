@@ -24,6 +24,7 @@ export const SETUP_LIMITS = {
   skills: 12,
   items: 15,
   widgets: 6,
+  actions: 4,
 } as const;
 
 const spaceBasics = {
@@ -298,6 +299,36 @@ export const setupProposalAnswerSchema = z.object({
       reason: z.string().describe('Pourquoi ce widget, en une phrase courte.'),
     }),
   ),
+  actions: z
+    .array(
+      z.object({
+        name: z.string().describe('Le nom du bouton, court : Fiche mémo, Bilan du mois…'),
+        instruction: z
+          .string()
+          .describe('La consigne que l’IA suivra, à la deuxième personne, en une ou deux phrases.'),
+        on: z
+          .string()
+          .describe(
+            '« espace » pour l’espace entier, le nom d’un type proposé ici ou la référence d’un type existant (t1…) pour ses fiches, ou « fiches » pour toutes les fiches de l’espace.',
+          ),
+        output: z
+          .string()
+          .describe('answer : une réponse affichée ; new_entry : une nouvelle fiche gardée.'),
+        knowledge: z
+          .string()
+          .describe(
+            'base : sa base seulement ; base_general : sa base et ta connaissance générale.',
+          ),
+        period_days: z
+          .number()
+          .nullable()
+          .describe(
+            'Pour l’espace entier : 7, 30 ou 365 derniers jours, ou null pour tout. Sinon null.',
+          ),
+        reason: z.string().describe('Pourquoi cette action, en une phrase courte.'),
+      }),
+    )
+    .default([]),
 });
 export type SetupProposalAnswer = z.infer<typeof setupProposalAnswerSchema>;
 
@@ -365,6 +396,22 @@ export type ProposedFormat = z.infer<typeof proposedFormatSchema>;
 export const proposedWidgetSchema = widgetSchema.extend({ reason: z.string() });
 export type ProposedWidget = z.infer<typeof proposedWidgetSchema>;
 
+/**
+ * An action proposed for the new space (step 7, lot 3): on the space over a period, on the entries
+ * of a type (named by its id in the proposal, as views name it), or on all its entries.
+ */
+export const proposedActionSchema = z.object({
+  name: z.string().min(1).max(60),
+  instruction: z.string().min(1).max(500),
+  target: z.enum(['entry', 'space']),
+  type_id: z.uuid().nullable(),
+  period_days: z.union([z.literal(7), z.literal(30), z.literal(365)]).nullable(),
+  knowledge: z.enum(['base', 'base_general']),
+  output: z.enum(['answer', 'new_entry']),
+  reason: z.string(),
+});
+export type ProposedAction = z.infer<typeof proposedActionSchema>;
+
 export const setupProposalSchema = z.object({
   types: z.array(proposedTypeSchema).max(SETUP_LIMITS.types),
   reuse: z.array(reusedTypeSchema).max(SETUP_LIMITS.types),
@@ -372,6 +419,7 @@ export const setupProposalSchema = z.object({
   skills: z.array(proposedSkillSchema).max(SETUP_LIMITS.skills).default([]),
   training_formats: z.array(proposedFormatSchema).max(EXERCISE_KINDS.length).optional(),
   widgets: z.array(proposedWidgetSchema).max(SETUP_LIMITS.widgets).optional(),
+  actions: z.array(proposedActionSchema).max(SETUP_LIMITS.actions).optional(),
 });
 export type SetupProposal = z.infer<typeof setupProposalSchema>;
 

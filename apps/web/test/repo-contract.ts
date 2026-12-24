@@ -38,6 +38,8 @@ function draftOf(action: AiAction): AiActionDraft {
     knowledge: action.knowledge,
     output: action.output,
     result_type_id: action.result_type_id,
+    target: action.target,
+    period_days: action.period_days,
   };
 }
 
@@ -1565,6 +1567,8 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
         space_id: null,
         knowledge: 'base',
         output: 'answer',
+        target: 'entry',
+        period_days: null,
         result_type_id: null,
       },
     });
@@ -1583,6 +1587,8 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       space_id: japanese.id,
       knowledge: 'base_general' as const,
       output: 'answer' as const,
+      target: 'entry' as const,
+      period_days: null,
       result_type_id: null,
     };
     await repo.saveAction({ id: null, builtin: 'summarize', draft: summary });
@@ -1634,6 +1640,68 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     // An action goes with its type.
     await repo.deleteType(lesson.id);
     expect((await repo.listActions()).map((action) => action.builtin)).toEqual(['summarize']);
+  });
+
+  it('creates a space with the actions kept from its proposal, or nothing (step 7 lot 3)', async () => {
+    const lessonId = crypto.randomUUID();
+    const base = {
+      instruction: 'Fais-le.',
+      knowledge: 'base' as const,
+      output: 'answer' as const,
+      period_days: null,
+    };
+    const created = await repo.createSpaceWithTypes({
+      space: {
+        name: 'Japonais',
+        color: null,
+        description: null,
+        actions: [
+          { ...base, name: 'Fiche mémo', target: 'entry', type_id: lessonId, output: 'new_entry' },
+          { ...base, name: 'Bilan de la semaine', target: 'space', type_id: null, period_days: 7 },
+          { ...base, name: 'Exemples', target: 'entry', type_id: null },
+        ],
+      },
+      types: [{ id: lessonId, name: 'Leçon', icon: null, fields: [] }],
+      typeIds: [],
+      views: [],
+    });
+    const actions = await repo.listActions();
+    const named = (name: string) => actions.find((action) => action.name === name);
+    expect(named('Fiche mémo')).toMatchObject({
+      target: 'entry',
+      type_id: lessonId,
+      space_id: null,
+      output: 'new_entry',
+    });
+    expect(named('Bilan de la semaine')).toMatchObject({
+      target: 'space',
+      space_id: created.id,
+      period_days: 7,
+    });
+    expect(named('Exemples')).toMatchObject({
+      target: 'entry',
+      type_id: null,
+      space_id: created.id,
+    });
+
+    // An action on a type outside the space: nothing is created.
+    const spaces = (await repo.listSpaces()).length;
+    expect(
+      await codeOf(
+        repo.createSpaceWithTypes({
+          space: {
+            name: 'Guitare',
+            color: null,
+            description: null,
+            actions: [{ ...base, name: 'Ailleurs', target: 'entry', type_id: lessonId }],
+          },
+          types: [],
+          typeIds: [],
+          views: [],
+        }),
+      ),
+    ).toBe('invalid');
+    expect(await repo.listSpaces()).toHaveLength(spaces);
   });
 
   it('finds the entries of one type only, for a link field', async () => {

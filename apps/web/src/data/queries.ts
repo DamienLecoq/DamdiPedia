@@ -19,13 +19,7 @@ import type {
   TrainingResult,
   YoutubePlaylist,
 } from '@damdipedia/shared';
-import {
-  docToText,
-  LESSON_FIELDS,
-  shownActions,
-  type AiAction,
-  type AiActionOutput,
-} from '@damdipedia/shared';
+import { docToText, LESSON_FIELDS, shownActions, type AiAction } from '@damdipedia/shared';
 import {
   keepPreviousData,
   useMutation,
@@ -36,6 +30,7 @@ import {
 } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractPages } from '../files/extract';
+import type { MemoryActionTarget } from '../lib/api';
 import { appendBlocks, orderAfterPath, pathToBlocks, type SavedPath } from '../skills/coach-path';
 import { useServices } from '../services';
 import {
@@ -202,6 +197,7 @@ export function useCreateSpaceWithTypes() {
         queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
         queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.actions }),
       ]),
   });
 }
@@ -664,7 +660,8 @@ export function useCreateFromAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
-      sourceId: string;
+      /** The entry it ran on, linked to the new one; none for an action on a space. */
+      sourceId: string | null;
       typeId: string;
       spaceIds: string[];
       title: string;
@@ -679,7 +676,7 @@ export function useCreateFromAction() {
         content: input.content,
         content_text: docToText(input.content),
       });
-      await repo.linkEntries(id, input.sourceId, 'related_to');
+      if (input.sourceId !== null) await repo.linkEntries(id, input.sourceId, 'related_to');
       return id;
     },
     onSuccess: () =>
@@ -1431,9 +1428,8 @@ export function useCreateGoal() {
 export interface MemoryAnswer {
   question: string;
   mode: MemoryMode;
-  /** For an action: the entry it runs on, and what it gives. */
-  entryId?: string;
-  output?: AiActionOutput;
+  /** For an action: what it runs on, and what it gives. */
+  action?: MemoryActionTarget;
   /** An action's changes, stored on the entry after the answer. */
   proposals?: { pending: number; applied: number };
   status: 'asking' | 'done' | 'error';
@@ -1455,7 +1451,7 @@ function withEvent(state: MemoryAnswer, event: MemoryEvent): MemoryAnswer {
       // Proposals come after the answer: the run goes on until they are stored.
       return {
         ...state,
-        status: state.output === 'proposals' ? state.status : 'done',
+        status: state.action?.output === 'proposals' ? state.status : 'done',
         answer: event.text,
         mode: event.mode,
       };
@@ -1479,11 +1475,7 @@ export function useMemoryAsk() {
   useEffect(() => () => running.current?.abort(), []);
 
   const ask = useCallback(
-    (
-      question: string,
-      mode: MemoryMode,
-      action?: { entryId: string; output: AiActionOutput; name: string },
-    ) => {
+    (question: string, mode: MemoryMode, action?: MemoryActionTarget) => {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
@@ -1493,7 +1485,7 @@ export function useMemoryAsk() {
       setState({
         question,
         mode,
-        ...(action ? { entryId: action.entryId, output: action.output } : {}),
+        ...(action ? { action } : {}),
         status: 'asking',
         steps: [],
         sources: {},
@@ -1502,23 +1494,15 @@ export function useMemoryAsk() {
       });
       const onEvent = (event: MemoryEvent) => {
         update((current) => withEvent(current, event));
-        if (event.type === 'proposals' && action) {
+        if (event.type === 'proposals' && action?.entry_id) {
           void queryClient.invalidateQueries({
-            queryKey: queryKeys.entryProposals(action.entryId),
+            queryKey: queryKeys.entryProposals(action.entry_id),
           });
         }
       };
       (action === undefined
         ? api.askMemory(question, mode, onEvent, controller.signal)
-        : api.askMemory(
-            question,
-            mode,
-            onEvent,
-            controller.signal,
-            action.entryId,
-            action.output,
-            action.name,
-          )
+        : api.askMemory(question, mode, onEvent, controller.signal, action)
       )
         .then(() => update((current) => ({ ...current, status: 'done' })))
         .catch((error: unknown) => update((current) => ({ ...current, status: 'error', error })))

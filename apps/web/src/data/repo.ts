@@ -665,9 +665,20 @@ export interface SpaceInput {
   description: string | null;
 }
 
+/** An action created with a space: an entry action without a type applies to the space's entries. */
+export type NewSpaceAction = Pick<
+  AiAction,
+  'name' | 'instruction' | 'target' | 'type_id' | 'period_days' | 'knowledge' | 'output'
+>;
+
 export interface NewSpaceWithTypes {
   /** With the formats of training kept (spec 6.6). */
-  space: SpaceInput & { training_formats?: string[]; dashboard?: Widget[] };
+  space: SpaceInput & {
+    training_formats?: string[];
+    dashboard?: Widget[];
+    /** Actions kept (step 7, lot 3): on the space, or on entries of one of its types or all. */
+    actions?: NewSpaceAction[];
+  };
   /**
    * New types, proposed in the new space, with the ids the app chose: a field of one can link to
    * another, and a view can show it.

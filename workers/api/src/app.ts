@@ -831,7 +831,7 @@ async function youtubePlaylist({ request, config, deps, reply }: RouteContext): 
 function memoryFailure(error: unknown): Failure {
   if (error instanceof AiQuotaError) return quotaFailure(error, '');
   if (error instanceof MemoryError && error.code === 'not_found') {
-    return { status: 404, code: 'not_found', message: 'Cette fiche n’existe plus.' };
+    return { status: 404, code: 'not_found', message: 'Cette fiche ou cet espace n’existe plus.' };
   }
   if (error instanceof MemoryError && error.code === 'bad_answer') {
     return { status: 502, code: 'ai_error', message: 'L’IA a répondu de travers. Réessaie.' };

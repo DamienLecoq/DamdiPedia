@@ -24,6 +24,10 @@ export const MEMORY_QUESTION_MAX = 500;
 export const AI_ACTION_OUTPUTS = ['answer', 'new_entry', 'proposals'] as const;
 export type AiActionOutput = (typeof AI_ACTION_OUTPUTS)[number];
 
+/** The periods an action on a space reads (step 7, lot 3): the last 7, 30 or 365 days. */
+export const ACTION_PERIODS = [7, 30, 365] as const;
+export type ActionPeriod = (typeof ACTION_PERIODS)[number];
+
 export const memoryAskRequestSchema = z.object({
   question: z.string().trim().min(1).max(MEMORY_QUESTION_MAX),
   mode: z.enum(MEMORY_MODES),
@@ -36,6 +40,12 @@ export const memoryAskRequestSchema = z.object({
   output: z.enum(AI_ACTION_OUTPUTS).optional(),
   /** And its name, kept with the proposals it makes. */
   action_name: z.string().trim().min(1).max(60).optional(),
+  /**
+   * For an action on a whole space (lot 3): the space, read first, and the days it looks back
+   * over (none: all of it).
+   */
+  space_id: z.uuid().optional(),
+  period_days: z.union(ACTION_PERIODS.map((days) => z.literal(days))).optional(),
   /** The user's local date and time, with its offset. */
   now: z.iso.datetime({ offset: true }),
 });

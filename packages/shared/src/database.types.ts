@@ -15,9 +15,11 @@ export type Database = {
           name: string;
           output: string;
           owner_id: string;
+          period_days: number | null;
           position: number;
           result_type_id: string | null;
           space_id: string | null;
+          target: string;
           type_id: string | null;
           updated_at: string;
         };
@@ -33,9 +35,11 @@ export type Database = {
           name: string;
           output?: string;
           owner_id?: string;
+          period_days?: number | null;
           position?: number;
           result_type_id?: string | null;
           space_id?: string | null;
+          target?: string;
           type_id?: string | null;
           updated_at?: string;
         };
@@ -50,9 +54,11 @@ export type Database = {
           name?: string;
           output?: string;
           owner_id?: string;
+          period_days?: number | null;
           position?: number;
           result_type_id?: string | null;
           space_id?: string | null;
+          target?: string;
           type_id?: string | null;
           updated_at?: string;
         };

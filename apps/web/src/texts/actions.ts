@@ -15,6 +15,16 @@ export const actionsText = {
   everyEntry: 'Toutes les fiches',
   typesGroup: 'Les fiches d’un type',
   spacesGroup: 'Les fiches d’un espace',
+  wholeGroup: 'Un espace entier (son menu « Plus »)',
+  everySpace: 'Chaque espace',
+  wholeSpace: (name: string) => `L’espace « ${name} »`,
+  period: 'Sur la période',
+  periods: {
+    7: 'Les 7 derniers jours',
+    30: 'Les 30 derniers jours',
+    365: 'Les 12 derniers mois',
+    all: 'Depuis toujours',
+  },
   ofType: (name: string) => `Fiches « ${name} »`,
   inSpace: (name: string) => `Fiches de « ${name} »`,
   knowledge: 'L’IA s’appuie sur',
@@ -30,6 +40,8 @@ export const actionsText = {
   proposesChanges: 'propose des changements',
   create: 'Créer la fiche',
   willCreate: (type: string) => `Nouvelle fiche « ${type} », reliée à celle-ci.`,
+  willCreateInSpace: (type: string, space: string) =>
+    `Nouvelle fiche « ${type} », dans l’espace « ${space} ».`,
   noType: 'Crée d’abord un type de fiche : la nouvelle fiche en a besoin.',
   proposalsNone: 'Aucun changement à proposer.',
   proposalsWaiting: (count: number) =>

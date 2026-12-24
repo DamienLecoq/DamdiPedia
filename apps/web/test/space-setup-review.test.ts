@@ -19,6 +19,7 @@ import {
   typeTargets,
   viewSummary,
   widgetLabel,
+  actionLabel,
   type SetupReview,
 } from '../src/space-setup/review';
 
@@ -126,6 +127,7 @@ describe('review of a proposed space', () => {
       views: [],
       skills: [],
       dashboard: [],
+      actions: [],
     });
 
     exercise.fields = exercise.fields.map((field) => ({ ...field, kept: false }));
@@ -145,6 +147,7 @@ describe('review of a proposed space', () => {
       views: [],
       skills: [],
       dashboard: [],
+      actions: [],
     });
   });
 
@@ -517,5 +520,68 @@ describe('widgets of a proposed space', () => {
     expect(
       creationOf(lines, newIds()).dashboard.map(({ id, source, measure }) => [id, source, measure]),
     ).toEqual([['w2', NEW_EXERCISE, '$count']]);
+  });
+
+  it('names each action proposed, and creates it on the final type, or on the space', () => {
+    const lines = reviewOf(
+      {
+        ...PROPOSAL,
+        actions: [
+          {
+            name: 'Fiche mémo',
+            instruction: 'Fais une fiche mémo avec 5 exemples.',
+            target: 'entry',
+            type_id: EXERCISE,
+            period_days: null,
+            knowledge: 'base_general',
+            output: 'new_entry',
+            reason: 'Pour réviser.',
+          },
+          {
+            name: 'Bilan de la semaine',
+            instruction: 'Fais le bilan de ma semaine.',
+            target: 'space',
+            type_id: null,
+            period_days: 7,
+            knowledge: 'base',
+            output: 'answer',
+            reason: '',
+          },
+          {
+            name: 'Sur un type supprimé',
+            instruction: 'Rien.',
+            target: 'entry',
+            type_id: GONE,
+            period_days: null,
+            knowledge: 'base',
+            output: 'answer',
+            reason: '',
+          },
+        ],
+      },
+      [SONG_TYPE],
+    );
+    expect(lines.actions.map((line) => actionLabel(lines, line))).toEqual([
+      'Action « Fiche mémo », sur les fiches « Exercice »',
+      'Action « Bilan de la semaine », sur l’espace (les 7 derniers jours)',
+    ]);
+    expect(creationOf(lines, newIds()).actions).toEqual([
+      {
+        name: 'Fiche mémo',
+        instruction: 'Fais une fiche mémo avec 5 exemples.',
+        target: 'entry',
+        type_id: NEW_EXERCISE,
+        period_days: null,
+        knowledge: 'base_general',
+        output: 'new_entry',
+      },
+      expect.objectContaining({ name: 'Bilan de la semaine', target: 'space', period_days: 7 }),
+    ]);
+    // Its type left out, the action on it goes too.
+    const exercise = lines.types.find((line) => line.id === EXERCISE);
+    if (exercise) exercise.kept = false;
+    expect(creationOf(lines, newIds()).actions.map((action) => action.name)).toEqual([
+      'Bilan de la semaine',
+    ]);
   });
 });

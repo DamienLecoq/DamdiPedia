@@ -22,9 +22,9 @@ export function ActionRun({
 }: {
   name: string;
   state: MemoryAnswer;
-  /** An action that creates an entry: its type (null: none to create it with), and the gesture. */
+  /** An action that creates an entry: what it will be (null: no type for it), and the gesture. */
   create?: {
-    typeName: string | null;
+    summary: string | null;
     pending: boolean;
     error: unknown;
     onCreate: () => void;
@@ -75,11 +75,11 @@ export function ActionRun({
       )}
       {create && done && state.answer !== null && (
         <div className="flex flex-col gap-3 border-t-2 border-border pt-4">
-          {create.typeName === null ? (
+          {create.summary === null ? (
             <Problem>{actionsText.noType}</Problem>
           ) : (
             <>
-              <p className="text-muted-foreground">{actionsText.willCreate(create.typeName)}</p>
+              <p className="text-muted-foreground">{create.summary}</p>
               {create.error !== null && <Problem>{describeError(create.error)}</Problem>}
               <Button className="self-start" disabled={create.pending} onClick={create.onCreate}>
                 {actionsText.create}

@@ -23,7 +23,7 @@ import {
   text,
 } from '../base/describe';
 import { shorten } from '../entry/ask';
-import { dayAndMonth, describeNow } from '../librarian/context';
+import { dayAndMonth, describeNow, localDate } from '../librarian/context';
 import {
   isEntryHit,
   type ContextSpace,
@@ -176,16 +176,19 @@ const REPO_FILE_LIMIT = 12000;
 
 function systemPrompt(
   mode: MemoryAskRequest['mode'],
-  action: boolean,
+  action: 'entry' | 'space' | null,
   output: AiActionOutput = 'answer',
 ): string {
   const scope =
     mode === 'base'
       ? `- Réponds seulement à partir de sa base. Si elle ne contient pas la réponse, dis-le simplement (« Je ne trouve rien là-dessus dans ta base. ») et n'ajoute rien de ta connaissance générale.`
       : `- Pars d'abord de sa base. Tu peux la compléter avec ta connaissance générale : mets alors ces phrases à part, chacune commençant par « 🧠 », et ne les fais jamais passer pour ce qu'elle a noté.`;
-  const task = action
-    ? `Elle lance une de ses actions sur une de ses fiches : tu suis sa consigne, sur cette fiche, que tu as déjà lue (e1). Tu peux lire le reste de sa base (ses fiches liées, ses séances, ses fichiers) quand la consigne le demande.`
-    : `Elle te pose une question sur ce qu'elle a noté : ses espaces, ses fiches, ses séances, ses compétences et leurs choses à savoir, ses fichiers, les transcriptions de ses cours enregistrés.`;
+  const task =
+    action === 'space'
+      ? `Elle lance une de ses actions sur un de ses espaces, sur une période : tu suis sa consigne, sur cet espace, dont tu as déjà lu les séances de la période et les compétences. Tu peux lire le reste de sa base (une fiche précise, ses fichiers) quand la consigne le demande. Ne parle que de ce qui est arrivé pendant la période, sauf si la consigne demande plus.`
+      : action === 'entry'
+        ? `Elle lance une de ses actions sur une de ses fiches : tu suis sa consigne, sur cette fiche, que tu as déjà lue (e1). Tu peux lire le reste de sa base (ses fiches liées, ses séances, ses fichiers) quand la consigne le demande.`
+        : `Elle te pose une question sur ce qu'elle a noté : ses espaces, ses fiches, ses séances, ses compétences et leurs choses à savoir, ses fichiers, les transcriptions de ses cours enregistrés.`;
   const form =
     output === 'new_entry'
       ? `- Ta réponse devient le texte d'une nouvelle fiche qu'elle gardera : écris directement ce texte, sans phrase d'introduction ni de conclusion qui s'adresse à elle. Des paragraphes, des listes à puces (« - ») ou numérotées (« 1. »), du gras (**…**), sans titre (#). En français, en la tutoyant si tu t'adresses à elle.`
@@ -559,11 +562,71 @@ function firstTurn(
     ...profileSection(profile),
     spaces.length > 0 ? `Ses espaces :\n${spaces.join('\n')}` : 'Ses espaces : (aucun)',
     types.length > 0 ? `Ses types de fiches :\n${types.join('\n')}` : '',
-    subject
-      ? `La fiche (déjà lue) :\n${JSON.stringify(subject)}\n\nLa consigne de son action, sur cette fiche :\n<<<\n${request.question}\n>>>`
-      : `Sa question :\n<<<\n${request.question}\n>>>`,
+    subject && request.space_id !== undefined
+      ? `L'espace (déjà lu) :\n${JSON.stringify(subject)}\n\nLa consigne de son action, sur cet espace :\n<<<\n${request.question}\n>>>`
+      : subject
+        ? `La fiche (déjà lue) :\n${JSON.stringify(subject)}\n\nLa consigne de son action, sur cette fiche :\n<<<\n${request.question}\n>>>`
+        : `Sa question :\n<<<\n${request.question}\n>>>`,
   ].filter((line) => line !== '');
   return { role: 'user', parts: [{ text: lines.join('\n\n') }] };
+}
+
+/** At most this many sessions of the period read before an action on a space. */
+const SPACE_SESSIONS_LIMIT = 40;
+
+/** The day `days` before a local date, AAAA-MM-JJ. */
+function daysBefore(date: string, days: number): string {
+  const [year = 1970, month = 1, dayOfMonth = 1] = date.split('-').map(Number);
+  const moment = new Date(Date.UTC(year, month - 1, dayOfMonth - days + 1));
+  return moment.toISOString().slice(0, 10);
+}
+
+/**
+ * A space as an action on it reads it (lot 3): the period, its sessions in it (how many, the time
+ * noted, each with its excerpt and difficulties) and the tree of its skills.
+ */
+async function readSpace(
+  space: ContextSpace,
+  periodDays: number | null,
+  now: string,
+  refs: Refs,
+  store: LibrarianStore,
+  deps: MemoryDeps,
+): Promise<Record<string, unknown>> {
+  const to = localDate(now);
+  const from = periodDays === null ? null : daysBefore(to, periodDays);
+  const ref = [...refs.spaces].find(([, one]) => one.id === space.id)?.[0] ?? '';
+  const [sessions, tree] = await Promise.all([
+    store.listSessions({ spaceId: space.id, from, to, limit: SPACE_SESSIONS_LIMIT }),
+    prepareTool('get_skill_tree', { space: ref }, refs, store, deps.repos).run(),
+  ]);
+  const minutes = sessions.reduce(
+    (total, session) =>
+      total + (typeof session.fields.duration_min === 'number' ? session.fields.duration_min : 0),
+    0,
+  );
+  return {
+    ref,
+    name: space.name,
+    ...(space.description ? { description: space.description } : {}),
+    period: from ? { from, to } : { to, all: true },
+    sessions_count: sessions.length,
+    ...(minutes > 0 ? { minutes_noted: minutes } : {}),
+    sessions: sessions.map((session) => {
+      const title = entryTitle(session.title, 'session', session.fields);
+      return {
+        ref: refs.entry(session.id, title),
+        date: day(session.fields.date) ?? session.created_at.slice(0, 10),
+        title,
+        ...(typeof session.fields.duration_min === 'number'
+          ? { minutes: session.fields.duration_min }
+          : {}),
+        excerpt: shorten(session.content_text, 200),
+        difficulties: difficultiesOf(session.fields),
+      };
+    }),
+    skills: tree,
+  };
 }
 
 /** An entry as the AI reads it, given its reference; null when it is gone. */
@@ -663,14 +726,23 @@ export async function askMemory(
     store.getProfile(),
   ]);
   const refs = new Refs(spaces, types);
-  const action = request.entry_id !== undefined;
-  const system = systemPrompt(request.mode, action, request.output);
+  const target =
+    request.entry_id !== undefined ? 'entry' : request.space_id !== undefined ? 'space' : null;
+  const action = target !== null;
+  const system = systemPrompt(request.mode, target, request.output);
   // An action runs on its entry: read first, it is e1, given with the instruction.
   let subject: Record<string, unknown> | null = null;
   if (request.entry_id !== undefined) {
     await emit({ type: 'step', text: 'Je lis la fiche…' });
     subject = await readEntry(request.entry_id, refs, store);
     if (!subject) throw new MemoryError('not_found');
+    for (const source of refs.takeFresh()) await emit({ type: 'source', source });
+  } else if (request.space_id !== undefined) {
+    // An action on a space reads it first: its sessions of the period and its skills.
+    const space = spaces.find((one) => one.id === request.space_id);
+    if (!space) throw new MemoryError('not_found');
+    await emit({ type: 'step', text: `Je lis l’espace « ${space.name} »…` });
+    subject = await readSpace(space, request.period_days ?? null, request.now, refs, store, deps);
     for (const source of refs.takeFresh()) await emit({ type: 'source', source });
   }
   const contents: ChatTurn[] = [firstTurn(request, profile, refs, subject)];

@@ -6,6 +6,7 @@ import {
   keyFromLabel,
   PICTURE_COVER,
   type FieldDef,
+  type ProposedAction,
   type SetupProposal,
   type ViewConfig,
   type ViewFilter,
@@ -14,7 +15,8 @@ import {
   COUNT_MEASURE,
 } from '@damdipedia/shared';
 import { widgetTitle } from '@/dashboards/widgets';
-import type { NewSpaceSkill, NewSpaceWithTypes, TypeInput } from '@/data/repo';
+import type { NewSpaceAction, NewSpaceSkill, NewSpaceWithTypes, TypeInput } from '@/data/repo';
+import { actionsText } from '@/texts/actions';
 import { common } from '@/texts/common';
 import { spaceSetupText } from '@/texts/spaces';
 import { fieldKindLabels } from '@/texts/types';
@@ -35,6 +37,16 @@ export interface SetupReview {
   formats: FormatLine[];
   /** The widgets of the space's dashboard, in the AI's order. */
   widgets: WidgetLine[];
+  /** The actions proposed for the space (step 7, lot 3). */
+  actions: ActionLine[];
+}
+
+export interface ActionLine {
+  key: string;
+  kept: boolean;
+  /** On the space, or on the entries of a new type (its id in the proposal), an existing one or all. */
+  action: Omit<ProposedAction, 'reason'>;
+  reason: string;
 }
 
 export interface WidgetLine {
@@ -198,7 +210,40 @@ export function reviewOf(proposal: SetupProposal, types: readonly AccountType[])
         ? [{ key: `widget-${index}`, kept: true, widget, reason }]
         : [],
     ),
+    actions: (proposal.actions ?? []).flatMap(({ reason, ...action }, index): ActionLine[] =>
+      action.type_id === null || shown.has(action.type_id)
+        ? [{ key: `action-${index}`, kept: true, action, reason }]
+        : [],
+    ),
   };
+}
+
+/** The type an action's entries are of, when it names one: a new type or an existing one. */
+function actionType(review: SetupReview, line: ActionLine): TypeLine | ReuseLine | undefined {
+  const id = line.action.type_id;
+  return id === null
+    ? undefined
+    : (review.types.find((type) => type.id === id) ??
+        review.reuse.find((type) => type.typeId === id));
+}
+
+/** An action is created when it is kept and the type it names, if any, is part of the space. */
+export function actionAvailable(review: SetupReview, line: ActionLine): boolean {
+  return line.action.type_id === null || (actionType(review, line)?.kept ?? false);
+}
+
+/** « Action « Fiche mémo », sur les fiches « Leçon » ». */
+export function actionLabel(review: SetupReview, line: ActionLine): string {
+  const { action } = line;
+  const scope =
+    action.target === 'space'
+      ? spaceSetupText.actionOnSpace(actionsText.periods[action.period_days ?? 'all'])
+      : action.type_id === null
+        ? spaceSetupText.actionOnEntries
+        : spaceSetupText.actionOnType(
+            actionType(review, line)?.name.trim() || spaceSetupText.unnamedType,
+          );
+  return spaceSetupText.proposeAction(action.name, scope);
 }
 
 /** The type a widget counts or lists, when it is one: a new type or an existing one proposed. */
@@ -273,7 +318,8 @@ export function lineCount(review: SetupReview): number {
     review.views.length +
     review.skills.length +
     review.formats.length +
-    review.widgets.length
+    review.widgets.length +
+    review.actions.length
   );
 }
 
@@ -283,7 +329,8 @@ export function keptCount(review: SetupReview): number {
       (line) => line.kept,
     ).length +
     review.views.filter((line) => line.kept && viewAvailable(review, line)).length +
-    review.widgets.filter((line) => line.kept && widgetAvailable(review, line)).length
+    review.widgets.filter((line) => line.kept && widgetAvailable(review, line)).length +
+    review.actions.filter((line) => line.kept && actionAvailable(review, line)).length
   );
 }
 
@@ -497,7 +544,7 @@ function renamedConfig(config: ViewConfig, renames: Renames | undefined): ViewCo
 export function creationOf(
   review: SetupReview,
   newId: () => string = () => crypto.randomUUID(),
-): Omit<NewSpaceWithTypes, 'space'> & { dashboard: Widget[] } {
+): Omit<NewSpaceWithTypes, 'space'> & { dashboard: Widget[]; actions: NewSpaceAction[] } {
   const kept = review.types.filter((line) => line.kept);
   const ids = new Map(kept.map((line) => [line.id, newId()]));
   const left = new Set(review.types.filter((line) => !line.kept).map((line) => line.id));
@@ -557,8 +604,22 @@ export function creationOf(
       };
     });
 
+  // The actions follow their type's new id.
+  const actions = review.actions
+    .filter((line) => line.kept && actionAvailable(review, line))
+    .map(({ action }): NewSpaceAction => ({
+      name: action.name,
+      instruction: action.instruction,
+      target: action.target,
+      type_id: action.type_id === null ? null : (ids.get(action.type_id) ?? action.type_id),
+      period_days: action.period_days,
+      knowledge: action.knowledge,
+      output: action.output,
+    }));
+
   return {
     dashboard,
+    actions,
     skills,
     types,
     typeIds: review.reuse.filter((line) => line.kept).map((line) => line.typeId),

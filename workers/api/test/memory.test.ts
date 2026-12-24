@@ -337,6 +337,66 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     expect(ai.generateStructured).not.toHaveBeenCalled();
   });
 
+  it('runs an action on a space: its sessions of the period and its skills read first (lot 3)', async () => {
+    const ai = scripted([{ text: 'Ce mois-ci : 2 séances [[e1]] [[e2]].' }]);
+    const store = fakeStore({
+      sessions: [
+        {
+          id: '00000000-0000-4000-8000-0000000000f1',
+          title: '',
+          fields: { date: '2026-12-10', duration_min: 30 },
+          content_text: 'Révision des katakana.',
+          space_ids: [IDS.japonais],
+          created_at: '2026-12-10T10:00:00Z',
+        },
+        {
+          id: '00000000-0000-4000-8000-0000000000f2',
+          title: '',
+          fields: { date: '2026-12-01', duration_min: 45 },
+          content_text: 'Hiragana.',
+          space_ids: [IDS.japonais],
+          created_at: '2026-12-01T10:00:00Z',
+        },
+      ] as never,
+    });
+    const events = await run(ai, store, {
+      question: 'Fais le bilan de ces 30 derniers jours.',
+      mode: 'base',
+      now: NOW,
+      space_id: IDS.japonais,
+      period_days: 30,
+      output: 'answer',
+      action_name: 'Bilan du mois',
+    });
+    expect(events[0]).toEqual({ type: 'step', text: 'Je lis l’espace « Japonais »…' });
+    expect(store.listSessions).toHaveBeenCalledWith({
+      spaceId: IDS.japonais,
+      from: '2026-11-14',
+      to: '2026-12-13',
+      limit: 40,
+    });
+    const input = ai.chat.mock.calls[0]?.[0];
+    const first = input?.contents[0]?.parts[0]?.text ?? '';
+    expect(first).toContain("L'espace (déjà lu) :");
+    expect(first).toContain('"period":{"from":"2026-11-14","to":"2026-12-13"}');
+    expect(first).toContain('"sessions_count":2,"minutes_noted":75');
+    expect(first).toContain('La consigne de son action, sur cet espace :');
+    expect(input?.system).toContain('sur un de ses espaces, sur une période');
+    expect(events.at(-1)).toEqual({
+      type: 'answer',
+      text: 'Ce mois-ci : 2 séances [[e1]] [[e2]].',
+      mode: 'base',
+    });
+    expect(store.logUsage).toHaveBeenCalledWith(expect.objectContaining({ feature: 'action' }));
+  });
+
+  it('fails when the space of an action is gone', async () => {
+    const ai = scripted([{ text: 'Rien.' }]);
+    await expect(
+      run(ai, katakanaStore(), { ...REQUEST, space_id: '00000000-0000-4000-8000-00000000dead' }),
+    ).rejects.toEqual(new MemoryError('not_found'));
+  });
+
   it('fails when the entry of an action is gone', async () => {
     const ai = scripted([{ text: 'Rien.' }]);
     await expect(

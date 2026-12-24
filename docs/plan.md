@@ -54,7 +54,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Déployé, à valider |
 | 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Déployé, à valider |
 | 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Déployé, à valider |
-| 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | À faire |
+| 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -188,6 +188,7 @@ Découpée le 2026-12-24 avec l'utilisateur (spec 8.11, partie 14, annexe A6). U
 3. **Actions sur un espace, proposées par la création guidée.**
    - Une action lancée depuis un espace, sur une période (« Bilan du mois »).
    - La création guidée propose des actions adaptées à l'espace, à garder ou non.
+   - Fait : « Sur » d’une action offre aussi « Un espace entier » (chaque espace, ou un espace), avec « Sur la période » (7 derniers jours, 30 derniers jours, 12 derniers mois, depuis toujours) ; sur un espace, pas de propositions. Ces actions sont dans le menu « Plus » de l’espace ; la Mémoire lit d’abord l’espace (ses séances de la période, leur nombre, le temps noté, ses compétences), puis suit la consigne ; la réponse s’affiche en haut de l’espace, et « Créer la fiche » la garde comme fiche de l’espace (« Bilan du mois : Guitare (24 décembre 2026) »). « Bilan du mois » fournie (30 jours). La création guidée propose 1 à 3 actions (sur l’espace, sur un type proposé, ou sur toutes les fiches de l’espace), cochées, à garder ou non ; une action sur un type décoché part avec lui ; une évaluation de la CI (japonais : au moins une action, pas « Résumer »).
 
 **Automatisations** : reportées (choix de l'utilisateur, le 2026-12-24). Besoin déjà ressenti, à reprendre : quand il commence une compétence, qu'elle passe d'elle-même « en cours ».
 

@@ -186,6 +186,11 @@ describe.skipIf(noGemini)('Guided space creation, real Gemini', () => {
     expect(formats.length).toBeGreaterThanOrEqual(2);
     // A language learned: its dashboard shows the skills being worked on.
     expect((proposal.widgets ?? []).map((widget) => widget.kind)).toContain('skills');
+    // Some action of its own (step 7, lot 3), not one the app gives already.
+    console.log(JSON.stringify(proposal.actions, null, 2));
+    const actions = proposal.actions ?? [];
+    expect(actions.length).toBeGreaterThanOrEqual(1);
+    expect(actions.map((action) => normalizeWords(action.name))).not.toContain('resumer');
 
     const named = (word: string) =>
       proposal.skills.find((skill) => normalizeWords(skill.title).includes(word));

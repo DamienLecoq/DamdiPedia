@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(11);
+select plan(14);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'a@example.test'),
@@ -80,6 +80,19 @@ select throws_ok(
   $$insert into public.ai_actions (name, instruction, result_type_id)
     values ('Mémo', 'Mémo.', 'aaaaaaaa-0000-0000-0000-000000000010')$$,
   '23514', null, 'Un type de nouvelle fiche, seulement pour une action qui en crée une');
+
+-- On a whole space (lot 3): a period, no type, no proposals; on entries, no period.
+select lives_ok(
+  $$insert into public.ai_actions (name, instruction, target, period_days)
+    values ('Bilan de la semaine', 'Fais le bilan.', 'space', 7)$$,
+  'Une action sur un espace, sur 7 jours');
+select throws_ok(
+  $$insert into public.ai_actions (name, instruction, target, output)
+    values ('Changer', 'Change.', 'space', 'proposals')$$,
+  '23514', null, 'Pas de propositions sur un espace');
+select throws_ok(
+  $$insert into public.ai_actions (name, instruction, period_days) values ('Mémo', 'Mémo.', 30)$$,
+  '23514', null, 'Une période seulement pour un espace');
 
 select * from finish();
 rollback;

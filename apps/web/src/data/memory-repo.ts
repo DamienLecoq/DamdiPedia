@@ -1222,6 +1222,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         requireName(view.name);
         if (!proposed.has(view.typeId)) throw new RepoError('invalid', 'view of another type');
       }
+      for (const action of input.actions ?? []) {
+        if (action.type_id !== null && !proposed.has(action.type_id)) {
+          throw new RepoError('invalid', 'action on a type outside the space');
+        }
+      }
       const space = addSpace({
         name: input.name.trim(),
         color: input.color,
@@ -1284,6 +1289,23 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
       }
       if (input.dashboard && input.dashboard.length > 0) setDashboard(space.id, input.dashboard);
+      for (const action of input.actions ?? []) {
+        const parsed = aiActionDraftSchema.safeParse({
+          ...action,
+          space_id: action.type_id === null ? space.id : null,
+          result_type_id: null,
+        });
+        if (!parsed.success) continue;
+        const id = crypto.randomUUID();
+        actions.set(id, {
+          id,
+          icon: null,
+          builtin: null,
+          hidden: false,
+          position: actions.size + 1,
+          ...parsed.data,
+        });
+      }
       return clone(space);
     },
 

@@ -22,6 +22,7 @@ import {
   readWidgets,
   widgetsSchema,
   aiActionDraftSchema,
+  ACTION_PERIODS,
   AI_ACTION_OUTPUTS,
   BUILTIN_ACTIONS,
   MEMORY_MODES,
@@ -290,7 +291,7 @@ function toJson(value: unknown): NonNullable<Json> {
 }
 
 const ACTION_COLUMNS =
-  'id, name, icon, instruction, type_id, space_id, knowledge, output, result_type_id, builtin, hidden, position';
+  'id, name, icon, instruction, target, type_id, space_id, period_days, knowledge, output, result_type_id, builtin, hidden, position';
 
 /** An action as stored; a value the app does not know takes its usual one. */
 function actionOf(row: {
@@ -298,8 +299,10 @@ function actionOf(row: {
   name: string;
   icon: string | null;
   instruction: string;
+  target: string;
   type_id: string | null;
   space_id: string | null;
+  period_days: number | null;
   knowledge: string;
   output: string;
   result_type_id: string | null;
@@ -311,6 +314,8 @@ function actionOf(row: {
     ...row,
     knowledge: MEMORY_MODES.find((mode) => mode === row.knowledge) ?? 'base',
     output: AI_ACTION_OUTPUTS.find((output) => output === row.output) ?? 'answer',
+    target: row.target === 'space' ? 'space' : 'entry',
+    period_days: ACTION_PERIODS.find((days) => days === row.period_days) ?? null,
     builtin: BUILTIN_ACTIONS.find((key) => key === row.builtin) ?? null,
   };
 }
@@ -1033,8 +1038,10 @@ export function createSupabaseRepo(supabase: Client): Repo {
             builtin: action.builtin,
             name: action.name,
             instruction: action.instruction,
+            target: action.target,
             type_id: action.type_id,
             space_id: action.space_id,
+            period_days: action.period_days,
             knowledge: action.knowledge,
             output: action.output,
             result_type_id: action.result_type_id,

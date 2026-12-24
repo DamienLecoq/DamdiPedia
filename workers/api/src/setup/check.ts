@@ -37,6 +37,7 @@ import {
   type FieldDef,
   type FieldKind,
   type FieldOption,
+  type ProposedAction,
   type ProposedFormat,
   type ProposedSkill,
   type ProposedType,
@@ -515,6 +516,55 @@ export function checkFormats(
   return kept;
 }
 
+// Actions of the space ----------------------------------------------------------------------------
+
+type WrittenAction = SetupProposalAnswer['actions'][number];
+
+const SPACE_NAMES: ReadonlySet<string> = new Set(['espace', 'space', 'l espace']);
+const ALL_ENTRIES_NAMES: ReadonlySet<string> = new Set(['fiches', 'toutes', 'toutes les fiches']);
+
+/**
+ * The actions proposed for the new space (step 7, lot 3): a name and an instruction, on the space
+ * (over 7, 30 or 365 days, or all of it), on the entries of one of its types, or on all of them;
+ * an answer or a new entry. One named like another is left out, and so is one on a type that is
+ * not part of the space.
+ */
+export function checkActions(
+  written: readonly WrittenAction[] | undefined,
+  types: ReadonlyMap<string, ViewType>,
+  typeNamed: (text: string | null) => string | undefined,
+): ProposedAction[] {
+  const kept: ProposedAction[] = [];
+  for (const item of written ?? []) {
+    if (kept.length >= SETUP_LIMITS.actions) break;
+    const name = shortText(item.name, 60);
+    const instruction = shortText(item.instruction, 500);
+    if (name === '' || instruction === '') continue;
+    if (kept.some((other) => normalizeWords(other.name) === normalizeWords(name))) continue;
+    const on = normalizeWords(item.on);
+    let target: ProposedAction['target'] = 'entry';
+    let typeId: string | null = null;
+    if (SPACE_NAMES.has(on)) target = 'space';
+    else if (!ALL_ENTRIES_NAMES.has(on)) {
+      const id = typeNamed(item.on);
+      if (!id || !types.has(id)) continue;
+      typeId = id;
+    }
+    const days = item.period_days;
+    kept.push({
+      name,
+      instruction,
+      target,
+      type_id: typeId,
+      period_days: target === 'space' && (days === 7 || days === 30 || days === 365) ? days : null,
+      knowledge: item.knowledge.trim() === 'base_general' ? 'base_general' : 'base',
+      output: item.output.trim() === 'new_entry' ? 'new_entry' : 'answer',
+      reason: shortText(item.reason, MAX_LENGTH.reason),
+    });
+  }
+  return kept;
+}
+
 // Widgets of the dashboard ------------------------------------------------------------------------
 
 type WrittenWidget = SetupProposalAnswer['widgets'][number];
@@ -783,6 +833,7 @@ export function checkProposal({
   const skills = checkSkills(answer.skills, newId);
   const trainingFormats = checkFormats(answer.training_formats);
   const widgets = checkWidgets(answer.widgets, viewTypes, typeNamed, newId);
+  const actions = checkActions(answer.actions, viewTypes, typeNamed);
 
   // The same rules as any type and view the app saves: valid definitions, keys used once.
   return setupProposalSchema.parse({
@@ -792,5 +843,6 @@ export function checkProposal({
     skills,
     training_formats: trainingFormats,
     widgets,
+    actions,
   });
 }

@@ -1,5 +1,7 @@
 import {
+  ACTION_PERIODS,
   aiActionDraftSchema,
+  type ActionPeriod,
   AI_ACTION_LIMITS,
   type AiAction,
   type AiActionDraft,
@@ -142,12 +144,15 @@ export function ActionsCard() {
 }
 
 function scopeText(action: AiAction, types: EntryType[], spaces: Space[]): string {
+  const spaceName = spaces.find((space) => space.id === action.space_id)?.name ?? '?';
   const scope =
-    action.type_id !== null
-      ? actionsText.ofType(types.find((type) => type.id === action.type_id)?.name ?? '?')
-      : action.space_id !== null
-        ? actionsText.inSpace(spaces.find((space) => space.id === action.space_id)?.name ?? '?')
-        : actionsText.everyEntry;
+    action.target === 'space'
+      ? `${action.space_id === null ? actionsText.everySpace : actionsText.wholeSpace(spaceName)} · ${actionsText.periods[action.period_days ?? 'all'].toLowerCase()}`
+      : action.type_id !== null
+        ? actionsText.ofType(types.find((type) => type.id === action.type_id)?.name ?? '?')
+        : action.space_id !== null
+          ? actionsText.inSpace(spaceName)
+          : actionsText.everyEntry;
   const gives =
     action.output === 'new_entry'
       ? actionsText.createsEntry
@@ -157,8 +162,12 @@ function scopeText(action: AiAction, types: EntryType[], spaces: Space[]): strin
   return gives ? `${scope} · ${gives}` : scope;
 }
 
-/** "type:<id>", "space:<id>" or "" (every entry): the one select for where an action applies. */
-function scopeOf(draft: Pick<AiActionDraft, 'type_id' | 'space_id'>): string {
+/**
+ * The one select for where an action applies: "" (every entry), "type:<id>", "space:<id>" (the
+ * entries of a space), "whole:" (any space) or "whole:<id>" (that space).
+ */
+function scopeOf(draft: Pick<AiActionDraft, 'target' | 'type_id' | 'space_id'>): string {
+  if (draft.target === 'space') return `whole:${draft.space_id ?? ''}`;
   if (draft.type_id !== null) return `type:${draft.type_id}`;
   if (draft.space_id !== null) return `space:${draft.space_id}`;
   return '';
@@ -185,14 +194,24 @@ function ActionForm({
   const [knowledge, setKnowledge] = useState<MemoryMode>(initial?.knowledge ?? 'base');
   const [output, setOutput] = useState<AiActionOutput>(initial?.output ?? 'answer');
   const [resultType, setResultType] = useState(initial?.result_type_id ?? '');
+  const [period, setPeriod] = useState<ActionPeriod | null>(initial ? initial.period_days : 30);
+  const whole = scope.startsWith('whole:');
+  // On a space there is no entry to change: proposals become an answer.
+  const shownOutput: AiActionOutput = whole && output === 'proposals' ? 'answer' : output;
   const draft = aiActionDraftSchema.safeParse({
     name,
     instruction,
+    target: whole ? 'space' : 'entry',
     type_id: scope.startsWith('type:') ? scope.slice(5) : null,
-    space_id: scope.startsWith('space:') ? scope.slice(6) : null,
+    space_id: scope.startsWith('space:')
+      ? scope.slice(6)
+      : whole && scope.length > 6
+        ? scope.slice(6)
+        : null,
+    period_days: whole ? period : null,
     knowledge,
-    output,
-    result_type_id: output === 'new_entry' && resultType !== '' ? resultType : null,
+    output: shownOutput,
+    result_type_id: shownOutput === 'new_entry' && resultType !== '' ? resultType : null,
   });
 
   function submit(event: FormEvent) {
@@ -249,8 +268,34 @@ function ActionForm({
               ))}
             </optgroup>
           )}
+          <optgroup label={actionsText.wholeGroup}>
+            <option value="whole:">{actionsText.everySpace}</option>
+            {spaces.map((space) => (
+              <option key={space.id} value={`whole:${space.id}`}>
+                {actionsText.wholeSpace(space.name)}
+              </option>
+            ))}
+          </optgroup>
         </NativeSelect>
       </FormField>
+      {whole && (
+        <FormField label={actionsText.period} htmlFor="action-period">
+          <NativeSelect
+            id="action-period"
+            value={period === null ? 'all' : String(period)}
+            onChange={(event) =>
+              setPeriod(ACTION_PERIODS.find((days) => String(days) === event.target.value) ?? null)
+            }
+          >
+            {ACTION_PERIODS.map((days) => (
+              <option key={days} value={String(days)}>
+                {actionsText.periods[days]}
+              </option>
+            ))}
+            <option value="all">{actionsText.periods.all}</option>
+          </NativeSelect>
+        </FormField>
+      )}
       <FormField label={actionsText.knowledge} htmlFor="action-knowledge">
         <NativeSelect
           id="action-knowledge"
@@ -266,7 +311,7 @@ function ActionForm({
       <FormField label={actionsText.output} htmlFor="action-output">
         <NativeSelect
           id="action-output"
-          value={output}
+          value={shownOutput}
           onChange={(event) =>
             setOutput(
               event.target.value === 'new_entry' || event.target.value === 'proposals'
@@ -277,10 +322,10 @@ function ActionForm({
         >
           <option value="answer">{actionsText.outputAnswer}</option>
           <option value="new_entry">{actionsText.outputNewEntry}</option>
-          <option value="proposals">{actionsText.outputProposals}</option>
+          {!whole && <option value="proposals">{actionsText.outputProposals}</option>}
         </NativeSelect>
       </FormField>
-      {output === 'new_entry' && (
+      {shownOutput === 'new_entry' && (
         <FormField label={actionsText.resultType} htmlFor="action-result-type">
           <NativeSelect
             id="action-result-type"

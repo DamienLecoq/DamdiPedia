@@ -5,6 +5,7 @@ import {
   actionEntryTitle,
   aiActionDraftSchema,
   resultTypeFor,
+  spaceActionAppliesTo,
   isGivenActionId,
   shownActions,
   type AiAction,
@@ -19,8 +20,10 @@ function action(change: Partial<AiAction>): AiAction {
     name: 'Fiche mémo',
     icon: null,
     instruction: 'Fais une fiche mémo.',
+    target: 'entry',
     type_id: null,
     space_id: null,
+    period_days: null,
     knowledge: 'base',
     output: 'answer',
     result_type_id: null,
@@ -34,7 +37,8 @@ function action(change: Partial<AiAction>): AiAction {
 describe('custom AI actions (spec 8.11)', () => {
   it('shows the app’s « Résumer » first until changed, then the user’s in order', () => {
     const shown = shownActions([]);
-    expect(shown.map((one) => one.name)).toEqual(['Résumer', 'Fiche de révision']);
+    expect(shown.map((one) => one.name)).toEqual(['Résumer', 'Fiche de révision', 'Bilan du mois']);
+    expect(shown[2]).toMatchObject({ target: 'space', period_days: 30, space_id: null });
     expect(shown[1]).toMatchObject({ output: 'new_entry', knowledge: 'base' });
     expect(isGivenActionId(shown[0]?.id ?? '')).toBe(true);
 
@@ -44,12 +48,14 @@ describe('custom AI actions (spec 8.11)', () => {
     expect(shownActions([later, changed, sooner]).map((one) => one.name)).toEqual([
       'Résumé court',
       'Fiche de révision',
+      'Bilan du mois',
       'A',
       'B',
     ]);
     // Removed: hidden, not given again.
     expect(shownActions([{ ...changed, hidden: true }, sooner]).map((one) => one.name)).toEqual([
       'Fiche de révision',
+      'Bilan du mois',
       'A',
     ]);
   });
@@ -63,14 +69,22 @@ describe('custom AI actions (spec 8.11)', () => {
     expect(actionAppliesTo(action({ space_id: SPACE }), { type_id: TYPE, space_ids: [] })).toBe(
       false,
     );
+    // An action on a whole space is offered on spaces, not on entries.
+    const review = action({ target: 'space', period_days: 30 });
+    expect(actionAppliesTo(review, entry)).toBe(false);
+    expect(spaceActionAppliesTo(review, SPACE)).toBe(true);
+    expect(spaceActionAppliesTo({ ...review, space_id: SPACE }, TYPE)).toBe(false);
+    expect(spaceActionAppliesTo(action({}), SPACE)).toBe(false);
   });
 
   it('wants a name and an instruction, on a type or a space but not both', () => {
     const draft = {
       name: ' Mémo ',
       instruction: 'Fais-en un mémo.',
+      target: 'entry' as const,
       type_id: TYPE,
       space_id: null,
+      period_days: null,
       knowledge: 'base_general',
       output: 'answer',
       result_type_id: null,
@@ -85,6 +99,12 @@ describe('custom AI actions (spec 8.11)', () => {
       aiActionDraftSchema.safeParse({ ...draft, output: 'new_entry', result_type_id: TYPE })
         .success,
     ).toBe(true);
+    // On a space: a period, no type, no proposals; on entries, no period.
+    const onSpace = { ...draft, target: 'space' as const, type_id: null, period_days: 30 as const };
+    expect(aiActionDraftSchema.safeParse(onSpace).success).toBe(true);
+    expect(aiActionDraftSchema.safeParse({ ...onSpace, type_id: TYPE }).success).toBe(false);
+    expect(aiActionDraftSchema.safeParse({ ...onSpace, output: 'proposals' }).success).toBe(false);
+    expect(aiActionDraftSchema.safeParse({ ...draft, period_days: 7 }).success).toBe(false);
   });
 
   it('chooses the type of the entry an action creates', () => {

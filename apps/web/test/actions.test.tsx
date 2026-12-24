@@ -1,6 +1,8 @@
 import type { MemoryEvent, MemoryMode } from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { MemoryActionTarget } from '../src/lib/api';
+import { formatCalendarDay, localDay } from '../src/lib/dates';
 import { newRepo, renderApp } from './render';
 
 async function japanese() {
@@ -19,12 +21,20 @@ async function japanese() {
 
 /** The Memory as the Worker plays it, focused on the entry. */
 function memory(answers: Partial<Record<MemoryMode, string>>) {
-  return vi.fn((_instruction: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
-    onEvent({ type: 'step', text: 'Je lis la fiche…' });
-    const text = answers[mode];
-    if (text !== undefined) onEvent({ type: 'answer', text, mode });
-    return Promise.resolve();
-  });
+  return vi.fn(
+    (
+      _instruction: string,
+      mode: MemoryMode,
+      onEvent: (event: MemoryEvent) => void,
+      _signal?: AbortSignal,
+      _action?: MemoryActionTarget,
+    ) => {
+      onEvent({ type: 'step', text: 'Je lis la fiche…' });
+      const text = answers[mode];
+      if (text !== undefined) onEvent({ type: 'answer', text, mode });
+      return Promise.resolve();
+    },
+  );
 }
 
 describe('custom AI actions (spec 8.11, step 7)', () => {
@@ -34,7 +44,8 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
 
     const card = within(await screen.findByRole('region', { name: 'Actions IA' }));
     expect(await card.findByText('Résumer')).toBeTruthy();
-    expect(card.getAllByText('Fournie')).toHaveLength(2);
+    expect(card.getAllByText('Fournie')).toHaveLength(3);
+    expect(card.getByText('Chaque espace · les 30 derniers jours')).toBeTruthy();
     expect(card.getByText('Fiche de révision')).toBeTruthy();
     expect(card.getByText('Toutes les fiches · crée une fiche')).toBeTruthy();
 
@@ -84,6 +95,8 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
         space_id: null,
         knowledge: 'base',
         output: 'answer',
+        target: 'entry',
+        period_days: null,
         result_type_id: null,
       },
     });
@@ -102,9 +115,7 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
       'base',
       expect.any(Function),
       expect.any(AbortSignal),
-      kana,
-      'answer',
-      'Fiche mémo',
+      { entry_id: kana, output: 'answer', action_name: 'Fiche mémo' },
     );
     const run = within(await screen.findByRole('region', { name: 'Action « Fiche mémo »' }));
     expect(await run.findByText('hiragana')).toBeTruthy();
@@ -116,9 +127,7 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
       'base_general',
       expect.any(Function),
       expect.any(AbortSignal),
-      kana,
-      'answer',
-      'Fiche mémo',
+      { entry_id: kana, output: 'answer', action_name: 'Fiche mémo' },
     );
 
     await user.click(run.getByRole('button', { name: 'Fermer' }));
@@ -137,6 +146,8 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
         space_id: null,
         knowledge: 'base',
         output: 'answer',
+        target: 'entry',
+        period_days: null,
         result_type_id: null,
       },
     });
@@ -149,7 +160,13 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
   it('creates an entry from the answer: « Fiche de révision », linked, in the same spaces', async () => {
     const { repo, lesson, kana, space } = await japanese();
     const askMemory = vi.fn(
-      (_instruction: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+      (
+        _instruction: string,
+        mode: MemoryMode,
+        onEvent: (event: MemoryEvent) => void,
+        _signal?: AbortSignal,
+        _action?: MemoryActionTarget,
+      ) => {
         onEvent({
           type: 'source',
           source: {
@@ -173,7 +190,11 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Plus' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Fiche de révision' }));
-    expect(askMemory.mock.calls[0]?.slice(4)).toEqual([kana, 'new_entry', 'Fiche de révision']);
+    expect(askMemory.mock.calls[0]?.[4]).toEqual({
+      entry_id: kana,
+      output: 'new_entry',
+      action_name: 'Fiche de révision',
+    });
     const run = within(await screen.findByRole('region', { name: 'Action « Fiche de révision »' }));
     expect(await run.findByText('Nouvelle fiche « Leçon », reliée à celle-ci.')).toBeTruthy();
     await user.click(run.getByRole('button', { name: 'Créer la fiche' }));
@@ -244,11 +265,19 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
         space_id: null,
         knowledge: 'base',
         output: 'proposals',
+        target: 'entry',
+        period_days: null,
         result_type_id: null,
       },
     });
     const askMemory = vi.fn(
-      async (_instruction: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+      async (
+        _instruction: string,
+        mode: MemoryMode,
+        onEvent: (event: MemoryEvent) => void,
+        _signal?: AbortSignal,
+        _action?: MemoryActionTarget,
+      ) => {
         onEvent({ type: 'answer', text: '- Note : 17, pour sa rejouabilité.', mode });
         const stored = await repo.storeEntryProposals({
           entryId: hades,
@@ -305,5 +334,89 @@ describe('custom AI actions (spec 8.11, step 7)', () => {
         expect.objectContaining({ name: 'Exemples', output: 'new_entry', result_type_id: word.id }),
       ]),
     );
+  });
+
+  it('runs « Bilan du mois » on a space, over its last 30 days, from the space’s menu', async () => {
+    const { repo, space } = await japanese();
+    const askMemory = memory({ base: 'Ce mois-ci : **6 séances**, les katakana avancent.' });
+    const { user } = renderApp(`/espaces/${space.id}`, repo, { askMemory });
+
+    await user.click(await screen.findByRole('button', { name: 'Plus' }));
+    // Entry actions are not offered on a space.
+    expect(screen.queryByRole('menuitem', { name: 'Résumer' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Bilan du mois' }));
+    expect(askMemory.mock.calls[0]?.[4]).toEqual({
+      space_id: space.id,
+      period_days: 30,
+      output: 'answer',
+      action_name: 'Bilan du mois',
+    });
+    const run = within(await screen.findByRole('region', { name: 'Action « Bilan du mois »' }));
+    expect(await run.findByText('6 séances')).toBeTruthy();
+    await user.click(run.getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByRole('region', { name: 'Action « Bilan du mois »' })).toBeNull();
+  });
+
+  it('keeps the review of a space as an entry of it, when the action creates one', async () => {
+    const { repo, space, lesson } = await japanese();
+    await repo.saveAction({
+      id: null,
+      builtin: null,
+      draft: {
+        name: 'Bilan de la semaine',
+        instruction: 'Fais le bilan de ma semaine.',
+        target: 'space',
+        type_id: null,
+        space_id: space.id,
+        period_days: 7,
+        knowledge: 'base',
+        output: 'new_entry',
+        result_type_id: null,
+      },
+    });
+    const askMemory = memory({ base: 'Trois séances.' });
+    const { user, router } = renderApp(`/espaces/${space.id}`, repo, { askMemory });
+
+    await user.click(await screen.findByRole('button', { name: 'Plus' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Bilan de la semaine' }));
+    expect(askMemory.mock.calls[0]?.[4]).toMatchObject({ space_id: space.id, period_days: 7 });
+    const run = within(
+      await screen.findByRole('region', { name: 'Action « Bilan de la semaine »' }),
+    );
+    expect(
+      await run.findByText('Nouvelle fiche « Leçon », dans l’espace « Japonais ».'),
+    ).toBeTruthy();
+    await user.click(run.getByRole('button', { name: 'Créer la fiche' }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/fiches\//));
+    const id = router.state.location.pathname.split('/').at(-1) ?? '';
+    expect(await repo.getEntry(id)).toMatchObject({
+      title: `Bilan de la semaine : Japonais (${formatCalendarDay(localDay())})`,
+      type_id: lesson.id,
+      space_ids: [space.id],
+    });
+  });
+
+  it('sets an action on a whole space, with its period, and no proposals there', async () => {
+    const { repo, space } = await japanese();
+    const { user } = renderApp('/reglages', repo);
+    const card = within(await screen.findByRole('region', { name: 'Actions IA' }));
+    await user.click(await card.findByRole('button', { name: 'Nouvelle action' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Nouvelle action' }));
+    await user.type(dialog.getByLabelText('Nom'), 'Bilan de la semaine');
+    await user.type(dialog.getByLabelText('Consigne'), 'Fais le bilan de ma semaine.');
+    expect(dialog.queryByLabelText('Sur la période')).toBeNull();
+    await user.selectOptions(dialog.getByLabelText('Sur'), `whole:${space.id}`);
+    await user.selectOptions(dialog.getByLabelText('Sur la période'), '7');
+    expect(
+      dialog.queryByRole('option', { name: 'Proposer des changements à la fiche' }),
+    ).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(await card.findByText('L’espace « Japonais » · les 7 derniers jours')).toBeTruthy();
+    expect((await repo.listActions())[0]).toMatchObject({
+      target: 'space',
+      space_id: space.id,
+      period_days: 7,
+      type_id: null,
+    });
   });
 });

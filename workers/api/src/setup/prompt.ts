@@ -165,6 +165,13 @@ Le tableau de bord (widgets)
 - title : un titre court qui dit ce qu'il montre (« Temps de pratique ce mois-ci », « Jeux finis »), ou une chaîne vide.
 - reason : pourquoi ce widget, en une phrase courte.
 
+Les actions (actions)
+- Une action est un bouton qu'elle lance quand elle veut : l'IA suit une consigne sur une fiche (on : le nom d'un type proposé ici, ou « fiches » pour toutes celles de l'espace) ou sur l'espace entier sur une période (on : « espace », period_days : 7, 30 ou 365). Propose 1 à 3 actions vraiment utiles pour ce thème, 4 au plus ; aucune si rien ne s'y prête.
+- output : answer (une réponse affichée, pour regarder) ou new_entry (une nouvelle fiche gardée, pour réviser ou relire plus tard). knowledge : base (ce qu'elle a noté) ou base_general (sa base complétée par ta connaissance générale, pour des exemples ou des explications).
+- N'en propose pas une qui existe déjà dans l'app : « Résumer » (une fiche), « Fiche de révision » (une nouvelle fiche à réviser), « Bilan du mois » (l'espace sur 30 jours).
+- Exemples : une langue → « Fiche mémo » sur une leçon (new_entry, base_general : une page avec des exemples) ; des jeux vidéo → « Comparer à mes favoris » sur un jeu (answer, base) ; un logiciel → « Exemple concret » sur une note (answer, base_general) ; un instrument → « Bilan de la semaine » sur l'espace (answer, base, 7).
+- instruction : la consigne, en s'adressant à l'IA (« Compare ce jeu à ceux que j'ai le mieux notés… »), une ou deux phrases. reason : pourquoi cette action, en une phrase courte.
+
 Si elle a répondu « je ne sais pas » ou peu de choses, propose une structure simple et courante pour ce thème. Écris en français.`;
 
 /** A block of an existing type's template, as the AI reads it: its kind and what it holds. */
@@ -259,6 +266,10 @@ function answerSchema(typeRefs: string[]): JsonSchema {
   if (columnKind) columnKind.enum = [...COLUMN_KINDS];
   const op = node(schema, [...view, 'filters', 'items', 'properties', 'op']);
   if (op) op.enum = [...FILTER_OPS];
+  // Required, as the other lists: the AI says when there is none.
+  if (Array.isArray(schema.required) && !schema.required.includes('actions')) {
+    schema.required.push('actions');
+  }
   const widget = ['properties', 'widgets', 'items', 'properties'];
   const widgetKind = node(schema, [...widget, 'kind']);
   if (widgetKind) widgetKind.enum = [...WIDGET_KINDS];

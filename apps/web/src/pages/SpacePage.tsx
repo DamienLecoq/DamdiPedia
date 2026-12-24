@@ -1,4 +1,4 @@
-import type { Space } from '@damdipedia/shared';
+import { spaceActionAppliesTo, type AiAction, type Space } from '@damdipedia/shared';
 import {
   BookOpen,
   ExternalLink,
@@ -8,6 +8,7 @@ import {
   Plus,
   Settings,
   Video,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -17,7 +18,15 @@ import { MoreMenu } from '@/components/MoreMenu';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { useGoals, useSkillLinks, useSkills, useSpaces } from '@/data/queries';
+import { SpaceActionPanel } from '@/actions/SpaceActionPanel';
+import {
+  useActions,
+  useGoals,
+  useMemoryAsk,
+  useSkillLinks,
+  useSkills,
+  useSpaces,
+} from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
 import { NotebookExportDialog } from '@/export/NotebookExportDialog';
 import { GoalList } from '@/skills/GoalList';
@@ -51,11 +60,18 @@ export function SpacePage() {
  */
 function SpaceHeader({
   space,
+  actions,
+  running,
+  onAction,
   onImport,
   onImportVideo,
   onExport,
 }: {
   space: Space;
+  /** The actions on a whole space offered here (step 7, lot 3). */
+  actions: AiAction[];
+  running: boolean;
+  onAction: (action: AiAction) => void;
   onImport: () => void;
   onImportVideo: () => void;
   onExport: () => void;
@@ -94,6 +110,12 @@ function SpaceHeader({
         </a>
       )}
       <MoreMenu>
+        {actions.map((action) => (
+          <DropdownMenuItem key={action.id} disabled={running} onSelect={() => onAction(action)}>
+            <Zap aria-hidden="true" />
+            {action.name}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem asChild>
           <Link to={`/espaces/${space.id}/tableau-de-bord`}>
             <LayoutDashboard aria-hidden="true" />
@@ -136,6 +158,19 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [importing, setImporting] = useState(false);
   const [importingVideo, setImportingVideo] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const actions = useActions();
+  const memory = useMemoryAsk();
+  const [action, setAction] = useState<AiAction | null>(null);
+  const spaceActions = (actions.data ?? []).filter((one) => spaceActionAppliesTo(one, space.id));
+  const runAction = (one: AiAction, mode = one.knowledge) => {
+    setAction(one);
+    memory.ask(one.instruction, mode, {
+      space_id: space.id,
+      ...(one.period_days !== null ? { period_days: one.period_days } : {}),
+      output: one.output,
+      action_name: one.name,
+    });
+  };
   const create = (next: 'skill' | 'goal') => {
     setKind(next);
     setCreating(true);
@@ -227,7 +262,22 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
         onImport={() => setImporting(true)}
         onImportVideo={() => setImportingVideo(true)}
         onExport={() => setExporting(true)}
+        actions={spaceActions}
+        running={memory.state?.status === 'asking'}
+        onAction={(one) => runAction(one)}
       />
+      {action && memory.state && (
+        <SpaceActionPanel
+          space={space}
+          action={action}
+          state={memory.state}
+          onRun={(mode) => runAction(action, mode)}
+          onClose={() => {
+            memory.reset();
+            setAction(null);
+          }}
+        />
+      )}
       {body}
       <NewEntryDialog spaceId={space.id} open={picking} onOpenChange={setPicking} />
       <PlaylistImportDialog spaceId={space.id} open={importing} onOpenChange={setImporting} />

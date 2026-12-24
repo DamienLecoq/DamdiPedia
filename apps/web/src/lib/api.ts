@@ -31,7 +31,6 @@ import {
   type EntryAiResponse,
   type LibrarianFileRequest,
   type LibrarianFileResponse,
-  type AiActionOutput,
   type MemoryAskRequest,
   type MemoryEvent,
   type MemoryMode,
@@ -71,6 +70,15 @@ export interface TranscribeChunk {
   topic: string | null;
 }
 
+/**
+ * An action of the user run by the Memory (step 7): on an entry, or on a space over the last days;
+ * what it gives, and its name.
+ */
+export type MemoryActionTarget = Pick<
+  MemoryAskRequest,
+  'entry_id' | 'space_id' | 'period_days' | 'output' | 'action_name'
+>;
+
 export interface ApiClient {
   aiTest(): Promise<AiTestResponse>;
   /**
@@ -102,11 +110,8 @@ export interface ApiClient {
     mode: MemoryMode,
     onEvent: (event: MemoryEvent) => void,
     signal?: AbortSignal,
-    /** For an action of the user: the entry it runs on, `question` being its instruction. */
-    entryId?: string,
-    /** And what it gives, and its name: proposals are stored on the entry after the answer. */
-    output?: AiActionOutput,
-    actionName?: string,
+    /** For an action of the user, `question` being its instruction: what it runs on, and gives. */
+    action?: MemoryActionTarget,
   ): Promise<void>;
   /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
@@ -310,16 +315,9 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       return trainingCorrectResponseSchema.parse(await post(API_ROUTES.trainingCorrect, request));
     },
 
-    async askMemory(question, mode, onEvent, signal, entryId, output, actionName) {
+    async askMemory(question, mode, onEvent, signal, action) {
       const token = await accessToken();
-      const request: MemoryAskRequest = {
-        question,
-        mode,
-        ...(entryId ? { entry_id: entryId } : {}),
-        ...(entryId && output ? { output } : {}),
-        ...(entryId && actionName ? { action_name: actionName } : {}),
-        now: localMoment(),
-      };
+      const request: MemoryAskRequest = { question, mode, ...action, now: localMoment() };
       const timeout = AbortSignal.timeout(TIMEOUT_MS);
       const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
       try {

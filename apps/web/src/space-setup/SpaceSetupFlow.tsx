@@ -32,6 +32,7 @@ import {
   creationOf,
   keptFormats,
   widgetLabel,
+  actionLabel,
   fieldSummary,
   hasProblems,
   keptCount,
@@ -165,7 +166,7 @@ export function SpaceSetupFlow({
   async function validate() {
     if (!review) return;
     try {
-      const { dashboard, ...creation } = creationOf(review);
+      const { dashboard, actions, ...creation } = creationOf(review);
       finish(
         await createWithTypes.mutateAsync({
           space: {
@@ -173,6 +174,7 @@ export function SpaceSetupFlow({
             color: chosenColor,
             training_formats: keptFormats(review),
             dashboard,
+            actions,
           },
           ...creation,
         }),
@@ -843,6 +845,25 @@ function ReviewStep({
                 onChange({
                   ...review,
                   widgets: review.widgets.map((candidate) =>
+                    candidate.key === line.key ? { ...candidate, kept: on } : candidate,
+                  ),
+                })
+              }
+              open={false}
+              onOpenChange={() => undefined}
+            />
+          ))}
+          {review.actions.map((line) => (
+            <LineItem
+              key={line.key}
+              id={`space-setup-${line.key}`}
+              label={actionLabel(review, line)}
+              detail={line.reason || undefined}
+              checked={line.kept}
+              onCheckedChange={(on) =>
+                onChange({
+                  ...review,
+                  actions: review.actions.map((candidate) =>
                     candidate.key === line.key ? { ...candidate, kept: on } : candidate,
                   ),
                 })

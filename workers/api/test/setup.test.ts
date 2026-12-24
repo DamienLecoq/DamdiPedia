@@ -231,6 +231,61 @@ describe('the formats of training proposed (spec 6.6)', () => {
 });
 
 describe('checkProposal', () => {
+  it('keeps the actions proposed: on the space with a period, on a type of it, or on its entries', () => {
+    const action = (on: string, extra: Record<string, unknown> = {}) => ({
+      name: `Action ${on}`,
+      instruction: 'Fais quelque chose.',
+      on,
+      output: 'answer',
+      knowledge: 'base',
+      period_days: null,
+      reason: 'Utile.',
+      ...extra,
+    });
+    const proposal = checked(
+      setupProposalAnswer({
+        actions: [
+          action('Exercice', { output: 'new_entry', knowledge: 'base_general', period_days: 30 }),
+          action('espace', { period_days: 7 }),
+          action('fiches'),
+          action('t1'),
+          // On a type that is not part of the space, named twice, or empty: left out.
+          action('Recette'),
+          action('espace', { name: 'Action Exercice' }),
+          action('espace', { instruction: '  ' }),
+          action('espace', { name: 'Bilan annuel', period_days: 12 }),
+        ],
+      }),
+    );
+    expect(proposal.actions).toEqual([
+      {
+        name: 'Action Exercice',
+        instruction: 'Fais quelque chose.',
+        target: 'entry',
+        type_id: NEW_1,
+        period_days: null,
+        knowledge: 'base_general',
+        output: 'new_entry',
+        reason: 'Utile.',
+      },
+      expect.objectContaining({
+        name: 'Action espace',
+        target: 'space',
+        type_id: null,
+        period_days: 7,
+      }),
+      expect.objectContaining({ name: 'Action fiches', target: 'entry', type_id: null }),
+      expect.objectContaining({ name: 'Action t1', target: 'entry', type_id: IDS.morceau }),
+    ]);
+    expect(
+      checked(
+        setupProposalAnswer({
+          actions: [action('espace', { name: 'Bilan annuel', period_days: 12 })],
+        }),
+      ).actions,
+    ).toEqual([expect.objectContaining({ period_days: null })]);
+  });
+
   it('makes complete definitions, as the type editor would', () => {
     expect(checked(setupProposalAnswer())).toEqual({
       types: [
@@ -261,6 +316,7 @@ describe('checkProposal', () => {
       skills: [],
       training_formats: [],
       widgets: [],
+      actions: [],
     });
   });
 
@@ -366,6 +422,7 @@ describe('checkProposal', () => {
       skills: [],
       training_formats: [],
       widgets: [],
+      actions: [],
     });
   });
 

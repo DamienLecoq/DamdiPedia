@@ -63,6 +63,7 @@ import {
   type MemoryAnswer,
 } from '@/data/queries';
 import { ActionRun } from '@/actions/ActionRun';
+import { actionsText } from '@/texts/actions';
 import { TRASH_DAYS, type EntryDetail } from '@/data/repo';
 import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { DropFrame, EntryFiles } from '@/entry/EntryFiles';
@@ -284,7 +285,11 @@ function EntryEditor({
   const runAction = (one: AiAction, mode = one.knowledge) => {
     setAction(one);
     createFromAction.reset();
-    memory.ask(one.instruction, mode, { entryId: entry.id, output: one.output, name: one.name });
+    memory.ask(one.instruction, mode, {
+      entry_id: entry.id,
+      output: one.output,
+      action_name: one.name,
+    });
   };
   // An action that creates an entry: of the action's type, else of this one or of its space.
   const resultTypeId =
@@ -618,10 +623,12 @@ function EntryEditor({
           {...(action.output === 'new_entry'
             ? {
                 create: {
-                  typeName:
+                  summary:
                     resultTypeId === null
                       ? null
-                      : (types.find((one) => one.id === resultTypeId)?.name ?? ''),
+                      : actionsText.willCreate(
+                          types.find((one) => one.id === resultTypeId)?.name ?? '',
+                        ),
                   pending: createFromAction.isPending,
                   error: createFromAction.isError ? createFromAction.error : null,
                   onCreate: () => {
