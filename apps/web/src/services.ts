@@ -1,3 +1,4 @@
+import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext } from 'react';
 import type { Repo } from './data/repo';
 import type { ApiClient } from './lib/api';
@@ -9,6 +10,8 @@ export interface Services {
   api: ApiClient;
   repo: Repo;
   connector: ConnectorClient;
+  /** The session kept in this browser, read without a network (step 9). */
+  storedSession: () => Session | null;
 }
 
 export const ServicesContext = createContext<Services | null>(null);

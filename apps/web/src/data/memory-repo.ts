@@ -1551,12 +1551,14 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       );
     },
 
-    async createCapture(text) {
+    async createCapture(text, id) {
       await settle();
       if (text.trim() === '') throw new RepoError('invalid', 'empty capture');
+      const existing = id === undefined ? undefined : captures.get(id);
+      if (existing) return clone(existing);
       const at = now();
       const capture: Capture = {
-        id: crypto.randomUUID(),
+        id: id ?? crypto.randomUUID(),
         raw_text: text,
         mode: 'manual',
         status: 'new',

@@ -121,8 +121,11 @@ export interface Repo {
    * by the AI with proposals still to review (`proposed`).
    */
   listPendingCaptures(): Promise<Capture[]>;
-  /** Saves what the user typed before anything else: it is never lost. */
-  createCapture(text: string): Promise<Capture>;
+  /**
+   * Saves what the user typed before anything else: it is never lost. With an `id` chosen by the
+   * app (a capture kept offline), creating it again returns the one already there.
+   */
+  createCapture(text: string, id?: string): Promise<Capture>;
   /** Changes the text of a capture not filed yet. Fails with `not_found` once it is filed. */
   updateCaptureText(id: string, text: string): Promise<Capture>;
   /** Takes a capture not filed yet out of "À ranger". Its text is kept. */

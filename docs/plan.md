@@ -58,7 +58,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
 | 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Déployé, à valider |
 | 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Déployé, à valider |
-| 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Déployé, à valider |
+| 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Fait (validé le 2026-12-25) |
+| 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -217,6 +218,16 @@ Choisie le 2026-12-24 par l'utilisateur, après l'étape 7 (la feuille de route 
    - Depuis une autre app (YouTube, le navigateur, les notes), « Partager » → DamdiPedia : un texte ou un lien devient un récit à ranger ; une vidéo YouTube propose « Importer la vidéo » dans un espace.
    - Android seulement : Safari sur iPhone ne laisse pas une app web recevoir un partage. L'utilisateur a un Android (dit le 2026-12-24).
    - Fait : l'app installée est une cible de partage (`share_target` du manifeste, page `/partager`). Un texte ou un lien s'ajoute à ce qui est en train d'être écrit dans « Qu'as-tu fait ? » d'« Aujourd'hui », qui s'ouvre ; le titre, le texte et l'adresse partagés n'y sont écrits qu'une fois chacun. Une vidéo YouTube : « Lien YouTube partagé », choix de l'espace, « Importer la vidéo » ouvre l'import habituel avec l'adresse remplie ; une playlist, de même avec « Importer la playlist » ; « En faire un récit » l'envoie dans la capture. Sans compte ouvert, la connexion ramène au partage.
+
+## Étape 9 : hors ligne
+
+Choisie le 2026-12-25 par l'utilisateur, après l'étape 8 (parmi capture hors ligne, repos GitHub privés et pages publiques). La spec gardait « Hors ligne (capture et édition) » pour plus tard. Le besoin : raconter une séance là où le réseau manque (métro, train, salle de sport), sans perdre le texte ni devoir y repenser.
+
+1. **Raconter sans réseau.**
+   - Sans réseau, « Ranger avec l'IA » ou « Ranger moi-même » garde le récit sur l'appareil ; il part tout seul au retour du réseau, puis l'IA le range si c'était demandé. Ses propositions attendent dans « À ranger ».
+   - L'app installée s'ouvre sans réseau sur le compte connecté, même longtemps après la dernière connexion.
+   - L'édition des fiches hors ligne reste pour plus tard (deux appareils pourraient changer la même fiche).
+   - Fait : écran « Gardé sur cet appareil » (« Raconter autre chose » ou « Terminé ») ; ligne « 1 récit gardé sur cet appareil : il partira au retour du réseau » en haut des pages tant qu'il attend ; le bandeau « Pas de connexion » dit qu'on peut quand même raconter. Le récit est gardé aussi quand le réseau tombe pendant l'envoi (Wi-Fi sans Internet, train). Au retour du réseau, les récits partent du plus ancien au plus récent, une seule fois chacun même avec deux onglets ou une réponse perdue ; « Ranger avec l'IA » lance le Bibliothécaire, « Ranger moi-même » laisse le récit dans « À ranger », où l'on choisit son espace. Sans réponse du serveur, nouvel essai toutes les 30 secondes. L'app installée ouvre aussitôt le compte gardé dans le navigateur au lieu de l'écran de connexion quand le jeton a expiré sans réseau.
 
 ## Lots ajoutés en cours de route
 

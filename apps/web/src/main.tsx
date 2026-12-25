@@ -9,7 +9,7 @@ import { loadEnv } from './env';
 import { createApiClient } from './lib/api';
 import { createConnectorClient } from './lib/connector';
 import { startPwa } from './pwa/register';
-import { createSupabase } from './lib/supabase';
+import { authStorageKey, createSupabase, readStoredSession } from './lib/supabase';
 import type { Services } from './services';
 
 // Created once, outside React: in development React renders twice, and a second Supabase
@@ -21,6 +21,7 @@ function createServices(env: WebEnv): Services {
     api: createApiClient(env, supabase),
     repo: createSupabaseRepo(supabase),
     connector: createConnectorClient(env, supabase),
+    storedSession: () => readStoredSession(authStorageKey(env.VITE_SUPABASE_URL)),
   };
 }
 

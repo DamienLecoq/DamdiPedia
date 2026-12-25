@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
+import { KeptCaptures } from '@/capture/KeptCaptures';
 import { useTranscriptionGuard } from '@/entry/transcription';
 import { OfflineNotice } from '@/pwa/OfflineNotice';
 import { usePwa } from '@/pwa/state';
@@ -34,6 +35,7 @@ export function AppLayout() {
       >
         <div className="mx-auto flex max-w-[680px] flex-col gap-7">
           <OfflineNotice />
+          <KeptCaptures />
           <Outlet />
         </div>
       </main>

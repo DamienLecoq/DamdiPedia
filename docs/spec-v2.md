@@ -712,6 +712,15 @@ Ajoutée le 2026-12-24, choisie par l'utilisateur une fois la feuille de route f
 
 **Fini quand** : raconter une séance, ouvrir une fiche, cocher une chose à savoir et ranger une fiche dans une colonne se font au pouce, sans zoomer ni viser.
 
+### Étape 9 — Hors ligne
+
+Ajoutée le 2026-12-25, choisie par l'utilisateur après l'étape 8.
+
+- Raconter une séance sans réseau : le récit attend sur l'appareil, part tout seul au retour du réseau et se range comme d'habitude (lot 1).
+- L'app installée s'ouvre sans réseau sur le compte connecté.
+
+**Fini quand** : un récit tapé en mode avion arrive dans « À ranger » (rangé par l'IA si demandé) dès que le réseau revient, sans rien refaire, et une seule fois.
+
 ## 15. Hors périmètre
 
 | Élément | Décision |
@@ -721,7 +730,7 @@ Ajoutée le 2026-12-24, choisie par l'utilisateur une fois la feuille de route f
 | Révision espacée | Non prévue : Duolingo couvre le vocabulaire et la reconnaissance des caractères |
 | Révisions et examens blancs sur documents de cours dans l'app | Non : Gemini Notebook s'en charge (décidé) |
 | Optimisation pour téléphone | Faite à l'étape 8 (ajoutée le 2026-12-24) |
-| Hors ligne (capture et édition) | Plus tard |
+| Hors ligne (capture et édition) | Capture faite à l'étape 9 (ajoutée le 2026-12-25) ; édition des fiches plus tard |
 | Saisie vocale dans l'app | Non (gadget) ; possible en passant par Claude |
 | Lecture des vidéos dans l'app | Non : lien YouTube ou lecteur local |
 | Fichiers Guitar Pro | Non : tablatures en texte |

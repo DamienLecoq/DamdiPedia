@@ -1,7 +1,8 @@
 import type { Capture, Space } from '@damdipedia/shared';
-import { Check } from 'lucide-react';
+import { Check, CloudUpload } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useAuth } from '@/auth/auth-context';
 import { FormField, LoadError, Loading, Problem } from '@/components/common';
 import { NewSpaceDialog } from '@/components/NewSpaceDialog';
 import { Button } from '@/components/ui/button';
@@ -13,10 +14,13 @@ import {
   useSpaces,
   useUnfileCapture,
 } from '@/data/queries';
+import { repoErrorCode } from '@/data/repo';
 import { localDay } from '@/lib/dates';
-import { captureText } from '@/texts/capture';
+import { captureText, keptText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
 import { EMPTY_DRAFT, useCaptureDraft, type Draft } from './draft';
+import { lastSpaceId, rememberSpace } from './last-space';
+import { keepCapture, type Filing } from './outbox';
 import { AiDoneStep, ReviewStep, ThinkingStep } from './LibrarianSteps';
 
 type Stage =
@@ -27,31 +31,13 @@ type Stage =
   // Filing with the AI.
   | { name: 'thinking'; capture: Capture; failed: boolean; error: unknown }
   | { name: 'review'; capture: Capture }
-  | { name: 'filed'; capture: Capture };
-
-type Filing = 'ai' | 'hand';
+  | { name: 'filed'; capture: Capture }
+  // No network: the text is kept in this browser until it comes back.
+  | { name: 'kept'; filing: Filing };
 
 /** A capture from "À ranger" with proposals waiting opens on them; any other, on its text. */
 function firstStage(capture: Capture | undefined): Stage {
   return capture?.status === 'proposed' ? { name: 'review', capture } : { name: 'write' };
-}
-
-const LAST_SPACE_KEY = 'damdipedia:capture-space';
-
-function lastSpaceId(): string | null {
-  try {
-    return localStorage.getItem(LAST_SPACE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function rememberSpace(id: string): void {
-  try {
-    localStorage.setItem(LAST_SPACE_KEY, id);
-  } catch {
-    // Storage blocked: the first space is offered next time.
-  }
 }
 
 export interface CaptureFlowProps {
@@ -94,7 +80,7 @@ export function CaptureFlow({
   function go(next: Stage) {
     setMoved(true);
     setStage(next);
-    onCaptureChange?.(next.name === 'write' ? null : next.capture.id);
+    onCaptureChange?.('capture' in next ? next.capture.id : null);
   }
 
   /** Back to the text of a capture that is not filed (any more), to change it. */
@@ -142,6 +128,20 @@ export function CaptureFlow({
             if (how === 'ai') void fileWithAi(saved);
             else go({ name: 'where', capture: saved });
           }}
+          onKept={(how) => {
+            // From here on, the text waits in this browser for the network.
+            setDraft(EMPTY_DRAFT);
+            go({ name: 'kept', filing: how });
+          }}
+        />
+      );
+    case 'kept':
+      return (
+        <KeptStep
+          heading={heading}
+          filing={stage.filing}
+          onClose={onClose}
+          onAnother={() => go({ name: 'write' })}
         />
       );
     case 'where':
@@ -219,6 +219,7 @@ function WriteStep({
   autoFocus,
   showShortcut,
   onSaved,
+  onKept,
 }: {
   heading: CaptureFlowProps['heading'];
   idPrefix: string;
@@ -227,19 +228,37 @@ function WriteStep({
   autoFocus: boolean;
   showShortcut: boolean;
   onSaved: (capture: Capture, how: Filing) => void;
+  onKept: (how: Filing) => void;
 }) {
+  const auth = useAuth();
   const save = useSaveCapture();
   const [how, setHow] = useState<Filing>('ai');
   const textId = `${idPrefix}-text`;
   const ready = draft.text.trim() !== '' && !save.isPending;
 
+  /** No network: the text waits in this browser, and goes when the network is back. */
+  function keep(filing: Filing): boolean {
+    if (auth.status !== 'signed-in') return false;
+    try {
+      keepCapture(auth.session.user.id, { captureId: draft.captureId, text: draft.text, filing });
+    } catch {
+      // Storage blocked: the text stays here, and the problem is shown.
+      return false;
+    }
+    onKept(filing);
+    return true;
+  }
+
   async function submit(filing: Filing) {
     if (!ready) return;
     setHow(filing);
+    if (!navigator.onLine && keep(filing)) return;
     try {
       onSaved(await save.mutateAsync({ id: draft.captureId, text: draft.text }), filing);
-    } catch {
-      // Shown below from the mutation state; the text stays in the draft.
+    } catch (error) {
+      // The network went on the way. Otherwise shown below from the mutation state; the text
+      // stays in the draft.
+      if (repoErrorCode(error) === 'network') keep(filing);
     }
   }
 
@@ -295,6 +314,45 @@ function WriteStep({
         </Button>
       </div>
     </form>
+  );
+}
+
+function KeptStep({
+  heading,
+  filing,
+  onClose,
+  onAnother,
+}: {
+  heading: CaptureFlowProps['heading'];
+  filing: Filing;
+  onClose: (() => void) | undefined;
+  onAnother: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {heading(keptText.title)}
+      <div role="status" className="flex items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        >
+          <CloudUpload className="size-[22px]" strokeWidth={2.5} />
+        </span>
+        <p className="pt-2 leading-normal text-sidebar-foreground">
+          {filing === 'ai' ? keptText.withAi : keptText.byHand}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <Button
+          variant="outline"
+          // Keeps the focus in the flow.
+          autoFocus
+          onClick={onClose ?? onAnother}
+        >
+          {onClose ? captureText.finish : captureText.another}
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -17,5 +17,6 @@ export const pwaText = {
       : `Version ${id}`,
   updateReady: 'Une nouvelle version de DamdiPedia est prête.',
   update: 'Mettre à jour',
-  offline: 'Pas de connexion : tes données s’afficheront dès son retour.',
+  offline:
+    'Pas de connexion : tes données s’afficheront dès son retour. Tu peux quand même raconter ta séance, elle partira à ce moment-là.',
 } as const;

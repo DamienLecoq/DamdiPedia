@@ -1,26 +1,13 @@
 import { WifiOff } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
 import { pwaText } from '@/texts/pwa';
-
-function subscribe(listener: () => void) {
-  window.addEventListener('online', listener);
-  window.addEventListener('offline', listener);
-  return () => {
-    window.removeEventListener('online', listener);
-    window.removeEventListener('offline', listener);
-  };
-}
+import { useOnline } from './online';
 
 /**
- * The installed app opens without a network, but its data stays online (offline use comes later,
- * spec 16): it says so instead of loading forever.
+ * The installed app opens without a network, but its data stays online: it says so instead of
+ * loading forever. Only a capture can be told offline (step 9): it is kept until the network is back.
  */
 export function OfflineNotice() {
-  const online = useSyncExternalStore(
-    subscribe,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   if (online) return null;
 
   return (

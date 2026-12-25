@@ -693,11 +693,20 @@ export function createSupabaseRepo(supabase: Client): Repo {
       return rows.map((row) => captureSchema.parse(row));
     },
 
-    async createCapture(text) {
-      const row = data(
-        await supabase.from('captures').insert({ raw_text: text }).select(CAPTURE_COLUMNS).single(),
-      );
-      return captureSchema.parse(row);
+    async createCapture(text, id) {
+      const result = await supabase
+        .from('captures')
+        .insert(id ? { id, raw_text: text } : { raw_text: text })
+        .select(CAPTURE_COLUMNS)
+        .single();
+      // Sent before, its answer lost on the way: the capture is there already.
+      if (id && result.error?.code === '23505') {
+        const row = data(
+          await supabase.from('captures').select(CAPTURE_COLUMNS).eq('id', id).single(),
+        );
+        return captureSchema.parse(row);
+      }
+      return captureSchema.parse(data(result));
     },
 
     async updateCaptureText(id, text) {

@@ -604,6 +604,17 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.discardCapture(MISSING))).toBe('not_found');
   });
 
+  it('creates a capture kept offline once, under the id the app chose', async () => {
+    const id = crypto.randomUUID();
+    const sent = await repo.createCapture('Gammes dans le métro', id);
+    expect(sent).toMatchObject({ id, raw_text: 'Gammes dans le métro', status: 'new' });
+    // Sent again: its first answer was lost on the way.
+    expect((await repo.createCapture('Gammes dans le métro', id)).id).toBe(id);
+    expect((await repo.listPendingCaptures()).filter((capture) => capture.id === id)).toHaveLength(
+      1,
+    );
+  });
+
   it('files a capture as a session of a space, and undoes it', async () => {
     const guitar = await space('Guitare');
     const text = '  Séance de 45 min.\r\n\r\nWonderwall en entier.  \n';

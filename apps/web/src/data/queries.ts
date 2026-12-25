@@ -418,7 +418,11 @@ export function useSessions() {
  * Saves a text as a capture: the one already saved for this text while it is not filed, or a new
  * one (it was filed or discarded meanwhile, from another screen).
  */
-async function saveCapture(repo: Repo, id: string | null, text: string) {
+/**
+ * Saves a text: the capture `id` changed while it is not filed, a new capture otherwise (with the
+ * id `newId`, when the app chose it).
+ */
+export async function saveCapture(repo: Repo, id: string | null, text: string, newId?: string) {
   if (id) {
     try {
       return await repo.updateCaptureText(id, text);
@@ -426,7 +430,7 @@ async function saveCapture(repo: Repo, id: string | null, text: string) {
       if (repoErrorCode(error) !== 'not_found') throw error;
     }
   }
-  return repo.createCapture(text);
+  return repo.createCapture(text, newId);
 }
 
 export function useSaveCapture() {

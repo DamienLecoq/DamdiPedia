@@ -30,6 +30,19 @@ export const captureText = {
   pending: (count: number) => (count === 1 ? '1 récit à ranger' : `${count} récits à ranger`),
 } as const;
 
+/** Telling without a network (step 9): the text waits in this browser. */
+export const keptText = {
+  title: 'Gardé sur cet appareil',
+  withAi:
+    'Pas de réseau : ton récit partira tout seul à son retour, puis l’IA le rangera. Ses propositions t’attendront dans « À ranger ».',
+  byHand:
+    'Pas de réseau : ton récit partira tout seul à son retour. Il t’attendra dans « À ranger », où tu choisiras son espace.',
+  waiting: (count: number) =>
+    count === 1
+      ? '1 récit gardé sur cet appareil : il partira au retour du réseau.'
+      : `${count} récits gardés sur cet appareil : ils partiront au retour du réseau.`,
+} as const;
+
 /** Filing with the AI: the Librarian (spec 6.1 and 8.5). */
 export const librarianText = {
   thinkingTitle: 'Rangement en cours…',
