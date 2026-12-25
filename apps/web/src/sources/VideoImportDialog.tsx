@@ -29,33 +29,50 @@ export function VideoImportDialog({
   spaceId,
   open,
   onOpenChange,
+  initialUrl = '',
 }: {
   spaceId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The address already known: a link shared from another app. */
+  initialUrl?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <VideoImport spaceId={spaceId} onDone={() => onOpenChange(false)} />
+        <VideoImport spaceId={spaceId} initialUrl={initialUrl} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function VideoImport({ spaceId, onDone }: { spaceId: string; onDone: () => void }) {
+function VideoImport({
+  spaceId,
+  initialUrl,
+  onDone,
+}: {
+  spaceId: string;
+  initialUrl: string;
+  onDone: () => void;
+}) {
   const [video, setVideo] = useState<YoutubeVideo | null>(null);
   if (video) {
     return (
       <VideoPreview spaceId={spaceId} video={video} onBack={() => setVideo(null)} onDone={onDone} />
     );
   }
-  return <AddressForm onRead={setVideo} />;
+  return <AddressForm initialUrl={initialUrl} onRead={setVideo} />;
 }
 
-function AddressForm({ onRead }: { onRead: (video: YoutubeVideo) => void }) {
+function AddressForm({
+  initialUrl,
+  onRead,
+}: {
+  initialUrl: string;
+  onRead: (video: YoutubeVideo) => void;
+}) {
   const read = useReadVideo();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl);
   const [bad, setBad] = useState(false);
   const [missing, setMissing] = useState(false);
 

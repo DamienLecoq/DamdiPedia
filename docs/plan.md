@@ -58,7 +58,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
 | 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Déployé, à valider |
 | 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Déployé, à valider |
-| 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | À faire |
+| 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -215,7 +215,8 @@ Choisie le 2026-12-24 par l'utilisateur, après l'étape 7 (la feuille de route 
    - Fait : sous 640 px, une vue Tableau devient une liste de cartes (le titre, qui ouvre la fiche, puis jusqu'à 4 valeurs, avec les groupes) ; les colonnes s'arrêtent une par une en défilant, la suivante dépasse au bord ; « Déplacer » existait déjà sur chaque carte des colonnes, et celui des tier lists, qui n'apparaissait qu'au survol de la souris, reste visible sur un écran tactile ; barre d'outils de l'éditeur sur une ligne qui défile ; le panneau d'une compétence laisse la place de la barre du bas et de l'encoche ; cases à cocher un peu plus grandes au doigt.
 3. **Partager vers DamdiPedia.**
    - Depuis une autre app (YouTube, le navigateur, les notes), « Partager » → DamdiPedia : un texte ou un lien devient un récit à ranger ; une vidéo YouTube propose « Importer la vidéo » dans un espace.
-   - Android seulement : Safari sur iPhone ne laisse pas une app web recevoir un partage.
+   - Android seulement : Safari sur iPhone ne laisse pas une app web recevoir un partage. L'utilisateur a un Android (dit le 2026-12-24).
+   - Fait : l'app installée est une cible de partage (`share_target` du manifeste, page `/partager`). Un texte ou un lien s'ajoute à ce qui est en train d'être écrit dans « Qu'as-tu fait ? » d'« Aujourd'hui », qui s'ouvre ; le titre, le texte et l'adresse partagés n'y sont écrits qu'une fois chacun. Une vidéo YouTube : « Lien YouTube partagé », choix de l'espace, « Importer la vidéo » ouvre l'import habituel avec l'adresse remplie ; une playlist, de même avec « Importer la playlist » ; « En faire un récit » l'envoie dans la capture. Sans compte ouvert, la connexion ramène au partage.
 
 ## Lots ajoutés en cours de route
 

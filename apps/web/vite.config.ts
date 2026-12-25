@@ -97,6 +97,13 @@ export default defineConfig({
             purpose: 'maskable',
           },
         ],
+        // "Partager" → DamdiPedia from another app, on Android (step 8, lot 3): pages/SharePage.
+        share_target: {
+          action: '/partager',
+          method: 'GET',
+          enctype: 'application/x-www-form-urlencoded',
+          params: { title: 'title', text: 'text', url: 'url' },
+        },
         shortcuts: [
           { name: 'Chercher', url: '/chercher' },
           { name: 'Journal', url: '/journal' },

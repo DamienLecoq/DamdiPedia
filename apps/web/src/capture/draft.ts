@@ -39,6 +39,16 @@ function writeDraft(key: string, draft: Draft): void {
 }
 
 /**
+ * Adds a text after the draft of an account (a share from another app, step 8): it shows in the
+ * capture zone of "Aujourd’hui", ready to be filed.
+ */
+export function addToCaptureDraft(userId: string, text: string): void {
+  const key = storageKey(userId);
+  const draft = readDraft(key);
+  writeDraft(key, { ...draft, text: draft.text.trim() === '' ? text : `${draft.text}\n\n${text}` });
+}
+
+/**
  * The draft of the capture zone, kept in this browser for the signed-in account: a text typed
  * and not sent yet survives leaving the page. Once sent, the text lives in its capture.
  * With `persist` off, the draft is the screen's own (a capture opened from "À ranger").

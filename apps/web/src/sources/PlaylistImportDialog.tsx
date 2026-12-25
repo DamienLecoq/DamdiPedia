@@ -27,15 +27,18 @@ export function PlaylistImportDialog({
   spaceId,
   open,
   onOpenChange,
+  initialUrl = '',
 }: {
   spaceId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The address already known: a link shared from another app. */
+  initialUrl?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <PlaylistImport spaceId={spaceId} />
+        <PlaylistImport spaceId={spaceId} initialUrl={initialUrl} />
       </DialogContent>
     </Dialog>
   );
@@ -47,7 +50,7 @@ interface Imported {
   videos: VideoStart | null;
 }
 
-function PlaylistImport({ spaceId }: { spaceId: string }) {
+function PlaylistImport({ spaceId, initialUrl }: { spaceId: string; initialUrl: string }) {
   const [playlist, setPlaylist] = useState<YoutubePlaylist | null>(null);
   const [result, setResult] = useState<Imported | null>(null);
 
@@ -61,12 +64,18 @@ function PlaylistImport({ spaceId }: { spaceId: string }) {
         onImported={setResult}
       />
     );
-  return <AddressForm onRead={setPlaylist} />;
+  return <AddressForm initialUrl={initialUrl} onRead={setPlaylist} />;
 }
 
-function AddressForm({ onRead }: { onRead: (playlist: YoutubePlaylist) => void }) {
+function AddressForm({
+  initialUrl,
+  onRead,
+}: {
+  initialUrl: string;
+  onRead: (playlist: YoutubePlaylist) => void;
+}) {
   const read = useReadPlaylist();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl);
   const [bad, setBad] = useState(false);
 
   async function submit(event: FormEvent) {

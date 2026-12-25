@@ -8,6 +8,7 @@ import { JournalPage } from './pages/JournalPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SearchPage } from './pages/SearchPage';
+import { SharePage } from './pages/SharePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SpaceDashboardPage } from './pages/SpaceDashboardPage';
 import { SpacePage } from './pages/SpacePage';
@@ -34,6 +35,8 @@ export const routes: RouteObject[] = [
           { path: 'journal', element: <JournalPage /> },
           { path: 'a-ranger', element: <InboxPage /> },
           { path: 'chercher', element: <SearchPage /> },
+          // Where a share from another app lands (manifest share_target, step 8).
+          { path: 'partager', element: <SharePage /> },
           { path: 'espaces/:spaceId', element: <SpacePage /> },
           { path: 'espaces/:spaceId/reglages', element: <SpaceSettingsPage /> },
           { path: 'espaces/:spaceId/tableau-de-bord', element: <SpaceDashboardPage /> },

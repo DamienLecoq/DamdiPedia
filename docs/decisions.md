@@ -791,3 +791,11 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Colonnes** : un aimant de défilement (`scroll-snap`) sous 640 px seulement ; sur PC, la molette et le glisser-déposer gardent un défilement libre.
 - **Barre du bas par-dessus le panneau d'une compétence** : le panneau prend tout l'écran du téléphone ; la barre reste visible (le + sert aussi depuis là), le panneau lui laisse la place en bas.
 
+## Étape 8, lot 3 : partager vers DamdiPedia
+
+- **Web Share Target en GET** : le titre, le texte et l'adresse arrivent dans l'adresse de `/partager`, que l'app lit sans service worker de plus. Pas de fichiers ni de photos partagés : il faudrait un POST traité par le service worker, et la capture n'en a pas encore demandé ; une photo d'exercice passe par l'entraînement.
+- **Un texte va dans la capture, pas directement dans « À ranger »** : il s'ajoute au brouillon de « Qu'as-tu fait ? » (gardé dans le navigateur), puis « Aujourd'hui » s'ouvre. La personne peut compléter (« lu cet article, retenu que… ») avant de ranger, avec l'IA ou à la main : un seul chemin pour raconter.
+- **Un lien YouTube propose l'import** : c'est l'usage attendu (une leçon trouvée sur YouTube). L'espace se choisit sur la page, puis l'import habituel s'ouvre avec l'adresse remplie (sa description, sa transcription cochée d'office) ; rien n'est importé sans un appui. « En faire un récit » reste possible.
+- **Applis qui remplissent mal les champs** : YouTube met l'adresse dans `text`, Chrome le titre de la page dans `title` et l'adresse dans `url` ou `text`. Le lien est l'adresse donnée, sinon la première du texte ; un champ déjà contenu dans un autre n'est pas répété.
+- **Installation** : Android n'ajoute DamdiPedia à la liste de partage que pour l'app installée, et ne relit le manifeste d'une app déjà installée qu'à sa prochaine mise à jour (parfois un jour) ; réinstaller depuis Chrome l'ajoute tout de suite.
+
