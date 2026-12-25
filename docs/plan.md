@@ -60,6 +60,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Déployé, à valider |
 | 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Fait (validé le 2026-12-25) |
 | 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
+| 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -228,6 +229,10 @@ Choisie le 2026-12-25 par l'utilisateur, après l'étape 8 (parmi capture hors l
    - L'app installée s'ouvre sans réseau sur le compte connecté, même longtemps après la dernière connexion.
    - L'édition des fiches hors ligne reste pour plus tard (deux appareils pourraient changer la même fiche).
    - Fait : écran « Gardé sur cet appareil » (« Raconter autre chose » ou « Terminé ») ; ligne « 1 récit gardé sur cet appareil : il partira au retour du réseau » en haut des pages tant qu'il attend ; le bandeau « Pas de connexion » dit qu'on peut quand même raconter. Le récit est gardé aussi quand le réseau tombe pendant l'envoi (Wi-Fi sans Internet, train). Au retour du réseau, les récits partent du plus ancien au plus récent, une seule fois chacun même avec deux onglets ou une réponse perdue ; « Ranger avec l'IA » lance le Bibliothécaire, « Ranger moi-même » laisse le récit dans « À ranger », où l'on choisit son espace. Sans réponse du serveur, nouvel essai toutes les 30 secondes. L'app installée ouvre aussitôt le compte gardé dans le navigateur au lieu de l'écran de connexion quand le jeton a expiré sans réseau.
+2. **Lire sans réseau.** Choisi le 2026-12-25 par l'utilisateur après le lot 1 (parmi lecture hors ligne, repos GitHub privés et pages publiques).
+   - Les fiches, espaces, vues, compétences, séances et tableaux de bord déjà ouverts sur l'appareil restent lisibles sans réseau.
+   - Les modifier hors ligne reste pour plus tard.
+   - Fait : ce que les écrans lisent est gardé sur l'appareil (IndexedDB) une semaine, pour le compte connecté, et revient à l'ouverture de l'app ; avec le réseau, tout est relu aussitôt. Un écran jamais ouvert sur l'appareil dit « Pas encore ouvert sur cet appareil : cela s'affichera au retour du réseau. » ; le bandeau « Pas de connexion » dit qu'on voit ce qui a déjà été ouvert. Pas gardés : les liens des fichiers et des images (ils expirent en une heure), les recherches, l'historique des versions, les lignes des transcriptions. La déconnexion efface ce qui était gardé ; une mise à jour de l'app aussi (la forme des données peut changer).
 
 ## Lots ajoutés en cours de route
 

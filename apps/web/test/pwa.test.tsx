@@ -69,7 +69,7 @@ describe('installable app', () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     renderApp('/journal');
     expect(
-      await screen.findByText(/^Pas de connexion : tes données s’afficheront dès son retour\./),
+      await screen.findByText(/^Pas de connexion : tu vois ce que tu as déjà ouvert/),
     ).toBeTruthy();
     online.mockReturnValue(true);
     act(() => {

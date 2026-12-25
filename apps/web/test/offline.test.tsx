@@ -22,6 +22,8 @@ function setOnline(value: boolean) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // Back online for the next test: TanStack Query follows these events.
+  window.dispatchEvent(new Event('online'));
 });
 
 describe('telling without a network', () => {

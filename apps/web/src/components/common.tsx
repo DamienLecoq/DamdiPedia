@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { spaceColorValue } from '@/lib/space-colors';
 import { typeIcon } from '@/lib/type-icons';
 import { cn } from '@/lib/utils';
+import { useOnline } from '@/pwa/online';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { Button } from './ui/button';
@@ -46,9 +47,11 @@ export function Problem({ children, onRetry }: { children: ReactNode; onRetry?: 
 }
 
 export function Loading() {
+  // Without a network, what was never opened on this device cannot come (step 9).
+  const online = useOnline();
   return (
     <p role="status" className="text-muted-foreground">
-      {common.loading}
+      {online ? common.loading : common.notOffline}
     </p>
   );
 }

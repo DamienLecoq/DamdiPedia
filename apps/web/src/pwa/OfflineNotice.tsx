@@ -3,8 +3,8 @@ import { pwaText } from '@/texts/pwa';
 import { useOnline } from './online';
 
 /**
- * The installed app opens without a network, but its data stays online: it says so instead of
- * loading forever. Only a capture can be told offline (step 9): it is kept until the network is back.
+ * Without a network, the app shows what was read on this device (step 9) and says so. Only a
+ * capture can be told offline: it is kept until the network is back.
  */
 export function OfflineNotice() {
   const online = useOnline();

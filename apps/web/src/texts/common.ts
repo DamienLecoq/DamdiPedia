@@ -2,6 +2,7 @@
 
 export const common = {
   loading: 'Chargement…',
+  notOffline: 'Pas encore ouvert sur cet appareil : cela s’affichera au retour du réseau.',
   save: 'Enregistrer',
   saving: 'Enregistrement…',
   saved: 'Enregistré',
