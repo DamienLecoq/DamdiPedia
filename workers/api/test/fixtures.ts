@@ -14,6 +14,7 @@ import type {
   AppliedProposal,
   ContextEntry,
   ContextSkill,
+  StoredGithubAccount,
   StoredRepo,
   SourceLesson,
   SourcePage,
@@ -328,6 +329,8 @@ export interface FakeStoreOptions {
   /** Things to know by their id, with their skill. */
   items?: Array<StoredSkillItem & { skill_id: string }>;
   repos?: StoredRepo[];
+  /** The user's GitHub account (step 10). */
+  github?: StoredGithubAccount;
   /** The lessons of a playlist, by its Source. */
   lessons?: Record<string, SourceLesson[]>;
   /** The pages of the files, by entry. */
@@ -477,6 +480,8 @@ export function fakeStore(options: FakeStoreOptions = {}) {
       Promise.resolve(proposals.map((proposal) => proposal.id)),
     ),
     listRepos: vi.fn(() => Promise.resolve(options.repos ?? [])),
+    getGithubAccount: vi.fn(() => Promise.resolve(options.github ?? null)),
+    saveGithubAccount: vi.fn((_account: StoredGithubAccount) => Promise.resolve()),
     sourceLessons: vi.fn((id: string) => Promise.resolve(options.lessons?.[id] ?? [])),
     entryPages: vi.fn((id: string, limit: number) =>
       Promise.resolve((options.pages?.[id] ?? []).slice(0, limit)),
@@ -719,6 +724,7 @@ export const DAMDIPEDIA_REPO: StoredRepo = {
   languages: ['TypeScript'],
   topics: [],
   pushed_at: '2026-12-17T10:00:00Z',
+  private: false,
   readme: '# DamdiPedia\nUn journal de bord.',
   tree: ['README.md', 'src/', 'src/main.ts'],
   tree_truncated: false,

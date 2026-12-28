@@ -69,6 +69,7 @@ function makeDeps(
     createStore: vi.fn(() => store),
     newId: sequentialIds(),
     repos: fakeRepos(),
+    github: vi.fn(() => Promise.resolve(new Response(null, { status: 404 }))),
     readPlaylist: vi.fn(() => Promise.resolve(null)),
     readVideos: vi.fn(() => Promise.resolve([])),
   };

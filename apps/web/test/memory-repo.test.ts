@@ -11,6 +11,10 @@ describe('memory repo', () => {
       repo,
       fileWithAi: (input) => repo.fileCaptureWithAi(input),
       storeEntryProposals: (input) => repo.storeEntryProposals(input),
+      keepGithubAccount: (account) => {
+        repo.keepGithubAccount(account);
+        return Promise.resolve();
+      },
     });
   });
 

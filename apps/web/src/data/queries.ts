@@ -131,6 +131,7 @@ export const queryKeys = {
   training: (id: string) => ['training', id] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
+  githubAccount: ['github-account'] as const,
 };
 
 /** Signed links last an hour: they are asked again a little before. */
@@ -1217,6 +1218,31 @@ export function useSaveLinkPreview() {
     mutationFn: (preview: LinkPreviewInput): Promise<LinkPreview> => repo.saveLinkPreview(preview),
     onSuccess: (_preview, { kind }) =>
       queryClient.invalidateQueries({ queryKey: ['link-previews', kind] }),
+  });
+}
+
+/** The GitHub account given to DamdiPedia (step 10), or null. */
+export function useGithubAccount() {
+  const { repo } = useServices();
+  return useQuery({ queryKey: queryKeys.githubAccount, queryFn: () => repo.getGithubAccount() });
+}
+
+/** Gives a GitHub token: checked by GitHub, kept encrypted by the Worker. */
+export function useSaveGithubToken() {
+  const { api } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => api.saveGithubToken(token),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.githubAccount }),
+  });
+}
+
+export function useRemoveGithubAccount() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => repo.removeGithubAccount(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.githubAccount }),
   });
 }
 

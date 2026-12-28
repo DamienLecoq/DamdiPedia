@@ -331,7 +331,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
 | MP4 (cours enregistrés) | **La vidéo n'est ni envoyée ni stockée.** L'audio est extrait dans le navigateur (**à prototyper** : ffmpeg.wasm ou WebCodecs), découpé en morceaux d'environ 10 minutes, puis transcrit avec horodatage. Modèle **à comparer** : Gemini 4 Hydrogen, ou `gemini-transcribe-1`, qui a son propre quota gratuit. Les horaires de chaque morceau sont décalés pour correspondre à la vidéo complète, puis enregistrés dans `transcripts`. L'app affiche les horaires, et l'utilisateur ouvre sa vidéo dans son propre lecteur. |
 | Vidéo YouTube | Lien avec horaire cliquable (`&t=<secondes>s`). Transcription d'une vidéo YouTube : **à vérifier** (prise en charge des URL YouTube par l'API Gemini). Sinon, pas de transcription automatique. |
 | Playlist YouTube | Import par l'API YouTube Data (clé dans le Worker) : une fiche « Leçon vidéo » par vidéo, avec titre, lien, ordre et statut vue / pas vue. Premier cas : la playlist « Cours de japonais ! ». |
-| Repo GitHub (publics d'abord) | Description, sujets, langages, README, arborescence et date du dernier commit, via l'API GitHub. Le code n'est lu que sur demande (`read_repo_file`). Repos privés : plus tard. |
+| Repo GitHub | Description, sujets, langages, README, arborescence et date du dernier commit, via l'API GitHub. Le code n'est lu que sur demande (`read_repo_file`). Repos privés : avec un jeton GitHub en lecture seule donné dans Réglages (étape 10). |
 | Photos | Jointes aux séances, aux fiches et aux réponses d'entraînement. Lues par l'IA pour la correction : via Claude dès l'étape 4, dans l'app à l'étape 5. |
 
 ### 8.9 Pont vers Gemini Notebook
@@ -722,6 +722,15 @@ Ajoutée le 2026-12-25, choisie par l'utilisateur après l'étape 8.
 
 **Fini quand** : un récit tapé en mode avion arrive dans « À ranger » (rangé par l'IA si demandé) dès que le réseau revient, sans rien refaire, et une seule fois.
 
+### Étape 10 — Repos GitHub privés
+
+Ajoutée le 2026-12-28, choisie par l'utilisateur après l'étape 9.
+
+- Un jeton GitHub en lecture seule (jeton à granularité fine, « Contents : read »), créé sur GitHub depuis un formulaire prérempli et collé dans Réglages. Le Worker le vérifie et le garde chiffré ; l'app n'en montre que le compte et la date de fin.
+- Avec lui, les repos privés se lisent comme les publics : détails, README, arborescence, et fichiers à la demande pour la Mémoire et Claude.
+
+**Fini quand** : un repo privé collé dans un champ « Repo GitHub » montre ses détails (« privé »), et la Mémoire répond à une question sur son code en citant la fiche.
+
 ## 15. Hors périmètre
 
 | Élément | Décision |
@@ -736,7 +745,7 @@ Ajoutée le 2026-12-25, choisie par l'utilisateur après l'étape 8.
 | Lecture des vidéos dans l'app | Non : lien YouTube ou lecteur local |
 | Fichiers Guitar Pro | Non : tablatures en texte |
 | Recherche sémantique (pgvector) | Si besoin |
-| Repos GitHub privés | Plus tard |
+| Repos GitHub privés | Faits à l'étape 10 (ajoutée le 2026-12-28) |
 | Personnalisation de l'apparence (thème clair, couleurs), plugins | Non : thème sombre uniquement |
 | Ton de l'IA différent par espace | Non |
 | Comptes pour d'autres personnes, pages publiques | Plus tard ; le modèle de données le permet dès le départ |

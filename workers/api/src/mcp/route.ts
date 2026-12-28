@@ -1,6 +1,7 @@
 import type { ApiConfig } from '@damdipedia/shared';
 import type { Deps } from '../app';
 import type { Env } from '../env';
+import { readerFor } from '../github/account';
 import { bearerToken, json } from '../http';
 import { answerBody, parseFailure, PROTOCOL_VERSIONS } from './protocol';
 import { createMcpServer } from './tools';
@@ -107,12 +108,13 @@ export async function handleMcp(
     return reply(400, parseFailure());
   }
 
+  const store = deps.createStore(config, token);
   const server = createMcpServer({
-    store: deps.createStore(config, token),
+    store,
     appUrl: appUrl(config),
     now: () => new Date(),
     newId: deps.newId,
-    repos: deps.repos,
+    repos: readerFor(deps.repos, store, config, user.id),
   });
   const answer = await answerBody(body, server);
   if (answer === null) return new Response(null, { status: 202, headers: OPEN_CORS });

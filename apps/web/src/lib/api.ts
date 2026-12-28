@@ -4,6 +4,8 @@ import {
   apiErrorBodySchema,
   coachPathResponseSchema,
   entryAiResponseSchema,
+  githubAccountSchema,
+  githubPreviewSchema,
   librarianFileResponseSchema,
   memoryEventSchema,
   setupProposalSchema,
@@ -18,6 +20,8 @@ import {
   youtubePlaylistSchema,
   youtubeVideosSchema,
   type AiTestResponse,
+  type GithubAccount,
+  type GithubPreview,
   type TranscribeVideoRequest,
   type TrainingCorrectRequest,
   type TrainingCorrectResponse,
@@ -115,6 +119,16 @@ export interface ApiClient {
   ): Promise<void>;
   /** Reads a YouTube playlist (spec 8.8): its title and videos, in order. Nothing is stored. */
   youtubePlaylist(url: string): Promise<YoutubePlaylist>;
+  /**
+   * Gives DamdiPedia a GitHub token (step 10): GitHub says whose it is, then the Worker keeps it
+   * encrypted, in place of the one before. Fails with `github_token_rejected` if GitHub refuses it.
+   */
+  saveGithubToken(token: string): Promise<GithubAccount>;
+  /**
+   * A repo read by the Worker with the user's GitHub token, private repos too. Nothing is stored.
+   * Fails with `github_token_rejected` when GitHub no longer accepts the token.
+   */
+  githubRepo(ref: string): Promise<GithubPreview>;
   /** A path of skills built from a source: a playlist or files read. Nothing is stored. */
   sourcePath(request: SourcePathRequest): Promise<SourcePath>;
   /**
@@ -276,6 +290,14 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     async youtubePlaylist(url) {
       const request: YoutubePlaylistRequest = { url };
       return youtubePlaylistSchema.parse(await post(API_ROUTES.youtubePlaylist, request));
+    },
+
+    async saveGithubToken(token) {
+      return githubAccountSchema.parse(await post(API_ROUTES.githubToken, { token }));
+    },
+
+    async githubRepo(ref) {
+      return githubPreviewSchema.parse(await post(API_ROUTES.githubRepo, { ref }));
     },
 
     async sourcePath(request) {

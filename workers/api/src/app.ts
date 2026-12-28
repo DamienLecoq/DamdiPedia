@@ -1,14 +1,18 @@
 import {
   API_ROUTES,
   apiEnvSchema,
+  checkGithubToken,
   coachPathRequestSchema,
   ConfigError,
   entryAiRequestSchema,
+  githubRepoRequestSchema,
+  githubTokenRequestSchema,
   librarianFileRequestSchema,
   memoryAskRequestSchema,
   youtubePlaylistId,
   youtubePlaylistRequestSchema,
   parseConfig,
+  readGithubRepo,
   setupProposalRequestSchema,
   typeContentsRequestSchema,
   setupQuestionsRequestSchema,
@@ -29,7 +33,9 @@ import {
 } from '@damdipedia/shared';
 import { AiQuotaError, isTransientAiError } from './ai/errors';
 import type { AuthUser } from './auth';
-import type { RepoReader } from './github/repos';
+import { githubTokenOf, readerFor } from './github/account';
+import { GITHUB_USER_AGENT, type RepoReader } from './github/repos';
+import { encryptToken, TokenKeyError } from './github/token';
 import { YoutubeError, type PlaylistReader } from './youtube/playlist';
 import type { VideoReader } from './youtube/videos';
 import { proposePath } from './coach/path';
@@ -65,6 +71,8 @@ export interface Deps {
   newId: () => string;
   /** Files of the repos of the base, read on demand (step 4 lot 3). */
   repos: RepoReader;
+  /** GitHub's API, with the user's token (step 10). */
+  github: typeof fetch;
   /** YouTube playlists, read with the YouTube Data API (step 4 lot 3). */
   readPlaylist: PlaylistReader;
   /** YouTube videos, read before their transcript (lot added to step 4). */
@@ -85,6 +93,7 @@ interface RouteContext {
   cors: Record<string, string> | null;
   config: ApiConfig;
   deps: Deps;
+  user: AuthUser;
   store: LibrarianStore;
   reply: Reply;
 }
@@ -106,6 +115,8 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.transcribe,
   API_ROUTES.youtubeVideos,
   API_ROUTES.transcribeVideo,
+  API_ROUTES.githubToken,
+  API_ROUTES.githubRepo,
 ]);
 
 const AI_TEST_PROMPT =
@@ -233,7 +244,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     return reply(404, errorBody('not_found', 'Route inconnue.'));
   }
 
-  // The AI routes: signed in, POST, and rate limited per user (spec 12).
+  // The other routes (the AI's, and GitHub's): signed in, POST, and rate limited per user (spec 12).
   if (request.method !== 'POST') {
     return reply(405, errorBody('method_not_allowed', 'Méthode non autorisée.'));
   }
@@ -251,6 +262,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     cors,
     config,
     deps,
+    user,
     store: deps.createStore(config, token),
     reply,
   };
@@ -280,6 +292,10 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return youtubeVideos(context);
     case API_ROUTES.transcribeVideo:
       return transcribeYoutube(context);
+    case API_ROUTES.githubToken:
+      return githubToken(context);
+    case API_ROUTES.githubRepo:
+      return githubRepo(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -799,6 +815,96 @@ function youtubeFailure(reply: Reply, error: unknown, what: string): Response {
   );
 }
 
+const NO_GITHUB = 'La lecture des repos privés n’est pas encore configurée.';
+const GITHUB_DOWN = 'GitHub ne répond pas pour l’instant. Réessaie dans un moment.';
+
+/**
+ * The user's GitHub token (step 10): GitHub says whose it is and until when, then the Worker keeps
+ * it encrypted, in place of the one before. The token itself never comes back.
+ */
+async function githubToken({
+  request,
+  config,
+  deps,
+  user,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = githubTokenRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) {
+    return reply(
+      400,
+      errorBody('github_token_rejected', 'Ce n’est pas un jeton GitHub : copie-le en entier.'),
+    );
+  }
+  const key = config.REPO_TOKEN_KEY;
+  if (!key) return reply(503, errorBody('github_unavailable', NO_GITHUB));
+  const check = await checkGithubToken(input.data.token, {
+    fetch: deps.github,
+    userAgent: GITHUB_USER_AGENT,
+  });
+  if (!check.ok) {
+    return check.reason === 'token_rejected'
+      ? reply(
+          400,
+          errorBody(
+            'github_token_rejected',
+            'GitHub ne reconnaît pas ce jeton : copie-le en entier, ou crée-en un autre.',
+          ),
+        )
+      : reply(502, errorBody('github_unavailable', GITHUB_DOWN));
+  }
+  try {
+    await store.saveGithubAccount({
+      login: check.account.login,
+      token_cipher: await encryptToken(input.data.token, key, user.id),
+      expires_at: check.account.expires_at,
+    });
+  } catch (error) {
+    if (error instanceof TokenKeyError) {
+      console.error('GitHub token key', error.message);
+      return reply(503, errorBody('github_unavailable', NO_GITHUB));
+    }
+    console.error('GitHub token not kept', error instanceof Error ? error.message : error);
+    return reply(500, errorBody('server_error', 'Le jeton n’a pas pu être gardé. Réessaie.'));
+  }
+  return reply(200, check.account);
+}
+
+/** A repo read with the user's token (step 10): private repos too. Nothing is stored here. */
+async function githubRepo({
+  request,
+  config,
+  deps,
+  user,
+  store,
+  reply,
+}: RouteContext): Promise<Response> {
+  const input = githubRepoRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const rejected = errorBody(
+    'github_token_rejected',
+    'GitHub n’accepte plus le jeton de DamdiPedia (expiré ou supprimé) : remplace-le dans Réglages.',
+  );
+  const token = await githubTokenOf(store, config, user.id);
+  if (!token) return reply(409, rejected);
+  const read = await readGithubRepo(input.data.ref, {
+    fetch: deps.github,
+    token,
+    userAgent: GITHUB_USER_AGENT,
+  });
+  if (read.ok) return reply(200, read.preview);
+  if (read.reason === 'token_rejected') return reply(409, rejected);
+  if (read.reason === 'limited') {
+    return reply(
+      429,
+      errorBody('rate_limited', 'GitHub limite les appels pour l’instant. Réessaie plus tard.'),
+    );
+  }
+  console.error('GitHub repo failed', read.detail ?? read.reason);
+  return reply(502, errorBody('github_unavailable', GITHUB_DOWN));
+}
+
 /** A YouTube playlist, read for its import (step 4 lot 3): nothing is stored here. */
 async function youtubePlaylist({ request, config, deps, reply }: RouteContext): Promise<Response> {
   const input = youtubePlaylistRequestSchema.safeParse(await request.json().catch(() => null));
@@ -858,6 +964,7 @@ async function memoryAsk({
   cors,
   config,
   deps,
+  user,
   store,
   reply,
 }: RouteContext): Promise<Response> {
@@ -872,7 +979,12 @@ async function memoryAsk({
       };
       try {
         await askMemory(
-          { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, repos: deps.repos },
+          {
+            ai: deps.createAi(config),
+            store,
+            model: config.GEMINI_MODEL,
+            repos: readerFor(deps.repos, store, config, user.id),
+          },
           input.data,
           send,
         );

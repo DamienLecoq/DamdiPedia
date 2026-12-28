@@ -288,9 +288,18 @@ export interface StoredRepo {
   languages: string[];
   topics: string[];
   pushed_at: string | null;
+  /** Read with the user's GitHub token (step 10). */
+  private: boolean;
   readme: string | null;
   tree: string[];
   tree_truncated: boolean;
+}
+
+/** The user's GitHub account (step 10): its token, encrypted by the Worker. */
+export interface StoredGithubAccount {
+  login: string;
+  token_cipher: string;
+  expires_at: string | null;
 }
 
 /** 'action': the changes an action of the user proposes (step 7, lot 2). */
@@ -361,6 +370,10 @@ export interface LibrarianStore {
   applyMcpProposals(ids: string[]): Promise<AppliedProposal[]>;
   /** The repos the app read details of (found repos only). */
   listRepos(): Promise<StoredRepo[]>;
+  /** The user's GitHub account and token (step 10), if given. */
+  getGithubAccount(): Promise<StoredGithubAccount | null>;
+  /** Keeps the user's GitHub account, in place of the one before. */
+  saveGithubAccount(account: StoredGithubAccount): Promise<void>;
   /** The lessons of a playlist's Source, outside the trash, in their order. */
   sourceLessons(sourceId: string): Promise<SourceLesson[]>;
   /** The pages read from the files of an entry, file by file, page by page; `limit` at most. */
@@ -1176,12 +1189,29 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
             languages: repo.languages,
             topics: repo.topics,
             pushed_at: repo.pushed_at,
+            private: repo.private === true,
             readme: repo.readme ?? null,
             tree: repo.tree ?? [],
             tree_truncated: repo.tree_truncated ?? repo.tree === undefined,
           },
         ];
       });
+    },
+
+    async getGithubAccount() {
+      const { data: row, error } = await supabase
+        .from('github_accounts')
+        .select('login, token_cipher, expires_at')
+        .maybeSingle();
+      if (error) throw toStoreError(error);
+      return row;
+    },
+
+    async saveGithubAccount(account) {
+      const { error } = await supabase
+        .from('github_accounts')
+        .upsert(account, { onConflict: 'owner_id' });
+      if (error) throw toStoreError(error);
     },
 
     async getProfile() {

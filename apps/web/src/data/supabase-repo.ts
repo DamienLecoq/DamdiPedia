@@ -1796,5 +1796,19 @@ export function createSupabaseRepo(supabase: Client): Repo {
       if (!preview) throw new RepoError('invalid', 'bad link details');
       return preview;
     },
+
+    async getGithubAccount() {
+      const { data: row, error } = await supabase
+        .from('github_accounts')
+        .select('login, expires_at, updated_at')
+        .maybeSingle();
+      if (error) throw toRepoError(error);
+      return row;
+    },
+
+    async removeGithubAccount() {
+      // Row level security keeps the delete to the account's own row; the API wants a filter.
+      ok(await supabase.from('github_accounts').delete().not('owner_id', 'is', null));
+    },
   };
 }

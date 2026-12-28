@@ -49,6 +49,7 @@ import {
   emptyExportTables,
   type ExportRow,
   type ExportTable,
+  type GithubAccount,
   type LinkPreview,
   readSkillLevel,
   LESSON_FIELDS,
@@ -68,6 +69,7 @@ import {
   type EntryDetail,
   type EntryFile,
   type EntryLink,
+  type GithubAccountRow,
   type ImportCounts,
   type LinkKind,
   type NextLesson,
@@ -106,6 +108,8 @@ export interface EntryProposalsInput {
 /** The in-memory repo, plus what the Worker does in the app: the tests play its part. */
 export interface MemoryRepo extends Repo {
   fileCaptureWithAi(input: AiFilingInput): Promise<string>;
+  /** Keeps a GitHub account, as the Worker does when the user gives a token (step 10). */
+  keepGithubAccount(account: GithubAccount): void;
   storeEntryProposals(input: EntryProposalsInput): Promise<EntryAiResponse>;
   /** A call to the AI, as the Worker logs it. */
   logAiUse(feature: string, use?: { ok?: boolean; input?: number; output?: number }): void;
@@ -253,6 +257,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   const storedFiles = new Map<string, Blob>();
   let cleanup: string[] = [];
   const previews = new Map<string, LinkPreview>();
+  let githubAccount: GithubAccountRow | null = null;
   let captures = new Map<string, Capture>();
   let proposals = new Map<string, AiProposal>();
   let versions = new Map<string, StoredVersion>();
@@ -3100,6 +3105,20 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const preview: LinkPreview = { ...clone(input), fetched_at: now() };
       previews.set(`${input.kind}:${input.ref}`, preview);
       return clone(preview);
+    },
+
+    keepGithubAccount(account) {
+      githubAccount = { ...clone(account), updated_at: now() };
+    },
+
+    async getGithubAccount() {
+      await settle();
+      return githubAccount ? clone(githubAccount) : null;
+    },
+
+    async removeGithubAccount() {
+      await settle();
+      githubAccount = null;
     },
 
     storedFileCount() {

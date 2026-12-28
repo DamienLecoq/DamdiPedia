@@ -2,48 +2,82 @@ import type { LibrarianStore, StoredRepo } from '../librarian/store';
 
 /**
  * Repos of the base (spec 8.8, step 4 lot 3): the app keeps each repo's details, README and tree
- * when it shows a « Repo GitHub » field. The AI reads them from the base; a file is read on demand
- * from raw.githubusercontent.com, which GitHub's API limit does not count. Only the repos of the
- * base can be read, and only paths of their tree when it is complete.
+ * when it shows a « Repo GitHub » field. The AI reads them from the base; a file is read on demand.
+ * Without the user's GitHub token, from raw.githubusercontent.com, which GitHub's API limit does
+ * not count; with it (step 10), from GitHub's API, which reads private repos too. Only the repos of
+ * the base can be read, and only paths of their tree when it is complete.
  */
 
 export type RepoFile =
   | { status: 'ok'; text: string; truncated: boolean }
   | { status: 'not_found' }
   | { status: 'binary' }
-  | { status: 'unavailable' };
+  | { status: 'unavailable' }
+  /** GitHub no longer accepts the user's token, and the file is not public. */
+  | { status: 'token_rejected' };
 
 export interface RepoReader {
-  /** A file of a public repo, on its default branch. */
-  fetchFile(fullName: string, path: string): Promise<RepoFile>;
+  /** A file of a repo, on its default branch; with the user's token, private repos too. */
+  fetchFile(fullName: string, path: string, token?: string | null): Promise<RepoFile>;
 }
 
 /** The longest file read: beyond, it is cut. */
 const MAX_BYTES = 200_000;
 
+export const GITHUB_USER_AGENT = 'DamdiPedia';
+
+async function asFile(response: Response): Promise<RepoFile> {
+  if (response.status === 404) return { status: 'not_found' };
+  if (!response.ok) return { status: 'unavailable' };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const head = bytes.subarray(0, MAX_BYTES);
+  if (head.includes(0)) return { status: 'binary' };
+  return {
+    status: 'ok',
+    text: new TextDecoder().decode(head),
+    truncated: bytes.length > MAX_BYTES,
+  };
+}
+
 export function createGithubReader(fetcher: typeof fetch = fetch): RepoReader {
+  async function get(url: string, headers: Record<string, string>): Promise<Response | null> {
+    try {
+      return await fetcher(url, { headers: { 'User-Agent': GITHUB_USER_AGENT, ...headers } });
+    } catch {
+      return null;
+    }
+  }
+
+  return {
+    async fetchFile(fullName, path, token) {
+      const encoded = path.split('/').map(encodeURIComponent).join('/');
+      const raw = `https://raw.githubusercontent.com/${fullName}/HEAD/${encoded}`;
+      if (!token) {
+        const response = await get(raw, {});
+        return response ? asFile(response) : { status: 'unavailable' };
+      }
+      const response = await get(`https://api.github.com/repos/${fullName}/contents/${encoded}`, {
+        Accept: 'application/vnd.github.raw+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      });
+      if (!response) return { status: 'unavailable' };
+      if (response.status !== 401) return asFile(response);
+      // The token no longer works: a public repo is still read without it.
+      const open = await get(raw, {});
+      if (!open) return { status: 'unavailable' };
+      return open.status === 404 ? { status: 'token_rejected' } : asFile(open);
+    },
+  };
+}
+
+/** A reader that gives the user's token, read once, when a file is first asked for. */
+export function withToken(reader: RepoReader, token: () => Promise<string | null>): RepoReader {
+  let pending: Promise<string | null> | null = null;
   return {
     async fetchFile(fullName, path) {
-      const url = `https://raw.githubusercontent.com/${fullName}/HEAD/${path
-        .split('/')
-        .map(encodeURIComponent)
-        .join('/')}`;
-      let response: Response;
-      try {
-        response = await fetcher(url, { headers: { 'User-Agent': 'DamdiPedia' } });
-      } catch {
-        return { status: 'unavailable' };
-      }
-      if (response.status === 404) return { status: 'not_found' };
-      if (!response.ok) return { status: 'unavailable' };
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const head = bytes.subarray(0, MAX_BYTES);
-      if (head.includes(0)) return { status: 'binary' };
-      return {
-        status: 'ok',
-        text: new TextDecoder().decode(head),
-        truncated: bytes.length > MAX_BYTES,
-      };
+      pending ??= token().catch(() => null);
+      return reader.fetchFile(fullName, path, await pending);
     },
   };
 }
@@ -71,6 +105,7 @@ export function describeRepo(repo: StoredRepo, readmeChars: number): Record<stri
     url: `https://github.com/${repo.full_name}`,
     ...(repo.description ? { description: repo.description } : {}),
     languages: repo.languages,
+    ...(repo.private ? { private: true } : {}),
     ...(repo.topics.length > 0 ? { topics: repo.topics } : {}),
     ...(repo.pushed_at ? { last_push: repo.pushed_at.slice(0, 10) } : {}),
     readme: repo.readme
@@ -125,8 +160,19 @@ export async function readRepoFile(
     case 'binary':
       return { ok: false, error: `${path} n'est pas un fichier texte.` };
     case 'not_found':
-      return { ok: false, error: `Fichier introuvable dans ${repo.full_name} : ${path}.` };
+      return {
+        ok: false,
+        error: repo.private
+          ? `${repo.full_name} est privé, et DamdiPedia n’a plus de jeton GitHub qui le voit (Réglages → GitHub).`
+          : `Fichier introuvable dans ${repo.full_name} : ${path}.`,
+      };
     case 'unavailable':
       return { ok: false, error: 'GitHub ne répond pas pour l’instant.' };
+    case 'token_rejected':
+      return {
+        ok: false,
+        error:
+          'GitHub n’accepte plus le jeton de DamdiPedia (expiré ou supprimé) : il faut le remplacer dans Réglages → GitHub.',
+      };
   }
 }

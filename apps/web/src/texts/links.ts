@@ -5,9 +5,16 @@ export const linkDetailsText = {
   videoGone:
     'YouTube ne donne pas les détails de cette vidéo : elle est privée, supprimée, ou ne se montre pas hors de YouTube.',
   repoGone:
-    'Repo introuvable sur GitHub : il est privé, renommé ou supprimé. Les repos privés viendront plus tard.',
+    'Repo introuvable sur GitHub : il est privé, renommé ou supprimé. Pour lire tes repos privés, donne un jeton GitHub à DamdiPedia dans Réglages.',
+  /** With a token (step 10): the token does not see it. */
+  repoGoneWithToken:
+    'Repo introuvable sur GitHub, même avec ton jeton : il est renommé, supprimé, ou ton jeton ne le voit pas (sur GitHub, ajoute ce repo au jeton, puis « Relire les détails »).',
   limited:
     'GitHub limite les appels sans compte (60 par heure) : les détails reviendront plus tard.',
+  limitedWithToken: 'GitHub limite les appels pour l’instant : les détails reviendront plus tard.',
+  tokenRejected:
+    'GitHub n’accepte plus ton jeton (expiré ou supprimé) : tes repos privés ne se relisent plus. Remplace-le dans Réglages.',
+  private: 'privé',
   unavailable: 'Les détails du lien n’ont pas pu être lus pour l’instant.',
   stars: (count: number) =>
     count <= 1 ? `${count} étoile` : `${new Intl.NumberFormat('fr-FR').format(count)} étoiles`,

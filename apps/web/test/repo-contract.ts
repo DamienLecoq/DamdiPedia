@@ -8,6 +8,7 @@ import {
   textToDoc,
   type EntryAiResponse,
   type FieldDef,
+  type GithubAccount,
   type ViewConfig,
   type ProposalInput,
 } from '@damdipedia/shared';
@@ -21,6 +22,8 @@ export interface TestAccount {
   fileWithAi: (input: AiFilingInput) => Promise<string>;
   /** Stores what Étoffer or a rewrite proposes for an entry, as the `api` Worker does. */
   storeEntryProposals: (input: EntryProposalsInput) => Promise<EntryAiResponse>;
+  /** Keeps a GitHub account, its token sealed, as the `api` Worker does (step 10). */
+  keepGithubAccount: (account: GithubAccount) => Promise<void>;
   /** Deletes the account and its data. */
   cleanup?: () => Promise<void>;
 }
@@ -602,6 +605,19 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.updateCaptureText(second.id, 'Autre'))).toBe('not_found');
     expect(await codeOf(repo.updateCaptureText(MISSING, 'Autre'))).toBe('not_found');
     expect(await codeOf(repo.discardCapture(MISSING))).toBe('not_found');
+  });
+
+  it('reads the GitHub account without its token, and forgets it (step 10)', async () => {
+    expect(await repo.getGithubAccount()).toBeNull();
+    await account?.keepGithubAccount({ login: 'damien', expires_at: '2027-12-28T10:00:00.000Z' });
+    const linked = await repo.getGithubAccount();
+    expect(linked).toMatchObject({ login: 'damien' });
+    expect(Date.parse(linked?.expires_at ?? '')).toBe(Date.parse('2027-12-28T10:00:00.000Z'));
+    expect(Number.isNaN(Date.parse(linked?.updated_at ?? ''))).toBe(false);
+    expect(Object.keys(linked ?? {}).sort()).toEqual(['expires_at', 'login', 'updated_at']);
+    await repo.removeGithubAccount();
+    expect(await repo.getGithubAccount()).toBeNull();
+    await repo.removeGithubAccount();
   });
 
   it('creates a capture kept offline once, under the id the app chose', async () => {

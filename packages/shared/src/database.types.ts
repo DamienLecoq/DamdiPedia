@@ -650,6 +650,34 @@ export type Database = {
           },
         ];
       };
+      github_accounts: {
+        Row: {
+          created_at: string;
+          expires_at: string | null;
+          login: string;
+          owner_id: string;
+          token_cipher: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          expires_at?: string | null;
+          login: string;
+          owner_id?: string;
+          token_cipher: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          expires_at?: string | null;
+          login?: string;
+          owner_id?: string;
+          token_cipher?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       link_previews: {
         Row: {
           created_at: string;

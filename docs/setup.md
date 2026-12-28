@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 403 passed | 73 skipped » (app : les 73 tests d'intégration attendent la base locale, voir 0.3), « 294 passed | 11 skipped » (API : 11 tests d'intégration, de même), « 153 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 411 passed | 74 skipped » (app : les 74 tests d'intégration attendent la base locale, voir 0.3), « 306 passed | 12 skipped » (API : 12 tests d'intégration, de même), « 160 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 73 passed » (app), « 11 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 74 passed » (app), « 12 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -252,6 +252,7 @@ Onglet **Secrets** :
 | `GEMINI_API_KEY` | la clé de 2.1 |
 | `GEMINI_EVAL_API_KEY` | une seconde clé Gemini, créée dans AI Studio dans un **autre projet** Google : les évaluations de la CI l’utilisent, et ont ainsi leur propre quota gratuit. Sans elle, les évaluations sont sautées |
 | `YOUTUBE_API_KEY` | facultatif : la clé de la partie 10. Sans elle, l'import de playlists YouTube dit qu'il n'est pas configuré |
+| `REPO_TOKEN_KEY` | facultatif : la clé de la partie 11. Sans elle, les repos GitHub privés ne se lisent pas |
 | `SUPABASE_DB_PASSWORD` | **ne pas l'ajouter.** Le jeton de 1.7 suffit, alors que le mot de passe donne tous les droits sur la base, sans expiration. Seulement en secours, si les migrations n'arrivent pas à passer avec le jeton. |
 
 Onglet **Variables** :
@@ -300,7 +301,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 474 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 66 pour l'app, 10 pour le Worker `api`, 1 pour la sauvegarde |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 518 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 74 pour l'app, 12 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; six appels, sur le quota gratuit de la clé `GEMINI_EVAL_API_KEY`, séparé de celui de l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota épuisé ou Gemini surchargé : le test est sauté, avec un avertissement ; après « quota du jour atteint », les évaluations suivantes du job sont sautées sans appeler Gemini |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
@@ -499,3 +500,22 @@ Sur console.cloud.google.com, avec le compte Google de la clé Gemini :
 GitHub → dépôt → Settings → Secrets and variables → **Actions** → onglet **Secrets** → **New repository secret** : nom `YOUTUBE_API_KEY`, la clé en valeur (comme en partie 4). Le prochain déploiement la passe au Worker `api`. Pour ne pas attendre : Actions → dernier lancement de **CI** sur `main` → **Re-run all jobs**.
 
 Vérifier : dans un espace, « Plus » → « Importer une playlist YouTube », coller l'adresse d'une playlist publique (elle contient `list=`) → **Lire la playlist** : son titre et ses vidéos s'affichent.
+
+## 11. Repos GitHub privés
+
+Pour lire des repos privés, l'utilisateur donne à DamdiPedia un jeton GitHub en lecture seule (Réglages → GitHub). Le Worker `api` le garde chiffré avec une clé à lui, `REPO_TOKEN_KEY` : 32 octets aléatoires en base64. Sans elle, « Enregistrer le jeton » répond que ce n'est pas configuré.
+
+### 11.1 Créer la clé et la donner au Worker
+
+Elle est déjà créée (le 2026-12-28). Pour la recréer (machine neuve, clé perdue), dans un terminal où `gh` est connecté au dépôt :
+
+```bash
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))" | gh secret set REPO_TOKEN_KEY
+```
+
+La valeur ne s'affiche pas. Le prochain déploiement la passe au Worker `api`. Changer la clé rend illisibles les jetons gardés : chaque utilisateur en redonne un dans Réglages.
+
+### 11.2 Vérifier
+
+Réglages → GitHub → **Créer le jeton sur GitHub** : le formulaire de GitHub s'ouvre, rempli (nom « DamdiPedia », « Contents » en lecture seule). Choisir les repos, **Generate token**, copier le jeton, le coller dans **Jeton GitHub**, puis **Enregistrer le jeton** : la carte dit « Relié à GitHub : <compte> » et la date de fin du jeton.
+

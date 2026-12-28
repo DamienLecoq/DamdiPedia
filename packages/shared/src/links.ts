@@ -118,6 +118,8 @@ export const githubPreviewSchema = z.discriminatedUnion('status', [
     /** The last push, as an ISO date. */
     pushed_at: z.string().nullable(),
     archived: z.boolean(),
+    /** Read with the user's token (step 10): only that token sees it. */
+    private: z.boolean().optional(),
     /**
      * Read for the AI (spec 8.8, step 4 lot 3): the README, cut at REPO_README_CHARS, and the
      * paths of the files, folders ending with "/", REPO_TREE_PATHS at most. Missing in details
@@ -128,7 +130,7 @@ export const githubPreviewSchema = z.discriminatedUnion('status', [
     /** The tree has more paths than kept. */
     tree_truncated: z.boolean().optional(),
   }),
-  /** Not found: deleted, renamed away, or private (private repos come later, spec 15). */
+  /** Not found: deleted, renamed away, or private and not seen by the user's token (step 10). */
   z.object({ status: z.literal('not_found') }),
 ]);
 export type GithubPreview = z.infer<typeof githubPreviewSchema>;

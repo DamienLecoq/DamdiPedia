@@ -61,6 +61,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Fait (validé le 2026-12-25) |
 | 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
 | 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Déployé, à valider |
+| 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -233,6 +234,16 @@ Choisie le 2026-12-25 par l'utilisateur, après l'étape 8 (parmi capture hors l
    - Les fiches, espaces, vues, compétences, séances et tableaux de bord déjà ouverts sur l'appareil restent lisibles sans réseau.
    - Les modifier hors ligne reste pour plus tard.
    - Fait : ce que les écrans lisent est gardé sur l'appareil (IndexedDB) une semaine, pour le compte connecté, et revient à l'ouverture de l'app ; avec le réseau, tout est relu aussitôt. Un écran jamais ouvert sur l'appareil dit « Pas encore ouvert sur cet appareil : cela s'affichera au retour du réseau. » ; le bandeau « Pas de connexion » dit qu'on voit ce qui a déjà été ouvert. Pas gardés : les liens des fichiers et des images (ils expirent en une heure), les recherches, l'historique des versions, les lignes des transcriptions. La déconnexion efface ce qui était gardé ; une mise à jour de l'app aussi (la forme des données peut changer).
+
+## Étape 10 : repos GitHub privés
+
+Choisie le 2026-12-28 par l'utilisateur, après l'étape 9 (parmi repos GitHub privés, pages publiques et édition hors ligne). La spec gardait « Repos GitHub privés » pour plus tard. Le besoin : les projets UE5 et les projets d'école sont dans des repos privés ; la Mémoire et Claude doivent les lire comme les repos publics. Un seul lot.
+
+1. **Un jeton GitHub en lecture seule, donné dans Réglages.**
+   - Réglages → carte « GitHub » : un lien ouvre le formulaire de jeton de GitHub déjà rempli (nom « DamdiPedia », lecture du contenu seulement, un an) ; l'utilisateur choisit ses repos, copie le jeton et le colle. Seule action de sa part.
+   - Le Worker vérifie le jeton auprès de GitHub, puis le garde chiffré dans la base : ni l'app ni une sauvegarde ne peuvent le lire. La carte montre le compte GitHub et la date de fin du jeton ; « Remplacer le jeton », « Retirer ».
+   - Avec un jeton, le Worker lit les repos (détails, README, arborescence), privés compris ; la Mémoire et Claude lisent leurs fichiers à la demande. Un repo « introuvable » lu avant le jeton est relu.
+   - Fait : carte « GitHub » dans Réglages (sous « Connecteur Claude ») : « Créer le jeton sur GitHub » (formulaire prérempli, contenu en lecture, 366 jours), puis « Jeton GitHub » (masqué) et « Enregistrer le jeton » ; GitHub répond qui est le propriétaire et jusqu'à quand le jeton marche (« Relié à GitHub : damien… », « Le jeton marche jusqu'au… ») ; un jeton refusé le dit, sans rien garder ; un jeton expiré le dit et redemande un jeton. « Retirer » oublie le jeton (ce qui a été lu reste) et donne le lien vers les jetons de GitHub pour le supprimer aussi là-bas. Sous un champ « Repo GitHub », un repo privé dit « privé » ; sans jeton, un repo introuvable dit comment lire les repos privés ; si GitHub refuse le jeton, ce qui avait été lu reste et l'app dit de le remplacer. La Mémoire et Claude lisent les fichiers avec le jeton ; s'il ne marche plus, ils le disent. Clé de chiffrement `REPO_TOKEN_KEY` (secret du Worker), créée et rangée dans les secrets de GitHub.
 
 ## Lots ajoutés en cours de route
 

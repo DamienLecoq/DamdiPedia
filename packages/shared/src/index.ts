@@ -12,6 +12,7 @@ export * from './ai-actions';
 export * from './automations';
 export * from './fields';
 export * from './files';
+export * from './github';
 export * from './links';
 export * from './model';
 export * from './music';

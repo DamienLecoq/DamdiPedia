@@ -15,6 +15,7 @@ const deps: Deps = {
   createStore: createSupabaseStore,
   newId: () => crypto.randomUUID(),
   repos: createGithubReader(),
+  github: (input, init) => fetch(input, init),
   readPlaylist: createPlaylistReader(),
   readVideos: createVideoReader(),
 };

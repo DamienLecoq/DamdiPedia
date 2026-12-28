@@ -10,43 +10,97 @@ import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Star } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useLinkPreviews, useSaveLinkPreview } from '@/data/queries';
+import { useGithubAccount, useLinkPreviews, useSaveLinkPreview } from '@/data/queries';
+import { ApiError } from '@/lib/api';
 import { formatOnDay } from '@/lib/dates';
 import { useSettled } from '@/lib/useSettled';
+import { useServices } from '@/services';
 import { linkDetailsText } from '@/texts/links';
 import { fetchGithubPreview, fetchYoutubePreview, LinkFetchError } from './fetch';
 
+/** What was read, and whether GitHub refused the user's token on the way (step 10). */
+interface Fetched {
+  preview: LinkPreview;
+  tokenRejected: boolean;
+}
+
 /**
  * What YouTube or GitHub says about a link of a field (spec 8.8): kept in the base, read again
- * from YouTube or GitHub when missing, older than a week, or on demand.
+ * from YouTube or GitHub when missing, older than a week, or on demand. With a GitHub token (step
+ * 10), the Worker reads repos, private ones too; a repo not found before the token was given is
+ * read again.
  */
 function useLinkDetails(kind: PreviewKind, ref: string) {
+  const { api } = useServices();
   const stored = useLinkPreviews(kind, [ref]);
+  const account = useGithubAccount();
   const save = useSaveLinkPreview();
   const [asked, setAsked] = useState(0);
   // Read once, when the link is shown: what was kept is old or not from then on.
   const [shownAt] = useState(() => Date.now());
   const kept = stored.data?.find((preview) => preview.ref === ref) ?? null;
+  const github = kind === 'github_repo' ? (account.data ?? null) : null;
   const old =
     kept !== null &&
     (shownAt - Date.parse(kept.fetched_at) > PREVIEW_MAX_AGE_MS ||
       // Kept before the AI read repos: the README and the tree are missing.
-      (kept.kind === 'github_repo' && kept.data.status === 'ok' && kept.data.tree === undefined));
-  const needed = stored.isSuccess && (kept === null || old || asked > 0);
+      (kept.kind === 'github_repo' && kept.data.status === 'ok' && kept.data.tree === undefined) ||
+      // Not found before the token was given: it may be private.
+      (github !== null &&
+        kept.data.status === 'not_found' &&
+        Date.parse(kept.fetched_at) < Date.parse(github.updated_at)));
+  const settled = stored.isSuccess && (kind === 'youtube' || !account.isPending);
+  const needed = settled && (kept === null || old || asked > 0);
+
+  async function readRepo(): Promise<Fetched> {
+    if (github === null) {
+      const data = await fetchGithubPreview(ref);
+      return {
+        preview: await save.mutateAsync({ kind: 'github_repo', ref, data }),
+        tokenRejected: false,
+      };
+    }
+    try {
+      const data = await api.githubRepo(ref);
+      return {
+        preview: await save.mutateAsync({ kind: 'github_repo', ref, data }),
+        tokenRejected: false,
+      };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.code === 'rate_limited') throw new LinkFetchError('limited', error.message);
+      if (error.code !== 'github_token_rejected') {
+        throw new LinkFetchError('unavailable', error.message);
+      }
+      // What was kept stays: read without the token, a private repo would look gone.
+      if (kept) return { preview: kept, tokenRejected: true };
+      const data = await fetchGithubPreview(ref);
+      return {
+        preview: await save.mutateAsync({ kind: 'github_repo', ref, data }),
+        tokenRejected: true,
+      };
+    }
+  }
+
   const fresh = useQuery({
     queryKey: ['link-fetch', kind, ref, asked],
-    queryFn: async (): Promise<LinkPreview> =>
+    queryFn: async (): Promise<Fetched> =>
       kind === 'youtube'
-        ? save.mutateAsync({ kind, ref, data: await fetchYoutubePreview(ref) })
-        : save.mutateAsync({ kind, ref, data: await fetchGithubPreview(ref) }),
+        ? {
+            preview: await save.mutateAsync({ kind, ref, data: await fetchYoutubePreview(ref) }),
+            tokenRejected: false,
+          }
+        : readRepo(),
     enabled: needed,
     staleTime: Infinity,
     retry: false,
   });
   return {
-    preview: fresh.data ?? kept,
-    loading: stored.isPending || (needed && fresh.isPending && kept === null),
+    preview: fresh.data?.preview ?? kept,
+    loading: stored.isPending || !settled || (needed && fresh.isPending && kept === null),
     error: fresh.error,
+    withToken: github !== null,
+    tokenRejected: fresh.data?.tokenRejected === true,
     refresh: () => setAsked((count) => count + 1),
   };
 }
@@ -63,7 +117,10 @@ export function LinkDetails({ kind, url }: { kind: 'youtube' | 'github_repo'; ur
 }
 
 function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; url: string }) {
-  const { preview, loading, error, refresh } = useLinkDetails(kind, linkRef);
+  const { preview, loading, error, withToken, tokenRejected, refresh } = useLinkDetails(
+    kind,
+    linkRef,
+  );
 
   if (loading) {
     return (
@@ -74,7 +131,9 @@ function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; u
   }
   const failure =
     error instanceof LinkFetchError && error.code === 'limited'
-      ? linkDetailsText.limited
+      ? withToken
+        ? linkDetailsText.limitedWithToken
+        : linkDetailsText.limited
       : error
         ? linkDetailsText.unavailable
         : null;
@@ -133,6 +192,7 @@ function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; u
               {preview.data.pushed_at && (
                 <span>{linkDetailsText.pushed(formatOnDay(preview.data.pushed_at))}</span>
               )}
+              {preview.data.private && <span>{linkDetailsText.private}</span>}
               {preview.data.archived && <span>{linkDetailsText.archived}</span>}
             </span>
             {preview.data.topics.length > 0 && (
@@ -158,9 +218,16 @@ function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; u
             )}
           </a>
         ) : (
-          <p className="text-sm text-muted-foreground">{linkDetailsText.repoGone}</p>
+          <p className="text-sm text-muted-foreground">
+            {withToken && !tokenRejected
+              ? linkDetailsText.repoGoneWithToken
+              : linkDetailsText.repoGone}
+          </p>
         ))}
       {failure && <p className="text-sm text-muted-foreground">{failure}</p>}
+      {tokenRejected && (
+        <p className="text-sm text-muted-foreground">{linkDetailsText.tokenRejected}</p>
+      )}
       {preview && (
         <Button
           variant="ghost"

@@ -18,6 +18,7 @@ import type {
   ExportTables,
   ExtractStatus,
   FieldDef,
+  GithubAccount,
   GithubPreview,
   NewTrainingItem,
   ImportMode,
@@ -390,6 +391,13 @@ export interface Repo {
   listLinkPreviews(kind: PreviewKind, refs: string[]): Promise<LinkPreview[]>;
   /** Keeps what YouTube or GitHub said about a link, replacing what was kept. */
   saveLinkPreview(preview: LinkPreviewInput): Promise<LinkPreview>;
+  /**
+   * The GitHub account given to DamdiPedia (step 10): its name, and until when its token works.
+   * The token itself is only read by the Worker.
+   */
+  getGithubAccount(): Promise<GithubAccountRow | null>;
+  /** Forgets the GitHub token: private repos are no longer read. */
+  removeGithubAccount(): Promise<void>;
 
   /** Every row of the account, table by table, for « Tout exporter » (spec 13). */
   exportTables(): Promise<ExportTables>;
@@ -541,6 +549,9 @@ export interface SkillItemPatch {
 
 /** Rows brought back by an import, by table. */
 export type ImportCounts = Partial<Record<ExportTable, number>>;
+
+/** The GitHub account, and when its token was last given. */
+export type GithubAccountRow = GithubAccount & { updated_at: string };
 
 export type LinkPreviewInput =
   | { kind: 'youtube'; ref: string; data: YoutubePreview }

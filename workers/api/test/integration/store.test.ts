@@ -1036,4 +1036,33 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       await other.cleanup();
     }
   });
+
+  it('keeps the GitHub account of each user, the new token in place of the old (step 10)', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      expect(await owner.store.getGithubAccount()).toBeNull();
+      await owner.store.saveGithubAccount({
+        login: 'damien',
+        token_cipher: 'v1:first:sealed',
+        expires_at: '2027-12-28T10:00:00.000Z',
+      });
+      await owner.store.saveGithubAccount({
+        login: 'damien',
+        token_cipher: 'v1:second:sealed',
+        expires_at: null,
+      });
+      expect(await owner.store.getGithubAccount()).toEqual({
+        login: 'damien',
+        token_cipher: 'v1:second:sealed',
+        expires_at: null,
+      });
+      expect(await other.store.getGithubAccount()).toBeNull();
+      const rows = ok(await owner.client.from('github_accounts').select('login, updated_at'));
+      expect(rows).toHaveLength(1);
+    } finally {
+      await owner.cleanup();
+      await other.cleanup();
+    }
+  });
 });

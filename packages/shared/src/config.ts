@@ -55,6 +55,11 @@ export const apiEnvSchema = z.object({
   GEMINI_MODEL: requiredString,
   /** Reads YouTube playlists (step 4 lot 3); without it, the import says it is unavailable. */
   YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
+  /**
+   * Encrypts the users' GitHub tokens (step 10): 32 random bytes in base64. Without it, private
+   * repos cannot be read.
+   */
+  REPO_TOKEN_KEY: z.string().trim().min(1).optional(),
 });
 export type ApiConfig = z.infer<typeof apiEnvSchema>;
 

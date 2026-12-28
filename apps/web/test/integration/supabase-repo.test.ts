@@ -54,6 +54,12 @@ async function newAccount(): Promise<TestAccount> {
       if (stored.error) throw new Error(stored.error.message);
       return entryAiResponseSchema.parse(stored.data);
     },
+    keepGithubAccount: async ({ login, expires_at }) => {
+      const kept = await client
+        .from('github_accounts')
+        .upsert({ login, expires_at, token_cipher: 'v1:test:sealed' }, { onConflict: 'owner_id' });
+      if (kept.error) throw new Error(kept.error.message);
+    },
     cleanup: async () => {
       const deleted = await admin.auth.admin.deleteUser(userId);
       if (deleted.error) throw deleted.error;

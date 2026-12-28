@@ -10,6 +10,7 @@ import { useSpaces } from '../data/queries';
 import { useServices } from '../services';
 import { AiSettingsCards } from '../settings/AiSettingsCards';
 import { ConnectorCard } from '../settings/ConnectorCard';
+import { GithubCard } from '../settings/GithubCard';
 import { InstallCard } from '../pwa/InstallCard';
 import { ExportCard } from '../settings/ExportCard';
 import { NextStepCard } from '../settings/NextStepCard';
@@ -56,6 +57,7 @@ export function SettingsPage() {
       <ActionsCard />
       <AutomationsCard />
       <ConnectorCard />
+      <GithubCard />
       <ExportCard />
       <ArchivedSpaces />
     </>

@@ -19,6 +19,8 @@ export const API_ROUTES = {
   transcribe: '/transcribe',
   youtubeVideos: '/youtube/videos',
   transcribeVideo: '/transcribe/youtube',
+  githubToken: '/github/token',
+  githubRepo: '/github/repo',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -39,6 +41,8 @@ export const API_ERROR_CODES = [
   'not_rewritable',
   'youtube_unavailable',
   'youtube_quota',
+  'github_unavailable',
+  'github_token_rejected',
   'too_large',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];

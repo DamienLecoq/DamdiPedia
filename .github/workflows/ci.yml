@@ -236,6 +236,7 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          REPO_TOKEN_KEY: ${{ secrets.REPO_TOKEN_KEY }}
         run: npm run check:bundle
 
       - name: Apply database migrations
@@ -258,12 +259,17 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # Optional (docs/setup.md, 10): without it, importing a YouTube playlist says it is not set up.
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          # Optional (docs/setup.md, 11): without it, private GitHub repos cannot be read.
+          REPO_TOKEN_KEY: ${{ secrets.REPO_TOKEN_KEY }}
         run: |
           # The file holds a reference, not the key: Wrangler reads the value from the environment.
           secrets_file="$RUNNER_TEMP/api-secrets.env"
           printf '%s\n' 'GEMINI_API_KEY=${GEMINI_API_KEY}' > "$secrets_file"
           if [ -n "$YOUTUBE_API_KEY" ]; then
             printf '%s\n' 'YOUTUBE_API_KEY=${YOUTUBE_API_KEY}' >> "$secrets_file"
+          fi
+          if [ -n "$REPO_TOKEN_KEY" ]; then
+            printf '%s\n' 'REPO_TOKEN_KEY=${REPO_TOKEN_KEY}' >> "$secrets_file"
           fi
           npx wrangler deploy \
             --var "SUPABASE_URL:$SUPABASE_URL" \
