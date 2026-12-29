@@ -65,8 +65,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Fait (validé le 2026-12-29) |
 | 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
 | 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Déployé, à valider |
-| 54 | Lot ajouté : les séances venues d'une autre app (Hevy) : plusieurs types de séance, un type par app, le résumé de la page d'un lien | À faire |
-| 55 | Lot ajouté, facultatif : l'historique d'une autre app importé en CSV (les anciennes séances de Hevy) | À faire, facultatif |
+| 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | À faire |
 
 ## Étape 3 : compétences
 
@@ -336,23 +335,18 @@ Demandé par l'utilisateur le 2026-12-29, en passant à l'usage de tous les jour
 - De la part de l'utilisateur : activer R2 sur Cloudflare, créer le bucket et un jeton de lecture, donner ce jeton au dépôt de sauvegarde (`setup.md`, partie 12).
 - Hors lot : supprimer le bucket `files` de Supabase une fois vide (plus tard, quand tout est passé) ; des fichiers de plus de 50 Mo.
 
-### Séances venues d'une autre app
+### Textes venus d'une autre app
 
-Demandé par l'utilisateur le 2026-12-29, à l'usage : des séances notées dans une autre app (Hevy, pour la musculation) doivent arriver dans DamdiPedia rangées toujours de la même façon. Deux lots, le second facultatif.
+Demandé par l'utilisateur le 2026-12-29, à l'usage : un texte copié depuis une autre app, quelle qu'elle soit (le détail d'une séance de musculation dans Hevy, par exemple), doit être reconnu et rangé toujours de la même façon. Un lot.
 
 - Ce que Hevy donne : une image (titre, durée, volume, nombre d'exercices, records), un lien vers une page publique (titre, date, volume, nombre de séries, records ; le site charge le détail ensuite) et un texte (titre, date et heure de début, chaque exercice et chaque série, le lien).
 - Le texte suffit, l'utilisateur est d'accord : collé dans « Qu'as-tu fait ? » ou partagé vers DamdiPedia, il est déjà reçu. Ce qui manque, c'est la structure.
 
-Lot 54, les séances venues d'une autre app :
+Le lot (ligne 54) :
 
 - Plusieurs types de séance : « Séance » reste le type par défaut, d'autres s'y ajoutent (« Séance Hevy »). Tous comptent comme des séances : Journal, temps passé, tableaux de bord, « j'y travaille » des compétences et des automatisations.
-- Un type par app, qui porte son nom (demande de l'utilisateur : jamais un second type « Sport » aux données différentes). Le Bibliothécaire reconnaît un texte venu d'une app. La première fois, il propose le type (son nom, ses champs, son tableau), que l'utilisateur valide ou renomme ; ensuite, il le réutilise et le remplit à chaque fois.
+- Un type par app, qui porte son nom (demande de l'utilisateur : jamais un second type « Sport » aux données différentes). Le Bibliothécaire reconnaît un texte venu d'une app, quelle qu'elle soit. La première fois, il propose le type (son nom, ses champs, son tableau), que l'utilisateur valide ou renomme ; ensuite, il le réutilise et le remplit à chaque fois.
 - Pour Hevy, par exemple : date et heure de début, durée, volume, records, lien, et un tableau Exercice | Séries | Charge max.
 - Un lien dans le texte : le Worker lit le résumé public de sa page (titre, description), quelle que soit l'app. Pour Hevy, le volume se prend là : recalculé depuis le texte, il diffère, car Hevy compte le poids du corps sur les exercices au poids du corps.
 - La durée n'est ni dans le texte ni sur la page : elle est proposée d'après l'heure de début et l'heure du récit, à corriger si besoin.
-- Hors lot : recevoir des images partagées (celle de Hevy n'a que le résumé ; « Pièces jointes des captures » reste en attente) ; l'API de Hevy, réservée à son abonnement payant ; l'adresse interne d'où le site de Hevy charge le détail, qui n'est pas documentée.
-
-Lot 55, facultatif, l'historique d'une autre app en CSV :
-
-- L'export CSV de Hevy (Profil → Settings → Export & Import Data) contient tout l'historique, série par série.
-- L'IA lit l'en-tête et quelques lignes pour dire quelle colonne va où ; le code fait le reste, sans entamer le quota Gemini. Les séances déjà là, partagées ou importées, ne sont pas recréées.
+- Hors lot : recevoir des images partagées (celle de Hevy n'a que le résumé ; « Pièces jointes des captures » reste en attente) ; l'API de Hevy, réservée à son abonnement payant ; l'adresse interne d'où le site de Hevy charge le détail, qui n'est pas documentée ; l'historique d'une app importé en CSV, écarté par l'utilisateur le 2026-12-29 (pas utile).
