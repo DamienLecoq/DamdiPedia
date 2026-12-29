@@ -200,7 +200,8 @@ describe('handleRequest', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ text: 'Oui, je te reçois.', model: 'gemini-test-001' });
     expect(env.AI_RATE_LIMITER.limit).toHaveBeenCalledWith({ key: 'user-a' });
-    expect(deps.createStore).toHaveBeenCalledWith(expect.anything(), 'valid-token');
+    // Without a bucket in this environment: the store reads the photos from Supabase Storage.
+    expect(deps.createStore).toHaveBeenCalledWith(expect.anything(), 'valid-token', undefined);
     expect(deps.store.logUsage).toHaveBeenCalledWith({
       feature: 'ai_test',
       model: 'gemini-test-001',

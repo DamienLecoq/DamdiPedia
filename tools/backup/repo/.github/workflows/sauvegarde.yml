@@ -1,16 +1,18 @@
-# Weekly backup of DamdiPedia (spec 13). This file lives in the private backup repository; its
+# Daily backup of DamdiPedia (spec 13). This file lives in the private backup repository; its
 # source is tools/backup/repo in the app's repository. The backup's code comes from the app's
 # public repository, so changing it never needs a change here.
 #
 # Secrets of this repository: SUPABASE_DB_URL (session pooler connection string, with the
-# password) and SUPABASE_SECRET_KEY (a secret API key of the project). Variable: SUPABASE_URL.
-name: Sauvegarde hebdomadaire
+# password), SUPABASE_SECRET_KEY (a secret API key of the project), and for the stored files on
+# Cloudflare R2, R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (a read-only token of the
+# bucket). Variable: SUPABASE_URL.
+name: Sauvegarde quotidienne
 
 on:
   schedule:
-    # Every Monday at 04:23 UTC (05:23 in Paris in winter): a quiet hour, off the round hours
+    # Every day at 04:23 UTC (05:23 in Paris in winter): a quiet hour, off the round hours
     # when GitHub delays scheduled runs the most.
-    - cron: '23 4 * * 1'
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -54,11 +56,17 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           missing=""
           [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL (secret)"
           [ -n "$SUPABASE_SECRET_KEY" ] || missing="$missing SUPABASE_SECRET_KEY (secret)"
           [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL (variable)"
+          for name in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name (secret)"
+          done
           if [ -n "$missing" ]; then
             echo "::error::Réglages manquants :$missing"
             exit 1
@@ -94,9 +102,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: npm run backup -- "$GITHUB_WORKSPACE/sauvegarde"
 
-      - name: Keep this week in the history
+      - name: Keep this day in the history
         working-directory: sauvegarde
         run: |
           git config user.name "github-actions[bot]"

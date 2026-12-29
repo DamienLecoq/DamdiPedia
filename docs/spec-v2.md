@@ -37,7 +37,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 | P7 | **Vite** | Capturer une séance en moins de 10 secondes. Retrouver une information en une question. Peu de clics, et des raccourcis clavier pour les actions fréquentes (Ctrl+K, capture). |
 | P8 | **IA à la demande** | Aucun appel IA sans action de l'utilisateur : une capture en mode IA, un clic, une question ou un entraînement. D'éventuelles automatisations seront activées explicitement, une par une. |
 | P9 | **Validation selon l'action** | Ce que l'IA applique seule ou fait valider dépend de l'opération (8.4). L'IA ne supprime jamais rien. |
-| P10 | **Les données appartiennent à l'utilisateur** | Export complet à tout moment, sauvegarde hebdomadaire hors de la base, historique des versions de chaque fiche. |
+| P10 | **Les données appartiennent à l'utilisateur** | Export complet à tout moment, sauvegarde quotidienne hors de la base, historique des versions de chaque fiche. |
 | P11 | **Guider sans encombrer** | Chaque écran a une action principale et dit quoi faire ensuite (6.7). Le reste est replié ou à un clic (sections repliées, menu « Plus »). C'est la leçon de Notion : quand tout est accessible mais que rien ne guide, on se perd et on ne fait rien. |
 
 ## 4. Utilisateurs, appareils, langue
@@ -557,7 +557,7 @@ docs/                  cette spec, decisions.md
 | Éditeur | Tiptap, KaTeX, Mermaid, lowlight |
 | Vues spéciales | dnd-kit (glisser-déposer, tier lists), React Flow (`@xyflow/react`, arbre de compétences), cmdk (palette Ctrl+K) |
 | PWA | vite-plugin-pwa : app installable, sur PC comme sur téléphone |
-| Base, comptes, fichiers | Supabase : Postgres, RLS, Auth, Storage (bucket privé). Connexion par un code à 6 chiffres envoyé par e-mail ; Google en option. |
+| Base, comptes, fichiers | Supabase : Postgres, RLS, Auth. Connexion par un code à 6 chiffres envoyé par e-mail ; Google en option. Les fichiers joints sur Cloudflare R2 (bucket privé), par le Worker `api` (dans le Storage de Supabase jusqu’au 2026-12-29). |
 | Logique serveur | Cloudflare Workers : `api` (vérifie le JWT Supabase, limite le débit par utilisateur, appelle Gemini) et `mcp` |
 | Hébergement du front | Cloudflare (Pages, ou Workers avec assets statiques) |
 | Tests | Vitest (logique, schémas, correction locale, prompts sur fixtures) et un test RLS à deux comptes ; Playwright plus tard |
@@ -571,9 +571,9 @@ Utiliser les versions stables actuelles au moment de l'installation.
 - La configuration est validée au démarrage (zod).
 
 **Limites gratuites à surveiller** :
-- Supabase : 500 Mo de base et 1 Go de fichiers. Un projet gratuit se met en pause après une semaine de trop faible activité. Il garde ses données, et se relance depuis le tableau de bord.
+- Supabase : 500 Mo de base. Un projet gratuit se met en pause après une semaine de trop faible activité. Il garde ses données, et se relance depuis le tableau de bord.
 - Gemini : quotas par projet, consultables dans AI Studio.
-- Cloudflare R2 (10 Go gratuits) : seulement si le stockage de Supabase devient trop petit.
+- Cloudflare R2 : 10 Go de fichiers gratuits (le Storage de Supabase s’arrêtait à 1 Go), un million d’écritures et dix millions de lectures par mois. Au-delà de quelques Go, la sauvegarde dans un dépôt Git ne conviendra plus.
 
 ## 12. Sécurité et confidentialité
 
@@ -599,7 +599,7 @@ Utiliser les versions stables actuelles au moment de l'installation.
 |---|---|
 | Historique | Chaque modification d'une fiche crée une version (déclencheur SQL), restaurable en un clic. Corbeille de 30 jours. |
 | Export à la demande | Bouton « Tout exporter » : un ZIP avec `data.json` (tout), `fiches/<espace>/<titre>.md` (Markdown, champs dans l'en-tête YAML) et les fichiers joints. |
-| Sauvegarde hebdomadaire | Un workflow GitHub Actions planifié, dans un dépôt privé dédié : `supabase db dump` (schéma et données), export Markdown, copie des fichiers Storage (absents d'un dump de base), puis commit. L'historique Git garde chaque semaine. Secrets : la chaîne de connexion de la base (pooler de sessions : les runners n'ont pas d'IPv6) et une clé secrète. Détails dans `decisions.md` (lot 7 de l'étape 1). |
+| Sauvegarde quotidienne | Un workflow GitHub Actions planifié chaque jour (chaque semaine jusqu'au 2026-12-29), dans un dépôt privé dédié : `supabase db dump` (schéma et données), export Markdown, copie des fichiers joints (lus sur R2 avec un jeton en lecture seule ; absents d'un dump de base), puis commit. L'historique Git garde chaque jour. Une sauvegarde est aussi lancée avant chaque mise en ligne qui modifie la base. Secrets : la chaîne de connexion de la base (pooler de sessions : les runners n'ont pas d'IPv6) et une clé secrète. Détails dans `decisions.md` (lot 7 de l'étape 1). |
 | Restauration | Procédure écrite dans `docs/restauration.md` et testée une fois (2026-12-14). |
 
 ## 14. Feuille de route

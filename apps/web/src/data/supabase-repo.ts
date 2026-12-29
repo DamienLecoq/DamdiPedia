@@ -46,6 +46,7 @@ import {
   LESSON_FIELDS,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FileApi } from './file-api';
 import {
   bySessionDate,
   readActor,
@@ -163,9 +164,10 @@ function readSkillItem(row: SkillItemRow): SkillItem {
       }),
   };
 }
+/** The bucket a file's row names: its content is in R2 now, behind the `api` Worker. */
 const FILE_BUCKET = 'files';
-/** Signed links to files last this long. */
-const URL_SECONDS = 3600;
+/** Calls to move the old files when the app opens: 5 files each, 100 at most. */
+const MOVE_ROUNDS = 20;
 /** Segments of a transcript read per call: the API's limit. */
 const SEGMENTS_PER_READ = 1000;
 /** Pages of a file saved per call: a long PDF goes in parts. */
@@ -248,18 +250,9 @@ function found(rows: unknown[]): void {
   if (rows.length === 0) throw new RepoError('not_found');
 }
 
-/** Errors of Supabase Storage: a refused file (too big, wrong type) or an unreachable service. */
-function storageError(error: { message: string; statusCode?: string; status?: number }): RepoError {
-  const status = Number(error.statusCode ?? error.status ?? 0);
-  if (status === 413 || status === 415 || /size|mime|type/i.test(error.message)) {
-    return new RepoError('file_refused', error.message);
-  }
-  if (status === 404 || /not found/i.test(error.message)) {
-    return new RepoError('not_found', error.message);
-  }
-  if (/fetch|network|load failed/i.test(error.message))
-    return new RepoError('network', error.message);
-  return new RepoError('unknown', error.message);
+/** The file a stored path names: `<owner id>/<file id>`. */
+function fileIdOf(path: string): string {
+  return path.slice(path.indexOf('/') + 1);
 }
 
 /** The base refuses NUL characters, which some PDFs hold. */
@@ -362,29 +355,11 @@ function readFields(value: Json): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
 }
 
-export function createSupabaseRepo(supabase: Client): Repo {
+/** `files`: the stored contents of the files, through the `api` Worker (R2). */
+export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
   /** Deletes the stored content of the files that went (see Repo.cleanUpFiles). */
-  async function cleanUpFiles(): Promise<number> {
-    const rows = data(
-      await supabase
-        .from('storage_cleanup')
-        .select('id, path')
-        .eq('bucket', FILE_BUCKET)
-        .limit(100),
-    );
-    if (rows.length === 0) return 0;
-    const removed = await supabase.storage.from(FILE_BUCKET).remove(rows.map((row) => row.path));
-    if (removed.error) throw storageError(removed.error);
-    ok(
-      await supabase
-        .from('storage_cleanup')
-        .delete()
-        .in(
-          'id',
-          rows.map((row) => row.id),
-        ),
-    );
-    return rows.length;
+  function cleanUpFiles(): Promise<number> {
+    return files.cleanUp();
   }
 
   return {
@@ -1216,14 +1191,13 @@ export function createSupabaseRepo(supabase: Client): Repo {
         }),
         { '23503': 'not_found', '22P02': 'not_found' },
       );
-      const uploaded = await supabase.storage
-        .from(FILE_BUCKET)
-        .upload(path, file, { contentType: type.contentType, upsert: false });
-      if (uploaded.error) {
+      try {
+        await files.put(id, file, type.contentType);
+      } catch (error) {
         // The row goes, and with it what may have been stored.
         await supabase.from('files').delete().eq('id', id);
         await cleanUpFiles().catch(() => 0);
-        throw storageError(uploaded.error);
+        throw error;
       }
       const status = type.kind === 'image' ? 'skipped' : 'pending';
       const updated = data(
@@ -1272,24 +1246,13 @@ export function createSupabaseRepo(supabase: Client): Repo {
       return counts;
     },
 
-    async restoreFile(path, content, contentType) {
-      // The Blob of a ZIP has no type: the storage takes it from the file's row.
-      const typed = contentType ? new Blob([content], { type: contentType }) : content;
-      const uploaded = await supabase.storage.from(FILE_BUCKET).upload(path, typed, {
-        upsert: false,
-        ...(contentType ? { contentType } : {}),
-      });
-      if (!uploaded.error) return 'stored';
-      const error = uploaded.error as { message: string; statusCode?: string; status?: number };
-      const status = Number(error.statusCode ?? error.status ?? 0);
-      if (status === 409 || /exists|duplicate/i.test(error.message)) return 'exists';
-      throw storageError(error);
+    restoreFile(path, content, contentType) {
+      // The Blob of a ZIP has no type: the Worker takes it from the file's row.
+      return files.put(fileIdOf(path), content, contentType);
     },
 
-    async readFile(file) {
-      const result = await supabase.storage.from(FILE_BUCKET).download(file.path);
-      if (result.error) throw storageError(result.error);
-      return result.data;
+    readFile(file) {
+      return files.read(fileIdOf(file.path));
     },
 
     async saveFilePages(fileId, pages) {
@@ -1404,11 +1367,12 @@ export function createSupabaseRepo(supabase: Client): Repo {
     },
 
     async fileUrl(file, { download = false } = {}) {
-      const signed = await supabase.storage
-        .from(FILE_BUCKET)
-        .createSignedUrl(file.path, URL_SECONDS, download ? { download: file.name } : undefined);
-      if (signed.error) throw storageError(signed.error);
-      return signed.data.signedUrl;
+      const urls = await files.urls([
+        { id: file.id, ...(download ? { download: file.name } : {}) },
+      ]);
+      const url = urls[file.id];
+      if (!url) throw new RepoError('not_found');
+      return url;
     },
 
     async entryPictures(entryIds) {
@@ -1416,36 +1380,39 @@ export function createSupabaseRepo(supabase: Client): Repo {
       const rows = data(
         await supabase
           .from('files')
-          .select('entry_id, path')
+          .select('entry_id, id')
           .in('entry_id', entryIds)
           .eq('kind', 'image')
           .eq('extract_status', 'skipped')
           .order('created_at')
           .order('id'),
       );
-      const firstPath = new Map<string, string>();
+      const firstFile = new Map<string, string>();
       for (const row of rows) {
-        if (!firstPath.has(row.entry_id)) firstPath.set(row.entry_id, row.path);
+        if (!firstFile.has(row.entry_id)) firstFile.set(row.entry_id, row.id);
       }
-      if (firstPath.size === 0) return {};
-      const signed = await supabase.storage
-        .from(FILE_BUCKET)
-        .createSignedUrls([...firstPath.values()], URL_SECONDS);
-      if (signed.error) throw storageError(signed.error);
-      const urls = new Map(
-        signed.data.flatMap((item) =>
-          item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : [],
-        ),
-      );
+      if (firstFile.size === 0) return {};
+      const urls = await files.urls([...firstFile.values()].map((id) => ({ id })));
       const pictures: Record<string, string> = {};
-      for (const [entryId, path] of firstPath) {
-        const url = urls.get(path);
+      for (const [entryId, fileId] of firstFile) {
+        const url = urls[fileId];
         if (url) pictures[entryId] = url;
       }
       return pictures;
     },
 
     cleanUpFiles,
+
+    async moveFiles() {
+      let moved = 0;
+      for (let round = 0; round < MOVE_ROUNDS; round += 1) {
+        const result = await files.move();
+        moved += result.moved;
+        // A round that moved nothing would move nothing more: files the storage cannot read.
+        if (!result.left || result.moved === 0) break;
+      }
+      return moved;
+    },
 
     async listSkills() {
       const rows = data(await supabase.rpc('list_skills'));

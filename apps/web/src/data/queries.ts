@@ -113,6 +113,7 @@ export const queryKeys = {
   placements: (viewId: string) => ['placements', viewId] as const,
   allEntryFiles: ['entry-files'] as const,
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
+  allFileUrls: ['file-urls'] as const,
   fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
   allTranscripts: ['transcripts'] as const,
   transcripts: (entryId: string) => ['transcripts', entryId] as const,

@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { entryAiResponseSchema, type Database, type Json } from '@damdipedia/shared';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
+import type { FileApi } from '../../src/data/file-api';
+import { RepoError } from '../../src/data/repo';
 import { createSupabaseRepo } from '../../src/data/supabase-repo';
 import { codeOf, repoContract, type TestAccount } from '../repo-contract';
 
@@ -19,6 +21,53 @@ const options = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 };
 
+/**
+ * The stored files as the `api` Worker keeps them (its routes have their own tests), in memory: the
+ * rows of the files and the contents to delete are the base's own.
+ */
+function workerFiles(client: SupabaseClient<Database>): FileApi {
+  const stored = new Map<string, Blob>();
+  const folder = async () => (await client.auth.getUser()).data.user?.id ?? '';
+  return {
+    async put(id, content) {
+      const row = await client.from('files').select('id').eq('id', id).maybeSingle();
+      if (!row.data) throw new RepoError('not_found');
+      const key = `${await folder()}/${id}`;
+      if (stored.has(key)) return 'exists';
+      stored.set(key, content);
+      return 'stored';
+    },
+    async read(id) {
+      const content = stored.get(`${await folder()}/${id}`);
+      if (!content) throw new RepoError('not_found');
+      return content;
+    },
+    async urls(files) {
+      const owner = await folder();
+      return Object.fromEntries(
+        files.map((file) => [file.id, `https://api.test/files/signed?key=${owner}/${file.id}`]),
+      );
+    },
+    async cleanUp() {
+      const rows = await client.from('storage_cleanup').select('id, path').limit(100);
+      if (rows.error) throw new Error(rows.error.message);
+      for (const row of rows.data) stored.delete(row.path);
+      if (rows.data.length > 0) {
+        const deleted = await client
+          .from('storage_cleanup')
+          .delete()
+          .in(
+            'id',
+            rows.data.map((row) => row.id),
+          );
+        if (deleted.error) throw new Error(deleted.error.message);
+      }
+      return rows.data.length;
+    },
+    move: () => Promise.resolve({ moved: 0, left: false }),
+  };
+}
+
 /** A new account, signed in like the app; deleting it removes all its data. */
 async function newAccount(): Promise<TestAccount> {
   const admin = createClient<Database>(url, secretKey, options);
@@ -33,7 +82,7 @@ async function newAccount(): Promise<TestAccount> {
   if (signedIn.error) throw signedIn.error;
 
   return {
-    repo: createSupabaseRepo(client),
+    repo: createSupabaseRepo(client, workerFiles(client)),
     // As the `api` Worker does, with the user's rights.
     fileWithAi: async ({ captureId, rawText, session, proposals }) => {
       const filed = await client.rpc('file_capture_with_ai', {

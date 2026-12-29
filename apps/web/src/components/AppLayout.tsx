@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
 import { KeptCaptures } from '@/capture/KeptCaptures';
+import { queryKeys } from '@/data/queries';
 import { useTranscriptionGuard } from '@/entry/transcription';
 import { OfflineNotice } from '@/pwa/OfflineNotice';
 import { usePwa } from '@/pwa/state';
@@ -13,14 +15,26 @@ import { BottomBar, Sidebar } from './Sidebar';
 
 export function AppLayout() {
   const { repo } = useServices();
+  const queryClient = useQueryClient();
   const { updateReady } = usePwa();
   // A transcription goes on from page to page: closing the tab asks first.
   useTranscriptionGuard();
   // What files left behind (deleted with their entry by the nightly purge, or a send that
-  // stopped) is deleted from the storage, quietly: it is tried again next time.
+  // stopped) is deleted from the storage, quietly: it is tried again next time. Then the files
+  // still in Supabase Storage move to R2, a few each time the app opens; their links are made
+  // again.
   useEffect(() => {
-    void repo.cleanUpFiles().catch(() => 0);
-  }, [repo]);
+    void repo
+      .cleanUpFiles()
+      .catch(() => 0)
+      .then(() => repo.moveFiles())
+      .then((moved) => {
+        if (moved === 0) return;
+        void queryClient.invalidateQueries({ queryKey: queryKeys.allFileUrls });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.allPictures });
+      })
+      .catch(() => undefined);
+  }, [repo, queryClient]);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

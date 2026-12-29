@@ -47,6 +47,8 @@ import { enrichEntry } from './entry/enrich';
 import { rewriteEntry } from './entry/rewrite';
 import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
+import { handleFiles, isFilePath } from './files/route';
+import { createFileRows, type FileRows } from './files/rows';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
 import { searchByMeaning } from './search/meaning';
@@ -69,8 +71,8 @@ export interface Deps {
   /** A token given to Claude by the OAuth server (the connector, spec 9). */
   verifyMcpToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
   createAi(config: ApiConfig): AiProvider;
-  /** Reads and writes the base as the user whose token it is. */
-  createStore(config: ApiConfig, token: string): LibrarianStore;
+  /** Reads and writes the base as the user whose token it is; `files`, the stored files. */
+  createStore(config: ApiConfig, token: string, files?: R2Bucket): LibrarianStore;
   newId: () => string;
   /** Files of the repos of the base, read on demand (step 4 lot 3). */
   repos: RepoReader;
@@ -80,6 +82,10 @@ export interface Deps {
   readPlaylist: PlaylistReader;
   /** YouTube videos, read before their transcript (lot added to step 4). */
   readVideos: VideoReader;
+  /** The rows of the files and their old storage, as the user (lot added on 2026-12-29). */
+  fileRows?: (config: ApiConfig, token: string) => FileRows;
+  /** The time, in milliseconds: the links to files last until a given time. */
+  now?: () => number;
 }
 
 type Reply = (status: number, body: unknown) => Response;
@@ -244,6 +250,21 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     return reply(200, { ok: true });
   }
 
+  // The stored files: sent, read and linked as the user, with their own rate limit.
+  if (isFilePath(pathname)) {
+    return handleFiles(
+      request,
+      env,
+      config,
+      {
+        verifyToken: (token, settings) => deps.verifyToken(token, settings),
+        fileRows: deps.fileRows ?? createFileRows,
+        now: deps.now ?? (() => Date.now()),
+      },
+      cors,
+    );
+  }
+
   if (!AI_ROUTES.has(pathname)) {
     return reply(404, errorBody('not_found', 'Route inconnue.'));
   }
@@ -267,7 +288,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     config,
     deps,
     user,
-    store: deps.createStore(config, token),
+    store: deps.createStore(config, token, env.FILES),
     reply,
   };
   switch (pathname) {

@@ -20,8 +20,18 @@
       "namespace_id": "1002",
       "simple": { "limit": 60, "period": 60 },
     },
+    // The stored files (/files/*): sent, read and opened from a link, 600 requests per minute and
+    // per user, enough for the covers of a gallery.
+    {
+      "name": "FILES_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 600, "period": 60 },
+    },
   ],
+  // The files of the entries (lot added on 2026-12-29): R2, 10 GB free. The bucket is created once,
+  // by hand, in the Cloudflare dashboard (docs/setup.md, 12).
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "damdipedia-fichiers" }],
   // SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ALLOWED_ORIGINS and GEMINI_MODEL are passed by the CI at
   // deploy time (--var), and read from .dev.vars in local development.
-  // GEMINI_API_KEY is a Worker secret.
+  // GEMINI_API_KEY, YOUTUBE_API_KEY, REPO_TOKEN_KEY and FILE_URL_KEY are Worker secrets.
 }

@@ -537,7 +537,12 @@ function toJson(value: unknown): Json {
   return value as Json;
 }
 
-export function createSupabaseStore(config: ApiConfig, accessToken: string): LibrarianStore {
+/** `files`: the stored files (R2); a file not moved there yet is read from Supabase Storage. */
+export function createSupabaseStore(
+  config: ApiConfig,
+  accessToken: string,
+  files?: R2Bucket,
+): LibrarianStore {
   const supabase: SupabaseClient<Database> = createClient<Database>(
     config.SUPABASE_URL,
     config.SUPABASE_PUBLISHABLE_KEY,
@@ -1229,6 +1234,16 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
       )[0];
       if (!file || file.kind !== 'image' || (file.size_bytes ?? 0) > TRAINING_PHOTO_BYTES) {
         return null;
+      }
+      const stored = files ? await files.get(file.path) : null;
+      if (stored) {
+        if (stored.size > TRAINING_PHOTO_BYTES) return null;
+        return {
+          id: file.id,
+          name: file.name,
+          mime: file.mime ?? stored.httpMetadata?.contentType ?? 'image/jpeg',
+          data: await stored.arrayBuffer(),
+        };
       }
       const downloaded = await supabase.storage.from(file.bucket).download(file.path);
       if (downloaded.error) throw new StoreError('unknown', downloaded.error.message);

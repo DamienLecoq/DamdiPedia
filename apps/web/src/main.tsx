@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './App';
 import { ConfigErrorScreen } from './components/ConfigErrorScreen';
+import { createFileApi } from './data/file-api';
 import { createSupabaseRepo } from './data/supabase-repo';
 import { loadEnv } from './env';
 import { createApiClient } from './lib/api';
@@ -16,10 +17,14 @@ import type { Services } from './services';
 // client would compete with the first for the session.
 function createServices(env: WebEnv): Services {
   const supabase = createSupabase(env);
+  const files = createFileApi(
+    env.VITE_API_URL,
+    async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
+  );
   return {
     supabase,
     api: createApiClient(env, supabase),
-    repo: createSupabaseRepo(supabase),
+    repo: createSupabaseRepo(supabase, files),
     connector: createConnectorClient(env, supabase),
     storedSession: () => readStoredSession(authStorageKey(env.VITE_SUPABASE_URL)),
   };

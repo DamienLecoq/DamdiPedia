@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 413 passed | 74 skipped » (app : les 74 tests d'intégration attendent la base locale, voir 0.3), « 321 passed | 14 skipped » (API : 14 tests d'intégration, de même), « 160 passed » (code partagé) puis « 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 418 passed | 74 skipped » (app : les 74 tests d'intégration attendent la base locale, voir 0.3), « 332 passed | 15 skipped » (API : 15 tests d'intégration, de même), « 160 passed » (code partagé) puis « 6 passed | 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 74 passed » (app), « 14 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 74 passed » (app), « 15 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -253,6 +253,7 @@ Onglet **Secrets** :
 | `GEMINI_EVAL_API_KEY` | une seconde clé Gemini, créée dans AI Studio dans un **autre projet** Google : les évaluations de la CI l’utilisent, et ont ainsi leur propre quota gratuit. Sans elle, les évaluations sont sautées |
 | `YOUTUBE_API_KEY` | facultatif : la clé de la partie 10. Sans elle, l'import de playlists YouTube dit qu'il n'est pas configuré |
 | `REPO_TOKEN_KEY` | facultatif : la clé de la partie 11. Sans elle, les repos GitHub privés ne se lisent pas |
+| `FILE_URL_KEY` | la clé des liens de fichiers (partie 12.4). Sans elle, le déploiement s'arrête |
 | `SUPABASE_DB_PASSWORD` | **ne pas l'ajouter.** Le jeton de 1.7 suffit, alors que le mot de passe donne tous les droits sur la base, sans expiration. Seulement en secours, si les migrations n'arrivent pas à passer avec le jeton. |
 
 Onglet **Variables** :
@@ -301,7 +302,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 537 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 74 pour l'app, 14 pour le Worker `api`, 1 pour la sauvegarde |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 537 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 74 pour l'app, 15 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; six appels, sur le quota gratuit de la clé `GEMINI_EVAL_API_KEY`, séparé de celui de l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota épuisé ou Gemini surchargé : le test est sauté, avec un avertissement ; après « quota du jour atteint », les évaluations suivantes du job sont sautées sans appeler Gemini |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 
@@ -323,7 +324,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
 | Build web app | « built in … » | copier l'erreur |
 | Check the bundle for secrets | « Aucun secret trouvé dans … » | rien n'est déployé. Le message nomme le fichier et le type de secret, jamais sa valeur : le copier |
 | Apply database migrations | la migration `20261212000000_init.sql` est appliquée | erreur 403 avec `missing_permissions` : revoir le jeton Supabase (1.7). Autre erreur : copier le message |
-| Deploy the api Worker | « Deployed damdipedia-api … », puis son adresse | erreur d'authentification (code 10000) : revoir le jeton ou l'Account ID Cloudflare (3.1, 3.2) |
+| Deploy the api Worker | « Deployed damdipedia-api … », puis son adresse | erreur d'authentification (code 10000) : revoir le jeton ou l'Account ID Cloudflare (3.1, 3.2). Erreur qui cite `damdipedia-fichiers` : le bucket R2 manque (12.2) |
 | Deploy the web Worker | « Deployed damdipedia-web … », puis son adresse | même chose |
 | Smoke test | `{"ok":true}`, puis « Application : https://damdipedia-web.damdipedia.workers.dev » | ouvrir https://damdipedia-api.damdipedia.workers.dev/health : le message nomme ce qui manque |
 
@@ -413,9 +414,9 @@ Base locale, Docker Desktop lancé : `npm run db:start`, puis `npm run db:test`,
 
 Après un changement de schéma (nouvelle migration) : `npm run db:types`, base locale lancée, pour régénérer `packages/shared/src/database.types.ts`. La CI échoue si ce fichier n'est pas à jour.
 
-## 8. Sauvegarde hebdomadaire
+## 8. Sauvegarde quotidienne
 
-Le dépôt privé `damdipedia-sauvegarde` reçoit chaque lundi une sauvegarde complète : la base, les fichiers joints et l'export Markdown de chaque compte. Son workflow, « Sauvegarde hebdomadaire », a besoin de deux secrets que seul le propriétaire du projet Supabase peut lire. La source du workflow est dans `tools/backup/repo`, la restauration dans `docs/restauration.md`.
+Le dépôt privé `damdipedia-sauvegarde` reçoit chaque jour une sauvegarde complète : la base, les fichiers joints et l'export Markdown de chaque compte. Son workflow, « Sauvegarde quotidienne », a besoin de deux secrets que seul le propriétaire du projet Supabase peut lire, et des trois secrets du jeton R2 (partie 12.3) pour les fichiers joints. La source du workflow est dans `tools/backup/repo`, la restauration dans `docs/restauration.md`.
 
 ### 8.1 L'adresse de la base
 
@@ -444,7 +445,7 @@ La variable `SUPABASE_URL` (publique) est déjà en place.
 
 ### 8.4 Vérifier
 
-Dépôt `damdipedia-sauvegarde` → Actions → « Sauvegarde hebdomadaire » → **Run workflow**. En deux à cinq minutes, un commit « Sauvegarde du … » apparaît, avec `base/`, `stockage/` et `export/`.
+Dépôt `damdipedia-sauvegarde` → Actions → « Sauvegarde quotidienne » → **Run workflow**. En deux à cinq minutes, un commit « Sauvegarde du … » apparaît, avec `base/`, `stockage/` et `export/`.
 
 | Message de l'étape en échec | Cause |
 |---|---|
@@ -452,6 +453,8 @@ Dépôt `damdipedia-sauvegarde` → Actions → « Sauvegarde hebdomadaire » �
 | `password authentication failed` | mot de passe faux dans l'adresse (8.1) |
 | `network is unreachable` ou `no route to host` | adresse directe au lieu du pooler de sessions (8.1) |
 | `Invalid API key` ou `signature verification failed` | clé secrète fausse ou révoquée (8.2) |
+| « Bucket damdipedia-fichiers introuvable sur R2 » | `R2_ENDPOINT` faux, ou bucket créé avec une juridiction (12.2, 12.3) |
+| « … illisible sur R2 : accès refusé » | jeton R2 faux, révoqué, ou sans droit sur le bucket (12.3) |
 
 GitHub envoie un e-mail si une sauvegarde planifiée échoue.
 
@@ -519,3 +522,49 @@ La valeur ne s'affiche pas. Le prochain déploiement la passe au Worker `api`. C
 
 Réglages → GitHub → **Créer le jeton sur GitHub** : le formulaire de GitHub s'ouvre, rempli (nom « DamdiPedia », « Contents » en lecture seule). Choisir les repos, **Generate token**, copier le jeton, le coller dans **Jeton GitHub**, puis **Enregistrer le jeton** : la carte dit « Relié à GitHub : <compte> » et la date de fin du jeton.
 
+## 12. Fichiers sur Cloudflare R2
+
+Depuis le 2026-12-29, les fichiers joints (PDF, photos, vidéos MP4…) sont sur Cloudflare R2 : 10 Go gratuits, au lieu de 1 Go chez Supabase. Le Worker `api` les écrit et les lit par une liaison, sans clé ; la sauvegarde les lit avec un jeton en lecture seule. Les fichiers déjà dans Supabase passent sur R2 d'eux-mêmes, quand leur compte ouvre l'app.
+
+### 12.1 Activer R2
+
+dash.cloudflare.com → **Storage & databases** → **R2** → **Overview**. La première fois, Cloudflare fait ajouter un abonnement R2 au compte. Il est gratuit jusqu'à 10 Go stockés, un million d'écritures et dix millions de lectures par mois ; au-delà, l'usage est facturé. Cloudflare peut demander un moyen de paiement.
+
+### 12.2 Créer le bucket
+
+Même page → **Create bucket** :
+
+- nom : `damdipedia-fichiers`, exactement : le Worker et la sauvegarde l'attendent ;
+- **Location** : laisser le choix automatique (« None » ou « Automatic »). Ne pas prendre **Specify jurisdiction** : un bucket sous juridiction a une autre adresse, que le Worker ne trouverait pas, et la juridiction ne se change plus ensuite ;
+- classe de stockage : **Standard**, celle par défaut (« Infrequent Access » fait payer chaque lecture) ;
+- **Create bucket**. Rien d'autre à régler : le bucket reste privé (pas d'accès public, pas de domaine).
+
+### 12.3 Le jeton de la sauvegarde
+
+1. Page R2 → partie **Account Details** → **Manage** à côté de **API Tokens** → **Create Account API token**.
+2. Nom : `damdipedia-sauvegarde`. Permission : **Object Read only**. Limiter le jeton au bucket `damdipedia-fichiers` (choix des buckets). Durée : sans fin (une sauvegarde qui échoue envoie un e-mail, un jeton expiré se verrait donc).
+3. Créer le jeton. La page suivante montre l'**Access Key ID** et la **Secret Access Key**, à copier tout de suite : la seconde ne se réaffiche jamais. L'adresse S3 du compte est `https://<Account ID>.r2.cloudflarestorage.com` ; l'adresse « S3 API » des réglages du bucket, qui finit par `/damdipedia-fichiers`, convient aussi.
+4. Dans un terminal, trois commandes. Chacune demande la valeur : la coller, puis Entrée.
+
+```powershell
+gh secret set R2_ENDPOINT --repo DamienLecoq/damdipedia-sauvegarde
+gh secret set R2_ACCESS_KEY_ID --repo DamienLecoq/damdipedia-sauvegarde
+gh secret set R2_SECRET_ACCESS_KEY --repo DamienLecoq/damdipedia-sauvegarde
+```
+
+Pour une restauration (`docs/restauration.md`), créer de la même façon un second jeton, en **Object Read & Write**, et le révoquer après.
+
+### 12.4 La clé des liens de fichiers
+
+Les images d'une fiche et « Télécharger » ouvrent des liens signés par le Worker `api`, avec sa clé `FILE_URL_KEY` : 32 octets aléatoires en base64. Elle est déjà créée (le 2026-12-29). Pour la recréer, dans un terminal où `gh` est connecté au dépôt :
+
+```bash
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))" | gh secret set FILE_URL_KEY
+```
+
+La valeur ne s'affiche pas ; le prochain déploiement la passe au Worker. Changer la clé ne perd rien : les liens déjà donnés cessent de marcher, l'app en redemande.
+
+### 12.5 Vérifier
+
+- Une fiche avec une image l'affiche ; un PDF ajouté à une fiche s'ouvre et se télécharge.
+- Dépôt `damdipedia-sauvegarde` → Actions → « Sauvegarde quotidienne » → **Run workflow** : elle réussit, et `stockage/files/` garde les fichiers (tableau de la partie 8.4 si elle échoue).

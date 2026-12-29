@@ -304,7 +304,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     };
   }
 
-  /** Like the app's cleanup through the Storage API. */
+  /** Like the cleanup of the `api` Worker. */
   function cleanStoredFiles(): number {
     const count = cleanup.length;
     for (const path of cleanup) storedFiles.delete(path);
@@ -2432,6 +2432,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     async cleanUpFiles() {
       await settle();
       return cleanStoredFiles();
+    },
+
+    async moveFiles() {
+      await settle();
+      return 0;
     },
 
     async listSkills() {

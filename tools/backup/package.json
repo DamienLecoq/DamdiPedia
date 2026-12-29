@@ -12,6 +12,7 @@
   "dependencies": {
     "@damdipedia/shared": "*",
     "@supabase/supabase-js": "^2.120.0",
+    "aws4fetch": "^1.0.20",
     "jiti": "^2.7.0"
   },
   "devDependencies": {

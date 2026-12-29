@@ -218,10 +218,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FILE_URL_KEY: ${{ secrets.FILE_URL_KEY }}
         run: |
           missing=()
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_ACCESS_TOKEN GEMINI_API_KEY \
-            SUPABASE_PROJECT_REF SUPABASE_PUBLISHABLE_KEY WORKERS_SUBDOMAIN GEMINI_MODEL; do
+            FILE_URL_KEY SUPABASE_PROJECT_REF SUPABASE_PUBLISHABLE_KEY WORKERS_SUBDOMAIN GEMINI_MODEL; do
             if [ -z "${!name:-}" ]; then missing+=("$name"); fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
@@ -244,6 +245,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           REPO_TOKEN_KEY: ${{ secrets.REPO_TOKEN_KEY }}
+          FILE_URL_KEY: ${{ secrets.FILE_URL_KEY }}
         run: npm run check:bundle
 
       - name: Apply database migrations
@@ -268,10 +270,12 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           # Optional (docs/setup.md, 11): without it, private GitHub repos cannot be read.
           REPO_TOKEN_KEY: ${{ secrets.REPO_TOKEN_KEY }}
+          # Signs the links to the stored files (docs/setup.md, 12).
+          FILE_URL_KEY: ${{ secrets.FILE_URL_KEY }}
         run: |
           # The file holds a reference, not the key: Wrangler reads the value from the environment.
           secrets_file="$RUNNER_TEMP/api-secrets.env"
-          printf '%s\n' 'GEMINI_API_KEY=${GEMINI_API_KEY}' > "$secrets_file"
+          printf '%s\n' 'GEMINI_API_KEY=${GEMINI_API_KEY}' 'FILE_URL_KEY=${FILE_URL_KEY}' > "$secrets_file"
           if [ -n "$YOUTUBE_API_KEY" ]; then
             printf '%s\n' 'YOUTUBE_API_KEY=${YOUTUBE_API_KEY}' >> "$secrets_file"
           fi

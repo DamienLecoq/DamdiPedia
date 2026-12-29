@@ -22,6 +22,13 @@ export const API_ROUTES = {
   githubToken: '/github/token',
   githubRepo: '/github/repo',
   searchMeaning: '/search/meaning',
+  // The stored files of the entries (R2, lot added on 2026-12-29).
+  fileUpload: '/files/upload',
+  fileContent: '/files/content',
+  fileUrls: '/files/urls',
+  fileSigned: '/files/signed',
+  fileCleanup: '/files/cleanup',
+  fileMove: '/files/move',
 } as const;
 
 export const API_ERROR_CODES = [
@@ -45,6 +52,8 @@ export const API_ERROR_CODES = [
   'github_unavailable',
   'github_token_rejected',
   'too_large',
+  'file_exists',
+  'files_unavailable',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

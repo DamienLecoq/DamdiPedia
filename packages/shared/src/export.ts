@@ -1,6 +1,6 @@
 /**
  * Export of all of an account's data (spec 13, P10): the "Tout exporter" ZIP of the app and the
- * weekly backup build the same tree from the same rows.
+ * daily backup build the same tree from the same rows.
  *
  * - `data.json`: every row of every table, for a restore or an import;
  * - `fiches/<espace>/<titre>.md`: one Markdown file per entry, its fields in a YAML header, readable

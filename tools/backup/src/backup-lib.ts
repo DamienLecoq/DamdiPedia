@@ -1,7 +1,10 @@
 /**
- * The weekly backup (spec 13), apart from the dump of the database: for each account, the same
+ * The daily backup (spec 13), apart from the dump of the database: for each account, the same
  * export as « Tout exporter » (Markdown, data.json, files), and an exact copy of the stored files,
  * which a database dump does not hold. Runs with the secret key, which reads every account.
+ *
+ * The stored files are on Cloudflare R2 since 2026-12-29, read through its S3 API with a token
+ * of the bucket; the ones not moved yet are still read from the storage of Supabase.
  */
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
@@ -19,10 +22,101 @@ import {
   type ExportTables,
 } from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { AwsClient } from 'aws4fetch';
 
 /** Folders the backup rewrites each time: what was deleted since disappears from them. */
 export const EXPORT_FOLDER = 'export';
 export const STORAGE_FOLDER = 'stockage';
+
+/** The bucket of the stored files on R2: the one of workers/api/wrangler.jsonc. */
+export const R2_BUCKET = 'damdipedia-fichiers';
+
+/** How to reach R2 through its S3 API (docs/setup.md, section 12). */
+export interface R2Settings {
+  /** The S3 address of the Cloudflare account: https://<account id>.r2.cloudflarestorage.com */
+  endpoint: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+/** The stored files of R2, by their key: `<owner id>/<file id>`, the `path` of their row. */
+export interface FileStore {
+  /** Stops with a clear message when the bucket cannot be read: a wrong token or address. */
+  check(): Promise<void>;
+  /** The content, or null when the bucket does not have it. */
+  read(key: string): Promise<Uint8Array | null>;
+  write(key: string, content: Uint8Array, contentType: string): Promise<void>;
+}
+
+function r2Failure(status: number): string {
+  return status === 401 || status === 403
+    ? `accès refusé (HTTP ${status}) : vérifie R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY et les droits du jeton sur le bucket ${R2_BUCKET}`
+    : `HTTP ${status}`;
+}
+
+/** R2 through its S3 API. The client retries the busy answers (5xx, 429); a network failure once. */
+export function r2Store(settings: R2Settings, bucket = R2_BUCKET): FileStore {
+  let origin: string;
+  try {
+    // The address shown with the bucket ends with its name: only the account's part is kept.
+    origin = new URL(settings.endpoint).origin;
+  } catch {
+    throw new Error(
+      'R2_ENDPOINT n’est pas une adresse (https://<compte>.r2.cloudflarestorage.com).',
+    );
+  }
+  const client = new AwsClient({
+    accessKeyId: settings.accessKeyId,
+    secretAccessKey: settings.secretAccessKey,
+    service: 's3',
+    region: 'auto',
+    retries: 3,
+  });
+  const keyUrl = (key: string) =>
+    `${origin}/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
+  const send = async (url: string, init?: RequestInit): Promise<Response> => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await client.fetch(url, init);
+      } catch (error) {
+        if (attempt >= 2) throw error;
+      }
+    }
+  };
+  /** A 404 says the file is missing, unless the bucket itself is: then nothing could be read. */
+  const missingBucket = async (response: Response) =>
+    (await response.text()).includes('NoSuchBucket');
+
+  return {
+    async check() {
+      const response = await send(`${origin}/${bucket}?list-type=2&max-keys=1`);
+      if (response.ok) return;
+      if (response.status === 404 && (await missingBucket(response)))
+        throw new Error(`Bucket ${bucket} introuvable sur R2 : vérifie R2_ENDPOINT.`);
+      throw new Error(`Bucket ${bucket} illisible sur R2 : ${r2Failure(response.status)}.`);
+    },
+    async read(key) {
+      const response = await send(keyUrl(key));
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      if (response.status === 404) {
+        if (await missingBucket(response))
+          throw new Error(`Bucket ${bucket} introuvable sur R2 : vérifie R2_ENDPOINT.`);
+        return null;
+      }
+      throw new Error(`Fichier ${key} illisible sur R2 : ${r2Failure(response.status)}.`);
+    },
+    async write(key, content, contentType) {
+      const response = await send(keyUrl(key), {
+        method: 'PUT',
+        body: content,
+        headers: { 'Content-Type': contentType },
+      });
+      await response.body?.cancel();
+      if (!response.ok)
+        throw new Error(`Envoi de ${key} vers R2 refusé : ${r2Failure(response.status)}.`);
+    },
+  };
+}
 
 export interface BackupReport {
   accounts: number;
@@ -106,9 +200,13 @@ export async function runBackup(options: {
   secretKey: string;
   out: string;
   now?: Date;
+  /** R2, read first; without it, only the storage of Supabase is read. */
+  files?: FileStore;
 }): Promise<BackupReport> {
   const admin = adminClient(options.url, options.secretKey);
   const exportedAt = (options.now ?? new Date()).toISOString();
+  // Before anything is rewritten: a wrong token keeps the last backup whole.
+  await options.files?.check();
   await rm(join(options.out, EXPORT_FOLDER), { recursive: true, force: true });
   await rm(join(options.out, STORAGE_FOLDER), { recursive: true, force: true });
 
@@ -121,7 +219,9 @@ export async function runBackup(options: {
 
     const missing: string[] = [];
     for (const file of plan.files) {
-      const content = await download(admin, file.bucket, file.storagePath);
+      const content =
+        (await options.files?.read(file.storagePath)) ??
+        (await download(admin, file.bucket, file.storagePath));
       if (!content) {
         missing.push(file.path);
         continue;
@@ -155,13 +255,17 @@ export interface RestoreReport {
 /**
  * Puts the stored files of a backup back into a project whose base was restored: each file of
  * `stockage/<bucket>/<path>` goes back to its place, with the type its row in `files` gives.
+ * Into R2 when it is given, else into the storage of Supabase, from which the app moves them to
+ * R2 when their owner next opens it.
  */
 export async function restoreFiles(options: {
   url: string;
   secretKey: string;
   folder: string;
+  files?: FileStore;
 }): Promise<RestoreReport> {
   const admin = adminClient(options.url, options.secretKey);
+  await options.files?.check();
   const types = new Map<string, string>();
   for (let from = 0; ; from += EXPORT_PAGE_SIZE) {
     const result = await admin
@@ -185,10 +289,14 @@ export async function restoreFiles(options: {
     }
     const [bucket = '', ...rest] = file.split('/');
     const content = await readFile(join(options.folder, file));
-    const result = await admin.storage
-      .from(bucket)
-      .upload(rest.join('/'), content, { contentType, upsert: true });
-    if (result.error) throw new Error(`Envoi de ${file} refusé : ${result.error.message}`);
+    if (options.files) {
+      await options.files.write(rest.join('/'), content, contentType);
+    } else {
+      const result = await admin.storage
+        .from(bucket)
+        .upload(rest.join('/'), content, { contentType, upsert: true });
+      if (result.error) throw new Error(`Envoi de ${file} refusé : ${result.error.message}`);
+    }
     report.uploaded += 1;
   }
   return report;

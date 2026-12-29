@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { enrichEntry } from '../../src/entry/enrich';
 import { rewriteEntry } from '../../src/entry/rewrite';
+import { createFileRows } from '../../src/files/rows';
 import { fileCaptureWithAi, LibrarianError } from '../../src/librarian/file';
 import { createSupabaseStore, StoreError, type LibrarianStore } from '../../src/librarian/store';
 import { createMcpServer } from '../../src/mcp/tools';
@@ -992,6 +993,65 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       ).toBeNull();
     } finally {
       await account.cleanup();
+    }
+  });
+
+  it('reads the rows and the old storage of the files as the user (R2 lot)', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const ids = await seed(owner.client);
+      const ownerId = (await owner.client.auth.getUser()).data.user?.id ?? '';
+      const token = async (account: Account) =>
+        (await account.client.auth.getSession()).data.session?.access_token ?? '';
+      const rows = createFileRows(config, await token(owner));
+      const others = createFileRows(config, await token(other));
+      const file = crypto.randomUUID();
+      const path = `${ownerId}/${file}`;
+      noError(
+        await owner.client.from('files').insert({
+          id: file,
+          entry_id: ids.wonderwall,
+          bucket: 'files',
+          path,
+          name: 'Tab.pdf',
+          mime: 'application/pdf',
+          size_bytes: 11,
+          kind: 'pdf',
+        }),
+      );
+      noError(
+        await owner.client.storage
+          .from('files')
+          .upload(path, new Blob(['%PDF-1.7 ok'], { type: 'application/pdf' })),
+      );
+
+      expect(await rows.find(file)).toEqual({ id: file, mime: 'application/pdf' });
+      expect(await rows.legacyList(ownerId, 5)).toEqual([file]);
+      const read = await rows.legacyRead(path);
+      expect(await read?.text()).toBe('%PDF-1.7 ok');
+      expect(read?.type).toMatch(/^application\/pdf/);
+      expect(await rows.legacyRead(`${ownerId}/${crypto.randomUUID()}`)).toBeNull();
+
+      // Another account finds nothing of it.
+      expect(await others.find(file)).toBeNull();
+      expect(await others.legacyList(ownerId, 5)).toEqual([]);
+      expect(await others.legacyRead(path)).toBeNull();
+      await others.legacyRemove([path]);
+      expect(await rows.legacyList(ownerId, 5)).toEqual([file]);
+
+      // The file goes: its content waits to be deleted, then is forgotten.
+      noError(await owner.client.from('files').delete().eq('id', file));
+      const queued = await rows.queued(10);
+      expect(queued.map((row) => row.path)).toEqual([path]);
+      expect(await others.queued(10)).toEqual([]);
+      await rows.legacyRemove([path]);
+      expect(await rows.legacyList(ownerId, 5)).toEqual([]);
+      await rows.dequeue(queued.map((row) => row.id));
+      expect(await rows.queued(10)).toEqual([]);
+    } finally {
+      await owner.cleanup();
+      await other.cleanup();
     }
   });
 

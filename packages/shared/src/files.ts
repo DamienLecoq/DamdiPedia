@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Files of an entry (spec 8.8): what can be added, and how their text is cut into pages. PDFs are
  * read page by page in the browser; a text file is cut at line breaks into pages of a size the
@@ -8,7 +10,10 @@
 export const ADDED_FILE_KINDS = ['pdf', 'pptx', 'txt', 'image'] as const;
 export type AddedFileKind = (typeof ADDED_FILE_KINDS)[number];
 
-/** The bucket's limit (50 MiB), which is also the free plan's limit per file. */
+/**
+ * At most 50 MiB per file: the limit of Supabase's free plan when the files were stored there, kept
+ * with R2 so that a backup stays far below GitHub's 100 MB per file.
+ */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 /** States of a file: sent, then its text extracted (or not, for a picture). */
@@ -42,6 +47,50 @@ export function addedFileType(name: string): { kind: AddedFileKind; contentType:
   const extension = /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase();
   return extension ? (BY_EXTENSION[extension] ?? null) : null;
 }
+
+/** The content types of the files the app stores, whatever their extension. */
+export const STORED_FILE_TYPES: readonly string[] = [
+  ...new Set(Object.values(BY_EXTENSION).map((type) => type.contentType)),
+];
+
+/** A stored type, without its parameters (« text/plain;charset=UTF-8 »), or null. */
+export function storedFileType(contentType: string | null | undefined): string | null {
+  const type = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  return STORED_FILE_TYPES.includes(type) ? type : null;
+}
+
+// The stored files, in R2 behind the `api` Worker (lot added on 2026-12-29) ---------------------
+
+/** Links asked at once: the covers of a gallery. */
+export const FILE_URLS_MAX = 200;
+
+export const fileUrlsRequestSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        /** The name to download the file under; without it, the file opens in the browser. */
+        download: z.string().trim().min(1).max(255).optional(),
+      }),
+    )
+    .min(1)
+    .max(FILE_URLS_MAX),
+});
+export type FileUrlsRequest = z.infer<typeof fileUrlsRequestSchema>;
+
+/** A link for each file, by file id. */
+export const fileUrlsResponseSchema = z.object({ urls: z.record(z.string(), z.string()) });
+
+export const fileUploadResponseSchema = z.object({ stored: z.literal(true) });
+
+/** Stored contents deleted because their file went. */
+export const fileCleanupResponseSchema = z.object({ removed: z.number().int().min(0) });
+
+/** Files moved from the storage of Supabase to R2; `left` when more wait. */
+export const fileMoveResponseSchema = z.object({
+  moved: z.number().int().min(0),
+  left: z.boolean(),
+});
 
 /** The extensions accepted, for the file picker. */
 export const ACCEPTED_FILE_EXTENSIONS = Object.keys(BY_EXTENSION).map(

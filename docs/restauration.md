@@ -1,6 +1,6 @@
 # Restaurer DamdiPedia depuis une sauvegarde
 
-Cette procédure remet toutes les données dans un projet Supabase neuf : comptes, fiches, historique, captures, réglages et fichiers joints. Elle part de la sauvegarde hebdomadaire, dans le dépôt privé `damdipedia-sauvegarde` (spec, partie 13).
+Cette procédure remet toutes les données dans un projet Supabase neuf : comptes, fiches, historique, captures, réglages et fichiers joints. Elle part de la sauvegarde quotidienne, dans le dépôt privé `damdipedia-sauvegarde` (spec, partie 13).
 
 Compter une heure. Elle a été testée le 2026-12-14, voir la dernière partie.
 
@@ -9,7 +9,7 @@ Compter une heure. Elle a été testée le 2026-12-14, voir la dernière partie.
 | Situation | Que faire |
 |---|---|
 | Une fiche abîmée ou supprimée il y a moins de 30 jours | Pas de restauration : l'historique des versions de la fiche, ou la corbeille. |
-| Retrouver un texte ou un fichier précis | Pas de restauration : ouvrir `export/<ton adresse>/` dans le dépôt de sauvegarde. Les fiches y sont en Markdown, leurs fichiers à côté. Pour une semaine passée, choisir le commit dans l'historique du dépôt sur GitHub. |
+| Retrouver un texte ou un fichier précis | Pas de restauration : ouvrir `export/<ton adresse>/` dans le dépôt de sauvegarde. Les fiches y sont en Markdown, leurs fichiers à côté. Pour un jour passé, choisir le commit dans l'historique du dépôt sur GitHub. |
 | Une fiche supprimée pour de bon, ou tout le compte à remettre comme à une date donnée, la base étant intacte | Pas de restauration : dans l'app, Réglages → Tes données → **Importer une sauvegarde**, avec le dossier `export/<ton adresse>/` (ou un ZIP de « Tout exporter »). « Ajouter ce qui manque » ne ramène que ce qui n'existe plus ; « Remplacer tout » remet le compte dans l'état de la sauvegarde, après avoir téléchargé un export de l'état actuel. |
 | La base est perdue ou abîmée dans son ensemble | La procédure ci-dessous. |
 
@@ -24,7 +24,7 @@ cd damdipedia-sauvegarde
 git log --oneline
 ```
 
-`git log` liste une sauvegarde par semaine, la plus récente en haut. Pour revenir à une semaine plus ancienne (par exemple avant un bug qui a abîmé des données) : `git checkout <identifiant du commit>`.
+`git log` liste une sauvegarde par jour (par semaine avant le 2026-12-29), la plus récente en haut. Pour revenir à un jour plus ancien (par exemple avant un bug qui a abîmé des données) : `git checkout <identifiant du commit>`.
 
 Le dossier contient :
 
@@ -73,17 +73,27 @@ docker run --rm -v "${PWD}\base:/base" postgres:17 psql "<adresse de la base>" -
 
 ## 5. Remettre les fichiers joints
 
-Il faut une clé secrète du projet neuf : Project Settings → API Keys → **Secret keys** → copier la clé `default` (`sb_secret_…`).
+Depuis le 2026-12-29, les fichiers sont sur Cloudflare R2, à part de la base : si le bucket `damdipedia-fichiers` est intact, il n'y a rien à remettre, passer à la partie 6. Les comptes restaurés gardent leurs identifiants, donc les fichiers leurs adresses.
+
+Sinon (bucket perdu ou vidé) :
+
+1. Recréer le bucket s'il le faut (`docs/setup.md`, 12.2), puis créer un jeton R2 en **Object Read & Write**, limité au bucket (12.3).
+2. Une clé secrète du projet : Project Settings → API Keys → **Secret keys** → copier la clé `default` (`sb_secret_…`).
 
 ```powershell
 cd $HOME\Documents\git_repo\DamdiPedia
-$env:SUPABASE_URL = "https://<référence du projet neuf>.supabase.co"
+$env:SUPABASE_URL = "https://<référence du projet>.supabase.co"
 $env:SUPABASE_SECRET_KEY = "<clé secrète>"
+$env:R2_ENDPOINT = "https://<Account ID>.r2.cloudflarestorage.com"
+$env:R2_ACCESS_KEY_ID = "<Access Key ID du jeton>"
+$env:R2_SECRET_ACCESS_KEY = "<Secret Access Key du jeton>"
 npm run restore-files --workspace @damdipedia/backup -- ..\damdipedia-sauvegarde\stockage
-Remove-Item Env:SUPABASE_SECRET_KEY
+Remove-Item Env:SUPABASE_SECRET_KEY, Env:R2_ACCESS_KEY_ID, Env:R2_SECRET_ACCESS_KEY
 ```
 
-Attendu : « Fichiers remis en place : N », N étant le nombre de fichiers de `stockage/`. Chaque fichier retrouve sa place et son type, d'après sa ligne dans la table `files`. Un fichier sans ligne est nommé et laissé de côté.
+Attendu : « Fichiers remis en place : N », N étant le nombre de fichiers de `stockage/`. Chaque fichier retrouve sa place et son type, d'après sa ligne dans la table `files`. Un fichier sans ligne est nommé et laissé de côté. Révoquer ensuite le jeton en écriture (page R2 → **Manage** à côté de **API Tokens**).
+
+Sans les trois réglages `R2_…`, les fichiers vont dans le stockage de Supabase, et l'app les passe sur R2 quand leur compte l'ouvre.
 
 ## 6. Rebrancher l'app sur le projet neuf
 
@@ -92,7 +102,7 @@ Attendu : « Fichiers remis en place : N », N étant le nombre de fichiers de `
    - variables `SUPABASE_PROJECT_REF` et `SUPABASE_PUBLISHABLE_KEY` : celles du projet neuf ;
    - secret `SUPABASE_ACCESS_TOKEN` : le jeton créé en 1.7.
 3. Actions → CI → **Run workflow** sur `main` : l'app est reconstruite et redéployée vers le projet neuf.
-4. Dépôt de sauvegarde, mêmes menus : secrets `SUPABASE_DB_URL` (adresse de la base) et `SUPABASE_SECRET_KEY`, variable `SUPABASE_URL`. Sinon la sauvegarde de lundi échouera.
+4. Dépôt de sauvegarde, mêmes menus : secrets `SUPABASE_DB_URL` (adresse de la base) et `SUPABASE_SECRET_KEY`, variable `SUPABASE_URL` ; les secrets `R2_…` seulement si le jeton de lecture a changé. Sinon la sauvegarde du lendemain échouera.
 
 ## 7. Vérifier
 

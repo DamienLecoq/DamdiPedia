@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Database } from '@damdipedia/shared';
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adminClient, restoreFiles, runBackup } from '../../src/backup-lib';
+import { adminClient, restoreFiles, runBackup, type FileStore } from '../../src/backup-lib';
 
 // Given by `npm run test:integration` from the local Supabase. Without them, skipped.
 const url = process.env.SUPABASE_TEST_URL ?? '';
@@ -16,7 +16,28 @@ const options = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 };
 
-describe.skipIf(!configured)('weekly backup', () => {
+/** Stands in for R2: its objects by key, and how many times it was checked. */
+function memoryStore() {
+  const objects = new Map<string, { text: string; type?: string }>();
+  let checks = 0;
+  const store: FileStore = {
+    check: () => {
+      checks += 1;
+      return Promise.resolve();
+    },
+    read: (key) => {
+      const found = objects.get(key);
+      return Promise.resolve(found ? new TextEncoder().encode(found.text) : null);
+    },
+    write: (key, content, type) => {
+      objects.set(key, { text: new TextDecoder().decode(content), type });
+      return Promise.resolve();
+    },
+  };
+  return { store, objects, checks: () => checks };
+}
+
+describe.skipIf(!configured)('daily backup', () => {
   const email = `backup-${crypto.randomUUID()}@example.test`;
   let userId = '';
   let fileId = '';
@@ -116,6 +137,31 @@ describe.skipIf(!configured)('weekly backup', () => {
     const back = await admin.storage.from('files').download(`${userId}/${fileId}`);
     expect(await back.data?.text()).toBe('%PDF-1.7 tab');
     expect(back.data?.type).toBe('application/pdf');
+
+    // On R2 since 2026-12-29: the files are read there first, then from the storage of Supabase.
+    const key = `${userId}/${fileId}`;
+    const r2 = memoryStore();
+    r2.objects.set(key, { text: '%PDF-1.7 tab (R2)' });
+    await admin.storage.from('files').remove([key]);
+    await runBackup({ url, secretKey, out, files: r2.store });
+    expect(r2.checks()).toBe(1);
+    expect(await readFile(stored, 'utf8')).toBe('%PDF-1.7 tab (R2)');
+    expect(await readFile(join(account, 'fiches/Guitare/Wonderwall/Tab.pdf'), 'utf8')).toBe(
+      '%PDF-1.7 tab (R2)',
+    );
+    // Lost from R2 as well, the file is named as missing, and the backup goes on.
+    r2.objects.clear();
+    await runBackup({ url, secretKey, out, files: r2.store });
+    expect(await readFile(join(account, 'LISEZMOI.md'), 'utf8')).toContain(
+      'Fichiers introuvables dans le stockage',
+    );
+    await expect(stat(stored)).rejects.toThrow();
+    // Back from an older backup, into R2, with the type of its row.
+    await mkdir(dirname(stored), { recursive: true });
+    await writeFile(stored, '%PDF-1.7 tab');
+    await restoreFiles({ url, secretKey, folder: join(out, 'stockage'), files: r2.store });
+    expect(r2.checks()).toBe(3);
+    expect(r2.objects.get(key)).toEqual({ text: '%PDF-1.7 tab', type: 'application/pdf' });
 
     // The next backup starts afresh: what is gone is gone from it too.
     await admin.from('entries').delete().eq('owner_id', userId);

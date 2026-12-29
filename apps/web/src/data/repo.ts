@@ -267,15 +267,23 @@ export interface Repo {
   markFileFailed(fileId: string): Promise<void>;
   /** Deletes a file, its pages and its stored content. */
   deleteFile(fileId: string): Promise<void>;
-  /** A link to open the file, or to download it under its name; valid for an hour. */
+  /** A link to open the file, or to download it under its name; valid for an hour at least. */
   fileUrl(file: EntryFile, options?: { download?: boolean }): Promise<string>;
-  /** The first picture added to each of these entries, when it has one: links valid for an hour. */
+  /**
+   * The first picture added to each of these entries, when it has one: links valid for an hour at
+   * least.
+   */
   entryPictures(entryIds: string[]): Promise<Record<string, string>>;
   /**
    * Deletes the stored content of the files that went, with their entry or alone (the base cannot:
    * see public.storage_cleanup). Returns how many.
    */
   cleanUpFiles(): Promise<number>;
+  /**
+   * Moves the files still kept in Supabase Storage to R2 (lot added on 2026-12-29), a few at a
+   * time, when the app opens. Returns how many moved.
+   */
+  moveFiles(): Promise<number>;
 
   /** The transcripts of an entry's recordings (spec 8.8), oldest first. */
   listTranscripts(entryId: string): Promise<Transcript[]>;

@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-24.
+**Dernière mise à jour** : 2026-12-29.
 
 ## Ordre de travail
 
@@ -61,9 +61,10 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Fait (validé le 2026-12-25) |
 | 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
 | 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Déployé, à valider |
-| 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Déployé, à valider |
-| 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Déployé, à valider |
-| 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire |
+| 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Fait (validé le 2026-12-29) |
+| 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Fait (validé le 2026-12-29) |
+| 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
+| 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Codé, attend le bucket R2 |
 
 ## Étape 3 : compétences
 
@@ -323,3 +324,12 @@ Demandé par l’utilisateur le 2026-12-21, placé avant l’étape 5, lot 2 : l
 - Fait : l’essai a réussi (Flash Lite accepte le lien, environ 85 jetons par seconde de vidéo en basse résolution). Cases à cocher à l’import d’une playlist ; sur toute fiche qui contient un lien YouTube (champ ou texte), « Transcrire la vidéo » ; reprise sans fichier ; le quota du jour arrête les vidéos en attente. « Construire un parcours » sur une playlist lit aussi la transcription de chaque leçon, ses moments placés après elle.
 - Ajouté le 2026-12-22 (demandé par l’utilisateur) : « Importer une vidéo YouTube » dans le menu « Plus » d’un espace. Le lien d’une vidéo (youtube.com ou youtu.be) donne une « Leçon vidéo » de l’espace, sa description en notes, avec « Transcrire la vidéo » cochée d’office quand elle est publique ; la leçon s’ouvre ensuite.
 
+### Fichiers joints sur Cloudflare R2
+
+Demandé par l'utilisateur le 2026-12-29, en passant à l'usage de tous les jours : le stockage gratuit de Supabase s'arrête à 1 Go, que les PDF, les photos et les vidéos MP4 rempliront vite. Cloudflare R2 en donne 10 Go gratuits, sans frais de sortie. Un lot.
+
+- Les fichiers vont dans un bucket R2, `damdipedia-fichiers`, par le Worker `api` ; la base garde leurs lignes comme avant. Le Worker n'accepte un fichier que si sa ligne est au compte. Les images et les téléchargements passent par des liens signés par le Worker, valables une heure au moins.
+- Les fichiers déjà dans Supabase passent sur R2 à l'ouverture de l'app, par paquets, sans rien faire ; tant qu'un fichier n'est pas passé, l'app le lit encore dans Supabase. Rien ne change à l'écran.
+- La sauvegarde quotidienne lit R2 avec un jeton en lecture seule ; la restauration remet les fichiers dans R2.
+- De la part de l'utilisateur : activer R2 sur Cloudflare, créer le bucket et un jeton de lecture, donner ce jeton au dépôt de sauvegarde (`setup.md`, partie 12).
+- Hors lot : supprimer le bucket `files` de Supabase une fois vide (plus tard, quand tout est passé) ; des fichiers de plus de 50 Mo.

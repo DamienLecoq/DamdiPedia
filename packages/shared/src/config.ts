@@ -60,6 +60,11 @@ export const apiEnvSchema = z.object({
    * repos cannot be read.
    */
   REPO_TOKEN_KEY: z.string().trim().min(1).optional(),
+  /**
+   * Signs the links to the stored files (R2, lot added on 2026-12-29): 32 random bytes in base64.
+   * Without it, files cannot be opened from a link.
+   */
+  FILE_URL_KEY: z.string().trim().min(16).optional(),
 });
 export type ApiConfig = z.infer<typeof apiEnvSchema>;
 
