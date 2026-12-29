@@ -237,6 +237,17 @@ export function useUpdateSpace() {
   });
 }
 
+/** The view the page of a space opens on (plan, line 56); null for « Toutes les fiches ». */
+export function useSetDefaultView() {
+  const { repo } = useServices();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ spaceId, viewId }: { spaceId: string; viewId: string | null }) =>
+      repo.setDefaultView(spaceId, viewId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
+  });
+}
+
 export function useDeleteSpace() {
   const { repo } = useServices();
   const queryClient = useQueryClient();

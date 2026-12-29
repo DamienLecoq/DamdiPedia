@@ -30,6 +30,7 @@ import {
   coverColumns,
   dateColumnOf,
   DEFAULT_HIDDEN,
+  firstEntries,
   groupableColumns,
   isActiveFilter,
   nextSort,
@@ -50,13 +51,25 @@ import { ViewSettingsDialog } from './ViewSettingsDialog';
 
 /** The view chosen, in the address: a link or a reload opens the same one. */
 const VIEW_PARAM = 'vue';
+/** « Toutes les fiches » in the address, when the space opens on another view (plan, line 56). */
+const ALL_VIEWS = 'toutes';
+/** A table or a gallery shows this many entries, then « Afficher plus » (plan, line 56). */
+const PAGE_SIZE = 24;
 
 /**
- * The entries of a space through its views (spec 3): "Toutes les fiches" first, always there, then
- * the views made for this space, as tabs. A view shows its entries as a table, a gallery, columns
- * or a tier list, sorted, filtered and grouped as its settings say.
+ * The entries of a space through its views (spec 3): "Toutes les fiches", always there, and the
+ * views made for this space, as tabs. The space opens on its first tab: the view chosen to open
+ * first, if any, then "Toutes les fiches" (plan, line 56). A view shows its entries as a table, a
+ * gallery, columns or a tier list, sorted, filtered and grouped as its settings say.
  */
-export function SpaceViews({ spaceId }: { spaceId: string }) {
+export function SpaceViews({
+  spaceId,
+  defaultViewId,
+}: {
+  spaceId: string;
+  /** The view the space opens on, null for "Toutes les fiches". */
+  defaultViewId: string | null;
+}) {
   const entries = useSpaceEntries(spaceId);
   const views = useViews(spaceId);
   const types = useTypes();
@@ -78,6 +91,7 @@ export function SpaceViews({ spaceId }: { spaceId: string }) {
   return (
     <LoadedViews
       spaceId={spaceId}
+      defaultViewId={defaultViewId}
       entries={entries.data}
       views={views.data}
       types={types.data}
@@ -88,12 +102,14 @@ export function SpaceViews({ spaceId }: { spaceId: string }) {
 
 function LoadedViews({
   spaceId,
+  defaultViewId,
   entries,
   views,
   types,
   spaceTypes,
 }: {
   spaceId: string;
+  defaultViewId: string | null;
   entries: SpaceEntry[];
   views: View[];
   types: EntryType[];
@@ -105,8 +121,15 @@ function LoadedViews({
   // "Toutes les fiches" is not saved: a click on a header sorts it until the page is left.
   const [defaultSort, setDefaultSort] = useState<ViewSort | null>(null);
   const updateView = useUpdateView(spaceId);
+  // How many entries a table or a gallery shows: a page, then more on demand.
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
-  const view = views.find((candidate) => candidate.id === params.get(VIEW_PARAM)) ?? null;
+  const defaultView = views.find((candidate) => candidate.id === defaultViewId) ?? null;
+  const chosen = params.get(VIEW_PARAM);
+  const view =
+    chosen === ALL_VIEWS
+      ? null
+      : (views.find((candidate) => candidate.id === chosen) ?? defaultView);
   const config: ViewConfig = view?.config ?? {
     ...EMPTY_VIEW_CONFIG,
     sort: defaultSort,
@@ -140,12 +163,14 @@ function LoadedViews({
     return <EmptyCard>{spacesText.noEntries}</EmptyCard>;
   }
 
+  /** Shows a view, null for "Toutes les fiches": the one the space opens on needs no address. */
   function select(id: string | null) {
+    setLimit(PAGE_SIZE);
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (id) next.set(VIEW_PARAM, id);
-        else next.delete(VIEW_PARAM);
+        if (id === (defaultView?.id ?? null)) next.delete(VIEW_PARAM);
+        else next.set(VIEW_PARAM, id ?? ALL_VIEWS);
         return next;
       },
       { replace: true },
@@ -180,6 +205,10 @@ function LoadedViews({
     ? [viewsText.datedBy(date.label)]
     : describeConfig(grouped ? config : { ...config, group_by: null }, columns);
   const shownEntries = result.groups.flatMap((group) => group.entries);
+  // A table or a gallery by pages; columns, tier lists and dated views read at once, whole.
+  const page = firstEntries(result, limit);
+  const paged = !view || layout === 'table' || layout === 'gallery';
+  const left = paged ? result.count - limit : 0;
   const boardField =
     columns.find(
       (column) => column.key === config.group_by && column.def && isBoardKind(column.def.kind),
@@ -187,26 +216,33 @@ function LoadedViews({
   const coverColumn = coverColumns(columns).find((column) => column.key === config.cover) ?? null;
 
   return (
-    <section aria-label={spacesText.entries} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 border-b-2 border-border">
         <div
           role="group"
           aria-label={viewsText.tabs}
           className="-mb-0.5 flex min-w-0 flex-1 gap-1 overflow-x-auto"
         >
-          <ViewTab selected={!view} icon={List} onClick={() => select(null)}>
-            {viewsText.allEntries}
-          </ViewTab>
-          {views.map((candidate) => (
-            <ViewTab
-              key={candidate.id}
-              selected={candidate.id === view?.id}
-              icon={LAYOUT_ICONS[layoutOf(candidate)]}
-              onClick={() => select(candidate.id)}
-            >
-              {candidate.name}
-            </ViewTab>
-          ))}
+          {[
+            ...(defaultView ? [defaultView] : []),
+            null,
+            ...views.filter((one) => one !== defaultView),
+          ].map((candidate) =>
+            candidate ? (
+              <ViewTab
+                key={candidate.id}
+                selected={candidate.id === view?.id}
+                icon={LAYOUT_ICONS[layoutOf(candidate)]}
+                onClick={() => select(candidate.id)}
+              >
+                {candidate.name}
+              </ViewTab>
+            ) : (
+              <ViewTab key={ALL_VIEWS} selected={!view} icon={List} onClick={() => select(null)}>
+                {viewsText.allEntries}
+              </ViewTab>
+            ),
+          )}
         </div>
         <Button variant="ghost" size="sm" className="mb-1" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" className="size-4" />
@@ -262,7 +298,7 @@ function LoadedViews({
         <CalendarView name={name} entries={shownEntries} date={date} />
       ) : layout === 'gallery' ? (
         <GalleryView
-          result={result}
+          result={page}
           columns={shown}
           cover={coverColumn}
           pictures={pictures.data ?? {}}
@@ -271,12 +307,22 @@ function LoadedViews({
       ) : (
         <TableView
           name={name}
-          result={result}
+          result={page}
           columns={shown}
           sort={config.sort}
           context={context}
           onSort={sortBy}
         />
+      )}
+
+      {left > 0 && (
+        <Button
+          variant="outline"
+          className="self-center"
+          onClick={() => setLimit(limit + PAGE_SIZE)}
+        >
+          {viewsText.showMore(left)}
+        </Button>
       )}
 
       <NewViewDialog
@@ -292,6 +338,7 @@ function LoadedViews({
       {view && (
         <ViewSettingsDialog
           view={view}
+          openedFirst={view.id === defaultView?.id}
           type={type}
           types={spaceTypes}
           open={editing}
@@ -302,7 +349,7 @@ function LoadedViews({
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 

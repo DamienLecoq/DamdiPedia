@@ -4,7 +4,9 @@ import {
   aiUsageTodaySchema,
   captureSchema,
   entryTypeSchema,
+  defaultViewOf,
   spaceSchema,
+  type Space,
   type Database,
   type ExportTable,
   type Json,
@@ -73,7 +75,7 @@ import {
 type Client = SupabaseClient<Database>;
 
 const SPACE_COLUMNS =
-  'id, name, icon, color, description, notebook_url, training_formats, position, archived_at, created_at, updated_at';
+  'id, name, icon, color, description, notebook_url, training_formats, settings, position, archived_at, created_at, updated_at';
 const TYPE_COLUMNS =
   'id, name, icon, color, system_kind, app, fields, display, template, created_at, updated_at';
 const ENTRY_COLUMNS =
@@ -283,6 +285,13 @@ function oneOf<T extends string>(values: readonly T[], value: string, fallback: 
   return (values as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
+/** A space as read: its settings give the view its page opens on (plan, line 56). */
+function spaceFromRow(row: unknown): Space {
+  if (typeof row !== 'object' || row === null) return spaceSchema.parse(row);
+  const settings = 'settings' in row ? row.settings : undefined;
+  return spaceSchema.parse({ ...row, default_view_id: defaultViewOf(settings) });
+}
+
 /** Values written here come from JSON-safe sources: Tiptap documents and field values. */
 function toJson(value: unknown): NonNullable<Json> {
   return value as NonNullable<Json>;
@@ -367,7 +376,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       const rows = data(
         await supabase.from('spaces').select(SPACE_COLUMNS).order('position').order('created_at'),
       );
-      return rows.map((row) => spaceSchema.parse(row));
+      return rows.map((row) => spaceFromRow(row));
     },
 
     async createSpace(input) {
@@ -386,7 +395,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
           .select(SPACE_COLUMNS)
           .single(),
       );
-      return spaceSchema.parse(row);
+      return spaceFromRow(row);
     },
 
     async updateSpace(id, patch: SpacePatch) {
@@ -396,7 +405,25 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       const row = data(
         await supabase.from('spaces').update(update).eq('id', id).select(SPACE_COLUMNS).single(),
       );
-      return spaceSchema.parse(row);
+      return spaceFromRow(row);
+    },
+
+    async setDefaultView(spaceId, viewId) {
+      // The other settings stay as they are.
+      const rows = data(await supabase.from('spaces').select('settings').eq('id', spaceId));
+      found(rows);
+      const current = rows[0]?.settings;
+      const settings =
+        typeof current === 'object' && current !== null && !Array.isArray(current) ? current : {};
+      const row = data(
+        await supabase
+          .from('spaces')
+          .update({ settings: { ...settings, default_view_id: viewId } })
+          .eq('id', spaceId)
+          .select(SPACE_COLUMNS)
+          .single(),
+      );
+      return spaceFromRow(row);
     },
 
     async deleteSpace(id) {
@@ -433,7 +460,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
         }),
       );
       const row = data(await supabase.from('spaces').select(SPACE_COLUMNS).eq('id', id).single());
-      return spaceSchema.parse(row);
+      return spaceFromRow(row);
     },
 
     async listTypes() {

@@ -263,6 +263,27 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(created.training_formats).toEqual(['flashcard', 'mcq']);
   });
 
+  it('keeps the view a space opens on, and forgets it (plan, line 56)', async () => {
+    const games = await space('Jeux');
+    expect(games.default_view_id).toBeNull();
+    const view = await repo.createView({
+      spaceId: games.id,
+      typeId: null,
+      name: 'En cours',
+      layout: 'table',
+      config: EMPTY_VIEW_CONFIG,
+    });
+    expect((await repo.setDefaultView(games.id, view.id)).default_view_id).toBe(view.id);
+    expect((await repo.listSpaces())[0]?.default_view_id).toBe(view.id);
+    // Changing the space keeps it.
+    expect((await repo.updateSpace(games.id, { name: 'Jeux vidéo' })).default_view_id).toBe(
+      view.id,
+    );
+    expect((await repo.setDefaultView(games.id, null)).default_view_id).toBeNull();
+    expect((await repo.listSpaces())[0]?.default_view_id).toBeNull();
+    expect(await codeOf(repo.setDefaultView(MISSING, view.id))).toBe('not_found');
+  });
+
   it('refuses a space without a name, and changes to a missing space', async () => {
     expect(await codeOf(repo.createSpace({ name: '  ', color: null, description: null }))).toBe(
       'invalid',

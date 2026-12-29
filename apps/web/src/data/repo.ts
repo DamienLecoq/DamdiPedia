@@ -68,6 +68,8 @@ export interface Repo {
   listSpaces(): Promise<Space[]>;
   createSpace(input: SpaceInput): Promise<Space>;
   updateSpace(id: string, patch: SpacePatch): Promise<Space>;
+  /** The view the page of a space opens on (plan, line 56); null for « Toutes les fiches ». */
+  setDefaultView(spaceId: string, viewId: string | null): Promise<Space>;
   /** Fails with `space_not_empty` if an entry, even in the trash, has no other space. */
   deleteSpace(id: string): Promise<void>;
   /**

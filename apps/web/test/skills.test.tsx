@@ -277,6 +277,15 @@ describe('the path, the tree and the goals of a space', () => {
     expect(within(goals).getByText('Ouvert')).toBeTruthy();
   });
 
+  it('puts the entries last, under the way to follow skills (plan, line 56)', async () => {
+    const { repo, space } = await japanese();
+    renderApp(`/espaces/${space.id}`, repo);
+
+    const track = await screen.findByRole('region', { name: 'Compétences et objectifs' });
+    const entries = screen.getByRole('region', { name: 'Fiches' });
+    expect(track.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('keeps the entries and the sessions in view once the space follows skills', async () => {
     const { repo, space } = await japanese();
     await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });

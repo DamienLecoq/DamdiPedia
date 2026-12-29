@@ -46,7 +46,9 @@ export function GalleryView({
           {result.grouped && (
             <h3 className="text-[15px] font-extrabold">
               {group.label}{' '}
-              <span className="font-bold text-muted-foreground">· {group.entries.length}</span>
+              <span className="font-bold text-muted-foreground">
+                · {group.total ?? group.entries.length}
+              </span>
             </h3>
           )}
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">

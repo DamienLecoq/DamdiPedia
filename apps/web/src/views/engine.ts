@@ -219,6 +219,8 @@ export interface ViewGroup {
   /** Empty when the view is not grouped. */
   label: string;
   entries: SpaceEntry[];
+  /** How many entries the group has, when only its first ones are shown (see firstEntries). */
+  total?: number;
 }
 
 /** The columns a view can be grouped by: one value per entry, among a few. */
@@ -298,6 +300,26 @@ export interface ViewResult {
   count: number;
   grouped: boolean;
   groups: ViewGroup[];
+}
+
+/**
+ * The first entries of a result, in its order (plan, line 56): a table or a gallery shows its
+ * entries by pages. A group cut keeps its whole count; the groups after the last entry go.
+ */
+export function firstEntries(result: ViewResult, limit: number): ViewResult {
+  let left = limit;
+  const groups: ViewGroup[] = [];
+  for (const group of result.groups) {
+    if (left <= 0) break;
+    const entries = group.entries.slice(0, left);
+    left -= entries.length;
+    groups.push(
+      entries.length < group.entries.length
+        ? { ...group, entries, total: group.total ?? group.entries.length }
+        : group,
+    );
+  }
+  return { ...result, groups };
 }
 
 /**

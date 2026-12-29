@@ -72,7 +72,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 | **Objectif** | Une fiche système facultative, datée si on veut, sans aucune alerte. |
 | **Source** | Un document importé (PDF, TXT, PPTX, transcription, repo GitHub, playlist) dont le texte est indexé et citable par page, diapositive ou horaire. |
 | **Relation** | Un lien typé entre deux fiches : *fait partie de*, *prérequis de*, *lié à*. Le système gère aussi *preuve de* et *mentionne*. |
-| **Vue** | Une façon d'afficher des fiches : tableau, galerie, colonnes, tier list, frise, calendrier, arbre, chemin, grille. |
+| **Vue** | Une façon d'afficher des fiches : tableau, galerie, colonnes, tier list, frise, calendrier, arbre, chemin, grille. Un espace s'ouvre sur « Toutes les fiches », ou sur la vue choisie pour s'ouvrir en premier (filtrée au besoin) ; un tableau ou une galerie montre 24 fiches, puis « Afficher plus ». |
 | **Tableau de bord** | Un ensemble de widgets : un global, et un par espace. |
 | **Profil IA** | Un résumé des niveaux par domaine, généré automatiquement, complété de notes libres. L'IA le lit avant de répondre. |
 | **Action IA perso** | Un bouton créé par l'utilisateur (un nom et une consigne), attaché à un type de fiche ou à un espace. |
@@ -201,7 +201,7 @@ Le but : qu'on ne se perde jamais dans l'app, sans qu'elle devienne un coach qui
 | Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
 | À ranger | Captures non traitées et propositions en attente. |
-| Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et ses fiches et leurs vues. Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
+| Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
 | Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
 | Entraînement | Plein écran, un exercice à la fois : réponse au clavier, en photo ou par auto-évaluation, puis correction et bilan (6.6). |
 | Création d'espace | Une courte conversation guidée (6.2). |

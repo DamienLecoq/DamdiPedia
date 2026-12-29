@@ -3,6 +3,8 @@ import type { BuiltInKey, FilterOp, TierColor, ViewLayout } from '@damdipedia/sh
 /** Views of a space (spec 3): table, gallery, columns and tier lists, sorted, filtered, grouped. */
 export const viewsText = {
   allEntries: 'Toutes les fiches',
+  /** A table or a gallery shows its entries by pages (plan, line 56). */
+  showMore: (count: number) => `Afficher plus (${count} ${count === 1 ? 'autre' : 'autres'})`,
   tabs: 'Vues de l’espace',
   newView: 'Nouvelle vue',
   newViewIntro:
@@ -63,6 +65,10 @@ export const viewsText = {
   edit: 'Modifier la vue',
   settingsTitle: 'Modifier la vue',
   settingsIntro: (types: string) => `Fiches affichées : ${types}.`,
+  /** The view a space opens on (plan, line 56). */
+  openFirst: 'Ouvrir cette vue en premier',
+  openFirstHint:
+    'L’espace s’ouvre sur cette vue, et son onglet passe devant « Toutes les fiches ».',
   sortTitle: 'Tri',
   sortBy: 'Trier par',
   defaultSort: 'Modifiées en dernier d’abord',

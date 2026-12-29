@@ -24,7 +24,13 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox, NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import { useDeleteView, useMovePlacements, useTierPlacements, useUpdateView } from '@/data/queries';
+import {
+  useDeleteView,
+  useMovePlacements,
+  useSetDefaultView,
+  useTierPlacements,
+  useUpdateView,
+} from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
@@ -44,12 +50,13 @@ import { layoutOf } from './layouts';
 import { TierEditor } from './TierEditor';
 
 /**
- * The settings of a saved view (spec 3): its name, sort, filters, grouping (the field of the
- * columns, for a columns view; the tiers, for a tier list), the fields shown and the cover of a
- * gallery or a tier list. Changed here, saved together.
+ * The settings of a saved view (spec 3): its name, whether the space opens on it (plan, line 56),
+ * sort, filters, grouping (the field of the columns, for a columns view; the tiers, for a tier
+ * list), the fields shown and the cover of a gallery or a tier list. Changed here, saved together.
  */
 export function ViewSettingsDialog({
   view,
+  openedFirst,
   type,
   types,
   open,
@@ -57,6 +64,8 @@ export function ViewSettingsDialog({
   onDeleted,
 }: {
   view: View;
+  /** Whether the space opens on this view. */
+  openedFirst: boolean;
   /** The type of the entries shown, null for every type. */
   type: EntryType | null;
   /** The types of the space, to filter by. */
@@ -71,6 +80,7 @@ export function ViewSettingsDialog({
         {/* Mounted while open: each opening starts from the saved settings. */}
         <SettingsForm
           view={view}
+          openedFirst={openedFirst}
           type={type}
           types={types}
           onDone={() => onOpenChange(false)}
@@ -92,12 +102,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function SettingsForm({
   view,
+  openedFirst,
   type,
   types,
   onDone,
   onDeleted,
 }: {
   view: View;
+  openedFirst: boolean;
   type: EntryType | null;
   types: EntryType[];
   onDone: () => void;
@@ -105,7 +117,9 @@ function SettingsForm({
 }) {
   const update = useUpdateView(view.space_id ?? '');
   const remove = useDeleteView(view.space_id ?? '');
+  const setDefault = useSetDefaultView();
   const [name, setName] = useState(view.name);
+  const [first, setFirst] = useState(openedFirst);
   const layout = layoutOf(view);
   const [config, setConfig] = useState<ViewConfig>(() =>
     layout === 'tierlist' ? { ...view.config, tiers: [...tiersOf(view.config)] } : view.config,
@@ -141,6 +155,9 @@ function SettingsForm({
     const tiers = config.tiers?.map((tier) => ({ ...tier, label: tier.label.trim() }));
     try {
       await update.mutateAsync({ id: view.id, patch: { name, config: { ...config, tiers } } });
+      if (view.space_id && first !== openedFirst) {
+        await setDefault.mutateAsync({ spaceId: view.space_id, viewId: first ? view.id : null });
+      }
       // The entries of a tier taken away wait again, under the tiers.
       const kept = new Set(tiers?.map((tier) => tier.id));
       const orphans = (placements.data ?? []).filter((placement) => !kept.has(placement.tier));
@@ -184,6 +201,21 @@ function SettingsForm({
           onChange={(event) => setName(event.target.value)}
         />
       </FormField>
+      {view.space_id && (
+        <div className="flex flex-col gap-1">
+          <label className="flex min-h-9 items-center gap-3 font-bold">
+            <Checkbox
+              checked={first}
+              aria-describedby="view-first-hint"
+              onChange={(event) => setFirst(event.target.checked)}
+            />
+            {viewsText.openFirst}
+          </label>
+          <p id="view-first-hint" className="text-sm text-muted-foreground">
+            {viewsText.openFirstHint}
+          </p>
+        </div>
+      )}
 
       {dated ? (
         <Section title={viewsText.dateTitle}>
@@ -419,6 +451,7 @@ function SettingsForm({
       )}
 
       {update.isError && <Problem>{describeError(update.error)}</Problem>}
+      {setDefault.isError && <Problem>{describeError(setDefault.error)}</Problem>}
       <DialogFooter className="items-center sm:justify-between">
         <Button
           type="button"
@@ -431,8 +464,11 @@ function SettingsForm({
           <Trash2 aria-hidden="true" className="size-5" />
           {viewsText.delete}
         </Button>
-        <Button type="submit" disabled={!named || !tiersNamed || update.isPending}>
-          {update.isPending ? viewsText.saving : viewsText.save}
+        <Button
+          type="submit"
+          disabled={!named || !tiersNamed || update.isPending || setDefault.isPending}
+        >
+          {update.isPending || setDefault.isPending ? viewsText.saving : viewsText.save}
         </Button>
       </DialogFooter>
 

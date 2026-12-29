@@ -473,6 +473,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       icon: null,
       notebook_url: null,
       training_formats: [],
+      default_view_id: null,
       ...input,
       position,
       archived_at: null,
@@ -1336,6 +1337,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         throw new RepoError('invalid', 'training format');
       Object.assign(space, patch, { updated_at: now() });
       if (archived !== undefined) space.archived_at = archived ? now() : null;
+      return clone(space);
+    },
+
+    async setDefaultView(spaceId, viewId) {
+      await settle();
+      const space = found(spaces.get(spaceId));
+      Object.assign(space, { default_view_id: viewId, updated_at: now() });
       return clone(space);
     },
 

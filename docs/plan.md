@@ -67,6 +67,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Fait (validé le 2026-12-29) |
 | 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | Déployé, à valider |
 | 55 | Lot ajouté : une logique simple à l'écran : un espace montre ses dernières séances, une fiche montre à part les séances qui parlent d'elle | Déployé, à valider |
+| 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -368,3 +369,12 @@ Le lot (ligne 55), pour que l'écran montre cette règle :
 - Une fiche montre les séances qui parlent d'elle dans une section à elle, ouverte, au lieu de les ranger dans « Liens », fermée au départ.
 - Pour le sport, rien de plus pour l'instant (avis donné à l'utilisateur, qui n'avait pas d'idée arrêtée) : le Journal et le type « Séance Hevy » suffisent ; des fiches d'exercice ou un objectif viendront si le besoin apparaît à l'usage.
 - Fait : la page d'un espace montre ses trois dernières séances (« Dernières séances », la même carte que dans le Journal, son jour à la place de l'espace) avant ses fiches, désormais sous leur titre « Fiches » dans tous les espaces, avec « Voir dans le Journal » ou « Les N dans le Journal » ; rien tant que l'espace n'a pas de séance. Le bouton « Séances » de l'en-tête est retiré. Un espace sans compétence finit par l'encart « Compétences et objectifs ». Sur une fiche, une section « Séances (N) », ouverte, liste les séances reliées dans un sens ou dans l'autre, cinq d'abord puis « Voir les N autres séances », chacune avec son jour, sa durée et son début ; un lien se retire comme avant. « Liens » ne compte plus les séances.
+
+### Des fiches nombreuses dans un espace
+
+Demandé par l'utilisateur le 2026-12-29, en validant la logique de la ligne 55 (« la logique me paraît claire ») : dans un espace sans compétence, l'encart « Compétences et objectifs » était passé sous les fiches, au bout d'un long défilement quand elles sont nombreuses ; une vue gagnerait à être filtrée ou paginée, et une vue par défaut autre que « Toutes les fiches » serait utile. Un lot (ligne 56) :
+
+- Les fiches toujours en dernier sur la page d'un espace : seule partie qui peut être longue ; l'encart remonte au-dessus.
+- Une vue par défaut : dans « Modifier la vue », « Ouvrir cette vue en premier ». Son onglet passe devant « Toutes les fiches », et l'espace s'ouvre dessus. Une vue sait déjà filtrer : avec une vue filtrée par défaut, l'espace s'ouvre sur une liste courte.
+- « Afficher plus » : un tableau ou une galerie montre les 24 premières fiches, puis la suite à la demande. Les colonnes, les tier lists, le calendrier et la frise restent entiers.
+- Fait : la vue par défaut se range dans les réglages de l'espace (colonne `settings`, déjà là : pas de migration) ; « Toutes les fiches » garde son onglet, son adresse devient `?vue=toutes` quand une autre vue s'ouvre en premier ; une vue supprimée qui s'ouvrait en premier laisse l'espace s'ouvrir sur « Toutes les fiches ». « Afficher plus (N autres) » ajoute 24 fiches ; changer de vue revient aux 24 premières ; un groupe coupé garde son nombre total en titre.

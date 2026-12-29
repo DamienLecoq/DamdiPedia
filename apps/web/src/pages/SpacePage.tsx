@@ -144,11 +144,11 @@ function SpaceHeader({
  * that follows no skill, a second one beside « Nouvelle compétence » otherwise.
  */
 function SpaceEntries({
-  spaceId,
+  space,
   primary,
   onNew,
 }: {
-  spaceId: string;
+  space: Space;
   primary: boolean;
   onNew: () => void;
 }) {
@@ -163,15 +163,16 @@ function SpaceEntries({
           {spacesText.newEntry}
         </Button>
       </div>
-      <SpaceViews spaceId={spaceId} />
+      <SpaceViews spaceId={space.id} defaultViewId={space.default_view_id} />
     </section>
   );
 }
 
 /**
- * A space (spec 7, plan line 55): what was done there (its latest sessions), then what is followed
- * there (its entries). One that follows skills or goals shows them first, its path (or its tree)
- * and its goals; any other space ends with a way to start following skills.
+ * A space (spec 7, plan lines 55 and 56): what was done there (its latest sessions), then what is
+ * followed there. One that follows skills or goals shows them first, its path (or its tree) and its
+ * goals; any other space, a way to start following skills. Its entries come last, being the one
+ * part that can be long.
  */
 function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [picking, setPicking] = useState(false);
@@ -234,14 +235,13 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
         />
         <GoalList goals={spaceGoals} onNew={() => create('goal')} />
         <SpaceSessions spaceId={space.id} />
-        <SpaceEntries spaceId={space.id} primary={false} onNew={() => setPicking(true)} />
+        <SpaceEntries space={space} primary={false} onNew={() => setPicking(true)} />
       </>
     );
   } else {
     body = (
       <>
         <SpaceSessions spaceId={space.id} />
-        <SpaceEntries spaceId={space.id} primary onNew={() => setPicking(true)} />
         <section
           aria-labelledby="space-tracking"
           className="flex flex-col gap-3 rounded-2xl border-2 border-dashed border-border p-6"
@@ -261,6 +261,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
             </Button>
           </div>
         </section>
+        <SpaceEntries space={space} primary onNew={() => setPicking(true)} />
       </>
     );
   }

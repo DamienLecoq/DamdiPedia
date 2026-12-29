@@ -19,12 +19,24 @@ export const spaceSchema = z.object({
   notebook_url: z.string().nullable(),
   /** The formats of exercise the space prefers, in order (spec 5, 6.6): see EXERCISE_KINDS. */
   training_formats: z.array(z.string()).default([]),
+  /**
+   * The view the page of the space opens on (plan, line 56), kept in its settings (column
+   * `settings`, see defaultViewOf); none for « Toutes les fiches ».
+   */
+  default_view_id: z.string().nullable().default(null),
   position: z.number(),
   archived_at: timestamp.nullable(),
   created_at: timestamp,
   updated_at: timestamp,
 });
 export type Space = z.infer<typeof spaceSchema>;
+
+/** The view a space opens on, read from its settings (column `settings`, free JSON). */
+export function defaultViewOf(settings: unknown): string | null {
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return null;
+  const id = (settings as Record<string, unknown>).default_view_id;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
 
 /**
  * Icons a type can take (`entry_types.icon`), by lucide name. A short list keeps the app's bundle

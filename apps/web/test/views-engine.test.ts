@@ -6,6 +6,7 @@ import {
   cellText,
   coverUrl,
   filterOps,
+  firstEntries,
   groupableColumns,
   isActiveFilter,
   nextSort,
@@ -220,6 +221,31 @@ describe('views', () => {
     expect(ops('cent')).toEqual(['checked', 'unchecked']);
     expect(ops('fin')).toEqual(['gte', 'lte', 'empty', 'not_empty']);
     expect(ops('$title')).toEqual(['contains']);
+  });
+
+  it('shows the first entries of a result, a group cut keeping its whole count (plan, line 56)', () => {
+    const result = applyView(
+      entries,
+      { typeId: game.id, config: { ...EMPTY_VIEW_CONFIG, group_by: 'cent' } },
+      columns,
+      context,
+    );
+    const shown = (limit: number) =>
+      firstEntries(result, limit).groups.map((group) => [
+        group.label,
+        group.entries.map((item) => item.title),
+        group.total,
+      ]);
+    expect(shown(2)).toEqual([
+      ['Coché', ['Zelda'], undefined],
+      ['Non coché', ['Hades'], 3],
+    ]);
+    expect(shown(1)).toEqual([['Coché', ['Zelda'], undefined]]);
+    expect(shown(24)).toEqual([
+      ['Coché', ['Zelda'], undefined],
+      ['Non coché', ['Hades', 'Celeste', 'Ori'], undefined],
+    ]);
+    expect(firstEntries(result, 2).count).toBe(4);
   });
 
   it('groups in the order of the options, the empty group last', () => {

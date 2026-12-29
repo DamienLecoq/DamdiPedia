@@ -81,7 +81,9 @@ export function TableView({
                   className="border-b-2 border-border bg-secondary/40 px-4 py-2 text-left text-[15px] font-extrabold"
                 >
                   {group.label}{' '}
-                  <span className="font-bold text-muted-foreground">· {group.entries.length}</span>
+                  <span className="font-bold text-muted-foreground">
+                    · {group.total ?? group.entries.length}
+                  </span>
                 </th>
               </tr>
             )}
@@ -139,7 +141,9 @@ function EntryList({
           {result.grouped && (
             <h3 className="px-1 text-[15px] font-extrabold">
               {group.label}{' '}
-              <span className="font-bold text-muted-foreground">· {group.entries.length}</span>
+              <span className="font-bold text-muted-foreground">
+                · {group.total ?? group.entries.length}
+              </span>
             </h3>
           )}
           <ul className="flex flex-col gap-2">
