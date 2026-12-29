@@ -643,6 +643,62 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     });
   });
 
+  it('names the repos of the base, finds one by its name alone, and cites its entry', async () => {
+    const tank = {
+      ...DAMDIPEDIA_REPO,
+      ref: 'damienlecoq/tank-game',
+      full_name: 'DamienLecoq/tank-game',
+      private: true,
+      entries: [{ id: IDS.wonderwall, title: 'Jeu de tanks' }],
+    };
+    // A preview kept for a repo no entry holds any more is not named.
+    const store = fakeStore({ repos: [tank, DAMDIPEDIA_REPO] });
+    const ai = scripted([
+      {
+        calls: [
+          { name: 'read_repo', args: { repo: 'tank-game' } },
+          { name: 'read_repo', args: { repo: 'space-game' } },
+        ],
+      },
+      { text: 'Le jeu de tanks [[e1]] démarre dans src/main.ts.' },
+    ]);
+    const events: MemoryEvent[] = [];
+    await askMemory({ ai, store, model: 'gemini-test', repos: fakeRepos() }, REQUEST, (event) => {
+      events.push(event);
+      return Promise.resolve();
+    });
+
+    const first = ai.chat.mock.calls[0]?.[0]?.contents[0]?.parts[0]?.text ?? '';
+    expect(first).toContain(
+      'Ses repos GitHub (à lire avec read_repo) :\n- DamienLecoq/tank-game (fiche « Jeu de tanks »)',
+    );
+    expect(first).not.toContain('DamienLecoq/DamdiPedia');
+    const [found, unknown] = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(found).toMatchObject({
+      repo: 'DamienLecoq/tank-game',
+      private: true,
+      entries: [{ ref: 'e1', title: 'Jeu de tanks' }],
+    });
+    expect(unknown).toEqual({
+      error:
+        'Repo inconnu : space-game. Les repos de la base : DamienLecoq/tank-game, DamienLecoq/DamdiPedia.',
+    });
+    expect(events).toContainEqual({
+      type: 'source',
+      source: {
+        ref: 'e1',
+        kind: 'entry',
+        entry_id: IDS.wonderwall,
+        title: 'Jeu de tanks',
+        file_id: null,
+        page: null,
+      },
+    });
+    expect(events.at(-1)).toMatchObject({
+      text: 'Le jeu de tanks [[e1]] démarre dans src/main.ts.',
+    });
+  });
+
   it('tells a slide of a PowerPoint from a page', async () => {
     const store = fakeStore({
       hits: [

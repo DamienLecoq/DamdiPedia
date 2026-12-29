@@ -1401,6 +1401,14 @@ export type Database = {
         Args: { p_date: string; p_duration_min: number; p_training_id: string };
         Returns: string;
       };
+      github_links: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          entry_id: string;
+          title: string;
+          url: string;
+        }[];
+      };
       import_backup: { Args: { p_mode: string; p_tables: Json }; Returns: Json };
       import_playlist: { Args: { p_playlist: Json; p_space_id: string }; Returns: Json };
       import_video: { Args: { p_space_id: string; p_video: Json }; Returns: Json };

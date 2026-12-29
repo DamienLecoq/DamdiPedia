@@ -567,6 +567,35 @@ describe('the repos', () => {
     expect((await mcp.call('read_repo', { repo: 'torvalds/linux' })).isError).toBe(true);
     expect(repos.fetchFile).toHaveBeenCalledTimes(1);
   });
+
+  it('finds a repo by its name alone, with its entries, and names the repos when it is unknown', async () => {
+    const tank = {
+      ...DAMDIPEDIA_REPO,
+      ref: 'damienlecoq/tank-game',
+      full_name: 'DamienLecoq/tank-game',
+      entries: [{ id: IDS.wonderwall, title: 'Jeu de tanks' }],
+    };
+    const fork = { ...tank, ref: 'someone/tank-game', full_name: 'someone/tank-game', entries: [] };
+    const { mcp } = server({ repos: [tank, DAMDIPEDIA_REPO] }, fakeRepos());
+    expect(data(await mcp.call('read_repo', { repo: 'Tank-Game' }))).toMatchObject({
+      repo: 'DamienLecoq/tank-game',
+      entries: [
+        { id: IDS.wonderwall, title: 'Jeu de tanks', url: `${APP}/fiches/${IDS.wonderwall}` },
+      ],
+    });
+    const unknown = await mcp.call('read_repo', { repo: 'space-game' });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content[0]?.text).toContain(
+      'Les repos de la base : DamienLecoq/tank-game, DamienLecoq/DamdiPedia.',
+    );
+
+    const { mcp: two } = server({ repos: [tank, fork] }, fakeRepos());
+    const both = await two.call('read_repo', { repo: 'tank-game' });
+    expect(both.isError).toBe(true);
+    expect(both.content[0]?.text).toContain(
+      'Plusieurs repos s’appellent tank-game : DamienLecoq/tank-game, someone/tank-game.',
+    );
+  });
 });
 
 describe('log_session', () => {

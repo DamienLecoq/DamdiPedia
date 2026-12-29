@@ -86,15 +86,55 @@ function sameRef(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-/** A repo of the base, by "owner/name" (as a field holds it) or by its address. */
-export async function findRepo(store: LibrarianStore, value: string): Promise<StoredRepo | null> {
+/** The name of a repo, without its owner. */
+function nameOf(fullName: string): string {
+  return fullName.slice(fullName.indexOf('/') + 1);
+}
+
+/** At most this many repos of the base named when the one asked for is not found. */
+const REPOS_NAMED = 30;
+
+export type RepoLookup = { repo: StoredRepo } | { repo: null; error: string };
+
+/**
+ * A repo of the base, by "owner/name" (as a field holds it), by its address, or by its name alone
+ * when a single repo of the base has it; otherwise an error the AI can read, naming the repos of
+ * the base so it can ask for the right one.
+ */
+export async function findRepo(store: LibrarianStore, value: string): Promise<RepoLookup> {
   const wanted = value
     .trim()
     .replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '')
     .replace(/\/+$/, '')
     .replace(/\.git$/i, '');
   const repos = await store.listRepos();
-  return repos.find((repo) => sameRef(repo.ref, wanted) || sameRef(repo.full_name, wanted)) ?? null;
+  if (wanted.includes('/')) {
+    const repo = repos.find((one) => sameRef(one.ref, wanted) || sameRef(one.full_name, wanted));
+    if (repo) return { repo };
+  } else if (wanted !== '') {
+    const named = repos.filter(
+      (one) => sameRef(nameOf(one.full_name), wanted) || sameRef(nameOf(one.ref), wanted),
+    );
+    const [only] = named;
+    if (named.length === 1 && only) return { repo: only };
+    if (named.length > 1) {
+      return {
+        repo: null,
+        error: `Plusieurs repos s’appellent ${wanted} : ${named.map((one) => one.full_name).join(', ')}. Donne « propriétaire/nom ».`,
+      };
+    }
+  }
+  if (repos.length === 0) {
+    return {
+      repo: null,
+      error: `Repo inconnu : ${value}. La base n’a encore aucun repo GitHub lisible (un lien vers un repo dans un champ d’une fiche).`,
+    };
+  }
+  const names = repos.slice(0, REPOS_NAMED).map((one) => one.full_name);
+  return {
+    repo: null,
+    error: `Repo inconnu : ${value}. Les repos de la base : ${names.join(', ')}${repos.length > REPOS_NAMED ? '…' : ''}.`,
+  };
 }
 
 /** What the AI reads of a repo: its details, README (cut at `readmeChars`) and tree. */
@@ -130,13 +170,9 @@ export async function readRepoFile(
   pathValue: string,
   chars: number,
 ): Promise<RepoFileAnswer> {
-  const repo = await findRepo(store, repoValue);
-  if (!repo) {
-    return {
-      ok: false,
-      error: `Repo inconnu : ${repoValue}. Seuls les repos d'un champ « Repo GitHub » de la base se lisent.`,
-    };
-  }
+  const found = await findRepo(store, repoValue);
+  if (!found.repo) return { ok: false, error: found.error };
+  const { repo } = found;
   const path = pathValue.trim().replace(/^\/+/, '');
   if (path === '' || path.split('/').includes('..') || path.endsWith('/')) {
     return { ok: false, error: `Chemin invalide : ${pathValue}. Donne le chemin d'un fichier.` };

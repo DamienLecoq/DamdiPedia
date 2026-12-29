@@ -31,6 +31,7 @@ import {
   type LibrarianStore,
   type SearchHit,
   type StoredLink,
+  type StoredRepo,
 } from '../librarian/store';
 import {
   describeRepo,
@@ -144,13 +145,13 @@ const TOOLS: ToolDeclaration[] = [
   {
     name: 'read_repo',
     description:
-      'Lit un repo GitHub de sa base (celui d’un champ « Repo GitHub » d’une fiche) : description, langages, README et liste des fichiers.',
+      'Lit un repo GitHub de sa base (un de ceux que donne le premier message) : description, langages, README, liste des fichiers et fiches qui le contiennent.',
     parameters: {
       type: 'object',
       properties: {
         repo: {
           type: 'string',
-          description: 'Le repo, « propriétaire/nom », tel que la fiche le donne.',
+          description: 'Le repo, « propriétaire/nom », ou son nom seul.',
         },
       },
       required: ['repo'],
@@ -172,6 +173,9 @@ const TOOLS: ToolDeclaration[] = [
 ];
 
 const REPO_README_LIMIT = 6000;
+/** At most this many entries of a repo given with it, and repos named in the first message. */
+const REPO_ENTRIES_LIMIT = 5;
+const REPOS_LISTED = 30;
 const REPO_FILE_LIMIT = 12000;
 
 function systemPrompt(
@@ -203,7 +207,7 @@ Comment chercher
 - Lis sa base avec les outils avant de répondre : ne réponds jamais sur sa base sans l'avoir lue.
 - search_entries et search_sources demandent que tous les mots soient présents : cherche un ou deux mots-clés, et si rien ne sort, essaie un autre mot (singulier, synonyme, autre langue).
 - Pour une compétence, un objectif ou une fiche précise, lis-la avec get_entry ; pour « où j'en suis », get_skill_tree ; pour « quand » ou « ces derniers temps », list_sessions.
-- Un repo GitHub (champ d'une fiche, « propriétaire/nom ») se lit avec read_repo, et un de ses fichiers avec read_repo_file. Cite alors la fiche qui contient le repo.
+- Ses repos GitHub sont listés dans le premier message : quand la question parle d'un repo, de son code ou d'un projet qui en a un, lis-le avec read_repo, puis un de ses fichiers avec read_repo_file. Cite alors la fiche qui contient le repo.
 - Au plus ${MEMORY_MAX_STEPS} appels d'outils : va droit au but.
 
 Comment répondre
@@ -511,12 +515,14 @@ function prepareTool(
       return {
         step: `Je lis le repo ${shorten(repo, 60)}…`,
         run: async () => {
-          const found = repo === '' ? null : await findRepoFor(store, repo);
-          return found
-            ? describeRepo(found, REPO_README_LIMIT)
-            : {
-                error: `Repo inconnu : ${repo}. Seuls les repos d'un champ « Repo GitHub » se lisent.`,
-              };
+          const found = await findRepoFor(store, repo);
+          if (!found.repo) return { error: found.error };
+          return {
+            ...describeRepo(found.repo, REPO_README_LIMIT),
+            entries: found.repo.entries
+              .slice(0, REPO_ENTRIES_LIMIT)
+              .map((entry) => ({ ref: refs.entry(entry.id, entry.title), title: entry.title })),
+          };
         },
       };
     }
@@ -551,7 +557,14 @@ function firstTurn(
   profile: string,
   refs: Refs,
   subject: Record<string, unknown> | null,
+  repos: StoredRepo[],
 ): ChatTurn {
+  // Its repos, each with its entry: an address in a field is not found by searching its words.
+  const listed = repos.filter((repo) => repo.entries.length > 0);
+  const repoLines = listed.slice(0, REPOS_LISTED).map((repo) => {
+    const titles = repo.entries.slice(0, 2).map((entry) => `« ${shorten(entry.title, 60)} »`);
+    return `- ${repo.full_name} (fiche ${titles.join(', ')})`;
+  });
   const spaces = [...refs.spaces].map(
     ([ref, space]) =>
       `- ${ref} : « ${space.name} »${space.description ? ` (${shorten(space.description, 150)})` : ''}`,
@@ -562,6 +575,9 @@ function firstTurn(
     ...profileSection(profile),
     spaces.length > 0 ? `Ses espaces :\n${spaces.join('\n')}` : 'Ses espaces : (aucun)',
     types.length > 0 ? `Ses types de fiches :\n${types.join('\n')}` : '',
+    repoLines.length > 0
+      ? `Ses repos GitHub (à lire avec read_repo) :\n${repoLines.join('\n')}${listed.length > REPOS_LISTED ? '\n- …' : ''}`
+      : '',
     subject && request.space_id !== undefined
       ? `L'espace (déjà lu) :\n${JSON.stringify(subject)}\n\nLa consigne de son action, sur cet espace :\n<<<\n${request.question}\n>>>`
       : subject
@@ -720,10 +736,11 @@ export async function askMemory(
   emit: Emit,
 ): Promise<void> {
   const { store } = deps;
-  const [spaces, types, profile] = await Promise.all([
+  const [spaces, types, profile, repos] = await Promise.all([
     store.listSpaces(),
     store.allTypes(),
     store.getProfile(),
+    store.listRepos(),
   ]);
   const refs = new Refs(spaces, types);
   const target =
@@ -745,7 +762,7 @@ export async function askMemory(
     subject = await readSpace(space, request.period_days ?? null, request.now, refs, store, deps);
     for (const source of refs.takeFresh()) await emit({ type: 'source', source });
   }
-  const contents: ChatTurn[] = [firstTurn(request, profile, refs, subject)];
+  const contents: ChatTurn[] = [firstTurn(request, profile, refs, subject, repos)];
   let steps = 0;
 
   for (;;) {

@@ -114,7 +114,11 @@ const inputs = {
     from: z.number().min(0).optional().describe('Depuis cet horaire, en secondes.'),
   }),
   read_repo: z.object({
-    repo: z.string().trim().min(1).describe('« propriétaire/nom », tel que la fiche le donne.'),
+    repo: z
+      .string()
+      .trim()
+      .min(1)
+      .describe('« propriétaire/nom », son adresse, ou son nom seul (« tank-game »).'),
   }),
   read_repo_file: z.object({
     repo: z.string().trim().min(1).describe('« propriétaire/nom ».'),
@@ -329,7 +333,7 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'read_repo',
     title: 'Lire un repo GitHub',
     description:
-      "Un repo GitHub de la base (celui d'un champ « Repo GitHub » d'une fiche) : description, langages, README et liste des fichiers.",
+      "Un repo GitHub de la base (celui d'un lien dans un champ d'une fiche) : description, langages, README, liste des fichiers et fiches qui le contiennent. Le nom seul du repo suffit ; s'il est inconnu, la réponse donne les repos de la base.",
     annotations: READ,
   },
   {
@@ -473,13 +477,16 @@ async function run(
       return getTranscript(inputs.get_transcript.parse(args), base);
     case 'read_repo': {
       const value = inputs.read_repo.parse(args).repo;
-      const repo = await findRepo(deps.store, value);
-      if (!repo) {
-        throw new Refused([
-          `Repo inconnu : ${value}. Seuls les repos d'un champ « Repo GitHub » de la base se lisent.`,
-        ]);
-      }
-      return describeRepo(repo, REPO_README_CHARS);
+      const found = await findRepo(deps.store, value);
+      if (!found.repo) throw new Refused([found.error]);
+      return {
+        ...describeRepo(found.repo, REPO_README_CHARS),
+        entries: found.repo.entries.map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          url: base.entryUrl(entry.id),
+        })),
+      };
     }
     case 'read_repo_file': {
       const { repo, path } = inputs.read_repo_file.parse(args);

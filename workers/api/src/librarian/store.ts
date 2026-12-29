@@ -1,6 +1,7 @@
 import {
   entryAiResponseSchema,
   githubPreviewSchema,
+  githubRepoRef,
   parseFieldDefs,
   profileFromSkills,
   readSkillLevel,
@@ -293,6 +294,8 @@ export interface StoredRepo {
   readme: string | null;
   tree: string[];
   tree_truncated: boolean;
+  /** The entries whose field holds a link to it, the most recently changed first. */
+  entries: { id: string; title: string }[];
 }
 
 /** The user's GitHub account (step 10): its token, encrypted by the Worker. */
@@ -1174,10 +1177,22 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
     },
 
     async listRepos() {
-      const rows = data(
-        await supabase.from('link_previews').select('ref, data').eq('kind', 'github_repo'),
-      );
-      return rows.flatMap((row): StoredRepo[] => {
+      const [previews, links] = await Promise.all([
+        supabase.from('link_previews').select('ref, data').eq('kind', 'github_repo'),
+        supabase.rpc('github_links'),
+      ]);
+      // The entries of each repo, by the ref the app keeps its preview under.
+      const entries = new Map<string, { id: string; title: string }[]>();
+      for (const link of data(links)) {
+        const ref = githubRepoRef(link.url);
+        if (!ref) continue;
+        const list = entries.get(ref) ?? [];
+        if (!list.some((entry) => entry.id === link.entry_id)) {
+          list.push({ id: link.entry_id, title: link.title });
+        }
+        entries.set(ref, list);
+      }
+      return data(previews).flatMap((row): StoredRepo[] => {
         const parsed = githubPreviewSchema.safeParse(row.data);
         if (!parsed.success || parsed.data.status !== 'ok') return [];
         const repo = parsed.data;
@@ -1193,6 +1208,7 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
             readme: repo.readme ?? null,
             tree: repo.tree ?? [],
             tree_truncated: repo.tree_truncated ?? repo.tree === undefined,
+            entries: entries.get(row.ref) ?? [],
           },
         ];
       });

@@ -1065,4 +1065,69 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       await other.cleanup();
     }
   });
+
+  it('gives each repo of the base with the entries that hold a link to it', async () => {
+    const owner = await newAccount();
+    try {
+      const { client, store } = owner;
+      const projet = ok(
+        await client.from('entry_types').insert({ name: 'Projet' }).select('id').single(),
+      ).id;
+      const inserted = ok(
+        await client
+          .from('entries')
+          .insert([
+            {
+              type_id: projet,
+              title: 'Jeu de tanks',
+              fields: { github: 'https://github.com/DamienLecoq/tank-game/' },
+            },
+            {
+              type_id: projet,
+              title: 'Ancien',
+              fields: { repo: 'github.com/damienlecoq/tank-game.git' },
+            },
+          ])
+          .select('id, title'),
+      );
+      const tank = inserted.find((entry) => entry.title === 'Jeu de tanks');
+      const old = inserted.find((entry) => entry.title === 'Ancien');
+      noError(
+        await client
+          .from('entries')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', old?.id ?? ''),
+      );
+      noError(
+        await client.from('link_previews').insert({
+          kind: 'github_repo',
+          ref: 'damienlecoq/tank-game',
+          data: {
+            status: 'ok',
+            full_name: 'DamienLecoq/tank-game',
+            description: null,
+            stars: 0,
+            languages: [],
+            topics: [],
+            pushed_at: '2026-08-31T10:00:00Z',
+            archived: false,
+            private: true,
+            readme: null,
+            tree: ['Source/'],
+            tree_truncated: false,
+          },
+        }),
+      );
+      expect(await store.listRepos()).toEqual([
+        expect.objectContaining({
+          ref: 'damienlecoq/tank-game',
+          full_name: 'DamienLecoq/tank-game',
+          private: true,
+          entries: [{ id: tank?.id, title: 'Jeu de tanks' }],
+        }),
+      ]);
+    } finally {
+      await owner.cleanup();
+    }
+  });
 });

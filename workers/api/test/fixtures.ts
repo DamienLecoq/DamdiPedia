@@ -728,4 +728,5 @@ export const DAMDIPEDIA_REPO: StoredRepo = {
   readme: '# DamdiPedia\nUn journal de bord.',
   tree: ['README.md', 'src/', 'src/main.ts'],
   tree_truncated: false,
+  entries: [],
 };
