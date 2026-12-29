@@ -11,6 +11,7 @@ import type {
 import { vi } from 'vitest';
 import type { RepoFile, RepoReader } from '../src/github/repos';
 import type {
+  CaptureAttachments,
   AiUsageRecord,
   AppliedProposal,
   ContextEntry,
@@ -426,6 +427,8 @@ export interface FakeStoreOptions {
   toEmbed?: EntryToEmbed[];
   meaning?: MeaningHit[];
   capture?: StoredCapture | null;
+  /** The photos and files joined to the capture (step 12). */
+  attachments?: CaptureAttachments;
   spaces?: ContextSpace[];
   types?: ContextType[];
   entries?: ContextEntry[];
@@ -499,6 +502,9 @@ export function fakeStore(options: FakeStoreOptions = {}) {
             : null
           : options.capture,
       ),
+    ),
+    captureAttachments: vi.fn((_captureId: string, _photoLimit: number) =>
+      Promise.resolve(options.attachments ?? { photos: [], others: [] }),
     ),
     listSpaces: vi.fn(() => Promise.resolve(options.spaces ?? SPACES)),
     listTypes: vi.fn(() => Promise.resolve(options.types ?? TYPES)),

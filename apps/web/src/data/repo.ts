@@ -12,6 +12,7 @@ import type {
   AiUsageToday,
   Capture,
   EntryType,
+  NewCaptureFile,
   ExerciseKind,
   ItemCorrection,
   ExportTable,
@@ -126,12 +127,27 @@ export interface Repo {
   listPendingCaptures(): Promise<Capture[]>;
   /**
    * Saves what the user typed before anything else: it is never lost. With an `id` chosen by the
-   * app (a capture kept offline), creating it again returns the one already there.
+   * app (a capture kept offline), creating it again returns the one already there. `files`: the
+   * rows of the photos and files joined to it (step 12), their contents sent after
+   * (storeCaptureFile). A capture tells something: a text, or at least one file.
    */
-  createCapture(text: string, id?: string): Promise<Capture>;
-  /** Changes the text of a capture not filed yet. Fails with `not_found` once it is filed. */
-  updateCaptureText(id: string, text: string): Promise<Capture>;
-  /** Takes a capture not filed yet out of "À ranger". Its text is kept. */
+  createCapture(text: string, id?: string, files?: readonly NewCaptureFile[]): Promise<Capture>;
+  /**
+   * Changes the text of a capture not filed yet, and joins more files to it. Fails with
+   * `not_found` once it is filed.
+   */
+  updateCaptureText(id: string, text: string, files?: readonly NewCaptureFile[]): Promise<Capture>;
+  /**
+   * Sends the content of a file joined to a capture, whose row exists: sent again, it is kept as
+   * it was. A PDF or a text file then waits for its text, like a file of an entry.
+   */
+  storeCaptureFile(file: NewCaptureFile, content: Blob): Promise<void>;
+  /**
+   * The files joined to these captures, the first joined first: still with them, or with their
+   * session once filed. Those whose content was not sent are left out.
+   */
+  listCaptureFiles(captureIds: readonly string[]): Promise<CaptureFile[]>;
+  /** Takes a capture not filed yet out of "À ranger". Its text is kept; its files go. */
   discardCapture(id: string): Promise<void>;
   /**
    * Files a capture by hand: it becomes a session of the space, on the given day, with the text
@@ -270,12 +286,17 @@ export interface Repo {
   /** Deletes a file, its pages and its stored content. */
   deleteFile(fileId: string): Promise<void>;
   /** A link to open the file, or to download it under its name; valid for an hour at least. */
-  fileUrl(file: EntryFile, options?: { download?: boolean }): Promise<string>;
+  fileUrl(
+    file: Pick<EntryFile, 'id' | 'name' | 'path'>,
+    options?: { download?: boolean },
+  ): Promise<string>;
   /**
    * The first picture added to each of these entries, when it has one: links valid for an hour at
    * least.
    */
   entryPictures(entryIds: string[]): Promise<Record<string, string>>;
+  /** Links to open these files, by file id: valid for an hour at least. */
+  fileUrls(fileIds: readonly string[]): Promise<Record<string, string>>;
   /**
    * Deletes the stored content of the files that went, with their entry or alone (the base cannot:
    * see public.storage_cleanup). Returns how many.
@@ -583,6 +604,20 @@ export interface EntryFile {
   created_at: string;
 }
 
+/** A file joined to a capture (step 12): with it, or with its session once filed. */
+export interface CaptureFile {
+  id: string;
+  capture_id: string;
+  /** The capture's session, once filed. */
+  entry_id: string | null;
+  name: string;
+  kind: AddedFileKind;
+  mime: string | null;
+  size_bytes: number | null;
+  path: string;
+  created_at: string;
+}
+
 export interface Transcript {
   id: string;
   entry_id: string;
@@ -705,6 +740,8 @@ export interface SessionSummary {
   difficulties: string[];
   space_ids: string[];
   created_at: string;
+  /** Its first picture (step 12: a photo joined to what was told), by file id. */
+  picture_id: string | null;
 }
 
 export interface SpaceInput {
@@ -1094,6 +1131,7 @@ export function sessionSummary(row: {
   content_text: string;
   space_ids: string[];
   created_at: string;
+  picture_id?: string | null;
 }): SessionSummary {
   const { date, duration_min, difficulties } = row.fields;
   return {
@@ -1111,6 +1149,7 @@ export function sessionSummary(row: {
         : [],
     space_ids: row.space_ids,
     created_at: row.created_at,
+    picture_id: row.picture_id ?? null,
   };
 }
 

@@ -33,6 +33,10 @@ export interface LibrarianContext {
   sessionTypes?: SessionType[];
   /** The title and summary of the pages of the text's links. */
   pages?: PageSummary[];
+  /** The photos joined to the capture, sent with the prompt (step 12): how many. */
+  photos?: number;
+  /** The names of the other files joined to it, which the AI does not read. */
+  otherFiles?: string[];
 }
 
 /**
@@ -124,6 +128,13 @@ Les champs manquants (new_fields)
 - Au plus un champ, et seulement pour une information qu'elle donnera sans doute à chaque fois. Jamais pour un détail ponctuel, ni pour ce qu'un champ du type garde déjà.
 - quote : le passage du texte qui donne l'information, recopié mot pour mot.
 
+Les photos jointes
+- Des photos peuvent accompagner le texte, ou le remplacer : une page de cahier, une capture d'écran, le résumé d'une app, un tableau. Elles sont données dans l'ordre : photo 1, photo 2…
+- Lis-les comme le texte : ce qu'elles montrent compte pour la séance (espace, date, durée) comme pour les opérations et les compétences. N'invente rien de ce qu'on n'y lit pas ; une photo illisible ne compte pas.
+- summary : ajoute ce qu'elles montrent d'utile, en une ou deux lignes (« Page d'écriture : あ à こ, cinq fois chacun. »), sans les décrire en entier.
+- quote : pour ce qui ne vient que d'une photo, une chaîne vide.
+- Des autres fichiers joints, tu ne vois que le nom : ne dis rien de leur contenu.
+
 Un texte venu d'une app (app)
 - Certains textes sont partagés par une app (de sport, de course, de lecture…) : une signature (« @hevyapp »), un lien vers le site de l'app, une liste régulière (exercices et séries, tours, chapitres). Alors name : le nom de l'app (Hevy, Strava…). Sinon name est une chaîne vide, start_time est null et le reste de app est vide.
 - title : le titre que l'app donne à la séance, tel quel. start_time : l'heure de début, si le texte la donne (« à 14:04 »), au format HH:MM.
@@ -133,7 +144,7 @@ Un texte venu d'une app (app)
 - Une ligne du tableau par élément (un exercice, un tour, un chapitre…), pas une par série : les séries se résument dans les colonnes (leur nombre, les répétitions de chacune, la charge la plus lourde).
 - Les valeurs viennent du texte, ou de la page d'un lien du texte, donnée plus bas (un total, un nombre de records). N'invente rien.
 
-Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte, sauf l'appartenance évidente d'une chose à une fiche donnée, pour un lien vers une fiche.`;
+Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte et des photos, sauf l'appartenance évidente d'une chose à une fiche donnée, pour un lien vers une fiche.`;
 
 const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MONTHS = [
@@ -404,10 +415,26 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     ...(pages.length > 0
       ? [`Pages des liens du texte (ce qu'elles disent d'elles-mêmes) :\n${pages.join('\n')}`]
       : []),
-    `Le texte :\n<<<\n${context.rawText.trim()}\n>>>`,
+    ...attachmentLines(context),
+    context.rawText.trim() === ''
+      ? "Le texte : aucun, le récit n'est que ses fichiers joints."
+      : `Le texte :\n<<<\n${context.rawText.trim()}\n>>>`,
   ].join('\n\n');
 
   return { system: SYSTEM, prompt, refs, schema: answerSchema([...refs.spaces.keys()]) };
+}
+
+/** « 2 photos jointes, dans l'ordre. », « Fichiers joints, que tu ne lis pas : cours.pdf. » */
+function attachmentLines(context: LibrarianContext): string[] {
+  const lines: string[] = [];
+  const photos = context.photos ?? 0;
+  if (photos === 1) lines.push('Une photo est jointe au récit.');
+  else if (photos > 1) lines.push(`${photos} photos sont jointes au récit, dans l'ordre.`);
+  const others = (context.otherFiles ?? []).map((name) => `« ${name} »`);
+  if (others.length > 0) {
+    lines.push(`Fichiers joints, que tu ne lis pas : ${others.join(', ')}.`);
+  }
+  return lines;
 }
 
 /** The table of a session type's detail: the first of its template. */

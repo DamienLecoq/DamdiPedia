@@ -1055,6 +1055,76 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('reads the photos joined to a capture, and names its other files (step 12)', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const ownerId = (await owner.client.auth.getUser()).data.user?.id ?? '';
+      const file = (name: string, mime: string, kind: string) => ({
+        id: crypto.randomUUID(),
+        name,
+        mime,
+        size_bytes: 4,
+        kind,
+      });
+      const photo = file('Cahier.jpg', 'image/jpeg', 'image');
+      const notes = file('Notes.pdf', 'application/pdf', 'pdf');
+      const waiting = file('Pas arrivée.jpg', 'image/jpeg', 'image');
+      const capture = ok(
+        await owner.client.rpc('create_capture', {
+          p_id: crypto.randomUUID(),
+          p_text: '',
+          p_files: [photo, notes, waiting],
+        }),
+      ).id;
+      // The contents of the photo and the PDF arrived; not the last one.
+      noError(
+        await owner.client.from('files').update({ extract_status: 'skipped' }).eq('id', photo.id),
+      );
+      noError(
+        await owner.client.from('files').update({ extract_status: 'pending' }).eq('id', notes.id),
+      );
+      const stored = new Map([[`${ownerId}/${photo.id}`, new TextEncoder().encode('jpeg')]]);
+      const bucket = {
+        get: (key: string) => {
+          const bytes = stored.get(key);
+          return Promise.resolve(
+            bytes
+              ? { size: bytes.byteLength, arrayBuffer: () => Promise.resolve(bytes.buffer) }
+              : null,
+          );
+        },
+      } as unknown as R2Bucket;
+      const token = async (account: Account) =>
+        (await account.client.auth.getSession()).data.session?.access_token ?? '';
+
+      const read = await createSupabaseStore(config, await token(owner), bucket).captureAttachments(
+        capture,
+        5,
+      );
+      expect(read.photos.map((image) => image.mimeType)).toEqual(['image/jpeg']);
+      expect(new TextDecoder().decode(read.photos[0]?.data)).toBe('jpeg');
+      expect(read.others).toEqual(['Notes.pdf']);
+      // No photo read past the limit: it is named.
+      expect(
+        await createSupabaseStore(config, await token(owner), bucket).captureAttachments(
+          capture,
+          0,
+        ),
+      ).toEqual({ photos: [], others: ['Cahier.jpg', 'Notes.pdf'] });
+      // Another account finds nothing of it.
+      expect(
+        await createSupabaseStore(config, await token(other), bucket).captureAttachments(
+          capture,
+          5,
+        ),
+      ).toEqual({ photos: [], others: [] });
+    } finally {
+      await owner.cleanup();
+      await other.cleanup();
+    }
+  });
+
   it('keeps each account to its own data', async () => {
     const owner = await newAccount();
     const other = await newAccount();

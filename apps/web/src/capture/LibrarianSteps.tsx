@@ -26,6 +26,7 @@ import { ApiError } from '@/lib/api';
 import { captureText, librarianErrors, librarianText } from '@/texts/capture';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
+import { Told } from './CaptureFiles';
 import {
   checkedItem,
   fieldDetail,
@@ -48,14 +49,6 @@ import {
  */
 
 type Heading = (title: string) => ReactNode;
-
-function Told({ text }: { text: string }) {
-  return (
-    <blockquote className="line-clamp-3 border-l-4 border-border-strong pl-4 whitespace-pre-line text-muted-foreground">
-      {text.trim()}
-    </blockquote>
-  );
-}
 
 function CheckBadge() {
   return (
@@ -116,7 +109,7 @@ export function ThinkingStep({
     return (
       <div className="flex flex-col gap-4">
         {heading(librarianText.thinkingTitle)}
-        <Told text={capture.raw_text} />
+        <Told capture={capture} />
         <p role="status" className="flex items-center gap-3 text-muted-foreground">
           <LoaderCircle
             aria-hidden="true"
@@ -169,7 +162,7 @@ export function ThinkingStep({
   return (
     <div className="flex flex-col gap-4">
       {heading(librarianText.failedTitle)}
-      <Told text={capture.raw_text} />
+      <Told capture={capture} />
       <Problem>{message}</Problem>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">{actions}</div>
     </div>

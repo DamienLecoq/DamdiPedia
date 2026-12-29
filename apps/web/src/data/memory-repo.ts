@@ -29,6 +29,8 @@ import {
   type AiSettings,
   type AiUsageToday,
   type Capture,
+  type NewCaptureFile,
+  CAPTURE_FILES_MAX,
   type EntryAiResponse,
   type EntryType,
   type FieldDef,
@@ -67,6 +69,7 @@ import {
   RepoError,
   sessionSummary,
   VERSION_PAUSE_MS,
+  type CaptureFile,
   type EntryDetail,
   type EntryFile,
   type EntryLink,
@@ -238,6 +241,13 @@ const SYSTEM_TYPES: [SystemKind, string, string, FieldDef[]][] = [
 /** Captures waiting in "À ranger". */
 const PENDING: readonly Capture['status'][] = ['new', 'proposed'];
 
+/** A file as kept here: an entry's, or joined to a capture not filed yet (step 12). */
+type StoredFile = Omit<EntryFile, 'entry_id'> & {
+  entry_id: string | null;
+  capture_id: string | null;
+  pages: string[];
+};
+
 /**
  * Same behaviour as the database, without a network: the screen tests run on it. Every timestamp
  * is one second after the previous one, so orderings are deterministic.
@@ -262,7 +272,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let types = new Map<string, EntryType>();
   let typeSpaces = new Map<string, TypeSpace>();
   let entries = new Map<string, StoredEntry>();
-  const files = new Map<string, EntryFile & { pages: string[] }>();
+  /** The files of the entries, and those joined to a capture not filed yet (step 12). */
+  let files = new Map<string, StoredFile>();
   const transcripts = new Map<string, Transcript & { segments: StoredSegment[] }>();
   const storedFiles = new Map<string, Blob>();
   let cleanup: string[] = [];
@@ -299,10 +310,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return structuredClone(value);
   }
 
-  function fileOf(file: EntryFile & { pages: string[] }): EntryFile {
+  function fileOf(file: StoredFile): EntryFile {
     return {
       id: file.id,
-      entry_id: file.entry_id,
+      entry_id: file.entry_id ?? '',
       name: file.name,
       kind: file.kind,
       mime: file.mime,
@@ -315,6 +326,23 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   }
 
   /** Like the cleanup of the `api` Worker. */
+  /** The first picture of an entry whose content is stored, by file id. */
+  function firstPicture(entryId: string): string | null {
+    let first: StoredFile | null = null;
+    for (const file of files.values()) {
+      if (file.entry_id !== entryId || file.kind !== 'image') continue;
+      if (file.extract_status !== 'skipped') continue;
+      if (
+        !first ||
+        file.created_at.localeCompare(first.created_at) < 0 ||
+        (file.created_at === first.created_at && file.id < first.id)
+      ) {
+        first = file;
+      }
+    }
+    return first?.id ?? null;
+  }
+
   function cleanStoredFiles(): number {
     const count = cleanup.length;
     for (const path of cleanup) storedFiles.delete(path);
@@ -617,6 +645,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       types,
       typeSpaces,
       entries,
+      files,
       captures,
       proposals,
       versions,
@@ -632,6 +661,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         types,
         typeSpaces,
         entries,
+        files,
         captures,
         proposals,
         versions,
@@ -650,6 +680,43 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     if (!file) return;
     files.delete(id);
     cleanup.push(file.path);
+  }
+
+  /**
+   * The files of a capture go to its session when it is filed, and come back to it when the filing
+   * is undone, as private.move_capture_files does.
+   */
+  function moveCaptureFiles(captureId: string, entryId: string | null): void {
+    for (const file of files.values()) {
+      if (file.capture_id === captureId) file.entry_id = entryId;
+    }
+  }
+
+  /** Joins the rows of files to a capture, their content to come; at most CAPTURE_FILES_MAX. */
+  function addCaptureFiles(captureId: string, added: readonly NewCaptureFile[]): void {
+    for (const file of added) {
+      if (files.has(file.id)) continue;
+      files.set(file.id, {
+        id: file.id,
+        entry_id: null,
+        capture_id: captureId,
+        name: file.name.trim().slice(0, 255),
+        kind: file.kind,
+        mime: file.mime,
+        size_bytes: file.size_bytes,
+        path: `user-a/${file.id}`,
+        extract_status: 'uploading',
+        page_count: null,
+        created_at: now(),
+        pages: [],
+      });
+    }
+    const count = [...files.values()].filter((file) => file.capture_id === captureId).length;
+    if (count > CAPTURE_FILES_MAX) throw new RepoError('invalid', 'too many files');
+  }
+
+  function hasCaptureFiles(captureId: string): boolean {
+    return [...files.values()].some((file) => file.capture_id === captureId);
   }
 
   function deleteEntry(id: string): void {
@@ -1668,37 +1735,85 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       );
     },
 
-    async createCapture(text, id) {
+    async createCapture(text, id, added = []) {
       await settle();
-      if (text.trim() === '') throw new RepoError('invalid', 'empty capture');
       const existing = id === undefined ? undefined : captures.get(id);
       if (existing) return clone(existing);
-      const at = now();
-      const capture: Capture = {
-        id: id ?? crypto.randomUUID(),
-        raw_text: text,
-        mode: 'manual',
-        status: 'new',
-        session_entry_id: null,
-        created_at: at,
-        updated_at: at,
-      };
-      captures.set(capture.id, capture);
-      return clone(capture);
+      return transaction(() => {
+        const at = now();
+        const capture: Capture = {
+          id: id ?? crypto.randomUUID(),
+          raw_text: text,
+          mode: 'manual',
+          status: 'new',
+          session_entry_id: null,
+          created_at: at,
+          updated_at: at,
+        };
+        // A capture tells something: a text, or at least one file (check_capture_told).
+        addCaptureFiles(capture.id, added);
+        if (text.trim() === '' && !hasCaptureFiles(capture.id)) {
+          throw new RepoError('invalid', 'empty capture');
+        }
+        captures.set(capture.id, capture);
+        return clone(capture);
+      });
     },
 
-    async updateCaptureText(id, text) {
+    async updateCaptureText(id, text, added = []) {
       await settle();
-      if (text.trim() === '') throw new RepoError('invalid', 'empty capture');
-      const capture = newCapture(id);
-      Object.assign(capture, { raw_text: text, updated_at: now() });
-      return clone(capture);
+      return transaction(() => {
+        const capture = newCapture(id);
+        addCaptureFiles(id, added);
+        if (text.trim() === '' && !hasCaptureFiles(id)) {
+          throw new RepoError('invalid', 'empty capture');
+        }
+        Object.assign(capture, { raw_text: text, updated_at: now() });
+        return clone(capture);
+      });
+    },
+
+    async storeCaptureFile(file, content) {
+      await settle();
+      const stored = found(files.get(file.id));
+      if (!storedFiles.has(stored.path)) storedFiles.set(stored.path, content);
+      if (stored.extract_status === 'uploading') {
+        stored.extract_status = stored.kind === 'image' ? 'skipped' : 'pending';
+      }
+    },
+
+    async listCaptureFiles(captureIds) {
+      await settle();
+      return [...files.values()]
+        .filter(
+          (file): file is StoredFile & { capture_id: string } =>
+            file.capture_id !== null &&
+            captureIds.includes(file.capture_id) &&
+            file.extract_status !== 'uploading',
+        )
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+        .map((file): CaptureFile => ({
+          id: file.id,
+          capture_id: file.capture_id,
+          entry_id: file.entry_id,
+          name: file.name,
+          kind: file.kind,
+          mime: file.mime,
+          size_bytes: file.size_bytes,
+          path: file.path,
+          created_at: file.created_at,
+        }));
     },
 
     async discardCapture(id) {
       await settle();
       const capture = newCapture(id);
       Object.assign(capture, { status: 'discarded', updated_at: now() });
+      // Its files go with it (drop_discarded_capture_files).
+      for (const file of [...files.values()]) {
+        if (file.capture_id === id && file.entry_id === null) dropFile(file.id);
+      }
+      cleanStoredFiles();
     },
 
     async fileCaptureAsSession(id, { spaceId, date }) {
@@ -1706,7 +1821,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const capture = found(captures.get(id));
       if (capture.status !== 'new') throw new RepoError('capture_filed');
       if (!spaces.has(spaceId)) throw new RepoError('invalid', 'unknown space');
-      const content = textToDoc(capture.raw_text);
+      // Photos only: no paragraph.
+      const content = capture.raw_text.trim() === '' ? null : textToDoc(capture.raw_text);
       const at = now();
       const session: StoredEntry = {
         id: crypto.randomUUID(),
@@ -1714,7 +1830,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         title: '',
         fields: { date },
         content,
-        content_text: docToText(content),
+        content_text: content ? docToText(content) : '',
         raw_text: null,
         deleted_at: null,
         created_at: at,
@@ -1728,6 +1844,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         session_entry_id: session.id,
         updated_at: at,
       });
+      moveCaptureFiles(id, session.id);
       return session.id;
     },
 
@@ -1740,6 +1857,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
         revertApplied(id);
         for (const proposal of proposalsOf(id)) proposals.delete(proposal.id);
+        // Its files come back to it before its session goes.
+        moveCaptureFiles(id, null);
         if (capture.session_entry_id) deleteEntry(capture.session_entry_id);
         Object.assign(capture, {
           status: 'new',
@@ -1757,7 +1876,13 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           (entry) =>
             types.get(entry.type_id)?.system_kind === 'session' && entry.deleted_at === null,
         )
-        .map((entry) => sessionSummary({ ...clone(entry), space_ids: [...entry.space_ids] }))
+        .map((entry) =>
+          sessionSummary({
+            ...clone(entry),
+            space_ids: [...entry.space_ids],
+            picture_id: firstPicture(entry.id),
+          }),
+        )
         .sort(bySessionDate);
     },
 
@@ -1836,6 +1961,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         const stored = storeProposals(filed, { capture_id: captureId, subject_entry_id: null });
         // The session exists before the proposals are applied: links start from it.
         Object.assign(capture, { mode: 'ai', session_entry_id: entry.id, updated_at: at });
+        moveCaptureFiles(captureId, entry.id);
         // What the user lets the AI do alone is applied at once (spec 8.4); the rest waits.
         const ids = stored.map((proposal) => proposal.id);
         applyAutomatic(ids);
@@ -2146,7 +2272,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         });
       }
       for (const file of files.values()) {
-        const entry = entries.get(file.entry_id);
+        const entry = file.entry_id === null ? undefined : entries.get(file.entry_id);
         if (!entry || entry.deleted_at !== null) continue;
         if (typeId !== undefined && entry.type_id !== typeId) continue;
         if (spaceId !== undefined && !entry.space_ids.has(spaceId)) continue;
@@ -2409,9 +2535,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (!type || file.size > MAX_FILE_BYTES) throw new RepoError('file_refused');
       found(entries.get(entryId));
       const id = crypto.randomUUID();
-      const stored = {
+      const stored: StoredFile = {
         id,
         entry_id: entryId,
+        capture_id: null,
         name: file.name.trim().slice(0, 255),
         kind: type.kind,
         mime: type.contentType,
@@ -2536,13 +2663,24 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return `https://storage.test/${file.path}${name}`;
     },
 
+    async fileUrls(fileIds) {
+      await settle();
+      const urls: Record<string, string> = {};
+      for (const id of fileIds) {
+        const file = files.get(id);
+        if (file && storedFiles.has(file.path)) urls[id] = `https://storage.test/${file.path}`;
+      }
+      return urls;
+    },
+
     async entryPictures(entryIds) {
       await settle();
       const pictures: Record<string, string> = {};
       const sorted = [...files.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
       for (const file of sorted) {
-        if (file.kind !== 'image' || !entryIds.includes(file.entry_id)) continue;
-        pictures[file.entry_id] ??= `https://storage.test/${file.path}`;
+        const entryId = file.entry_id;
+        if (file.kind !== 'image' || entryId === null || !entryIds.includes(entryId)) continue;
+        pictures[entryId] ??= `https://storage.test/${file.path}`;
       }
       return pictures;
     },
@@ -3383,7 +3521,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           .filter((page) => page.file_id === row.id)
           .sort((one, two) => Number(one.page) - Number(two.page))
           .map((page) => String(page.text));
-        files.set(id(row), { ...(file as unknown as EntryFile), pages });
+        const stored = file as unknown as StoredFile;
+        // Saved before step 12: without capture_id.
+        files.set(id(row), { ...stored, capture_id: stored.capture_id ?? null, pages });
         cleanup = cleanup.filter((path) => path !== row.path);
         fileCount += 1;
       }

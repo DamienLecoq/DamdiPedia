@@ -2,7 +2,7 @@ import { BookOpen } from 'lucide-react';
 import { Link } from 'react-router';
 import { LoadError } from '@/components/common';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { useSessions } from '@/data/queries';
+import { useFileLinks, useSessions } from '@/data/queries';
 import { formatLongDay } from '@/lib/dates';
 import { journalText } from '@/texts/app';
 import { spacesText } from '@/texts/spaces';
@@ -17,11 +17,13 @@ const SHOWN = 3;
  */
 export function SpaceSessions({ spaceId }: { spaceId: string }) {
   const sessions = useSessions();
+  const here = (sessions.data ?? []).filter((session) => session.space_ids.includes(spaceId));
+  const shown = here.slice(0, SHOWN);
+  const pictures = useFileLinks(shown.flatMap((session) => session.picture_id ?? []));
 
   if (sessions.isError) {
     return <LoadError error={sessions.error} onRetry={() => void sessions.refetch()} />;
   }
-  const here = (sessions.data ?? []).filter((session) => session.space_ids.includes(spaceId));
   if (here.length === 0) return null;
 
   return (
@@ -39,11 +41,12 @@ export function SpaceSessions({ spaceId }: { spaceId: string }) {
         </Link>
       </div>
       <ul className="flex flex-col gap-3">
-        {here.slice(0, SHOWN).map((session) => (
+        {shown.map((session) => (
           <li key={session.id}>
             <SessionCard
               session={session}
               label={session.date ? formatLongDay(session.date) : journalText.noDate}
+              picture={session.picture_id ? pictures.data?.[session.picture_id] : undefined}
             />
           </li>
         ))}

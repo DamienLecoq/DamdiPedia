@@ -290,7 +290,6 @@ export type Database = {
       };
       captures: {
         Row: {
-          attachments: NonNullable<Json>;
           created_at: string;
           id: string;
           mode: string;
@@ -303,7 +302,6 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          attachments?: NonNullable<Json>;
           created_at?: string;
           id?: string;
           mode?: string;
@@ -315,7 +313,6 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
-          attachments?: NonNullable<Json>;
           created_at?: string;
           id?: string;
           mode?: string;
@@ -638,8 +635,9 @@ export type Database = {
       files: {
         Row: {
           bucket: string;
+          capture_id: string | null;
           created_at: string;
-          entry_id: string;
+          entry_id: string | null;
           extract_status: string;
           id: string;
           kind: string;
@@ -654,8 +652,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           bucket: string;
+          capture_id?: string | null;
           created_at?: string;
-          entry_id: string;
+          entry_id?: string | null;
           extract_status?: string;
           id?: string;
           kind: string;
@@ -669,8 +668,9 @@ export type Database = {
         };
         Update: {
           bucket?: string;
+          capture_id?: string | null;
           created_at?: string;
-          entry_id?: string;
+          entry_id?: string | null;
           extract_status?: string;
           id?: string;
           kind?: string;
@@ -683,6 +683,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'files_capture_fkey';
+            columns: ['capture_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'captures';
+            referencedColumns: ['id', 'owner_id'];
+          },
           {
             foreignKeyName: 'files_entry_id_owner_id_fkey';
             columns: ['entry_id', 'owner_id'];
@@ -1380,6 +1387,26 @@ export type Database = {
         Returns: undefined;
       };
       correct_training: { Args: { p_corrections: Json; p_training_id: string }; Returns: number };
+      create_capture: {
+        Args: { p_files?: Json; p_id: string; p_text: string };
+        Returns: {
+          created_at: string;
+          id: string;
+          mode: string;
+          origin: string;
+          owner_id: string;
+          raw_text: string;
+          session_entry_id: string | null;
+          status: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'captures';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_entry: {
         Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
         Returns: string;
@@ -1623,6 +1650,26 @@ export type Database = {
       undo_decisions: { Args: { p_capture_id: string }; Returns: undefined };
       undo_entry_proposals: { Args: { p_ids: string[] }; Returns: undefined };
       unfile_capture: { Args: { p_capture_id: string }; Returns: undefined };
+      update_capture: {
+        Args: { p_files?: Json; p_id: string; p_text: string };
+        Returns: {
+          created_at: string;
+          id: string;
+          mode: string;
+          origin: string;
+          owner_id: string;
+          raw_text: string;
+          session_entry_id: string | null;
+          status: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'captures';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
     };
     Enums: {
       [_ in never]: never;

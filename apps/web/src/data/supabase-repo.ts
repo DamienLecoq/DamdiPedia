@@ -10,6 +10,7 @@ import {
   type Database,
   type ExportTable,
   type Json,
+  type NewCaptureFile,
   type ProposalEdit,
   type TablesUpdate,
   type TranscriptSegment,
@@ -175,6 +176,19 @@ const SEGMENTS_PER_READ = 1000;
 /** Pages of a file saved per call: a long PDF goes in parts. */
 const PAGES_PER_CALL = 200;
 const CAPTURE_COLUMNS = 'id, raw_text, mode, status, session_entry_id, created_at, updated_at';
+const CAPTURE_FILE_COLUMNS =
+  'id, capture_id, entry_id, name, kind, mime, size_bytes, path, created_at';
+
+/** The rows of the files joined to a capture, as create_capture and update_capture take them. */
+function captureFileRows(files: readonly NewCaptureFile[]): Json {
+  return files.map(({ id, name, mime, size_bytes, kind }) => ({
+    id,
+    name,
+    mime,
+    size_bytes,
+    kind,
+  }));
+}
 const PROPOSAL_COLUMNS =
   'id, capture_id, subject_entry_id, op, target_entry_id, payload, preview, reason, quote, position, status, result';
 /** Statuses of the captures that wait in "À ranger". */
@@ -695,33 +709,65 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       return rows.map((row) => captureSchema.parse(row));
     },
 
-    async createCapture(text, id) {
-      const result = await supabase
-        .from('captures')
-        .insert(id ? { id, raw_text: text } : { raw_text: text })
-        .select(CAPTURE_COLUMNS)
-        .single();
-      // Sent before, its answer lost on the way: the capture is there already.
-      if (id && result.error?.code === '23505') {
-        const row = data(
-          await supabase.from('captures').select(CAPTURE_COLUMNS).eq('id', id).single(),
-        );
-        return captureSchema.parse(row);
-      }
-      return captureSchema.parse(data(result));
+    async createCapture(text, id, newFiles = []) {
+      // Sent before, its answer lost on the way: the base returns the capture already there.
+      const row = data(
+        await supabase.rpc('create_capture', {
+          p_id: id ?? crypto.randomUUID(),
+          p_text: text,
+          p_files: captureFileRows(newFiles),
+        }),
+      );
+      return captureSchema.parse(row);
     },
 
-    async updateCaptureText(id, text) {
+    async updateCaptureText(id, text, newFiles = []) {
+      const row = data(
+        await supabase.rpc('update_capture', {
+          p_id: id,
+          p_text: text,
+          p_files: captureFileRows(newFiles),
+        }),
+        { '22P02': 'not_found' },
+      );
+      return captureSchema.parse(row);
+    },
+
+    async storeCaptureFile(file, content) {
+      // Sent before: the content is kept as it was.
+      await files.put(file.id, content, file.mime);
+      ok(
+        await supabase
+          .from('files')
+          .update({ extract_status: file.kind === 'image' ? 'skipped' : 'pending' })
+          .eq('id', file.id)
+          .eq('extract_status', 'uploading'),
+      );
+    },
+
+    async listCaptureFiles(captureIds) {
+      if (captureIds.length === 0) return [];
       const rows = data(
         await supabase
-          .from('captures')
-          .update({ raw_text: text })
-          .eq('id', id)
-          .eq('status', 'new')
-          .select(CAPTURE_COLUMNS),
+          .from('files')
+          .select(CAPTURE_FILE_COLUMNS)
+          .in('capture_id', [...captureIds])
+          .neq('extract_status', 'uploading')
+          .order('created_at')
+          .order('id'),
+        { '22P02': 'not_found' },
       );
-      found(rows);
-      return captureSchema.parse(rows[0]);
+      return rows.flatMap((row) =>
+        row.capture_id
+          ? [
+              {
+                ...row,
+                capture_id: row.capture_id,
+                kind: oneOf(ADDED_FILE_KINDS, row.kind, 'image'),
+              },
+            ]
+          : [],
+      );
     },
 
     async discardCapture(id) {
@@ -735,6 +781,8 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
             .select('id'),
         ),
       );
+      // Its files went with it (drop_discarded_capture_files): their contents follow.
+      await cleanUpFiles().catch(() => 0);
     },
 
     async fileCaptureAsSession(id, { spaceId, date }) {
@@ -756,10 +804,16 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
         await supabase
           .from('entries')
           .select(
-            'id, fields, content_text, created_at, entry_spaces(space_id), entry_types!inner(system_kind)',
+            'id, fields, content_text, created_at, entry_spaces(space_id), entry_types!inner(system_kind), files(id)',
           )
           .eq('entry_types.system_kind', 'session')
-          .is('deleted_at', null),
+          .is('deleted_at', null)
+          // Its first picture only (step 12).
+          .eq('files.kind', 'image')
+          .eq('files.extract_status', 'skipped')
+          .order('created_at', { referencedTable: 'files' })
+          .order('id', { referencedTable: 'files' })
+          .limit(1, { referencedTable: 'files' }),
       );
       return rows
         .map((row) =>
@@ -769,6 +823,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
             content_text: row.content_text,
             space_ids: row.entry_spaces.map((link) => link.space_id),
             created_at: row.created_at,
+            picture_id: row.files[0]?.id ?? null,
           }),
         )
         .sort(bySessionDate);
@@ -1194,7 +1249,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
           .order('id'),
         { '22P02': 'not_found' },
       );
-      return rows.map(readFile);
+      return rows.map((row) => readFile({ ...row, entry_id: row.entry_id ?? entryId }));
     },
 
     async addFile(entryId, file) {
@@ -1236,7 +1291,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       );
       const [added] = updated;
       if (!added) throw new RepoError('not_found');
-      return readFile(added);
+      return readFile({ ...added, entry_id: entryId });
     },
 
     async exportTables() {
@@ -1402,6 +1457,10 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       return url;
     },
 
+    async fileUrls(fileIds) {
+      return fileIds.length === 0 ? {} : files.urls(fileIds.map((id) => ({ id })));
+    },
+
     async entryPictures(entryIds) {
       if (entryIds.length === 0) return {};
       const rows = data(
@@ -1416,7 +1475,7 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       );
       const firstFile = new Map<string, string>();
       for (const row of rows) {
-        if (!firstFile.has(row.entry_id)) firstFile.set(row.entry_id, row.id);
+        if (row.entry_id && !firstFile.has(row.entry_id)) firstFile.set(row.entry_id, row.id);
       }
       if (firstFile.size === 0) return {};
       const urls = await files.urls([...firstFile.values()].map((id) => ({ id })));

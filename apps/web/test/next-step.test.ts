@@ -59,6 +59,7 @@ function session(id: string, space: string, date: string, difficulties: string[]
     difficulties,
     space_ids: [space],
     created_at: `${date}T18:00:00Z`,
+    picture_id: null,
   };
 }
 

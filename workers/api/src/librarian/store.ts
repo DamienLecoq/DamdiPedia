@@ -7,6 +7,8 @@ import {
   readSkillLevel,
   trainingCitationSchema,
   TRAINING_PHOTO_BYTES,
+  TRAINING_PHOTO_TYPES,
+  type AiImage,
   type EntryAiResponse,
   type ApiConfig,
   type Database,
@@ -29,6 +31,14 @@ export interface StoredCapture {
   id: string;
   raw_text: string;
   status: string;
+}
+
+/** The files joined to a capture (step 12), as the Librarian takes them. */
+export interface CaptureAttachments {
+  /** The photos it reads, in the order they were joined. */
+  photos: AiImage[];
+  /** The names of the other files: it does not read them. */
+  others: string[];
 }
 
 export interface ContextSpace {
@@ -340,6 +350,11 @@ export type EntryProposalsKind = 'enrich' | 'rewrite' | 'action';
 
 export interface LibrarianStore {
   getCapture(id: string): Promise<StoredCapture | null>;
+  /**
+   * The files joined to a capture (step 12), first joined first: the first photos the AI reads
+   * (JPEG, PNG or WebP, 5 MB at most each), up to `photoLimit`, and the names of the others.
+   */
+  captureAttachments(captureId: string, photoLimit: number): Promise<CaptureAttachments>;
   /** Spaces in use, archived ones left out. */
   listSpaces(): Promise<ContextSpace[]>;
   /** The user's own types (not the system ones), with the spaces they are used in. */
@@ -590,6 +605,36 @@ export function createSupabaseStore(
         .maybeSingle();
       if (result.error) throw toStoreError(result.error);
       return result.data;
+    },
+
+    async captureAttachments(captureId, photoLimit) {
+      const rows = data(
+        await supabase
+          .from('files')
+          .select('name, mime, kind, size_bytes, path, extract_status')
+          .eq('capture_id', captureId)
+          .order('created_at')
+          .order('id'),
+      );
+      const photos: AiImage[] = [];
+      const others: string[] = [];
+      for (const row of rows) {
+        // Its content has not arrived: the file is not there yet.
+        if (row.extract_status === 'uploading') continue;
+        const mime = row.mime ?? '';
+        const readable =
+          row.kind === 'image' &&
+          (TRAINING_PHOTO_TYPES as readonly string[]).includes(mime) &&
+          (row.size_bytes ?? 0) <= TRAINING_PHOTO_BYTES &&
+          photos.length < photoLimit;
+        const stored = readable && files ? await files.get(row.path) : null;
+        if (stored && stored.size <= TRAINING_PHOTO_BYTES) {
+          photos.push({ mimeType: mime, data: await stored.arrayBuffer() });
+        } else {
+          others.push(row.name);
+        }
+      }
+      return { photos, others };
     },
 
     async listSpaces() {

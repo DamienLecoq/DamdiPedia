@@ -82,7 +82,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 
 ### 6.1 Raconter sa séance (le geste central)
 
-1. La zone « Qu'as-tu fait ? » est sur l'écran « Aujourd'hui », et un raccourci clavier l'ouvre depuis n'importe quel écran. L'utilisateur tape ou colle son texte, joint s'il veut des photos ou des fichiers, et peut indiquer l'espace.
+1. La zone « Qu'as-tu fait ? » est sur l'écran « Aujourd'hui », et un raccourci clavier l'ouvre depuis n'importe quel écran. L'utilisateur tape ou colle son texte, joint s'il veut des photos ou des fichiers, et peut indiquer l'espace. Un récit peut n'être qu'une photo. Ses fichiers restent avec lui : rangé, ils passent à sa séance ; jeté, ils partent avec lui (étape 12).
 2. La capture est enregistrée immédiatement. Elle n'est jamais perdue, même si l'IA échoue ou si le quota est épuisé.
 3. Deux choix : « Ranger avec l'IA » (l'action principale) ou « Ranger moi-même ».
 4. En mode IA, le Bibliothécaire renvoie des propositions groupées (8.5). Exemple de référence : annexe A1.
@@ -290,6 +290,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
    - les types des espaces probables, avec leurs définitions de champs ;
    - les fiches candidates, avec leurs champs : celles que trouve une recherche plein texte sur les termes de la capture, plus les fiches récentes ;
    - les compétences des espaces probables (titres et choses à savoir non cochées) ;
+   - les photos jointes au récit, cinq au plus, que l'IA lit, et le nom des autres fichiers (étape 12) ;
    - la date et l'heure.
 2. **Sortie structurée** : un JSON validé par un schéma zod, partagé entre le front et le Worker. Il contient une séance (espace, date, durée si elle est mentionnée, résumé propre) et une liste d'opérations (`ai_proposals.op`). Chaque opération porte une justification courte et cite la phrase de la capture qui la motive.
 3. **Contrôle** :
@@ -448,7 +449,7 @@ training_items      id, owner_id, training_id (→ entries), position,
                     result null | 'correct' | 'partial' | 'wrong' | 'skipped',
                     self_assessed bool, feedback text, answered_at
 
-captures            id, owner_id, raw_text, attachments jsonb, origin 'app' | 'mcp',
+captures            id, owner_id, raw_text (vide si le récit n'est que des fichiers), origin 'app' | 'mcp',
                     mode 'manual' | 'ai', status 'new' | 'proposed' | 'done' | 'discarded',
                     session_entry_id null
 ai_proposals        id, owner_id, capture_id null, origin 'app' | 'mcp',
@@ -463,7 +464,8 @@ ai_actions          id, owner_id, name, icon, instruction, type_id null, space_i
                     output 'answer' | 'proposals' | 'new_entry', position
 ai_usage            id, owner_id, feature, model, input_tokens, output_tokens, ok bool, created_at
 
-files               id, owner_id, entry_id, bucket, path, name, mime, size_bytes,
+files               id, owner_id, entry_id null, capture_id null, bucket, path, name, mime, size_bytes,
+                    -- d'une fiche, ou d'un récit (étape 12) : rangé, il passe à sa séance
                     kind 'pdf' | 'pptx' | 'txt' | 'image' | 'audio' | 'other',
                     extract_status, page_count
 file_pages          id, owner_id, file_id, page, text, search tsvector
@@ -742,6 +744,15 @@ Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 10.
 - Sans Gemini (quota, panne), la recherche par les mots reste seule.
 
 **Fini quand** : une question à la Mémoire posée avec d'autres mots que ceux d'une fiche (« comment régler la caméra qui suit mon personnage » pour une fiche « Spring Arm ») trouve la fiche et la cite.
+
+### Étape 12 — Photos et fichiers dans un récit
+
+Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 11.
+
+- Joindre des photos et des fichiers à ce qu'on raconte (6.1) : gardés avec le récit, puis avec sa séance ; le Bibliothécaire lit les photos (lot 1).
+- Partager une photo ou un fichier vers DamdiPedia depuis une autre app, sur Android (lot 2).
+
+**Fini quand** : la photo d'une page de cahier, envoyée seule depuis le téléphone, devient une séance du bon espace dont le résumé dit ce que la page montre, la photo visible dans le Journal ; « Annuler » la rend au récit, sans rien perdre.
 
 ## 15. Hors périmètre
 

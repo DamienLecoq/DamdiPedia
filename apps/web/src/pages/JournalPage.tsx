@@ -7,7 +7,7 @@ import { EmptyCard } from '@/components/EmptyCard';
 import { NativeSelect } from '@/components/ui/form-controls';
 import { Dashboard } from '@/dashboards/Dashboard';
 import type { SessionSummary } from '@/data/repo';
-import { useSessions, useSpaces } from '@/data/queries';
+import { useFileLinks, useSessions, useSpaces } from '@/data/queries';
 import { formatLongDay } from '@/lib/dates';
 import { SessionCard } from '@/sessions/SessionCard';
 import { journalText } from '@/texts/app';
@@ -96,6 +96,8 @@ function SessionDays({ sessions, spaces }: { sessions: SessionSummary[]; spaces:
     days.set(day, [...(days.get(day) ?? []), session]);
   }
   const spaceById = new Map(spaces.map((space) => [space.id, space]));
+  // The first photo of each session shown (step 12), in one read.
+  const pictures = useFileLinks(sessions.flatMap((session) => session.picture_id ?? []));
 
   return (
     <div className="flex flex-col gap-7">
@@ -109,6 +111,7 @@ function SessionDays({ sessions, spaces }: { sessions: SessionSummary[]; spaces:
               <li key={session.id}>
                 <SessionCard
                   session={session}
+                  picture={session.picture_id ? pictures.data?.[session.picture_id] : undefined}
                   label={session.space_ids.map((id) => {
                     const space = spaceById.get(id);
                     return (

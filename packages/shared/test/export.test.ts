@@ -357,6 +357,47 @@ describe('planExport', () => {
     ]);
   });
 
+  it('puts the files of a capture not filed yet in « à ranger » (step 12)', () => {
+    const tables = sampleTables();
+    tables.files = [
+      ...tables.files,
+      {
+        id: 'file-4',
+        entry_id: null,
+        capture_id: 'capture-1',
+        bucket: 'files',
+        path: 'owner/file-4',
+        name: 'Cahier.jpg',
+        kind: 'image',
+        size_bytes: 300,
+        extract_status: 'skipped',
+        created_at: '2026-12-14T13:00:00Z',
+      },
+      {
+        id: 'file-5',
+        entry_id: null,
+        capture_id: 'capture-1',
+        bucket: 'files',
+        path: 'owner/file-5',
+        name: 'Pas arrivée.jpg',
+        kind: 'image',
+        extract_status: 'uploading',
+        created_at: '2026-12-14T14:00:00Z',
+      },
+    ];
+    const files = planExport(tables, '2026-12-14T09:30:00.000Z').files;
+    expect(files.filter((file) => file.fileId === 'file-4')).toEqual([
+      {
+        path: 'à ranger/Cahier.jpg',
+        fileId: 'file-4',
+        bucket: 'files',
+        storagePath: 'owner/file-4',
+        size: 300,
+      },
+    ]);
+    expect(files.some((file) => file.fileId === 'file-5')).toBe(false);
+  });
+
   it('writes an entry with its fields in a YAML header, its files and its links', () => {
     expect(textAt('fiches/Guitare/Wonderwall.md')).toBe(
       [

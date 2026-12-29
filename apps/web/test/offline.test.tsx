@@ -83,8 +83,9 @@ describe('telling without a network', () => {
 describe('the captures kept on this device', () => {
   it('sends each once, oldest first, and keeps what could not be sent', async () => {
     const repo = newRepo();
-    keepCapture('user-a', { captureId: null, text: 'Premier', filing: 'hand' });
-    keepCapture('user-a', { captureId: null, text: 'Second', filing: 'hand' });
+    const kept = { captureId: null, filing: 'hand', files: [] } as const;
+    keepCapture('user-a', { ...kept, key: crypto.randomUUID(), text: 'Premier', files: [] });
+    keepCapture('user-a', { ...kept, key: crypto.randomUUID(), text: 'Second', files: [] });
     const [first] = readKept('user-a');
     let fail = false;
     const save = vi.fn((item: { key: string; text: string }) =>

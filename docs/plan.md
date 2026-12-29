@@ -65,9 +65,11 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Fait (validé le 2026-12-29) |
 | 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
 | 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Fait (validé le 2026-12-29) |
-| 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | Déployé, à valider |
-| 55 | Lot ajouté : une logique simple à l'écran : un espace montre ses dernières séances, une fiche montre à part les séances qui parlent d'elle | Déployé, à valider |
-| 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Déployé, à valider |
+| 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | Fait (validé le 2026-12-29) |
+| 55 | Lot ajouté : une logique simple à l'écran : un espace montre ses dernières séances, une fiche montre à part les séances qui parlent d'elle | Fait (validé le 2026-12-29) |
+| 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Fait (validé le 2026-12-29) |
+| 57 | Étape 12, lot 1 : joindre des photos et des fichiers à un récit, lus par le Bibliothécaire et gardés avec la séance | Déployé, à valider |
+| 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | À faire |
 
 ## Étape 3 : compétences
 
@@ -263,6 +265,19 @@ Choisie le 2026-12-29 par l'utilisateur, après l'étape 10 (parmi recherche par
    - Si Gemini ne répond pas ou si le quota est atteint, la recherche par les mots reste seule, sans erreur.
 2. **Les sources trouvées par le sens.** Les pages des PDF et PowerPoint, et les moments des cours enregistrés, reçoivent aussi leur empreinte : la Mémoire et Claude retrouvent un passage de cours par une question en d'autres mots.
 
+## Étape 12 : photos et fichiers dans un récit
+
+Choisie le 2026-12-29 par l'utilisateur, après l'étape 11 (parmi photos dans un récit, pages publiques, édition hors ligne et validation des lots en attente). La spec le prévoyait dès le geste central (6.1) : on joint s'il veut des photos ou des fichiers à ce qu'on raconte. Seul le texte était pris (« Pièces jointes des captures », plus bas, attendait). Le besoin, à l'usage : une page de cahier de kana, une capture d'écran d'UE5, le résumé d'une séance de sport, gardés avec la séance et lus par l'IA. Deux lots.
+
+1. **Joindre des photos et des fichiers à un récit.**
+   - Dans « Qu'as-tu fait ? », « Joindre » ajoute des photos (l'appareil photo ou la galerie, au téléphone) et des fichiers, ceux qu'une fiche prend (PDF, PowerPoint, texte, images) ; dix au plus par récit. Les photos partent allégées (2000 px au plus de côté), comme celles d'un entraînement. Un récit peut n'être qu'une photo, sans texte.
+   - Les fichiers sont gardés avec le récit et ne se perdent jamais : rangé, ils passent à sa séance (sa page, « Fichiers ») ; « Annuler » les rend au récit, qui attend avec eux dans « À ranger ». « Jeter » un récit les jette avec lui.
+   - Le Bibliothécaire lit les photos, cinq au plus, dans l'ordre : ce qu'elles montrent compte comme le texte, pour la séance (son résumé) comme pour les propositions. Des autres fichiers, il ne voit que le nom.
+   - Le Journal et les dernières séances d'un espace montrent la première photo d'une séance ; « À ranger » et les étapes du rangement montrent celles du récit.
+   - Sans réseau, les fichiers attendent avec le récit sur l'appareil et partent avec lui. Un brouillon garde aussi les siens.
+   - L'export et la sauvegarde gardent les fichiers d'un récit pas encore rangé (dossier « à ranger »).
+2. **Partager une photo ou un fichier vers DamdiPedia depuis une autre app** (Android, comme le partage d'un texte à l'étape 8) : le partage ouvre « Qu'as-tu fait ? », le fichier joint et le texte partagé à côté. De la part de l'utilisateur, peut-être : réinstaller l'app sur le téléphone, pour que DamdiPedia apparaisse dans le partage des photos.
+
 ## Lots ajoutés en cours de route
 
 ### Étape 2, lot 5 : l'IA connaît les vues et le champ « Lien vers une fiche »
@@ -286,7 +301,7 @@ Demandé par l'utilisateur le 2026-12-15, après le lot 7 : la spec (13) prévoi
 
 ### Pièces jointes des captures
 
-Les photos et les fichiers joints à une capture, puis rattachés à la séance, ne font pas partie du lot 5 : le lot 5 couvre les fichiers des fiches. Ils viendront avec le Bibliothécaire qui sait lire les photos (étape 4 ou 5), ou plus tôt si le besoin se fait sentir à l'usage.
+Les photos et les fichiers joints à une capture, puis rattachés à la séance, ne font pas partie du lot 5 : le lot 5 couvre les fichiers des fiches. Ils viendront avec le Bibliothécaire qui sait lire les photos (étape 4 ou 5), ou plus tôt si le besoin se fait sentir à l'usage. Choisis le 2026-12-29 : étape 12.
 
 ### Étape 4 : un parcours de compétences construit depuis une source
 

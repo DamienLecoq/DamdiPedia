@@ -1,4 +1,5 @@
 import {
+  CAPTURE_PHOTOS_READ,
   librarianAnswerSchema,
   normalizeWords,
   type AiProvider,
@@ -74,7 +75,10 @@ export async function loadContext(
   const [spaces, types, found, recent, profile, skills, sessionTypes] = await Promise.all([
     store.listSpaces(),
     store.listTypes(),
-    store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
+    // A capture of photos only has no words to search.
+    capture.raw_text.trim() === ''
+      ? Promise.resolve([])
+      : store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
     store.recentEntries(RECENT_LIMIT),
     store.getProfile(),
     store.listSkills(SKILLS_LIMIT, ITEMS_PER_SKILL),
@@ -124,16 +128,28 @@ export async function fileCaptureWithAi(
   if (!capture) throw new LibrarianError('not_found');
   if (capture.status !== 'new') throw new LibrarianError('capture_filed');
 
-  const [loaded, pages] = await Promise.all([
+  const [loaded, pages, attachments] = await Promise.all([
     loadContext(store, capture, request),
     deps.fetchPage ? summarizePages(capture.raw_text, deps.fetchPage) : Promise.resolve([]),
+    // The photos are read with the text (step 12); of the other files, only their names.
+    store.captureAttachments(capture.id, CAPTURE_PHOTOS_READ),
   ]);
-  const context: LibrarianContext = { ...loaded, pages };
+  const context: LibrarianContext = {
+    ...loaded,
+    pages,
+    photos: attachments.photos.length,
+    otherFiles: attachments.others,
+  };
   const { system, prompt, refs, schema } = buildLibrarianPrompt(context);
 
   let result: GenerateStructuredResult;
   try {
-    result = await deps.ai.generateStructured({ system, prompt, schema });
+    result = await deps.ai.generateStructured({
+      system,
+      prompt,
+      schema,
+      ...(attachments.photos.length > 0 ? { images: attachments.photos } : {}),
+    });
   } catch (error) {
     await logUsage(store, {
       feature: 'librarian',

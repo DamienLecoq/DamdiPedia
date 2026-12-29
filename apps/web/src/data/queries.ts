@@ -18,6 +18,7 @@ import type {
   TrainingGenerateRequest,
   TrainingResult,
   YoutubePlaylist,
+  NewCaptureFile,
 } from '@damdipedia/shared';
 import {
   docToText,
@@ -38,6 +39,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractPages } from '../files/extract';
 import type { MemoryActionTarget } from '../lib/api';
+import { dropFileContent, readFileContent } from '../lib/kept-files';
 import { appendBlocks, orderAfterPath, pathToBlocks, type SavedPath } from '../skills/coach-path';
 import { useServices } from '../services';
 import {
@@ -82,6 +84,8 @@ export const queryKeys = {
   spaceEntries: (spaceId: string) => ['space-entries', spaceId] as const,
   entry: (id: string) => ['entry', id] as const,
   pendingCaptures: ['captures', 'pending'] as const,
+  allCaptureFiles: ['capture-files'] as const,
+  captureFiles: (captureIds: readonly string[]) => ['capture-files', ...captureIds] as const,
   sessions: ['sessions'] as const,
   proposals: (captureId: string) => ['proposals', captureId] as const,
   aiProfile: ['ai-profile'] as const,
@@ -115,6 +119,7 @@ export const queryKeys = {
   entryFiles: (entryId: string) => ['entry-files', entryId] as const,
   allFileUrls: ['file-urls'] as const,
   fileUrls: (entryId: string, ids: readonly string[]) => ['file-urls', entryId, ...ids] as const,
+  fileLinks: (ids: readonly string[]) => ['file-urls', 'links', ...ids] as const,
   allTranscripts: ['transcripts'] as const,
   transcripts: (entryId: string) => ['transcripts', entryId] as const,
   transcriptLines: (transcriptId: string) => ['transcript-lines', transcriptId] as const,
@@ -430,30 +435,83 @@ export function useSessions() {
 }
 
 /**
- * Saves a text as a capture: the one already saved for this text while it is not filed, or a new
- * one (it was filed or discarded meanwhile, from another screen).
+ * Saves a text and the rows of the files joined to it: the capture `id` changed while it is not
+ * filed, a new capture otherwise (it was filed or discarded meanwhile, from another screen), with
+ * the id `newId` when the app chose it.
  */
-/**
- * Saves a text: the capture `id` changed while it is not filed, a new capture otherwise (with the
- * id `newId`, when the app chose it).
- */
-export async function saveCapture(repo: Repo, id: string | null, text: string, newId?: string) {
+export async function saveCapture(
+  repo: Repo,
+  id: string | null,
+  text: string,
+  newId?: string,
+  files: readonly NewCaptureFile[] = [],
+) {
   if (id) {
     try {
-      return await repo.updateCaptureText(id, text);
+      return await repo.updateCaptureText(id, text, files);
     } catch (error) {
       if (repoErrorCode(error) !== 'not_found') throw error;
     }
   }
-  return repo.createCapture(text, newId);
+  return repo.createCapture(text, newId, files);
+}
+
+/** What is told, with the files joined to it: their contents are kept on this device till sent. */
+export interface CaptureToSend {
+  id: string | null;
+  text: string;
+  newId?: string;
+  files?: readonly NewCaptureFile[];
+}
+
+/**
+ * Sends what was told (step 12): the capture with the rows of its files, then each content. Sent
+ * again (a network lost on the way), nothing is doubled. A content this device lost is left out;
+ * the text of a PDF or a text file is read meanwhile, for the search.
+ */
+export async function sendCapture(repo: Repo, { id, text, newId, files = [] }: CaptureToSend) {
+  const capture = await saveCapture(repo, id, text, newId, files);
+  for (const file of files) {
+    const content = await readFileContent(file.id);
+    if (!content) continue;
+    await repo.storeCaptureFile(file, content);
+    if (file.kind !== 'image') void readCaptureFileText(repo, file, content);
+  }
+  await Promise.all(files.map((file) => dropFileContent(file.id)));
+  return capture;
+}
+
+async function readCaptureFileText(repo: Repo, file: NewCaptureFile, content: Blob) {
+  try {
+    await repo.saveFilePages(file.id, await extractPages(content, file.kind));
+  } catch {
+    // Its session shows it unread, with « Lire à nouveau ».
+    await repo.markFileFailed(file.id).catch(() => undefined);
+  }
 }
 
 export function useSaveCapture() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, text }: { id: string | null; text: string }) => saveCapture(repo, id, text),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+    mutationFn: (input: CaptureToSend) => sendCapture(repo, input),
+    // Saved, its files on the way: it waits in "À ranger" even when one of them failed.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allCaptureFiles }),
+      ]),
+  });
+}
+
+/** The files joined to these captures (step 12), those of each in the order they were joined. */
+export function useCaptureFiles(captureIds: readonly string[]) {
+  const { repo } = useServices();
+  const sorted = [...captureIds].sort();
+  return useQuery({
+    queryKey: queryKeys.captureFiles(sorted),
+    queryFn: () => repo.listCaptureFiles(sorted),
+    enabled: sorted.length > 0,
   });
 }
 
@@ -462,7 +520,12 @@ export function useDiscardCapture() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => repo.discardCapture(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+    // Its files went with it.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allCaptureFiles }),
+      ]),
   });
 }
 
@@ -1114,6 +1177,20 @@ export function useFileUrls(entryId: string, files: readonly EntryFile[]) {
       return Object.fromEntries(stored.map((file, index) => [file.id, urls[index] ?? '']));
     },
     enabled: stored.length > 0,
+    staleTime: FILE_URL_STALE_MS,
+    refetchInterval: FILE_URL_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Links to open these files, by file id (the photos of a capture, of the sessions shown). */
+export function useFileLinks(fileIds: readonly string[]) {
+  const { repo } = useServices();
+  const sorted = [...new Set(fileIds)].sort();
+  return useQuery({
+    queryKey: queryKeys.fileLinks(sorted),
+    queryFn: () => repo.fileUrls(sorted),
+    enabled: sorted.length > 0,
     staleTime: FILE_URL_STALE_MS,
     refetchInterval: FILE_URL_STALE_MS,
     placeholderData: keepPreviousData,

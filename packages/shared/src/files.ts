@@ -16,6 +16,22 @@ export type AddedFileKind = (typeof ADDED_FILE_KINDS)[number];
  */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
+// Files joined to a capture (step 12) -------------------------------------------------------------
+
+/** At most this many files per capture, photos included: the base refuses more. */
+export const CAPTURE_FILES_MAX = 10;
+/** The Librarian reads the first photos of a capture, at most this many (spec 8.5). */
+export const CAPTURE_PHOTOS_READ = 5;
+
+/** A file joined to a capture, as the app gives it before sending its content. */
+export interface NewCaptureFile {
+  id: string;
+  name: string;
+  mime: string;
+  size_bytes: number;
+  kind: AddedFileKind;
+}
+
 /** States of a file: sent, then its text extracted (or not, for a picture). */
 export const EXTRACT_STATUSES = ['uploading', 'pending', 'done', 'failed', 'skipped'] as const;
 export type ExtractStatus = (typeof EXTRACT_STATUSES)[number];

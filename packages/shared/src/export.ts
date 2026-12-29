@@ -103,6 +103,8 @@ export const EXPORT_TEXT = {
   journal: 'journal',
   entries: 'fiches',
   trash: 'corbeille',
+  /** The files of the captures not filed yet (step 12). */
+  pending: 'à ranger',
   untitled: 'Sans titre',
   session: 'Séance',
   sessionOf: (day: string) => `Séance du ${day.split('-').reverse().join('/')}`,
@@ -144,6 +146,7 @@ export const EXPORT_TEXT = {
       '- `fiches/` : une fiche par fichier Markdown, dans le dossier de son premier espace. Ses champs sont dans l’en-tête, entre les deux lignes `---`. Ses fichiers joints sont dans un dossier du même nom.',
       '- `journal/` : les séances, datées.',
       '- `corbeille/` : les fiches de la corbeille.',
+      '- `à ranger/` : les photos et fichiers des récits pas encore rangés.',
       '- `data.json` : toutes les données, table par table, y compris l’historique des versions et les captures. C’est lui qui servirait à tout restaurer.',
     ],
     reading:
@@ -656,16 +659,17 @@ export function planExport(tables: ExportTables, exportedAt: string): ExportPlan
     planned.set(id, { row, id, path: `${folder}/${name}.md`, name });
   }
 
-  // Files, in the folder of their entry.
+  // Files, in the folder of their entry; those of a capture not filed yet, in « à ranger ».
   const files: ExportedFile[] = [];
   const filesOf = new Map<string, { file: ExportedFile; row: ExportRow }[]>();
   const sortedFiles = [...tables.files].sort((a, b) =>
     text(a.created_at).localeCompare(text(b.created_at)),
   );
   for (const row of sortedFiles) {
+    if (row.extract_status === 'uploading') continue;
     const entry = planned.get(text(row.entry_id).toLowerCase());
-    if (!entry || row.extract_status === 'uploading') continue;
-    const folder = entry.path.replace(/\.md$/, '');
+    if (!entry && text(row.capture_id) === '') continue;
+    const folder = entry ? entry.path.replace(/\.md$/, '') : EXPORT_TEXT.pending;
     const fileName = safeFileName(text(row.name), EXPORT_TEXT.file);
     const dot = fileName.lastIndexOf('.');
     const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
@@ -681,6 +685,7 @@ export function planExport(tables: ExportTables, exportedAt: string): ExportPlan
       size: typeof row.size_bytes === 'number' ? row.size_bytes : null,
     };
     files.push(file);
+    if (!entry) continue;
     const list = filesOf.get(entry.id) ?? [];
     list.push({ file, row });
     filesOf.set(entry.id, list);

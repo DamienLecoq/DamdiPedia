@@ -654,6 +654,81 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     );
   });
 
+  it('keeps the photos and files of a capture, with its session once filed (step 12)', async () => {
+    const japanese = await space('Japonais');
+    const photo = {
+      id: crypto.randomUUID(),
+      name: 'Cahier.jpg',
+      mime: 'image/jpeg',
+      size_bytes: 4,
+      kind: 'image',
+    } as const;
+    const notes = {
+      id: crypto.randomUUID(),
+      name: 'Notes.txt',
+      mime: 'text/plain',
+      size_bytes: 8,
+      kind: 'txt',
+    } as const;
+
+    // A photo alone is enough to tell something; nothing at all is not.
+    expect(await codeOf(repo.createCapture('', crypto.randomUUID()))).toBe('invalid');
+    const capture = await repo.createCapture('', crypto.randomUUID(), [photo]);
+    expect(capture).toMatchObject({ raw_text: '', status: 'new' });
+    // Its content not sent yet, it is not shown.
+    expect(await repo.listCaptureFiles([capture.id])).toEqual([]);
+    await repo.storeCaptureFile(photo, new Blob(['jpeg'], { type: 'image/jpeg' }));
+    // Sent again, its first answer lost on the way: kept as it was.
+    await repo.storeCaptureFile(photo, new Blob(['jpeg'], { type: 'image/jpeg' }));
+    expect(await repo.listCaptureFiles([capture.id])).toMatchObject([
+      { id: photo.id, capture_id: capture.id, entry_id: null, name: 'Cahier.jpg', kind: 'image' },
+    ]);
+    expect((await repo.fileUrls([photo.id]))[photo.id]).toMatch(/^https?:\/\//);
+
+    // Filed by hand: a session without text, its photo with it, shown in the journal.
+    const sessionId = await repo.fileCaptureAsSession(capture.id, {
+      spaceId: japanese.id,
+      date: '2026-12-29',
+    });
+    expect(await repo.getEntry(sessionId)).toMatchObject({ content: null, content_text: '' });
+    expect((await repo.listEntryFiles(sessionId)).map((file) => file.id)).toEqual([photo.id]);
+    expect(await repo.listCaptureFiles([capture.id])).toMatchObject([{ entry_id: sessionId }]);
+    expect(await repo.listSessions()).toMatchObject([{ id: sessionId, picture_id: photo.id }]);
+
+    // Undone: the photo comes back to the capture, nothing is lost.
+    await repo.unfileCapture(capture.id);
+    expect(await repo.listCaptureFiles([capture.id])).toMatchObject([{ entry_id: null }]);
+    expect(await repo.cleanUpFiles()).toBe(0);
+
+    // A text and another file joined; the photo joined again is not doubled.
+    await repo.updateCaptureText(capture.id, 'Kana', [photo, notes]);
+    await repo.storeCaptureFile(notes, new Blob(['Hiragana'], { type: 'text/plain' }));
+    expect((await repo.listCaptureFiles([capture.id])).map((file) => file.name)).toEqual([
+      'Cahier.jpg',
+      'Notes.txt',
+    ]);
+
+    // Thrown away, the capture takes them with it.
+    await repo.discardCapture(capture.id);
+    expect(await repo.listCaptureFiles([capture.id])).toEqual([]);
+  });
+
+  it('joins 10 files to a capture at most', async () => {
+    const photos = Array.from({ length: 11 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      name: `Page ${index + 1}.jpg`,
+      mime: 'image/jpeg',
+      size_bytes: 4,
+      kind: 'image' as const,
+    }));
+    expect(await codeOf(repo.createCapture('Kana', crypto.randomUUID(), photos))).toBe('invalid');
+    expect(await repo.listPendingCaptures()).toEqual([]);
+    const capture = await repo.createCapture('Kana', crypto.randomUUID(), photos.slice(0, 10));
+    expect(await codeOf(repo.updateCaptureText(capture.id, 'Kana', photos.slice(10)))).toBe(
+      'invalid',
+    );
+  });
+
   it('files a capture as a session of a space, and undoes it', async () => {
     const guitar = await space('Guitare');
     const text = '  Séance de 45 min.\r\n\r\nWonderwall en entier.  \n';

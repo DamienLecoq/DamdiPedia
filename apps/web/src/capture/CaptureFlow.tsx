@@ -1,6 +1,14 @@
-import type { Capture, Space } from '@damdipedia/shared';
-import { Check, CloudUpload } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import {
+  ACCEPTED_FILE_EXTENSIONS,
+  addedFileType,
+  CAPTURE_FILES_MAX,
+  MAX_FILE_BYTES,
+  type Capture,
+  type NewCaptureFile,
+  type Space,
+} from '@damdipedia/shared';
+import { Check, CloudUpload, Paperclip } from 'lucide-react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { FormField, LoadError, Loading, Problem } from '@/components/common';
@@ -8,6 +16,7 @@ import { NewSpaceDialog } from '@/components/NewSpaceDialog';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, Textarea } from '@/components/ui/form-controls';
 import {
+  useCaptureFiles,
   useFileCapture,
   useFileWithAi,
   useSaveCapture,
@@ -16,12 +25,19 @@ import {
 } from '@/data/queries';
 import { repoErrorCode } from '@/data/repo';
 import { localDay } from '@/lib/dates';
-import { captureText, keptText } from '@/texts/capture';
+import { dropFileContent, keepFileContent, useFileContentUrls } from '@/lib/kept-files';
+import { shrinkPhoto } from '@/lib/photos';
+import { captureFilesText, captureText, keptText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
-import { EMPTY_DRAFT, useCaptureDraft, type Draft } from './draft';
+import { FileStrip, Told } from './CaptureFiles';
+import { draftOf, EMPTY_DRAFT, useCaptureDraft, type Draft, type SetDraft } from './draft';
 import { lastSpaceId, rememberSpace } from './last-space';
 import { keepCapture, type Filing } from './outbox';
+import { useShownCaptureFiles, type ShownFile } from './shown-files';
 import { AiDoneStep, ReviewStep, ThinkingStep } from './LibrarianSteps';
+
+/** What the picker offers: the camera or the gallery on a phone, and the files the app takes. */
+const JOINED_FILES = ['image/*', ...ACCEPTED_FILE_EXTENSIONS].join(',');
 
 type Stage =
   | { name: 'write' }
@@ -69,10 +85,7 @@ export function CaptureFlow({
   autoFocus = false,
   showShortcut = false,
 }: CaptureFlowProps) {
-  const [draft, setDraft] = useCaptureDraft(
-    !capture,
-    capture ? { text: capture.raw_text, captureId: capture.id } : EMPTY_DRAFT,
-  );
+  const [draft, setDraft] = useCaptureDraft(!capture, capture ? draftOf(capture) : EMPTY_DRAFT);
   const [stage, setStage] = useState<Stage>(() => firstStage(capture));
   const librarian = useFileWithAi();
   // After the first step, each step takes the focus as it appears.
@@ -85,7 +98,7 @@ export function CaptureFlow({
 
   /** Back to the text of a capture that is not filed (any more), to change it. */
   function backToText(told: Capture) {
-    setDraft({ text: told.raw_text, captureId: told.id });
+    setDraft(draftOf(told));
     go({ name: 'write' });
   }
 
@@ -123,13 +136,13 @@ export function CaptureFlow({
           autoFocus={autoFocus || moved}
           showShortcut={showShortcut}
           onSaved={(saved, how) => {
-            // From here on, the text lives in its capture.
+            // From here on, the text and the files live in their capture.
             setDraft(EMPTY_DRAFT);
             if (how === 'ai') void fileWithAi(saved);
             else go({ name: 'where', capture: saved });
           }}
           onKept={(how) => {
-            // From here on, the text waits in this browser for the network.
+            // From here on, the text and the files wait on this device for the network.
             setDraft(EMPTY_DRAFT);
             go({ name: 'kept', filing: how });
           }}
@@ -224,23 +237,95 @@ function WriteStep({
   heading: CaptureFlowProps['heading'];
   idPrefix: string;
   draft: Draft;
-  setDraft: (draft: Draft) => void;
+  setDraft: SetDraft;
   autoFocus: boolean;
   showShortcut: boolean;
   onSaved: (capture: Capture, how: Filing) => void;
   onKept: (how: Filing) => void;
 }) {
   const auth = useAuth();
+  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
   const save = useSaveCapture();
   const [how, setHow] = useState<Filing>('ai');
+  const [joining, setJoining] = useState(false);
+  const [refused, setRefused] = useState<string[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
   const textId = `${idPrefix}-text`;
-  const ready = draft.text.trim() !== '' && !save.isPending;
 
-  /** No network: the text waits in this browser, and goes when the network is back. */
-  function keep(filing: Filing): boolean {
+  // The files of the capture already saved (back to its text), then those joined here.
+  const joined = new Set(draft.files.map((file) => file.id));
+  const saved = useCaptureFiles(draft.captureId ? [draft.captureId] : []);
+  const savedFiles = useShownCaptureFiles(
+    (saved.data ?? []).filter((file) => !joined.has(file.id)),
+  );
+  const contents = useFileContentUrls(
+    draft.files.filter((file) => file.kind === 'image').map((file) => file.id),
+  );
+  const files: ShownFile[] = [
+    ...savedFiles,
+    ...draft.files.map((file) => ({ ...file, url: contents.get(file.id), removable: true })),
+  ];
+  const room = CAPTURE_FILES_MAX - files.length;
+  // A capture tells something: a text, or at least one photo or file.
+  const told = draft.text.trim() !== '' || files.length > 0;
+  const ready = told && !save.isPending && !joining;
+
+  /** Joins the files chosen: photos made lighter, kept on this device until they are sent. */
+  async function join(chosen: File[]) {
+    if (chosen.length === 0) return;
+    setJoining(true);
+    const added: NewCaptureFile[] = [];
+    const problems: string[] = [];
+    for (const file of chosen) {
+      if (added.length >= room) {
+        problems.push(captureFilesText.tooMany(CAPTURE_FILES_MAX));
+        break;
+      }
+      // A photo from a phone may come without a known extension: its type says it.
+      const picture = file.type.startsWith('image/');
+      const type = addedFileType(file.name);
+      const content = type?.kind === 'image' || (!type && picture) ? await shrinkPhoto(file) : file;
+      const kept = addedFileType(content.name);
+      if (!kept) {
+        problems.push(captureFilesText.notTaken(file.name));
+        continue;
+      }
+      if (content.size > MAX_FILE_BYTES) {
+        problems.push(captureFilesText.tooBig(file.name));
+        continue;
+      }
+      const id = crypto.randomUUID();
+      await keepFileContent(userId, id, content);
+      added.push({
+        id,
+        name: content.name,
+        mime: kept.contentType,
+        size_bytes: content.size,
+        kind: kept.kind,
+      });
+    }
+    setDraft((current) => ({ ...current, files: [...current.files, ...added] }));
+    setRefused(problems);
+    setJoining(false);
+  }
+
+  function remove(id: string) {
+    setRefused([]);
+    setDraft((current) => ({ ...current, files: current.files.filter((file) => file.id !== id) }));
+    void dropFileContent(id);
+  }
+
+  /** No network: the text and its files wait on this device, and go when the network is back. */
+  function keep(filing: Filing, newId: string): boolean {
     if (auth.status !== 'signed-in') return false;
     try {
-      keepCapture(auth.session.user.id, { captureId: draft.captureId, text: draft.text, filing });
+      keepCapture(auth.session.user.id, {
+        key: newId,
+        captureId: draft.captureId,
+        text: draft.text,
+        filing,
+        files: draft.files,
+      });
     } catch {
       // Storage blocked: the text stays here, and the problem is shown.
       return false;
@@ -252,13 +337,27 @@ function WriteStep({
   async function submit(filing: Filing) {
     if (!ready) return;
     setHow(filing);
-    if (!navigator.onLine && keep(filing)) return;
+    // The id of the capture this draft creates: sent again, a single capture with its files.
+    const newId = draft.newId ?? crypto.randomUUID();
+    if (draft.newId === null) setDraft((current) => ({ ...current, newId }));
+    if (!navigator.onLine && keep(filing, newId)) return;
     try {
-      onSaved(await save.mutateAsync({ id: draft.captureId, text: draft.text }), filing);
+      onSaved(
+        await save.mutateAsync({
+          id: draft.captureId,
+          text: draft.text,
+          newId,
+          files: draft.files,
+        }),
+        filing,
+      );
     } catch (error) {
       // The network went on the way. Otherwise shown below from the mutation state; the text
-      // stays in the draft.
-      if (repoErrorCode(error) === 'network') keep(filing);
+      // and the files stay in the draft.
+      if (repoErrorCode(error) === 'network') keep(filing, newId);
+      // Saved perhaps, a file not sent: tried again, that capture is changed, not made twice.
+      else
+        setDraft((current) => ({ ...current, captureId: current.captureId ?? newId, newId: null }));
     }
   }
 
@@ -303,6 +402,39 @@ function WriteStep({
         }}
         className="min-h-28 resize-y leading-relaxed"
       />
+      <FileStrip files={files} onRemove={remove} disabled={save.isPending} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          accept={JOINED_FILES}
+          aria-label={captureFilesText.joinInput}
+          onChange={(event) => {
+            const chosen = [...(event.target.files ?? [])];
+            // The same file can be chosen again later.
+            event.target.value = '';
+            void join(chosen);
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          title={captureFilesText.joinHint}
+          disabled={room <= 0 || joining || save.isPending}
+          onClick={() => picker.current?.click()}
+        >
+          <Paperclip aria-hidden="true" className="size-5" />
+          {joining ? captureFilesText.preparing : captureFilesText.join}
+        </Button>
+        {files.length > 0 && (
+          <span className="text-[13px] text-muted-foreground">
+            {captureFilesText.max(CAPTURE_FILES_MAX)}
+          </span>
+        )}
+      </div>
+      {refused.length > 0 && <Problem>{refused.join(' ')}</Problem>}
       {save.isError && <Problem>{describeError(save.error)}</Problem>}
       <div className="flex flex-wrap gap-3">
         {/* The usual way: the AI files, and nothing changes before it is reviewed. */}
@@ -425,9 +557,7 @@ function WhereStep({
     <>
       <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
         {heading(captureText.whereTitle)}
-        <blockquote className="line-clamp-3 border-l-4 border-border-strong pl-4 whitespace-pre-line text-muted-foreground">
-          {capture.raw_text.trim()}
-        </blockquote>
+        <Told capture={capture} />
         {body}
         {file.isError && <Problem>{describeError(file.error)}</Problem>}
         <div className="flex flex-wrap gap-3">

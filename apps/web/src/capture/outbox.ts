@@ -1,5 +1,6 @@
-import type { Capture } from '@damdipedia/shared';
+import type { Capture, NewCaptureFile } from '@damdipedia/shared';
 import { useSyncExternalStore } from 'react';
+import { readCaptureFiles } from './draft';
 
 export type Filing = 'ai' | 'hand';
 
@@ -13,6 +14,8 @@ export interface KeptCapture {
   captureId: string | null;
   text: string;
   filing: Filing;
+  /** Joined to it: their contents wait on this device (lib/kept-files). */
+  files: NewCaptureFile[];
 }
 
 const CHANGED = 'damdipedia:capture-outbox';
@@ -43,7 +46,10 @@ function readRaw(userId: string): string | null {
 function parse(raw: string | null): KeptCapture[] {
   try {
     const value: unknown = JSON.parse(raw ?? '[]');
-    return Array.isArray(value) ? value.filter(isKept) : [];
+    // Kept before step 12: without files.
+    return Array.isArray(value)
+      ? value.filter(isKept).map((item) => ({ ...item, files: readCaptureFiles(item.files) }))
+      : [];
   } catch {
     return [];
   }
@@ -64,9 +70,17 @@ function writeKept(userId: string, items: KeptCapture[]): void {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-/** Keeps a capture until the network comes back. Throws when this browser cannot store it. */
-export function keepCapture(userId: string, item: Omit<KeptCapture, 'key'>): void {
-  writeKept(userId, [...readKept(userId), { ...item, key: crypto.randomUUID() }]);
+/**
+ * Keeps a capture until the network comes back, under the id it gets once sent (`key`). Throws
+ * when this browser cannot store it.
+ */
+export function keepCapture(userId: string, item: KeptCapture): void {
+  writeKept(userId, [...readKept(userId), item]);
+}
+
+/** The files of the captures kept for an account: their contents must stay on this device. */
+export function keptFileIds(userId: string): string[] {
+  return readKept(userId).flatMap((item) => item.files.map((file) => file.id));
 }
 
 function dropKept(userId: string, key: string): void {
@@ -105,7 +119,10 @@ export function useKeptCaptures(userId: string): KeptCapture[] {
 }
 
 export interface Sender {
-  /** Saves the text: the capture with the id `key`, or the text of `captureId` changed. */
+  /**
+   * Saves the text and the files: the capture with the id `key`, or the text of `captureId`
+   * changed.
+   */
   save: (item: KeptCapture) => Promise<Capture>;
   /** Files a capture with the AI; its proposals then wait in "À ranger". */
   fileWithAi: (captureId: string) => Promise<unknown>;

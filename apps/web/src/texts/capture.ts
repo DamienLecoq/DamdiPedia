@@ -23,11 +23,27 @@ export const captureText = {
   doneTitle: 'C’est rangé !',
   doneBefore: 'Ta séance est dans le ',
   doneLink: (space: string) => `journal de ${space}`,
-  doneAfter: ', avec ton texte. Tu pourras la compléter plus tard.',
+  doneAfter: ', avec ton récit. Tu pourras la compléter plus tard.',
   another: 'Raconter autre chose',
   finish: 'Terminé',
   undo: 'Annuler',
   pending: (count: number) => (count === 1 ? '1 récit à ranger' : `${count} récits à ranger`),
+} as const;
+
+/** Photos and files joined to what is told (step 12). */
+export const captureFilesText = {
+  join: 'Joindre',
+  joinHint: 'Joindre des photos ou des fichiers à ton récit',
+  joinInput: 'Photos ou fichiers à joindre',
+  preparing: 'Préparation…',
+  photo: (name: string) => `Photo « ${name} »`,
+  remove: (name: string) => `Retirer « ${name} »`,
+  max: (max: number) => `${max} au plus`,
+  notTaken: (name: string) =>
+    `« ${name} » n’est pas joint : seuls les photos, les PDF, les PowerPoint et les textes le sont.`,
+  tooBig: (name: string) => `« ${name} » n’est pas joint : 50 Mo au plus par fichier.`,
+  tooMany: (max: number) =>
+    `${max} photos ou fichiers au plus par récit : les suivants ne sont pas joints.`,
 } as const;
 
 /** Telling without a network (step 9): the text waits in this browser. */
@@ -47,7 +63,7 @@ export const keptText = {
 export const librarianText = {
   thinkingTitle: 'Rangement en cours…',
   thinking:
-    'L’IA lit ton texte et cherche ce qu’il change dans tes fiches. Cela prend quelques secondes.',
+    'L’IA lit ton récit et cherche ce qu’il change dans tes fiches. Cela prend quelques secondes.',
   failedTitle: 'Le rangement n’a pas abouti',
   retry: 'Réessayer',
   later: 'Plus tard',
