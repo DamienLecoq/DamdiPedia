@@ -64,8 +64,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Fait (validé le 2026-12-29) |
 | 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Fait (validé le 2026-12-29) |
 | 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
-| 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Déployé, à valider |
-| 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | À faire |
+| 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Fait (validé le 2026-12-29) |
+| 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -350,3 +350,4 @@ Le lot (ligne 54) :
 - Un lien dans le texte : le Worker lit le résumé public de sa page (titre, description), quelle que soit l'app. Pour Hevy, le volume se prend là : recalculé depuis le texte, il diffère, car Hevy compte le poids du corps sur les exercices au poids du corps.
 - La durée n'est ni dans le texte ni sur la page : elle est proposée d'après l'heure de début et l'heure du récit, à corriger si besoin.
 - Hors lot : recevoir des images partagées (celle de Hevy n'a que le résumé ; « Pièces jointes des captures » reste en attente) ; l'API de Hevy, réservée à son abonnement payant ; l'adresse interne d'où le site de Hevy charge le détail, qui n'est pas documentée ; l'historique d'une app importé en CSV, écarté par l'utilisateur le 2026-12-29 (pas utile).
+- Fait : la première fois qu'un texte vient d'une app, la séance est rangée avec son tableau (une ligne par exercice, pour Hevy) et une ligne « Ranger tes séances Hevy dans le type « Séance Hevy » » attend l'accord, le nom et les valeurs modifiables ; validée, elle crée le type (les champs de « Séance », puis ceux de l'app, et le tableau en modèle) et y range la séance ; « Annuler » rend la séance d'avant et retire le type s'il ne sert à rien d'autre. Ensuite, chaque texte de la même app est rangé dans son type d'emblée, ses champs remplis. Un type refusé n'est plus reproposé pour cette app. Le type se voit dans Réglages → Types (champs et blocs modifiables, pas de suppression ni de « Proposer avec l'IA »). Les liens du texte (deux au plus) sont lus par le Worker : titre et description de la page, pour le volume de Hevy. Sans durée dans le texte, l'heure de début d'une séance du jour et l'heure du récit la donnent (entre 5 min et 4 h), avec une note qui le dit.

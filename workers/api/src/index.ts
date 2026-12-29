@@ -16,6 +16,7 @@ const deps: Deps = {
   newId: () => crypto.randomUUID(),
   repos: createGithubReader(),
   github: (input, init) => fetch(input, init),
+  fetchPage: (url, init) => fetch(url, init),
   readPlaylist: createPlaylistReader(),
   readVideos: createVideoReader(),
 };

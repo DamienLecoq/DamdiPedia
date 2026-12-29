@@ -38,8 +38,9 @@ export function TypesPage() {
   } else if (types.isError) {
     list = <LoadError error={types.error} onRetry={() => void types.refetch()} />;
   } else {
-    // System types (session, skill…) get their screens with their features (spec 14).
-    const userTypes = types.data.filter((type) => type.system_kind === null);
+    // System types (session, skill…) get their screens with their features (spec 14). The session
+    // types of the apps are the user's to change (plan, line 54).
+    const userTypes = types.data.filter((type) => type.system_kind === null || type.app !== null);
     list =
       userTypes.length === 0 ? (
         <EmptyCard>{typesText.none}</EmptyCard>

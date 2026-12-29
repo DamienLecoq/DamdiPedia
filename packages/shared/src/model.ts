@@ -80,6 +80,8 @@ export const entryTypeSchema = z.object({
   icon: z.string().nullable(),
   color: z.string().nullable(),
   system_kind: z.enum(SYSTEM_KINDS).nullable(),
+  /** A session type of an app (plan, line 54): the app its sessions come from; null otherwise. */
+  app: z.string().nullable().catch(null),
   // A damaged definition hides one field, never the whole type.
   fields: z.unknown().transform(parseFieldDefs),
   display: typeDisplaySchema.catch({}),

@@ -18,7 +18,8 @@ import { chordNames, normalizeStrum } from './music';
 /**
  * Operations proposed at this point of the roadmap (spec 14): by the Librarian for a capture, and
  * by Étoffer and "Réécrire proprement" for an entry. The Librarian also proposes evidence for a
- * skill and things to know to check (step 3, annex A1).
+ * skill and things to know to check (step 3, annex A1), and the session type of an app the first
+ * time a text comes from it (plan, line 54).
  */
 export const PROPOSAL_OPS = [
   'create_entry',
@@ -28,6 +29,7 @@ export const PROPOSAL_OPS = [
   'add_field',
   'add_evidence',
   'check_item',
+  'create_type',
 ] as const;
 export type ProposalOp = (typeof PROPOSAL_OPS)[number];
 
@@ -120,6 +122,57 @@ export const librarianAnswerSchema = z.object({
       }),
     )
     .describe('Choses à savoir que le texte dit acquises : souvent aucune.'),
+  app: z
+    .object({
+      name: z
+        .string()
+        .describe(
+          'Nom de l’app dont vient le texte (Hevy, Strava…), ou une chaîne vide s’il ne vient pas d’une app.',
+        ),
+      title: z
+        .string()
+        .describe('Le titre que l’app donne à la séance, tel quel, ou une chaîne vide.'),
+      start_time: z
+        .string()
+        .nullable()
+        .describe('L’heure de début que donne le texte, HH:MM, ou null.'),
+      fields: z
+        .array(z.object({ key: z.string(), value: z.string() }))
+        .describe(
+          'App qui a déjà son type : les champs de ce type, clé et valeur écrite en texte. Sinon une liste vide.',
+        ),
+      new_type: z
+        .object({
+          fields: z
+            .array(
+              z.object({
+                label: z.string().describe('Nom court du champ : Volume, Distance…'),
+                kind: z.string().describe('Genre du champ, parmi ceux permis.'),
+                unit: z.string().nullable().describe('number : l’unité (kg, km…), sinon null.'),
+                value: z.string().describe('Sa valeur pour cette séance, écrite en texte.'),
+              }),
+            )
+            .describe('Les champs utiles à chaque séance de cette app.'),
+          table_title: z.string().describe('Le titre du tableau du détail : Exercices, Tours…'),
+          columns: z
+            .array(
+              z.object({
+                label: z.string().describe('Nom court de la colonne.'),
+                kind: z.enum(['text', 'number']),
+                unit: z.string().nullable().describe('number : l’unité, sinon null.'),
+              }),
+            )
+            .describe('Les colonnes du tableau, au plus 8.'),
+        })
+        .describe('App sans type : le type à proposer. Sinon des listes vides et un titre vide.'),
+      rows: z
+        .array(z.array(z.string()))
+        .describe(
+          'Les lignes du tableau de la séance : une par élément, une valeur par colonne, dans l’ordre des colonnes.',
+        ),
+    })
+    .optional()
+    .describe('Un texte venu d’une app : l’app, le titre de la séance, ses valeurs, son détail.'),
 });
 export type LibrarianAnswer = z.infer<typeof librarianAnswerSchema>;
 
@@ -189,6 +242,24 @@ export const checkItemPayloadSchema = z.object({
 });
 export type CheckItemPayload = z.infer<typeof checkItemPayloadSchema>;
 
+/**
+ * The session type of an app (plan, line 54), proposed the first time a text comes from it: named
+ * after it, with the fields of a session and its own (field_defs), and a template with the table
+ * of its detail. Validated, the capture's session takes it, with its title and these values.
+ */
+export const createTypePayloadSchema = z.object({
+  app: z.string(),
+  /** The type's name (« Séance Hevy »): the review may change it. */
+  title: z.string(),
+  field_defs: z.array(fieldDefSchema),
+  template: z.unknown().nullable(),
+  /** The session's values of these fields, by key. */
+  fields: fieldValuesSchema,
+  /** The title the app gives the session. */
+  session_title: z.string(),
+});
+export type CreateTypePayload = z.infer<typeof createTypePayloadSchema>;
+
 /** What the app shows of a proposal without reading anything else. */
 export const proposalPreviewSchema = z.object({
   /** The entry created, changed or linked to. */
@@ -215,7 +286,8 @@ export type ProposalInput =
   | ProposalBase<'rewrite_entry', RewriteEntryPayload>
   | ProposalBase<'add_field', AddFieldPayload>
   | ProposalBase<'add_evidence', AddEvidencePayload>
-  | ProposalBase<'check_item', CheckItemPayload>;
+  | ProposalBase<'check_item', CheckItemPayload>
+  | ProposalBase<'create_type', CreateTypePayload>;
 
 interface ProposalBase<Op extends ProposalOp, Payload> {
   id: string;
@@ -236,6 +308,11 @@ export interface SessionInput {
   content_text: string;
   /** What blocks still, one per line, kept for the next step (spec 6.7); null when nothing does. */
   difficulties?: string | null;
+  /** The session type of the app the text comes from, when it has one (plan, line 54). */
+  type_id?: string;
+  /** With type_id: the title the app gives the session, and the values of the type's own fields. */
+  title?: string;
+  fields?: Record<string, FieldValue>;
 }
 
 export const PROPOSAL_STATUSES = ['pending', 'applied', 'rejected'] as const;
@@ -320,7 +397,9 @@ function optionValue(def: FieldDef, text: string): string | undefined {
 }
 
 function numberFromText(text: string): number | undefined {
-  const match = /^[-+]?\d+(?:[.,]\d+)?/.exec(text.trim());
+  // « 9 816,6 » : the spaces between the thousands are left out.
+  const plain = text.trim().replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1');
+  const match = /^[-+]?\d+(?:[.,]\d+)?/.exec(plain);
   if (!match) return undefined;
   const value = Number(match[0].replace(',', '.'));
   return Number.isFinite(value) ? value : undefined;

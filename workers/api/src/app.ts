@@ -50,6 +50,7 @@ import { bearerToken, corsHeaders, errorBody, json } from './http';
 import { handleFiles, isFilePath } from './files/route';
 import { createFileRows, type FileRows } from './files/rows';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
+import type { FetchPage } from './librarian/pages';
 import { StoreError, type LibrarianStore } from './librarian/store';
 import { searchByMeaning } from './search/meaning';
 import { handleMcp, isMcpPath } from './mcp/route';
@@ -86,6 +87,8 @@ export interface Deps {
   fileRows?: (config: ApiConfig, token: string) => FileRows;
   /** The time, in milliseconds: the links to files last until a given time. */
   now?: () => number;
+  /** The pages of the links of a capture, read by the Librarian (plan, line 54). */
+  fetchPage?: FetchPage;
 }
 
 type Reply = (status: number, body: unknown) => Response;
@@ -366,7 +369,13 @@ async function fileWithAi({
   if (!input.success) return reply(400, BAD_REQUEST);
   try {
     const body = await fileCaptureWithAi(
-      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL, newId: deps.newId },
+      {
+        ai: deps.createAi(config),
+        store,
+        model: config.GEMINI_MODEL,
+        newId: deps.newId,
+        fetchPage: deps.fetchPage,
+      },
       input.data,
     );
     return reply(200, body);

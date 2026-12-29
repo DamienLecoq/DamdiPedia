@@ -64,6 +64,9 @@ export const librarianText = {
   links: (titles: readonly string[]) => `Relier la séance à ${frenchList(titles)}`,
   addField: (label: string, type: string) => `Ajouter le champ « ${label} » au type ${type}`,
   evidence: (skill: string) => `Ajouter une preuve à « ${skill} »`,
+  createType: (name: string, app: string) =>
+    app ? `Ranger tes séances ${app} dans le type « ${name} »` : `Créer le type « ${name} »`,
+  typeName: 'Nom du type',
   checks: (skill: string, items: readonly string[]) =>
     `Cocher dans « ${skill} » : ${frenchList(items.map((item) => `« ${item} »`))}`,
   alreadyDone: 'Déjà fait selon tes réglages :',
@@ -83,6 +86,7 @@ export const librarianText = {
   created: 'Fiche créée :',
   changed: 'Fiche modifiée :',
   fieldAdded: (label: string, type: string) => `Champ « ${label} » ajouté au type ${type}.`,
+  typeCreated: 'Séance rangée dans le type',
   linked: (count: number) =>
     count === 1 ? 'La séance est reliée à 1 fiche.' : `La séance est reliée à ${count} fiches.`,
   evidenceAdded: 'Preuve ajoutée à',

@@ -1,5 +1,6 @@
 import {
   librarianAnswerSchema,
+  normalizeWords,
   type AiProvider,
   type GenerateStructuredResult,
   type LibrarianFileRequest,
@@ -8,6 +9,7 @@ import {
 import { logUsage } from '../usage';
 import { checkAnswer } from './check';
 import { buildLibrarianPrompt, ITEMS_PER_SKILL, type LibrarianContext } from './context';
+import { summarizePages, type FetchPage } from './pages';
 import type { ContextEntry, EntryRow, LibrarianStore, StoredCapture } from './store';
 
 /**
@@ -46,6 +48,8 @@ export interface FileDeps {
   /** The configured model, logged when the call fails before answering. */
   model: string;
   newId: () => string;
+  /** Reads the pages of the text's links (plan, line 54); without it, they are not read. */
+  fetchPage?: FetchPage;
 }
 
 async function withSpaces(store: LibrarianStore, rows: EntryRow[]): Promise<ContextEntry[]> {
@@ -67,13 +71,14 @@ export async function loadContext(
   capture: StoredCapture,
   request: LibrarianFileRequest,
 ): Promise<LibrarianContext> {
-  const [spaces, types, found, recent, profile, skills] = await Promise.all([
+  const [spaces, types, found, recent, profile, skills, sessionTypes] = await Promise.all([
     store.listSpaces(),
     store.listTypes(),
     store.searchEntries(capture.raw_text, { limit: SEARCH_LIMIT, any: true }),
     store.recentEntries(RECENT_LIMIT),
     store.getProfile(),
     store.listSkills(SKILLS_LIMIT, ITEMS_PER_SKILL),
+    store.sessionTypes(),
   ]);
   if (spaces.length === 0) throw new LibrarianError('needs_a_space');
 
@@ -106,6 +111,7 @@ export async function loadContext(
     skills,
     spaceHint: hint && spaces.some((space) => space.id === hint) ? hint : null,
     profile,
+    sessionTypes,
   };
 }
 
@@ -118,7 +124,11 @@ export async function fileCaptureWithAi(
   if (!capture) throw new LibrarianError('not_found');
   if (capture.status !== 'new') throw new LibrarianError('capture_filed');
 
-  const context = await loadContext(store, capture, request);
+  const [loaded, pages] = await Promise.all([
+    loadContext(store, capture, request),
+    deps.fetchPage ? summarizePages(capture.raw_text, deps.fetchPage) : Promise.resolve([]),
+  ]);
+  const context: LibrarianContext = { ...loaded, pages };
   const { system, prompt, refs, schema } = buildLibrarianPrompt(context);
 
   let result: GenerateStructuredResult;
@@ -158,9 +168,17 @@ export async function fileCaptureWithAi(
     titles.map((title) => store.searchEntries(title, { limit: 5, any: false })),
   );
   const known = new Set(context.entries.map((entry) => entry.id));
-  const [moreEntries, refusedFields] = await Promise.all([
+  // An app without a type yet: its type is not proposed again if the user refused it.
+  const app = answer.app?.name.trim() ?? '';
+  const newApp =
+    app !== '' &&
+    !(context.sessionTypes ?? []).some(
+      (type) => type.app !== null && normalizeWords(type.app) === normalizeWords(app),
+    );
+  const [moreEntries, refusedFields, refusedApps] = await Promise.all([
     withSpaces(store, unique(found.flat(), known)),
     answer.new_fields.length > 0 ? store.refusedFields() : Promise.resolve([]),
+    newApp ? store.refusedApps() : Promise.resolve([]),
   ]);
 
   let checked;
@@ -171,6 +189,7 @@ export async function fileCaptureWithAi(
       refs,
       moreEntries,
       refusedFields,
+      refusedApps,
       newId: deps.newId,
     });
   } catch {

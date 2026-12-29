@@ -1,5 +1,6 @@
 import {
   contentWithTemplate,
+  isTemplateDoc,
   aiPreferencesSchema,
   aiActionDraftSchema,
   automationDraftSchema,
@@ -208,6 +209,15 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /** Like jsonb_strip_nulls on the first level: a null value empties the field. */
 function withoutNulls(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
+}
+
+/** The values of an app's own fields: the date, the duration and the difficulties are the session's. */
+function omitBaseKeys(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key]) => !['date', 'duration_min', 'difficulties'].includes(key),
+    ),
+  );
 }
 
 // The fields the screens rely on, as the database gives them at sign-up (spec 10.2).
@@ -481,6 +491,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       ...clone(input),
       template: input.template ? clone(input.template) : null,
       system_kind: null,
+      app: null,
       display: {},
       created_at: at,
       updated_at: at,
@@ -557,8 +568,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return (types.get(entry.type_id)?.system_kind ?? null) !== null;
   }
 
+  /** The default session type: the types of the apps are sessions too (plan, line 54). */
   function sessionType(): EntryType {
-    const type = [...types.values()].find((candidate) => candidate.system_kind === 'session');
+    const type = [...types.values()].find(
+      (candidate) => candidate.system_kind === 'session' && candidate.app === null,
+    );
     if (!type) throw new RepoError('not_found', 'session type');
     return type;
   }
@@ -990,6 +1004,73 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         Object.assign(proposal, { status: 'applied', result: { relation_id: relationId } });
         return;
       }
+      case 'create_type': {
+        const session = entries.get(resolveRef({ session: true }, capture) ?? '');
+        const current = session ? types.get(session.type_id) : undefined;
+        if (!session || session.deleted_at !== null || !current) {
+          proposal.status = 'rejected';
+          return;
+        }
+        if (current.system_kind !== 'session' || current.app !== null) {
+          // The session has the type of an app already: there is nothing left to do.
+          proposal.status = 'rejected';
+          return;
+        }
+        const app = typeof payload.app === 'string' ? payload.app.trim().slice(0, 60) : '';
+        const name = typeof payload.title === 'string' ? payload.title.trim().slice(0, 80) : '';
+        if (app === '' || name === '') throw new RepoError('invalid', 'app type');
+        // A type made meanwhile for the same app is used as it is.
+        let type = [...types.values()].find(
+          (candidate) =>
+            candidate.system_kind === 'session' &&
+            candidate.app !== null &&
+            candidate.app.trim().toLowerCase() === app.toLowerCase(),
+        );
+        const created = type === undefined;
+        if (!type) {
+          const own = (Array.isArray(payload.field_defs) ? payload.field_defs : []).filter(
+            (def): def is FieldDef =>
+              isObject(def) && !current.fields.some((base) => base.key === def.key),
+          );
+          const at = now();
+          type = {
+            id: crypto.randomUUID(),
+            name,
+            icon: current.icon,
+            color: current.color,
+            system_kind: 'session',
+            app,
+            fields: [...clone(current.fields), ...clone(own)],
+            display: clone(current.display),
+            template: isTemplateDoc(payload.template) ? clone(payload.template) : null,
+            created_at: at,
+            updated_at: at,
+          };
+          types.set(type.id, type);
+        }
+        const versionId = keepVersion(session, 'librarian', 'ai_app');
+        const fieldsBefore = session.fields;
+        changeEntry(session, {
+          type_id: type.id,
+          title:
+            typeof payload.session_title === 'string'
+              ? payload.session_title.trim().slice(0, 300)
+              : '',
+          fields: withoutNulls({ ...session.fields, ...omitBaseKeys(clone(fields)) }),
+          updated_at: now(),
+        });
+        Object.assign(proposal, decided, {
+          result: {
+            entry_id: session.id,
+            type_id: type.id,
+            created,
+            version_id: versionId,
+            type_before: current.id,
+          },
+        });
+        fieldsChanged(session, fieldsBefore);
+        return;
+      }
       case 'check_item': {
         const item = skillItems.get(String(payload.item_id));
         const skill = item ? entries.get(item.skill_id) : undefined;
@@ -1060,6 +1141,28 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       case 'add_evidence':
         if (typeof result.relation_id === 'string') relations.delete(result.relation_id);
         break;
+      case 'create_type': {
+        const session = entries.get(String(result.entry_id));
+        const version = versions.get(String(result.version_id));
+        if (session && version) {
+          // The state being undone is kept too: nothing is lost.
+          keepVersion(session, 'undo');
+          changeEntry(session, {
+            ...clone(version.snapshot),
+            type_id: typeof result.type_before === 'string' ? result.type_before : session.type_id,
+            updated_at: now(),
+          });
+        }
+        // The type made for the app goes too, unless another session uses it now.
+        const typeId = String(result.type_id);
+        if (
+          result.created === true &&
+          ![...entries.values()].some((entry) => entry.type_id === typeId)
+        ) {
+          types.delete(typeId);
+        }
+        break;
+      }
       case 'check_item': {
         const item = skillItems.get(String(result.item_id));
         if (item) {
@@ -1192,6 +1295,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         icon,
         color: null,
         system_kind: kind,
+        app: null,
         fields: clone(fields),
         display: {},
         template: null,
@@ -1697,13 +1801,19 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         if (capture.raw_text !== rawText) throw new RepoError('invalid', 'capture changed');
         if (!spaces.has(session.space_id)) throw new RepoError('invalid', 'unknown space');
         const at = now();
-        const fields: Record<string, unknown> = { date: session.date };
+        // The type of the app that told the session, if it has one (plan, line 54).
+        const appType = session.type_id ? types.get(session.type_id) : undefined;
+        const typed = appType?.system_kind === 'session' && appType.app !== null;
+        const fields: Record<string, unknown> = typed
+          ? withoutNulls(omitBaseKeys(clone(session.fields ?? {})))
+          : {};
+        fields.date = session.date;
         if (session.duration_min !== null) fields.duration_min = session.duration_min;
         if (session.difficulties?.trim()) fields.difficulties = session.difficulties.trim();
         const entry: StoredEntry = {
           id: crypto.randomUUID(),
-          type_id: sessionType().id,
-          title: '',
+          type_id: typed && appType ? appType.id : sessionType().id,
+          title: typed ? (session.title ?? '').trim().slice(0, 300) : '',
           fields,
           content: clone(session.content),
           content_text: session.content_text,

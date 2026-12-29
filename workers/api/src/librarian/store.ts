@@ -50,6 +50,19 @@ export interface ContextType {
   system_kind?: string | null;
 }
 
+/**
+ * A session type (plan, line 54): the default one, without an app, or the one of an app whose texts
+ * the Librarian recognizes (« Séance Hevy »), with the table of its detail in its template.
+ */
+export interface SessionType {
+  id: string;
+  name: string;
+  app: string | null;
+  fields: FieldDef[];
+  /** As stored: a document, or null. */
+  template: unknown;
+}
+
 export interface EntryRow {
   id: string;
   type_id: string;
@@ -379,6 +392,10 @@ export interface LibrarianStore {
   getProfile(): Promise<string>;
   /** Fields the user refused to add: they are not proposed again. */
   refusedFields(): Promise<Array<{ type_id: string; label: string }>>;
+  /** The session types: the default one and those of the apps. */
+  sessionTypes(): Promise<SessionType[]>;
+  /** The apps whose session type the user refused: it is not proposed again. */
+  refusedApps(): Promise<string[]>;
   getEntry(id: string): Promise<StoredEntry | null>;
   entryLinks(id: string): Promise<StoredLink[]>;
   /** Stores what the AI proposes about an entry; the settings may apply some at once. */
@@ -1331,6 +1348,40 @@ export function createSupabaseStore(
         .map((part) => part.trim())
         .filter((part) => part !== '')
         .join('\n');
+    },
+
+    async sessionTypes() {
+      const types = data(
+        await supabase
+          .from('entry_types')
+          .select('id, name, app, fields, template')
+          .eq('system_kind', 'session')
+          .order('created_at'),
+      );
+      return types.map((type) => ({
+        id: type.id,
+        name: type.name,
+        app: type.app,
+        fields: parseFieldDefs(type.fields),
+        template: type.template,
+      }));
+    },
+
+    async refusedApps() {
+      const rows = data(
+        await supabase
+          .from('ai_proposals')
+          .select('payload')
+          .eq('op', 'create_type')
+          .eq('status', 'rejected')
+          .order('created_at', { ascending: false })
+          .limit(50),
+      );
+      const apps = rows.flatMap(({ payload }) => {
+        const app = readFields(payload).app;
+        return typeof app === 'string' && app.trim() !== '' ? [app.trim()] : [];
+      });
+      return [...new Set(apps)];
     },
 
     async refusedFields() {

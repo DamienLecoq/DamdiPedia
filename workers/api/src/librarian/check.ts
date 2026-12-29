@@ -1,4 +1,7 @@
 import {
+  BLOCK_LIMITS,
+  blockNode,
+  columnId,
   docToText,
   fieldDefSchema,
   fieldValueFromText,
@@ -6,7 +9,12 @@ import {
   MAX_NEW_FIELDS,
   normalizeWords,
   readFieldValue,
+  templateDoc,
   textToDoc,
+  type Block,
+  type Cell,
+  type Column,
+  type DocNode,
   type FieldDef,
   type FieldValue,
   type LibrarianAnswer,
@@ -14,15 +22,20 @@ import {
   type ProposalPreview,
   type ProposalRef,
   type SessionInput,
+  type TableConfig,
 } from '@damdipedia/shared';
 import {
+  APP_FIELD_KINDS,
+  appTable,
+  baseSessionKeys,
+  fillableFields,
   librarianFields,
   localDate,
   NEW_FIELD_KINDS,
   type LibrarianContext,
   type PromptRefs,
 } from './context';
-import type { ContextEntry, ContextSkill, ContextType } from './store';
+import type { ContextEntry, ContextSkill, ContextType, SessionType } from './store';
 
 /**
  * Checks the AI's answer (spec 8.5, step 3). What does not hold is dropped, never stored: an
@@ -51,6 +64,8 @@ export interface CheckInput {
   moreEntries?: ContextEntry[];
   /** Fields the user refused to add before: they are not proposed again. */
   refusedFields?: Array<{ type_id: string; label: string }>;
+  /** Apps whose session type the user refused before: it is not proposed again. */
+  refusedApps?: string[];
   newId: () => string;
 }
 
@@ -184,6 +199,7 @@ export function checkAnswer({
   refs,
   moreEntries = [],
   refusedFields = [],
+  refusedApps = [],
   newId,
 }: CheckInput): CheckedFiling {
   const typesById = new Map(context.types.map((type) => [type.id, type]));
@@ -207,15 +223,41 @@ export function checkAnswer({
   if (!spaceId) throw new Error('No space for the session');
 
   const summary = answer.session.summary.trim() || context.rawText;
-  const content = textToDoc(summary);
+  const day = sessionDay(answer.session.date, context.now);
+  // A text from an app: its session type, or the type proposed; the table of its detail.
+  const app = checkApp(answer.app, {
+    sessionTypes: context.sessionTypes ?? [],
+    refusedApps,
+    rawText: context.rawText,
+    newId,
+  });
+  let durationMin = sessionDuration(answer.session.duration_min);
+  const notes: string[] = [];
+  const estimate =
+    durationMin === null && app.name !== null
+      ? estimatedDuration(answer.app?.start_time ?? null, day, context.now)
+      : null;
+  if (estimate) {
+    durationMin = estimate.minutes;
+    notes.push(`Durée estimée : de ${estimate.from} à ${estimate.to} (heure du récit).`);
+  }
+  const content: DocNode = {
+    type: 'doc',
+    content: [
+      ...(textToDoc(summary).content ?? []),
+      ...(app.table ? [blockNode(app.table)] : []),
+      ...(textToDoc(notes.join('\n')).content ?? []),
+    ],
+  };
   const difficulties = uniqueLines(answer.session.difficulties, 120, MAX_DIFFICULTIES);
   const session: SessionInput = {
     space_id: spaceId,
-    date: sessionDay(answer.session.date, context.now),
-    duration_min: sessionDuration(answer.session.duration_min),
+    date: day,
+    duration_min: durationMin,
     content,
     content_text: docToText(content),
     difficulties: difficulties.length > 0 ? difficulties.join('\n') : null,
+    ...app.typed,
   };
 
   // Entries created and changed --------------------------------------------------------------
@@ -413,7 +455,16 @@ export function checkAnswer({
     rawText: context.rawText,
     newId,
   });
-  return { session, proposals: [...proposals, ...newFields, ...skillProposals, ...links] };
+  return {
+    session,
+    proposals: [
+      ...(app.proposal ? [app.proposal] : []),
+      ...proposals,
+      ...newFields,
+      ...skillProposals,
+      ...links,
+    ],
+  };
 }
 
 /** Short texts, each once (accents and case aside), at most `limit` of them. */
@@ -600,4 +651,247 @@ function checkNewFields(
     });
   }
   return proposals;
+}
+
+// A text from an app (plan, line 54) -------------------------------------------------------------
+
+/** At most this many fields of its own for the session type of an app. */
+const MAX_APP_FIELDS = 6;
+/** A duration estimated from the start time: between these, else none. */
+const ESTIMATE_MIN = 5;
+const ESTIMATE_MAX = 4 * 60;
+
+interface CheckedApp {
+  /** The app the text comes from, or null. */
+  name: string | null;
+  /** The session type of the app, when it has one: the session is filed with it. */
+  typed: Pick<SessionInput, 'type_id' | 'title' | 'fields'> | null;
+  /** The first time: the app's type, proposed. */
+  proposal: ProposalInput | null;
+  /** The table of the session's detail, filled. */
+  table: Block | null;
+}
+
+/**
+ * The session told by an app: filed with the app's session type if it has one, with its title and
+ * values. The first time, its type is proposed (always to validate), unless the user refused it
+ * before. Either way, the detail goes in a table in the session's content, which stays if the type
+ * is refused.
+ */
+function checkApp(
+  written: LibrarianAnswer['app'],
+  input: {
+    sessionTypes: readonly SessionType[];
+    refusedApps: readonly string[];
+    rawText: string;
+    newId: () => string;
+  },
+): CheckedApp {
+  const name = shortText(written?.name ?? null, 60);
+  if (!written || name === '') return { name: null, typed: null, proposal: null, table: null };
+  const key = normalizeWords(name);
+  const sessionTitle = shortText(written.title, 300);
+  const base = baseSessionKeys(input.sessionTypes);
+  const known = input.sessionTypes.find(
+    (type) => type.app !== null && normalizeWords(type.app) === key,
+  );
+
+  if (known) {
+    const defs = new Map(
+      fillableFields(known.fields)
+        .filter((def) => !base.has(def.key))
+        .map((def) => [def.key, def]),
+    );
+    const fields: Record<string, FieldValue> = {};
+    for (const { key: fieldKey, value } of written.fields) {
+      const def = defs.get(fieldKey.trim());
+      const read = def ? fieldValueFromText(def, value) : undefined;
+      if (def && read !== undefined) fields[def.key] = read;
+    }
+    const config = appTable(known);
+    return {
+      name,
+      typed: { type_id: known.id, title: sessionTitle, fields },
+      proposal: null,
+      table: config ? filledTable(config, written.rows) : null,
+    };
+  }
+
+  const columns = checkedColumns(written.new_type.columns);
+  const config: TableConfig | null =
+    columns.length > 0
+      ? {
+          title: shortText(written.new_type.table_title, BLOCK_LIMITS.title) || 'Détail',
+          columns,
+        }
+      : null;
+  const table = config ? filledTable(config, written.rows) : null;
+  const defaultType = input.sessionTypes.find((type) => type.app === null);
+  if (!defaultType || input.refusedApps.some((app) => normalizeWords(app) === key)) {
+    return { name, typed: null, proposal: null, table };
+  }
+
+  const { defs, values } = checkedAppFields(written.new_type.fields, base, defaultType);
+  const typeName = `Séance ${name}`.slice(0, 80);
+  return {
+    name,
+    typed: null,
+    table,
+    proposal: {
+      id: input.newId(),
+      op: 'create_type',
+      target_entry_id: null,
+      payload: {
+        app: name,
+        title: typeName,
+        field_defs: defs,
+        template: config ? templateDoc([{ kind: 'table', config, data: { rows: [] } }]) : null,
+        fields: values,
+        session_title: sessionTitle,
+      },
+      preview: {
+        title: typeName,
+        type_name: null,
+        fields: defs,
+        before: {},
+        note: config ? tableNote(config) : null,
+      },
+      reason: `Le texte vient de ${name}.`,
+      quote: appQuote(name, input.rawText),
+    },
+  };
+}
+
+/** The fields proposed for an app's type: known kinds, labels no session field has, each once. */
+function checkedAppFields(
+  written: NonNullable<LibrarianAnswer['app']>['new_type']['fields'],
+  base: ReadonlySet<string>,
+  defaultType: SessionType,
+): { defs: FieldDef[]; values: Record<string, FieldValue> } {
+  const kinds: ReadonlySet<string> = new Set(APP_FIELD_KINDS);
+  const labels = new Set([
+    'date',
+    'jour',
+    'duree',
+    'difficultes',
+    ...defaultType.fields.map((def) => normalizeWords(def.label)),
+  ]);
+  const defs: FieldDef[] = [];
+  const values: Record<string, FieldValue> = {};
+  for (const field of written) {
+    if (defs.length >= MAX_APP_FIELDS) break;
+    const label = shortText(field.label, 40);
+    const wanted = normalizeWords(label);
+    if (label === '' || !kinds.has(field.kind) || labels.has(wanted)) continue;
+    const unit = field.kind === 'number' ? shortText(field.unit, 20) : '';
+    const parsed = fieldDefSchema.safeParse({
+      key: keyFromLabel(label, [...base, ...defs.map((def) => def.key)]),
+      label,
+      kind: field.kind,
+      ...(unit ? { unit } : {}),
+    });
+    if (!parsed.success) continue;
+    labels.add(wanted);
+    defs.push(parsed.data);
+    const value = fieldValueFromText(parsed.data, field.value);
+    if (value !== undefined) values[parsed.data.key] = value;
+  }
+  return { defs, values };
+}
+
+/** The columns of a new table: a label each, once, text or number, at most BLOCK_LIMITS.columns. */
+function checkedColumns(
+  written: NonNullable<LibrarianAnswer['app']>['new_type']['columns'],
+): Column[] {
+  const columns: Column[] = [];
+  const seen = new Set<string>();
+  for (const column of written) {
+    if (columns.length >= BLOCK_LIMITS.columns) break;
+    const label = shortText(column.label, BLOCK_LIMITS.label);
+    const wanted = normalizeWords(label);
+    if (label === '' || seen.has(wanted)) continue;
+    seen.add(wanted);
+    const kind = column.kind === 'number' ? 'number' : 'text';
+    const unit = kind === 'number' ? shortText(column.unit, BLOCK_LIMITS.unit) : '';
+    columns.push({
+      id: columnId(
+        label,
+        columns.map((taken) => taken.id),
+      ),
+      label,
+      kind,
+      unit: unit || null,
+    });
+  }
+  return columns;
+}
+
+/** The table filled with the rows written: a value per column, in order; empty rows left out. */
+function filledTable(config: TableConfig, rows: readonly string[][]): Block {
+  const filled: Array<Record<string, Cell>> = [];
+  for (const row of rows) {
+    if (filled.length >= BLOCK_LIMITS.rows) break;
+    const cells: Record<string, Cell> = {};
+    config.columns.forEach((column, index) => {
+      const cell = cellFromText(column, row[index] ?? '');
+      if (cell !== undefined) cells[column.id] = cell;
+    });
+    if (Object.keys(cells).length > 0) filled.push(cells);
+  }
+  return { kind: 'table', config, data: { rows: filled } };
+}
+
+/** A number written alone, its unit and its thousands spaces aside: « 9 816,6 kg » → 9816.6. */
+function cellFromText(column: Column, text: string): Cell | undefined {
+  const value = text.replace(/\s+/g, ' ').trim().slice(0, BLOCK_LIMITS.cell);
+  if (value === '') return undefined;
+  if (column.kind === 'number') {
+    const unit = column.unit?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const bare = (unit ? value.replace(new RegExp(`\\s*${unit}$`, 'i'), '') : value).replace(
+      /(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g,
+      '$1',
+    );
+    if (/^[-+]?\d+(?:[.,]\d+)?$/.test(bare)) return Number(bare.replace(',', '.'));
+  }
+  return value;
+}
+
+/** « Tableau « Exercices » : Exercice, Séries, Charge max (kg). » */
+function tableNote(config: TableConfig): string {
+  const columns = config.columns.map((column) =>
+    column.unit ? `${column.label} (${column.unit})` : column.label,
+  );
+  return `Tableau « ${config.title} » : ${columns.join(', ')}.`;
+}
+
+/** The line of the text that names the app: its signature, its link. */
+function appQuote(app: string, rawText: string): string | null {
+  const wanted = normalizeWords(app).replace(/\s+/g, '');
+  if (wanted === '') return null;
+  const line = rawText
+    .split('\n')
+    .map((candidate) => candidate.trim())
+    .find((candidate) => normalizeWords(candidate).replace(/\s+/g, '').includes(wanted));
+  return line ? line.slice(0, 200) : null;
+}
+
+/**
+ * The duration of a session told by an app that gives its start, and not its length: from the start
+ * to the time it is told, the same day, if that makes a session (from 5 minutes to 4 hours).
+ */
+export function estimatedDuration(
+  startTime: string | null,
+  day: string,
+  now: string,
+): { minutes: number; from: string; to: string } | null {
+  if (!startTime || day !== localDate(now)) return null;
+  const start = /^(\d{1,2})\s*[:h]\s*(\d{2})$/i.exec(startTime.trim());
+  const end = /T(\d{2}):(\d{2})/.exec(now);
+  if (!start?.[1] || !start[2] || !end?.[1] || !end[2]) return null;
+  const from = Number(start[1]) * 60 + Number(start[2]);
+  const to = Number(end[1]) * 60 + Number(end[2]);
+  const minutes = to - from;
+  if (Number(start[1]) > 23 || Number(start[2]) > 59) return null;
+  if (minutes < ESTIMATE_MIN || minutes > ESTIMATE_MAX) return null;
+  return { minutes, from: `${start[1].padStart(2, '0')}:${start[2]}`, to: `${end[1]}:${end[2]}` };
 }

@@ -2,9 +2,11 @@ import {
   type AiAction,
   type AiActionDraft,
   createdEntryId,
+  docBlocks,
   EMPTY_VIEW_CONFIG,
   newWidget,
   planExport,
+  templateDoc,
   textToDoc,
   type EntryAiResponse,
   type FieldDef,
@@ -845,6 +847,115 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listPendingCaptures()).toEqual([]);
     expect(await codeOf(repo.decideProposals(MISSING, [], {}))).toBe('not_found');
     expect(await codeOf(repo.undoDecisions(MISSING))).toBe('not_found');
+  });
+
+  it('files the session of an app: its type proposed, validated, undone, then used (plan, line 54)', async () => {
+    const sport = await space('Sport');
+    const text = 'Séance du soir\nTractions\nSérie 1: 8 répétitions\n@app';
+    const capture = await repo.createCapture(text);
+    const proposalId = crypto.randomUUID();
+    const volume: FieldDef = { key: 'volume', label: 'Volume', kind: 'number', unit: 'kg' };
+    const sessionId = await fileWithAi({
+      captureId: capture.id,
+      rawText: text,
+      session: {
+        space_id: sport.id,
+        date: '2026-12-29',
+        duration_min: 50,
+        content: textToDoc('Tractions.'),
+        content_text: 'Tractions.',
+      },
+      proposals: [
+        {
+          id: proposalId,
+          op: 'create_type',
+          target_entry_id: null,
+          payload: {
+            app: 'Hevy',
+            title: 'Séance Hevy',
+            field_defs: [volume],
+            template: templateDoc([
+              {
+                kind: 'table',
+                config: {
+                  title: 'Exercices',
+                  columns: [{ id: 'exercice', label: 'Exercice', kind: 'text', unit: null }],
+                },
+                data: { rows: [] },
+              },
+            ]),
+            fields: { volume: 640 },
+            session_title: 'Séance du soir',
+          },
+          preview: {
+            title: 'Séance Hevy',
+            type_name: null,
+            fields: [volume],
+            before: {},
+            note: 'Tableau « Exercices » : Exercice.',
+          },
+          reason: 'Le texte vient de Hevy.',
+          quote: '@app',
+        },
+      ],
+    });
+    const defaultType = (await repo.getEntry(sessionId))?.type_id;
+    expect((await repo.listProposals(capture.id)).map((item) => item.status)).toEqual(['pending']);
+
+    await repo.decideProposals(capture.id, [proposalId], {
+      [proposalId]: { title: 'Muscu (Hevy)', fields: { volume: 650 } },
+    });
+    const appType = (await repo.listTypes()).find((item) => item.app === 'Hevy');
+    expect(appType).toMatchObject({ name: 'Muscu (Hevy)', system_kind: 'session' });
+    expect(appType?.fields.map((field) => field.key)).toEqual([
+      'date',
+      'duration_min',
+      'difficulties',
+      'volume',
+    ]);
+    expect(docBlocks(appType?.template)).toHaveLength(1);
+    expect(await repo.getEntry(sessionId)).toMatchObject({
+      type_id: appType?.id,
+      title: 'Séance du soir',
+      fields: { date: '2026-12-29', duration_min: 50, volume: 650 },
+    });
+    // Still a session: the journal lists it.
+    expect((await repo.listSessions()).map((session) => session.id)).toEqual([sessionId]);
+
+    // Undone: the session is back as it was, and the type made for it is gone.
+    await repo.undoDecisions(capture.id);
+    expect(await repo.getEntry(sessionId)).toMatchObject({
+      type_id: defaultType,
+      title: '',
+      fields: { date: '2026-12-29', duration_min: 50 },
+    });
+    expect((await repo.listTypes()).some((item) => item.app !== null)).toBe(false);
+
+    // Validated again, then the next session of the app is filed with its type at once.
+    await repo.decideProposals(capture.id, [proposalId], {});
+    const hevy = (await repo.listTypes()).find((item) => item.app === 'Hevy');
+    const next = await repo.createCapture('Séance du matin');
+    const nextId = await fileWithAi({
+      captureId: next.id,
+      rawText: 'Séance du matin',
+      session: {
+        space_id: sport.id,
+        date: '2026-12-30',
+        duration_min: null,
+        content: textToDoc('Curl.'),
+        content_text: 'Curl.',
+        type_id: hevy?.id,
+        title: 'Séance du matin',
+        fields: { volume: 900, date: '2020-01-01' },
+      },
+      proposals: [],
+    });
+    expect(await repo.getEntry(nextId)).toMatchObject({
+      type_id: hevy?.id,
+      title: 'Séance du matin',
+      fields: { date: '2026-12-30', volume: 900 },
+    });
+    expect(await repo.listPendingCaptures()).toEqual([]);
   });
 
   it('keeps the AI profile and the settings, each part on its own', async () => {

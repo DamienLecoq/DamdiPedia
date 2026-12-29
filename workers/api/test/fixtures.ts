@@ -42,6 +42,7 @@ import type {
   StoredCapture,
   StoredEntry,
   StoredLink,
+  SessionType,
 } from '../src/librarian/store';
 
 /** The reference capture of the spec (annex A1) and the base it is told against. */
@@ -121,6 +122,118 @@ export const SESSION_TYPE: ContextType = {
   space_ids: [],
   system_kind: 'session',
 };
+
+/** The default session type, as the Librarian reads it (plan, line 54). */
+export const DEFAULT_SESSION_TYPE: SessionType = {
+  id: SESSION_TYPE.id,
+  name: 'Séance',
+  app: null,
+  fields: [
+    { key: 'date', label: 'Date', kind: 'date', required: true },
+    { key: 'duration_min', label: 'Durée', kind: 'number', unit: 'min', min: 0 },
+    { key: 'difficulties', label: 'Difficultés', kind: 'long_text' },
+  ],
+  template: null,
+};
+
+/**
+ * A text shared by a training app (plan, line 54), made up: the shape such an app gives (its title,
+ * its day and start, each exercise with its sets, its signature and the link of the session).
+ */
+export const APP_TEXT = [
+  'Séance du soir 🏋️',
+  'Le dimanche 13 déc. 2026 à 17:50',
+  '',
+  'Développé couché (Barre)',
+  'Série 1: 60 kg x 10',
+  'Série 2: 70 kg x 8',
+  '',
+  'Gainage',
+  'Série 1: 45 s',
+  '',
+  '@hevyapp',
+  'https://hevy.com/workout/AbCdEf12345',
+].join('\n');
+
+/** The session type of that app, once validated: its own fields and the table of its detail. */
+export const HEVY_TYPE: SessionType = {
+  id: '00000000-0000-4000-8000-0000000000ea',
+  name: 'Séance Hevy',
+  app: 'Hevy',
+  fields: [
+    ...DEFAULT_SESSION_TYPE.fields,
+    { key: 'volume', label: 'Volume', kind: 'number', unit: 'kg' },
+    { key: 'lien', label: 'Lien', kind: 'url' },
+  ],
+  template: {
+    type: 'doc',
+    content: [
+      {
+        type: 'configBlock',
+        attrs: {
+          kind: 'table',
+          config: {
+            title: 'Exercices',
+            columns: [
+              { id: 'exercice', label: 'Exercice', kind: 'text', unit: null },
+              { id: 'charge', label: 'Charge max', kind: 'number', unit: 'kg' },
+            ],
+          },
+          data: { rows: [] },
+        },
+      },
+      { type: 'paragraph' },
+    ],
+  },
+};
+
+type AppAnswer = NonNullable<LibrarianAnswer['app']>;
+
+/** What a good answer to APP_TEXT looks like, the first time the app is seen. */
+export function appAnswer(app: Partial<AppAnswer> = {}): LibrarianAnswer {
+  return {
+    session: {
+      space: 's1',
+      date: '2026-12-13',
+      duration_min: null,
+      summary: 'Séance de poussée : développé couché et gainage.',
+      mentions: [],
+      difficulties: [],
+    },
+    operations: [],
+    new_fields: [],
+    evidence: [],
+    checks: [],
+    app: {
+      name: 'Hevy',
+      title: 'Séance du soir 🏋️',
+      start_time: '17:50',
+      fields: [],
+      new_type: {
+        fields: [
+          { label: 'Volume', kind: 'number', unit: 'kg', value: '1 160' },
+          { label: 'Records', kind: 'number', unit: null, value: '1' },
+          { label: 'Lien', kind: 'url', unit: null, value: 'https://hevy.com/workout/AbCdEf12345' },
+          { label: 'Durée', kind: 'duration', unit: null, value: '52' },
+          { label: 'Humeur', kind: 'rating20', unit: null, value: '15' },
+        ],
+        table_title: 'Exercices',
+        columns: [
+          { label: 'Exercice', kind: 'text', unit: null },
+          { label: 'Séries', kind: 'number', unit: null },
+          { label: 'Charge max', kind: 'number', unit: 'kg' },
+          { label: 'Répétitions', kind: 'text', unit: null },
+        ],
+      },
+      rows: [
+        ['Développé couché (Barre)', '2', '70 kg', '10, 8'],
+        ['Gainage', '1', '', '45 s'],
+        ['', '', '', ''],
+      ],
+      ...app,
+    },
+  };
+}
 
 export const WONDERWALL: ContextEntry = {
   id: IDS.wonderwall,
@@ -323,6 +436,9 @@ export interface FakeStoreOptions {
   entry?: StoredEntry | null;
   links?: StoredLink[];
   refusedFields?: Array<{ type_id: string; label: string }>;
+  /** The session types: the default one, and those of the apps (plan, line 54). */
+  sessionTypes?: SessionType[];
+  refusedApps?: string[];
   skills?: ContextSkill[];
   /** The things to know of a skill, by its id. */
   skillItems?: Record<string, StoredSkillItem[]>;
@@ -460,6 +576,8 @@ export function fakeStore(options: FakeStoreOptions = {}) {
     logUsage: vi.fn((_record: AiUsageRecord) => Promise.resolve()),
     getProfile: vi.fn(() => Promise.resolve(options.profile ?? '')),
     refusedFields: vi.fn(() => Promise.resolve(options.refusedFields ?? [])),
+    sessionTypes: vi.fn(() => Promise.resolve(options.sessionTypes ?? [DEFAULT_SESSION_TYPE])),
+    refusedApps: vi.fn(() => Promise.resolve(options.refusedApps ?? [])),
     getEntry: vi.fn((id: string) =>
       Promise.resolve(
         options.entry && options.entry.id === id

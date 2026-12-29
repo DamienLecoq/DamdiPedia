@@ -34,6 +34,7 @@ import {
   lineProposals,
   linkedCreation,
   proposedField,
+  proposedApp,
   proposedTitle,
   proposedValues,
   reviewLines,
@@ -241,6 +242,22 @@ function AppliedList({ applied }: { applied: readonly AiProposal[] }) {
           return (
             <li key={proposal.id}>
               {librarianText.fieldAdded(field.label, proposal.preview.type_name ?? '')}
+            </li>
+          );
+        }
+        if (proposal.op === 'create_type') {
+          const typeId = proposal.result?.type_id;
+          const name = proposedTitle(proposal, undefined) || common.untitled;
+          return (
+            <li key={proposal.id}>
+              {librarianText.typeCreated}{' '}
+              {typeof typeId === 'string' ? (
+                <Link to={`/reglages/types/${typeId}`} className={linkClass}>
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
             </li>
           );
         }
@@ -453,6 +470,28 @@ export function ReviewStep({
       </div>
     ));
 
+    if (line.kind === 'type') {
+      const name = proposedTitle(proposal, edit);
+      return (
+        <LineItem
+          key={line.key}
+          {...shared}
+          label={librarianText.createType(name || common.untitled, proposedApp(proposal))}
+          detail={lineDetail(proposal, edit) || undefined}
+        >
+          <Why proposal={proposal} />
+          <FormField label={librarianText.typeName} htmlFor={`${id}-title`}>
+            <Input
+              id={`${id}-title`}
+              maxLength={80}
+              value={name}
+              onChange={(event) => editTitle(proposal, event.target.value)}
+            />
+          </FormField>
+          {fields}
+        </LineItem>
+      );
+    }
     if (line.kind === 'create') {
       const title = proposedTitle(proposal, edit);
       return (

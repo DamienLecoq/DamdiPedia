@@ -45,6 +45,13 @@ describe('fieldValueFromText', () => {
     expect(fieldValueFromText({ key: 'duree', label: 'Durée', kind: 'duration' }, '1h30')).toBe(90);
   });
 
+  it('reads a number written with spaces between its thousands', () => {
+    const volume: FieldDef = { key: 'volume', label: 'Volume', kind: 'number', unit: 'kg' };
+    expect(fieldValueFromText(volume, '9 816,6 kg')).toBe(9816.6);
+    expect(fieldValueFromText(volume, '12\u202f500')).toBe(12500);
+    expect(fieldValueFromText(volume, '1 2')).toBe(1);
+  });
+
   it('brings a rating given on another scale back to 20', () => {
     const note: FieldDef = { key: 'note', label: 'Note', kind: 'rating20' };
     expect(fieldValueFromText(note, '10/10')).toBe(20);

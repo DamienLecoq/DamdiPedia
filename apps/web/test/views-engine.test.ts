@@ -24,6 +24,7 @@ const game: EntryType = {
   icon: 'gamepad-2',
   color: null,
   system_kind: null,
+  app: null,
   display: {},
   template: null,
   created_at: '2026-12-01T10:00:00Z',

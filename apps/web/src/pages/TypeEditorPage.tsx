@@ -201,6 +201,9 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
 
       <Card labelledBy="type-general">
         <CardTitle id="type-general">{typesText.general}</CardTitle>
+        {type.app !== null && (
+          <p className="text-muted-foreground">{typesText.appType(type.app)}</p>
+        )}
         <FormField label={typesText.name} htmlFor="type-name" problem={problems.name}>
           <Input
             id="type-name"
@@ -292,7 +295,7 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
         {draft.fields.length + blocks.length > 0 && (
           <p className="text-sm text-muted-foreground">{typesText.removeFieldHint}</p>
         )}
-        <AddField withBlocks={custom} onAdd={add} />
+        <AddField withBlocks={custom || type.app !== null} onAdd={add} />
       </Card>
 
       <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-4 border-t-2 border-border bg-background/95 px-2 py-4">

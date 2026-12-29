@@ -510,6 +510,7 @@ export type Database = {
       };
       entry_types: {
         Row: {
+          app: string | null;
           color: string | null;
           created_at: string;
           display: NonNullable<Json>;
@@ -524,6 +525,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          app?: string | null;
           color?: string | null;
           created_at?: string;
           display?: NonNullable<Json>;
@@ -537,6 +539,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          app?: string | null;
           color?: string | null;
           created_at?: string;
           display?: NonNullable<Json>;

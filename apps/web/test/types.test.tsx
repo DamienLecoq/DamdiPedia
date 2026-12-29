@@ -1,3 +1,4 @@
+import { templateDoc, textToDoc } from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Repo } from '../src/data/repo';
@@ -193,5 +194,62 @@ describe('types', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/reglages/types'));
     expect((await userTypes(repo)).map((type) => type.name)).toEqual(['Morceau']);
     await waitFor(() => expect(screen.queryByRole('link', { name: /Accord/ })).toBeNull());
+  });
+
+  it('lists the session type of an app, which keeps its table and cannot be deleted', async () => {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Sport', color: 'pink', description: null });
+    const capture = await repo.createCapture('Séance du soir');
+    const proposalId = crypto.randomUUID();
+    await repo.fileCaptureWithAi({
+      captureId: capture.id,
+      rawText: 'Séance du soir',
+      session: {
+        space_id: space.id,
+        date: '2026-12-29',
+        duration_min: null,
+        content: textToDoc('Tractions.'),
+        content_text: 'Tractions.',
+      },
+      proposals: [
+        {
+          id: proposalId,
+          op: 'create_type',
+          target_entry_id: null,
+          payload: {
+            app: 'Hevy',
+            title: 'Séance Hevy',
+            field_defs: [],
+            template: templateDoc([
+              {
+                kind: 'table',
+                config: {
+                  title: 'Exercices',
+                  columns: [{ id: 'exercice', label: 'Exercice', kind: 'text', unit: null }],
+                },
+                data: { rows: [] },
+              },
+            ]),
+            fields: {},
+            session_title: 'Séance du soir',
+          },
+          preview: { title: 'Séance Hevy', type_name: null, fields: [], before: {}, note: null },
+          reason: '',
+          quote: null,
+        },
+      ],
+    });
+    await repo.decideProposals(capture.id, [proposalId], {});
+    const { user } = renderApp('/reglages/types', repo);
+
+    await user.click(await screen.findByRole('link', { name: /Séance Hevy/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Séance Hevy' })).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Les séances racontées par Hevy sont rangées ici d’elles-mêmes, avec ce qu’elles contiennent.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByDisplayValue('Exercices')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Plus' })).toBeNull();
   });
 });

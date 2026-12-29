@@ -16,7 +16,11 @@ import { fieldKindLabels } from '@/texts/types';
  * the session on a single line ("Relier la séance à…", spec annex A1).
  */
 export type ReviewLine =
-  | { key: string; kind: 'create' | 'update' | 'field' | 'evidence'; proposal: AiProposal }
+  | {
+      key: string;
+      kind: 'create' | 'update' | 'field' | 'evidence' | 'type';
+      proposal: AiProposal;
+    }
   | { key: string; kind: 'checks'; skill: string; checks: AiProposal[] }
   | { key: 'links'; kind: 'links'; links: AiProposal[] };
 
@@ -41,8 +45,9 @@ export function reviewLines(proposals: readonly AiProposal[]): ReviewLine[] {
   return lines;
 }
 
-function lineKind(proposal: AiProposal): 'create' | 'update' | 'field' | 'evidence' {
+function lineKind(proposal: AiProposal): 'create' | 'update' | 'field' | 'evidence' | 'type' {
   if (proposal.op === 'create_entry') return 'create';
+  if (proposal.op === 'create_type') return 'type';
   if (proposal.op === 'add_field') return 'field';
   if (proposal.op === 'add_evidence') return 'evidence';
   return 'update';
@@ -90,6 +95,12 @@ export function usableLinks(links: readonly AiProposal[], unchecked: ReadonlySet
     const creation = linkedCreation(link);
     return creation === null || !unchecked.has(creation);
   });
+}
+
+/** The app a create_type proposal makes a session type for (plan, line 54). */
+export function proposedApp(proposal: AiProposal): string {
+  const app = proposal.op === 'create_type' ? proposal.payload.app : undefined;
+  return typeof app === 'string' ? app : '';
 }
 
 /** The title a proposal gives its entry, changed on the review screen or not. */
@@ -158,5 +169,7 @@ export function lineDetail(proposal: AiProposal, edit: ProposalEdit | undefined)
   if (proposal.op === 'create_entry' && proposal.preview.type_name) {
     parts.unshift(proposal.preview.type_name);
   }
+  // The type of an app: the table of its sessions' detail, then the values of this one.
+  if (proposal.op === 'create_type' && proposal.preview.note) parts.unshift(proposal.preview.note);
   return parts.join(' · ');
 }

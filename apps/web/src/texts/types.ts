@@ -16,6 +16,8 @@ export const typesText = {
 
   back: 'Types de fiches',
   general: 'Général',
+  appType: (app: string) =>
+    `Les séances racontées par ${app} sont rangées ici d’elles-mêmes, avec ce qu’elles contiennent.`,
   icon: 'Icône',
   contents: 'Ce que contient une fiche',
   contentsIntro: 'En plus de son titre et de son texte, dans l’ordre de la fiche.',

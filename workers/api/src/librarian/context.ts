@@ -1,12 +1,15 @@
 import {
+  docBlocks,
   librarianAnswerSchema,
   readFieldValue,
   type FieldDef,
   type FieldValue,
+  type TableConfig,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { profileSection } from '../profile';
-import type { ContextEntry, ContextSkill, ContextSpace, ContextType } from './store';
+import type { PageSummary } from './pages';
+import type { ContextEntry, ContextSkill, ContextSpace, ContextType, SessionType } from './store';
 
 /**
  * What the Librarian is given about a capture (spec 8.5, step 1): the spaces, the types with their
@@ -26,6 +29,10 @@ export interface LibrarianContext {
   spaceHint: string | null;
   /** The AI profile in short (spec 8.7). */
   profile: string;
+  /** The session types: the default one and those of the apps already recognized (plan, line 54). */
+  sessionTypes?: SessionType[];
+  /** The title and summary of the pages of the text's links. */
+  pages?: PageSummary[];
 }
 
 /**
@@ -116,6 +123,15 @@ Les champs manquants (new_fields)
 - Si le texte donne, pour une chose qu'elle suit, une information qui se mesure ou se choisit (une charge en kg, un tempo, une difficulté…) et qu'aucun champ de son type ne garde, tu peux proposer d'ajouter ce champ au type : la référence du type, un nom court (label), et un genre (kind) parmi : text (texte court), number (nombre), rating20 (note sur 20), date, duration (durée), checkbox (case à cocher), url (lien), select (un choix), status (une étape d'avancement). Pour un nombre, son unité (unit) si elle existe, sinon null. Pour un choix ou un statut, les choix (options), du début à la fin.
 - Au plus un champ, et seulement pour une information qu'elle donnera sans doute à chaque fois. Jamais pour un détail ponctuel, ni pour ce qu'un champ du type garde déjà.
 - quote : le passage du texte qui donne l'information, recopié mot pour mot.
+
+Un texte venu d'une app (app)
+- Certains textes sont partagés par une app (de sport, de course, de lecture…) : une signature (« @hevyapp »), un lien vers le site de l'app, une liste régulière (exercices et séries, tours, chapitres). Alors name : le nom de l'app (Hevy, Strava…). Sinon name est une chaîne vide, start_time est null et le reste de app est vide.
+- title : le titre que l'app donne à la séance, tel quel. start_time : l'heure de début, si le texte la donne (« à 14:04 »), au format HH:MM.
+- summary (dans session) reste court pour un texte d'app : une phrase sur ce qui a été fait (« Séance de tirage : tractions, écarté, tirage et curl marteau. »). Le détail va dans le tableau.
+- Si l'app a déjà son type (donné plus bas) : fields donne les valeurs de ses champs (clé et valeur en texte) ; rows donne les lignes de son tableau, une valeur par colonne, dans l'ordre de ses colonnes ; new_type reste vide.
+- Sinon, propose son type dans new_type : les champs utiles à chaque séance de cette app (un total, un nombre de records, le lien de la séance…), chacun avec un nom court (label), un genre (kind) parmi : text (texte court), number (nombre), duration (durée), url (lien), son unité pour un nombre, et sa valeur pour cette séance ; puis le tableau du détail : un titre (table_title) et ses colonnes (au plus 8), chacune text ou number, avec son unité pour un nombre. Puis rows comme ci-dessus. Pas de champ pour la date, la durée ni les difficultés : la séance les a déjà.
+- Une ligne du tableau par élément (un exercice, un tour, un chapitre…), pas une par série : les séries se résument dans les colonnes (leur nombre, les répétitions de chacune, la charge la plus lourde).
+- Les valeurs viennent du texte, ou de la page d'un lien du texte, donnée plus bas (un total, un nombre de records). N'invente rien.
 
 Tu ne supprimes jamais rien et tu n'inventes rien : tout vient du texte, sauf l'appartenance évidente d'une chose à une fiche donnée, pour un lien vers une fiche.`;
 
@@ -231,7 +247,14 @@ export const NEW_FIELD_KINDS = [
   'status',
 ] as const;
 
-type SchemaNode = Record<string, unknown> & { properties?: Record<string, SchemaNode> };
+/** Field kinds of the session type of an app: what an app's text gives. */
+export const APP_FIELD_KINDS = ['text', 'number', 'duration', 'url'] as const;
+
+type SchemaNode = Record<string, unknown> & {
+  properties?: Record<string, SchemaNode>;
+  items?: SchemaNode;
+  required?: string[];
+};
 
 /**
  * The JSON Schema of the answer, with the space of the session restricted to the given ones and
@@ -242,9 +265,16 @@ function answerSchema(spaceRefs: string[]): Record<string, unknown> {
   const schema = structuredClone(baseSchema) as SchemaNode;
   const space = schema.properties?.session?.properties?.space;
   if (space && spaceRefs.length > 0) space.enum = spaceRefs;
-  const newField = schema.properties?.new_fields?.items as SchemaNode | undefined;
+  const newField = schema.properties?.new_fields?.items;
   const kind = newField?.properties?.kind;
   if (kind) kind.enum = [...NEW_FIELD_KINDS];
+  // Optional for the answers read before, always asked to the AI.
+  if (schema.properties?.app && !schema.required?.includes('app')) {
+    schema.required = [...(schema.required ?? []), 'app'];
+  }
+  const appKind =
+    schema.properties?.app?.properties?.new_type?.properties?.fields?.items?.properties?.kind;
+  if (appKind) appKind.enum = [...APP_FIELD_KINDS];
   return schema;
 }
 
@@ -351,6 +381,14 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     );
   });
 
+  const appTypes = (context.sessionTypes ?? []).flatMap((type) =>
+    type.app === null ? [] : [describeAppType(type, context.sessionTypes ?? [])],
+  );
+  const pages = (context.pages ?? []).map(
+    (page) =>
+      `- ${page.url} : ${[page.title && `« ${page.title} »`, page.description].filter(Boolean).join(' ; ')}`,
+  );
+
   const hint = context.spaceHint ? spaceRef.get(context.spaceHint) : undefined;
   const prompt = [
     ...profileSection(context.profile),
@@ -360,8 +398,50 @@ export function buildLibrarianPrompt(context: LibrarianContext): LibrarianPrompt
     `Types de fiches :\n${list(types, '(aucun)')}`,
     `Fiches existantes dont le texte parle peut-être :\n${list(entries, '(aucune)')}`,
     `Compétences :\n${list(skills, '(aucune)')}`,
+    ...(appTypes.length > 0
+      ? [`Types de séance des apps déjà reconnues :\n${appTypes.join('\n')}`]
+      : []),
+    ...(pages.length > 0
+      ? [`Pages des liens du texte (ce qu'elles disent d'elles-mêmes) :\n${pages.join('\n')}`]
+      : []),
     `Le texte :\n<<<\n${context.rawText.trim()}\n>>>`,
   ].join('\n\n');
 
   return { system: SYSTEM, prompt, refs, schema: answerSchema([...refs.spaces.keys()]) };
+}
+
+/** The table of a session type's detail: the first of its template. */
+export function appTable(type: Pick<SessionType, 'template'>): TableConfig | null {
+  const table = docBlocks(type.template).find((block) => block.kind === 'table');
+  return table && table.kind === 'table' && table.config.columns.length > 0 ? table.config : null;
+}
+
+/** The keys of the fields every session has: those of the default session type. */
+export function baseSessionKeys(types: readonly SessionType[]): Set<string> {
+  const base = types.find((type) => type.app === null);
+  return new Set([
+    'date',
+    'duration_min',
+    'difficulties',
+    ...(base?.fields ?? []).map((def) => def.key),
+  ]);
+}
+
+/** « - Hevy : type « Séance Hevy » ; champs : volume (« Volume ») : nombre en kg ; tableau … » */
+function describeAppType(type: SessionType, types: readonly SessionType[]): string {
+  const base = baseSessionKeys(types);
+  const fields = fillableFields(type.fields)
+    .filter((def) => !base.has(def.key))
+    .map((def) => `${def.key} (« ${def.label} ») : ${describeKind(def)}`);
+  const table = appTable(type);
+  const columns = table?.columns.map((column) =>
+    column.kind === 'number'
+      ? `${column.label} (nombre${column.unit ? ` en ${column.unit}` : ''})`
+      : column.label,
+  );
+  return [
+    `- ${type.app ?? ''} : type « ${type.name} »`,
+    `champs : ${fields.length > 0 ? fields.join(', ') : 'aucun'}`,
+    `tableau : ${columns ? `« ${table?.title || 'Détail'} », colonnes ${columns.join(' | ')}` : 'aucun'}`,
+  ].join(' ; ');
 }

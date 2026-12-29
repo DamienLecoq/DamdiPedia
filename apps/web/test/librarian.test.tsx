@@ -449,6 +449,71 @@ describe('filing with the AI', () => {
   });
 });
 
+describe('filing with the AI, a text from an app (plan, line 54)', () => {
+  it('proposes the type of the app, renamed on the review, and files the session in it', async () => {
+    const account = await guitarAccount();
+    const { repo } = account;
+    const volume: FieldDef = { key: 'volume', label: 'Volume', kind: 'number', unit: 'kg' };
+    const fromApp = (): LibrarianFiling => ({
+      session: session(account),
+      proposals: [
+        {
+          id: crypto.randomUUID(),
+          op: 'create_type',
+          target_entry_id: null,
+          payload: {
+            app: 'Hevy',
+            title: 'Séance Hevy',
+            field_defs: [volume],
+            template: null,
+            fields: { volume: 1160 },
+            session_title: 'Séance du soir',
+          },
+          preview: {
+            title: 'Séance Hevy',
+            type_name: null,
+            fields: [volume],
+            before: {},
+            note: 'Tableau « Exercices » : Exercice, Charge max (kg).',
+          },
+          reason: 'Le texte vient de Hevy.',
+          quote: '@hevyapp',
+        },
+      ],
+    });
+    const { user } = renderApp('/', repo, fakeLibrarian(repo, fromApp));
+
+    await tellWithAi(user, 'Séance du soir\nDéveloppé couché\n@hevyapp');
+    const label = 'Ranger tes séances Hevy dans le type « Séance Hevy »';
+    await screen.findByRole('checkbox', { name: label });
+    const proposal = line(label);
+    expect(
+      proposal.item.getByText(
+        'Tableau « Exercices » : Exercice, Charge max (kg). · Volume : 1160 kg',
+      ),
+    ).toBeTruthy();
+    await user.click(proposal.item.getByRole('button', { name: 'Détails' }));
+    expect(proposal.item.getByText('Tu as écrit : « @hevyapp »')).toBeTruthy();
+    const name = proposal.item.getByLabelText('Nom du type');
+    await user.clear(name);
+    await user.type(name, 'Muscu');
+
+    await user.click(screen.getByRole('button', { name: 'Tout valider' }));
+    expect(await screen.findByRole('heading', { name: 'C’est rangé !' })).toBeTruthy();
+    const done = within(screen.getByRole('status'));
+    expect(done.getByText('Séance rangée dans le type', { exact: false })).toBeTruthy();
+    expect(done.getByRole('link', { name: 'Muscu' })).toBeTruthy();
+    const muscu = (await repo.listTypes()).find((type) => type.app === 'Hevy');
+    expect(muscu).toMatchObject({ name: 'Muscu', system_kind: 'session' });
+    const [filed] = await repo.listSessions();
+    expect(await repo.getEntry(filed?.id ?? '')).toMatchObject({
+      type_id: muscu?.id,
+      title: 'Séance du soir',
+      fields: { volume: 1160 },
+    });
+  });
+});
+
 describe('filing with the AI, skills (step 3)', () => {
   it('proposes evidence and things to check, applied together, shown on the timeline', async () => {
     const account = await guitarAccount();
