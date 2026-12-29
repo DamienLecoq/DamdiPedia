@@ -5,7 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(32);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.test'),
@@ -53,6 +53,20 @@ select is(
 select is(
   (select count(*)::int from public.files where capture_id = 'cccccccc-0000-4000-8000-000000000001'),
   1, 'Sans fichier en double');
+
+-- Joined in one call, the files keep the order they were chosen in: not that of their ids.
+select lives_ok(
+  $$ select public.create_capture('cccccccc-0000-4000-8000-000000000003', '',
+       '[{"id": "ffffffff-0000-4000-8000-0000000000e3", "name": "page 1.jpg", "kind": "image"},
+         {"id": "ffffffff-0000-4000-8000-0000000000e2", "name": "page 2.jpg", "kind": "image"},
+         {"id": "ffffffff-0000-4000-8000-0000000000e1", "name": "page 3.jpg", "kind": "image"}]') $$,
+  'Trois pages jointes en un appel');
+
+select results_eq(
+  $$ select name from public.files where capture_id = 'cccccccc-0000-4000-8000-000000000003'
+     order by created_at, id $$,
+  $$ values ('page 1.jpg'::text), ('page 2.jpg'::text), ('page 3.jpg'::text) $$,
+  'Elles gardent l''ordre choisi, pas celui de leurs identifiants');
 
 -- Its text changes, files are added, ten at most ------------------------------------------------
 

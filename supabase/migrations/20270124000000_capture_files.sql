@@ -54,7 +54,8 @@ create trigger check_capture_told before insert or update of raw_text on public.
 
 -- The rows of a capture's files, waiting for their content ('uploading'): [{ id, name, mime,
 -- size_bytes, kind }]. A file already there (sent again after a lost answer) stays as it is. At
--- most 10 files per capture (CAPTURE_FILES_MAX).
+-- most 10 files per capture (CAPTURE_FILES_MAX). Joined in one call, they keep the order they
+-- were chosen in (photo 1, photo 2…): a microsecond apart, as now() is the same for all of them.
 create function private.add_capture_files(p_capture_id uuid, p_files jsonb)
 returns void
 language plpgsql
@@ -67,13 +68,13 @@ begin
   if jsonb_typeof(coalesce(p_files, '[]'::jsonb)) <> 'array' then
     raise exception 'The files are a list' using errcode = '22023';
   end if;
-  insert into public.files (id, capture_id, bucket, path, name, mime, size_bytes, kind)
+  insert into public.files (id, capture_id, bucket, path, name, mime, size_bytes, kind, created_at)
   select
     (f ->> 'id')::uuid, p_capture_id, 'files',
     (select auth.uid())::text || '/' || ((f ->> 'id')::uuid)::text,
     left(btrim(coalesce(f ->> 'name', '')), 255), nullif(btrim(coalesce(f ->> 'mime', '')), ''),
-    (f ->> 'size_bytes')::bigint, f ->> 'kind'
-  from jsonb_array_elements(coalesce(p_files, '[]'::jsonb)) as f
+    (f ->> 'size_bytes')::bigint, f ->> 'kind', now() + (t.n - 1) * interval '1 microsecond'
+  from jsonb_array_elements(coalesce(p_files, '[]'::jsonb)) with ordinality as t (f, n)
   on conflict (id) do nothing;
 
   select count(*) into v_count from public.files where capture_id = p_capture_id;
