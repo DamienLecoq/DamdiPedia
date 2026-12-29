@@ -6,6 +6,8 @@ import {
   ConfigError,
   entryAiRequestSchema,
   githubRepoRequestSchema,
+  meaningSearchRequestSchema,
+  type MeaningSearchResponse,
   githubTokenRequestSchema,
   librarianFileRequestSchema,
   memoryAskRequestSchema,
@@ -47,6 +49,7 @@ import type { Env } from './env';
 import { bearerToken, corsHeaders, errorBody, json } from './http';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
 import { StoreError, type LibrarianStore } from './librarian/store';
+import { searchByMeaning } from './search/meaning';
 import { handleMcp, isMcpPath } from './mcp/route';
 import { askMemory, MemoryError } from './memory/ask';
 import {
@@ -117,6 +120,7 @@ const AI_ROUTES: ReadonlySet<string> = new Set([
   API_ROUTES.transcribeVideo,
   API_ROUTES.githubToken,
   API_ROUTES.githubRepo,
+  API_ROUTES.searchMeaning,
 ]);
 
 const AI_TEST_PROMPT =
@@ -296,6 +300,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
       return githubToken(context);
     case API_ROUTES.githubRepo:
       return githubRepo(context);
+    case API_ROUTES.searchMeaning:
+      return searchMeaning(context);
     default:
       return spaceSetup(pathname, context);
   }
@@ -903,6 +909,25 @@ async function githubRepo({
   }
   console.error('GitHub repo failed', read.detail ?? read.reason);
   return reply(502, errorBody('github_unavailable', GITHUB_DOWN));
+}
+
+/** Entries close in meaning given to the search screen, at most. */
+const MEANING_LIMIT = 8;
+
+/**
+ * The entries close in meaning to what is searched (step 11), for the search screen, under its
+ * results by words. Without Gemini (quota, failure), none: the screen keeps its results by words.
+ */
+async function searchMeaning({ request, config, deps, store, reply }: RouteContext) {
+  const input = meaningSearchRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return reply(400, BAD_REQUEST);
+  const results = await searchByMeaning({ ai: deps.createAi(config), store }, input.data.query, {
+    spaceId: input.data.space_id ?? null,
+    typeId: input.data.type_id ?? null,
+    limit: input.data.limit ?? MEANING_LIMIT,
+  });
+  const body: MeaningSearchResponse = { results };
+  return reply(200, body);
 }
 
 /** A YouTube playlist, read for its import (step 4 lot 3): nothing is stored here. */

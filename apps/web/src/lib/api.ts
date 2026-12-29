@@ -7,6 +7,7 @@ import {
   githubAccountSchema,
   githubPreviewSchema,
   librarianFileResponseSchema,
+  meaningSearchResponseSchema,
   memoryEventSchema,
   setupProposalSchema,
   setupQuestionsResponseSchema,
@@ -22,6 +23,8 @@ import {
   type AiTestResponse,
   type GithubAccount,
   type GithubPreview,
+  type MeaningHit,
+  type MeaningSearchRequest,
   type TranscribeVideoRequest,
   type TrainingCorrectRequest,
   type TrainingCorrectResponse,
@@ -129,6 +132,11 @@ export interface ApiClient {
    * Fails with `github_token_rejected` when GitHub no longer accepts the token.
    */
   githubRepo(ref: string): Promise<GithubPreview>;
+  /**
+   * The entries close in meaning to what is searched (step 11), closest first: none when Gemini
+   * does not answer. Their prints are made again first for the entries changed since.
+   */
+  searchMeaning(request: MeaningSearchRequest): Promise<MeaningHit[]>;
   /** A path of skills built from a source: a playlist or files read. Nothing is stored. */
   sourcePath(request: SourcePathRequest): Promise<SourcePath>;
   /**
@@ -298,6 +306,11 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async githubRepo(ref) {
       return githubPreviewSchema.parse(await post(API_ROUTES.githubRepo, { ref }));
+    },
+
+    async searchMeaning(request) {
+      return meaningSearchResponseSchema.parse(await post(API_ROUTES.searchMeaning, request))
+        .results;
     },
 
     async sourcePath(request) {

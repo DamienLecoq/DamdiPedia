@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { ProposalInput } from '@damdipedia/shared';
+import type { EmbedInput, ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { handleRequest, type Deps } from '../src/app';
 import type { Env } from '../src/env';
@@ -42,9 +42,12 @@ function makeDeps(store = fakeStore()): Deps {
     verifyMcpToken: vi.fn((token: string) =>
       Promise.resolve(token === 'claude-token' ? { id: 'user-a' } : null),
     ),
-    createAi: () => {
-      throw new Error('the connector does not call the AI');
-    },
+    // The connector writes nothing with the AI; its search goes by words without prints.
+    createAi: () => ({
+      generateText: () => Promise.reject(new Error('the connector does not write with the AI')),
+      generateStructured: () =>
+        Promise.reject(new Error('the connector does not write with the AI')),
+    }),
     createStore: vi.fn(() => store),
     newId: sequentialIds(),
     repos: fakeRepos(),
@@ -298,6 +301,48 @@ describe('the /mcp route', () => {
 });
 
 describe('the reading tools', () => {
+  it('search: the entries saying it with other words come after those holding the words', async () => {
+    const store = fakeStore({
+      hits: [KATAKANA_HIT],
+      meaning: [
+        {
+          entry_id: IDS.wonderwall,
+          type_id: '00000000-0000-4000-8000-0000000000e8',
+          title: 'Écrire les mots étrangers',
+          fields: {},
+          space_ids: [],
+          excerpt: 'Café se lit kafe.',
+          similarity: 0.74,
+        },
+      ],
+    });
+    const embed = vi.fn((input: EmbedInput) =>
+      Promise.resolve({ vectors: input.texts.map(() => [1, 0]), model: 'gemini-embedding-2' }),
+    );
+    const mcp = createMcpServer({
+      store,
+      appUrl: APP,
+      now: () => new Date('2026-12-13T23:30:00Z'),
+      newId: sequentialIds(),
+      repos: fakeRepos(),
+      ai: () => ({
+        generateText: () => Promise.reject(new Error('no text')),
+        generateStructured: () => Promise.reject(new Error('no answer')),
+        embed,
+      }),
+    });
+    const found = data(await mcp.call('search', { query: 'katakana' }));
+    expect(found.results).toMatchObject([
+      { id: IDS.katakana, title: 'Katakana' },
+      {
+        id: IDS.wonderwall,
+        title: 'Écrire les mots étrangers',
+        url: `${APP}/fiches/${IDS.wonderwall}`,
+      },
+    ]);
+    expect(embed).toHaveBeenCalledTimes(1);
+  });
+
   it('search: entries with their link, without the marks of the words found', async () => {
     const { mcp } = server({ hits: [KATAKANA_HIT] });
     const result = data(await mcp.call('search', { query: 'katakana', space: 'japonais' }));

@@ -62,6 +62,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
 | 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Déployé, à valider |
 | 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Déployé, à valider |
+| 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Déployé, à valider |
+| 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire |
 
 ## Étape 3 : compétences
 
@@ -245,6 +247,17 @@ Choisie le 2026-12-28 par l'utilisateur, après l'étape 9 (parmi repos GitHub p
    - Avec un jeton, le Worker lit les repos (détails, README, arborescence), privés compris ; la Mémoire et Claude lisent leurs fichiers à la demande. Un repo « introuvable » lu avant le jeton est relu.
    - Fait : carte « GitHub » dans Réglages (sous « Connecteur Claude ») : « Créer le jeton sur GitHub » (formulaire prérempli, contenu en lecture, 366 jours), puis « Jeton GitHub » (masqué) et « Enregistrer le jeton » ; GitHub répond qui est le propriétaire et jusqu'à quand le jeton marche (« Relié à GitHub : damien… », « Le jeton marche jusqu'au… ») ; un jeton refusé le dit, sans rien garder ; un jeton expiré le dit et redemande un jeton. « Retirer » oublie le jeton (ce qui a été lu reste) et donne le lien vers les jetons de GitHub pour le supprimer aussi là-bas. Sous un champ « Repo GitHub », un repo privé dit « privé » ; sans jeton, un repo introuvable dit comment lire les repos privés ; si GitHub refuse le jeton, ce qui avait été lu reste et l'app dit de le remplacer. La Mémoire et Claude lisent les fichiers avec le jeton ; s'il ne marche plus, ils le disent. Clé de chiffrement `REPO_TOKEN_KEY` (secret du Worker), créée et rangée dans les secrets de GitHub.
    - Retour de test (2026-12-29) : la Mémoire ne trouvait pas « mon repo tank-game » (une adresse n'est pas cherchable par ses mots). Corrigé : elle reçoit la liste des repos de la base avec leur fiche, `read_repo` accepte le nom seul et rend la fiche à citer ; pour Claude aussi.
+
+## Étape 11 : recherche par le sens
+
+Choisie le 2026-12-29 par l'utilisateur, après l'étape 10 (parmi recherche par le sens, édition hors ligne, pages publiques, bloc dessin). La spec gardait la recherche sémantique « si le plein texte et l'IA ne suffisent pas » : la Mémoire ne trouvait pas « mon repo tank-game », et une question posée avec d'autres mots que ceux de la fiche ne trouve rien. Deux lots.
+
+1. **Les fiches trouvées par le sens.**
+   - Chaque fiche (titre, type, champs, contenu) reçoit une empreinte de sens (embedding `gemini-embedding-2`, gratuit, 768 nombres), rangée dans la base avec pgvector. Une fiche changée est relue à la recherche suivante ; rien à faire de la part de l'utilisateur.
+   - La recherche de la Mémoire et de Claude mêle les deux : les fiches qui contiennent les mots, et celles qui en parlent avec d'autres mots (« régler la caméra qui suit le joueur » trouve « Spring Arm »).
+   - Écran de recherche : sous les résultats par les mots, « Proches par le sens » ; la palette Ctrl+K reste instantanée, par les mots.
+   - Si Gemini ne répond pas ou si le quota est atteint, la recherche par les mots reste seule, sans erreur.
+2. **Les sources trouvées par le sens.** Les pages des PDF et PowerPoint, et les moments des cours enregistrés, reçoivent aussi leur empreinte : la Mémoire et Claude retrouvent un passage de cours par une question en d'autres mots.
 
 ## Lots ajoutés en cours de route
 

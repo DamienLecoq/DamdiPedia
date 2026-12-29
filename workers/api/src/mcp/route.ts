@@ -115,6 +115,7 @@ export async function handleMcp(
     now: () => new Date(),
     newId: deps.newId,
     repos: readerFor(deps.repos, store, config, user.id),
+    ai: () => deps.createAi(config),
   });
   const answer = await answerBody(body, server);
   if (answer === null) return new Response(null, { status: 202, headers: OPEN_CORS });

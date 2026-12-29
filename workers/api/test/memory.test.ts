@@ -1,6 +1,7 @@
 import type {
   AiProvider,
   ChatInput,
+  EmbedInput,
   ChatResult,
   MemoryAskRequest,
   MemoryEvent,
@@ -640,6 +641,55 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     expect(events).toContainEqual({
       type: 'step',
       text: 'Je lis src/main.ts dans DamienLecoq/DamdiPedia…',
+    });
+  });
+
+  it('finds the entries that say it with other words, after those holding the words', async () => {
+    const store = fakeStore({
+      hits: [KATAKANA_HIT],
+      meaning: [
+        {
+          entry_id: IDS.wonderwall,
+          type_id: '00000000-0000-4000-8000-0000000000e8',
+          title: 'Écrire les mots étrangers',
+          fields: {},
+          space_ids: [IDS.japonais],
+          excerpt: 'Café se lit kafe.',
+          similarity: 0.74,
+        },
+        {
+          entry_id: IDS.katakana,
+          type_id: '00000000-0000-4000-8000-0000000000e8',
+          title: 'Katakana',
+          fields: {},
+          space_ids: [IDS.japonais],
+          excerpt: 'Les katakana servent aux mots étrangers.',
+          similarity: 0.7,
+        },
+      ],
+    });
+    const embed = vi.fn((input: EmbedInput) =>
+      Promise.resolve({ vectors: input.texts.map(() => [1, 0]), model: 'gemini-embedding-2' }),
+    );
+    const ai = {
+      ...scripted([
+        { calls: [{ name: 'search_entries', args: { query: 'katakana' } }] },
+        { text: 'Tu as deux fiches [[e1]] [[e2]].' },
+      ]),
+      embed,
+    };
+    await run(ai, store);
+
+    const [found] = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(found).toMatchObject({
+      results: [
+        { ref: 'e1', title: 'Katakana' },
+        { ref: 'e2', title: 'Écrire les mots étrangers', excerpt: 'Café se lit kafe.' },
+      ],
+    });
+    expect(embed).toHaveBeenCalledWith({
+      texts: ['task: search result | query: katakana'],
+      dimensions: 768,
     });
   });
 

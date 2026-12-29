@@ -1066,6 +1066,72 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
     }
   });
 
+  it('keeps the meaning prints of the entries and finds the closest (step 11)', async () => {
+    const owner = await newAccount();
+    const other = await newAccount();
+    try {
+      const { client, store } = owner;
+      const notion = ok(
+        await client.from('entry_types').insert({ name: 'Notion' }).select('id').single(),
+      ).id;
+      const inserted = ok(
+        await client
+          .from('entries')
+          .insert([
+            { type_id: notion, title: 'Spring Arm', content_text: 'La caméra suit le joueur.' },
+            { type_id: notion, title: 'Accords', content_text: 'Do, ré, mi.' },
+          ])
+          .select('id, title'),
+      );
+      const arm = inserted.find((entry) => entry.title === 'Spring Arm')?.id ?? '';
+      const chords = inserted.find((entry) => entry.title === 'Accords')?.id ?? '';
+      const print = (axis: number) =>
+        Array.from({ length: 768 }, (_, index) => (index === axis ? 1 : 0));
+
+      const stale = await store.entriesToEmbed('gemini-embedding-2', 16);
+      expect(stale.map((entry) => entry.title).sort()).toEqual(['Accords', 'Spring Arm']);
+      expect(stale.find((entry) => entry.entry_id === arm)?.body).toBe(
+        'Notion\nLa caméra suit le joueur.',
+      );
+      await store.saveEmbeddings(
+        'gemini-embedding-2',
+        stale.map((entry) => ({
+          entry_id: entry.entry_id,
+          text_hash: entry.text_hash,
+          vector: print(entry.entry_id === arm ? 0 : 1),
+        })),
+      );
+      expect(await store.entriesToEmbed('gemini-embedding-2', 16)).toEqual([]);
+
+      const close = await store.searchMeaning(print(0), 'gemini-embedding-2', {
+        spaceId: null,
+        typeId: null,
+        limit: 5,
+      });
+      expect(close.map((hit) => [hit.entry_id, Math.round(hit.similarity * 100) / 100])).toEqual([
+        [arm, 1],
+        [chords, 0],
+      ]);
+      expect(close[0]).toMatchObject({ title: 'Spring Arm', excerpt: 'La caméra suit le joueur.' });
+
+      // A new print replaces the one before; another account finds nothing.
+      await store.saveEmbeddings('gemini-embedding-2', [
+        { entry_id: chords, text_hash: 'b'.repeat(32), vector: print(0) },
+      ]);
+      expect(ok(await client.from('entry_embeddings').select('entry_id'))).toHaveLength(2);
+      expect(
+        await other.store.searchMeaning(print(0), 'gemini-embedding-2', {
+          spaceId: null,
+          typeId: null,
+          limit: 5,
+        }),
+      ).toEqual([]);
+    } finally {
+      await owner.cleanup();
+      await other.cleanup();
+    }
+  });
+
   it('gives each repo of the base with the entries that hold a link to it', async () => {
     const owner = await newAccount();
     try {

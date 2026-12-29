@@ -432,6 +432,45 @@ export type Database = {
           },
         ];
       };
+      entry_embeddings: {
+        Row: {
+          created_at: string;
+          embedding: string;
+          entry_id: string;
+          model: string;
+          owner_id: string;
+          text_hash: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          embedding: string;
+          entry_id: string;
+          model: string;
+          owner_id?: string;
+          text_hash: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          embedding?: string;
+          entry_id?: string;
+          model?: string;
+          owner_id?: string;
+          text_hash?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'entry_embeddings_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
       entry_spaces: {
         Row: {
           created_at: string;
@@ -1360,6 +1399,15 @@ export type Database = {
         Args: { p_accepted: string[]; p_capture_id: string; p_edits?: Json };
         Returns: undefined;
       };
+      entries_to_embed: {
+        Args: { p_limit?: number; p_model: string };
+        Returns: {
+          body: string;
+          entry_id: string;
+          text_hash: string;
+          title: string;
+        }[];
+      };
       entry_links: {
         Args: { p_entry_id: string };
         Returns: {
@@ -1499,6 +1547,25 @@ export type Database = {
           fields: Json;
           id: string;
           rank: number;
+          title: string;
+          type_id: string;
+          updated_at: string;
+        }[];
+      };
+      search_meaning: {
+        Args: {
+          p_embedding: string;
+          p_limit?: number;
+          p_model: string;
+          p_space_id?: string;
+          p_type_id?: string;
+        };
+        Returns: {
+          entry_id: string;
+          excerpt: string;
+          fields: Json;
+          similarity: number;
+          space_ids: string[];
           title: string;
           type_id: string;
           updated_at: string;

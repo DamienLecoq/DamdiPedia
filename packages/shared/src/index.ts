@@ -14,6 +14,7 @@ export * from './fields';
 export * from './files';
 export * from './github';
 export * from './links';
+export * from './meaning';
 export * from './model';
 export * from './music';
 export * from './mp4-audio';

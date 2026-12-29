@@ -14,6 +14,7 @@ import {
   type FieldValue,
   type ProposalInput,
   type ProposalPreview,
+  type AiProvider,
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { day, difficultiesOf, entryTitle } from '../base/describe';
@@ -29,6 +30,7 @@ import {
   type StoredEntry,
 } from '../librarian/store';
 import { describeRepo, findRepo, readRepoFile, type RepoReader } from '../github/repos';
+import { mixResults, searchByMeaning } from '../search/meaning';
 import { Base } from './base';
 import type { McpServer, McpTool, ToolResult } from './protocol';
 
@@ -45,6 +47,11 @@ export interface McpDeps {
   newId: () => string;
   /** Files of the repos of the base, read on demand. */
   repos: RepoReader;
+  /**
+   * Makes the meaning prints of the search (step 11), made when a search needs it; without it,
+   * the search goes by words.
+   */
+  ai?: () => AiProvider;
 }
 
 const TIME_ZONE = 'Europe/Paris';
@@ -71,7 +78,7 @@ const id = z.string().trim().describe("L'id d'une fiche, tel que les autres outi
 
 const inputs = {
   search: z.object({
-    query: z.string().trim().min(1).describe('Les mots à chercher.'),
+    query: z.string().trim().min(1).describe('Ce qui est cherché, en quelques mots.'),
     space: z.string().optional().describe('Seulement dans cet espace : son id ou son nom.'),
     type: z.string().optional().describe('Seulement les fiches de ce type : son id ou son nom.'),
     limit: z.number().int().min(1).max(SEARCH_MAX).optional(),
@@ -256,7 +263,7 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'search',
     title: 'Chercher dans la base',
     description:
-      'Cherche des fiches et des séances par leurs mots (titre, notes, champs). Rend leurs ids, liens et un extrait.',
+      "Cherche des fiches et des séances : celles qui contiennent les mots (titre, notes, champs), puis celles qui en parlent avec d'autres mots. Rend leurs ids, liens et un extrait.",
     annotations: READ,
   },
   {
@@ -452,7 +459,7 @@ async function run(
 ): Promise<Record<string, unknown>> {
   switch (name) {
     case 'search':
-      return search(inputs.search.parse(args), base);
+      return search(inputs.search.parse(args), base, deps.ai?.());
     case 'get_entry':
       return {
         entry: await base.describeEntry(await entryOf(base, inputs.get_entry.parse(args).id)),
@@ -549,16 +556,18 @@ async function typeOf(base: Base, value: string | undefined): Promise<ContextTyp
 async function search(
   args: z.infer<(typeof inputs)['search']>,
   base: Base,
+  ai: AiProvider | undefined,
 ): Promise<Record<string, unknown>> {
   const space = await optionalSpace(base, args.space);
   const type = await typeOf(base, args.type);
   const limit = args.limit ?? SEARCH_LIMIT;
-  const hits = await base.store.searchAll(args.query, {
-    spaceId: space?.id ?? null,
-    typeId: type?.id ?? null,
-    limit: limit * 2,
-  });
-  const entries = hits.filter(isEntryHit).slice(0, limit);
+  const filters = { spaceId: space?.id ?? null, typeId: type?.id ?? null };
+  // By its words and by its meaning (step 11).
+  const [hits, close] = await Promise.all([
+    base.store.searchAll(args.query, { ...filters, limit: limit * 2 }),
+    ai ? searchByMeaning({ ai, store: base.store }, args.query, { ...filters, limit }) : [],
+  ]);
+  const entries = mixResults(hits.filter(isEntryHit), close, limit);
   return { results: await Promise.all(entries.map((hit) => base.describeHit(hit))) };
 }
 

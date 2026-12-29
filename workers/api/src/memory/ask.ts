@@ -33,6 +33,7 @@ import {
   type StoredLink,
   type StoredRepo,
 } from '../librarian/store';
+import { mixResults, searchByMeaning } from '../search/meaning';
 import {
   describeRepo,
   findRepo as findRepoFor,
@@ -88,11 +89,11 @@ const TOOLS: ToolDeclaration[] = [
   {
     name: 'search_entries',
     description:
-      'Cherche des fiches de sa base (séances, compétences, objectifs, notes…) par mots. Tous les mots doivent y être : un ou deux mots-clés valent mieux qu’une phrase. Renvoie les fiches trouvées, la meilleure d’abord, chacune avec sa référence (e1, e2…).',
+      'Cherche des fiches de sa base (séances, compétences, objectifs, notes…) : celles qui contiennent tous les mots, puis celles qui en parlent avec d’autres mots. Renvoie les fiches trouvées, la meilleure d’abord, chacune avec sa référence (e1, e2…).',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Un ou deux mots-clés.' },
+        query: { type: 'string', description: 'Ce que tu cherches, en quelques mots.' },
         space: { type: 'string', description: 'Pour chercher dans un seul espace : s1, s2…' },
         type: { type: 'string', description: 'Pour chercher un seul type de fiche : t1, t2…' },
         limit: { type: 'integer', minimum: 1, maximum: SEARCH_MAX },
@@ -205,7 +206,7 @@ function systemPrompt(
 
 Comment chercher
 - Lis sa base avec les outils avant de répondre : ne réponds jamais sur sa base sans l'avoir lue.
-- search_entries et search_sources demandent que tous les mots soient présents : cherche un ou deux mots-clés, et si rien ne sort, essaie un autre mot (singulier, synonyme, autre langue).
+- search_entries trouve les fiches qui contiennent tous les mots, et aussi celles qui en parlent avec d'autres mots : cherche ce que tu veux trouver en quelques mots. search_sources demande que tous les mots soient présents : un ou deux mots-clés, et si rien ne sort, un autre mot (singulier, synonyme, autre langue).
 - Pour une compétence, un objectif ou une fiche précise, lis-la avec get_entry ; pour « où j'en suis », get_skill_tree ; pour « quand » ou « ces derniers temps », list_sessions.
 - Ses repos GitHub sont listés dans le premier message : quand la question parle d'un repo, de son code ou d'un projet qui en a un, lis-le avec read_repo, puis un de ses fichiers avec read_repo_file. Cite alors la fiche qui contient le repo.
 - Au plus ${MEMORY_MAX_STEPS} appels d'outils : va droit au but.
@@ -355,6 +356,7 @@ function prepareTool(
   refs: Refs,
   store: LibrarianStore,
   repos: RepoReader,
+  ai: AiProvider,
 ): ToolRun {
   const inSpace = (space: ContextSpace | null) => (space ? ` dans « ${space.name} »` : '');
   switch (name) {
@@ -370,12 +372,13 @@ function prepareTool(
         step: `Je cherche « ${shorten(query, 60)} »${inSpace(space)}…`,
         run: async () => {
           if (query === '') return { error: 'query est vide.' };
-          const hits = await store.searchAll(query, {
-            spaceId: space?.id ?? null,
-            typeId: type?.id ?? null,
-            limit: limit * 2,
-          });
-          const entries = hits.filter(isEntryHit).slice(0, limit);
+          const filters = { spaceId: space?.id ?? null, typeId: type?.id ?? null };
+          // By its words and by its meaning (step 11): a note written with other words is found.
+          const [hits, close] = await Promise.all([
+            store.searchAll(query, { ...filters, limit: limit * 2 }),
+            searchByMeaning({ ai, store }, query, { ...filters, limit }),
+          ]);
+          const entries = mixResults(hits.filter(isEntryHit), close, limit);
           return {
             results: entries.map((hit) => {
               const title = refs.title(hit.title, hit.type_id, hit.fields);
@@ -614,7 +617,7 @@ async function readSpace(
   const ref = [...refs.spaces].find(([, one]) => one.id === space.id)?.[0] ?? '';
   const [sessions, tree] = await Promise.all([
     store.listSessions({ spaceId: space.id, from, to, limit: SPACE_SESSIONS_LIMIT }),
-    prepareTool('get_skill_tree', { space: ref }, refs, store, deps.repos).run(),
+    prepareTool('get_skill_tree', { space: ref }, refs, store, deps.repos, deps.ai).run(),
   ]);
   const minutes = sessions.reduce(
     (total, session) =>
@@ -805,7 +808,7 @@ export async function askMemory(
         continue;
       }
       steps += 1;
-      const tool = prepareTool(call.name, call.args, refs, store, deps.repos);
+      const tool = prepareTool(call.name, call.args, refs, store, deps.repos, deps.ai);
       await emit({ type: 'step', text: tool.step });
       const response = await tool.run();
       for (const source of refs.takeFresh()) await emit({ type: 'source', source });

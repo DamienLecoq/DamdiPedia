@@ -537,7 +537,7 @@ Ils sont créés pour chaque compte à l'inscription. Ce ne sont pas des modèle
 
 - La colonne `search` (tsvector, configuration `french` avec `unaccent`) couvre `entries` (titre en poids A, champs texte en B, contenu en C), `file_pages` et `transcript_segments`, avec un index GIN.
 - La fonction SQL `search_all(query, filters)` renvoie des résultats unifiés : fiches, pages de sources, segments de transcription.
-- La recherche sémantique (pgvector) ne viendra que si le plein texte et l'IA ne suffisent pas.
+- Recherche par le sens (étape 11) : chaque fiche, puis chaque page de source et moment de cours, a une empreinte de sens (embedding Gemini, pgvector). La Mémoire, Claude et l'écran de recherche mêlent les résultats par les mots et par le sens.
 
 ## 11. Architecture technique
 
@@ -731,6 +731,16 @@ Ajoutée le 2026-12-28, choisie par l'utilisateur après l'étape 9.
 
 **Fini quand** : un repo privé collé dans un champ « Repo GitHub » montre ses détails (« privé »), et la Mémoire répond à une question sur son code en citant la fiche.
 
+### Étape 11 — Recherche par le sens
+
+Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 10.
+
+- Les fiches (lot 1), puis les pages des sources et les moments des cours enregistrés (lot 2), sont trouvées par ce qu'elles veulent dire, pas seulement par leurs mots : empreinte de sens `gemini-embedding-2` (gratuite), rangée dans la base (pgvector), relue quand le texte change.
+- La Mémoire et Claude cherchent par les mots et par le sens à la fois ; l'écran de recherche ajoute « Proches par le sens » sous ses résultats. La palette Ctrl+K reste par les mots.
+- Sans Gemini (quota, panne), la recherche par les mots reste seule.
+
+**Fini quand** : une question à la Mémoire posée avec d'autres mots que ceux d'une fiche (« comment régler la caméra qui suit mon personnage » pour une fiche « Spring Arm ») trouve la fiche et la cite.
+
 ## 15. Hors périmètre
 
 | Élément | Décision |
@@ -744,7 +754,7 @@ Ajoutée le 2026-12-28, choisie par l'utilisateur après l'étape 9.
 | Saisie vocale dans l'app | Non (gadget) ; possible en passant par Claude |
 | Lecture des vidéos dans l'app | Non : lien YouTube ou lecteur local |
 | Fichiers Guitar Pro | Non : tablatures en texte |
-| Recherche sémantique (pgvector) | Si besoin |
+| Recherche sémantique (pgvector) | Faite à l'étape 11 (ajoutée le 2026-12-29) |
 | Repos GitHub privés | Faits à l'étape 10 (ajoutée le 2026-12-28) |
 | Personnalisation de l'apparence (thème clair, couleurs), plugins | Non : thème sombre uniquement |
 | Ton de l'IA différent par espace | Non |

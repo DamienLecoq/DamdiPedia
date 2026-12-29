@@ -12,6 +12,7 @@ import {
   type Database,
   type FieldDef,
   type Json,
+  type MeaningHit,
   type ProposalInput,
   type SessionInput,
   type TrainingCitation,
@@ -79,6 +80,22 @@ export interface SearchHit {
   /** For a moment of a transcript: the transcript, and when it starts in seconds (file_name: the recording). */
   transcript_id?: string | null;
   start_s?: number | null;
+}
+
+/** An entry whose meaning print is missing or out of date (step 11): the text to read again. */
+export interface EntryToEmbed {
+  entry_id: string;
+  title: string;
+  body: string;
+  /** Kept with the print: another text asks for a new one. */
+  text_hash: string;
+}
+
+/** A meaning print made for an entry. */
+export interface EntryPrint {
+  entry_id: string;
+  text_hash: string;
+  vector: number[];
 }
 
 /** An entry found by the search, not a page of its files nor a moment of its transcripts. */
@@ -333,6 +350,16 @@ export interface LibrarianStore {
     query: string,
     options: { spaceId: string | null; typeId: string | null; limit: number },
   ): Promise<SearchHit[]>;
+  /** The entries whose meaning print by `model` is missing or out of date, latest changed first. */
+  entriesToEmbed(model: string, limit: number): Promise<EntryToEmbed[]>;
+  /** Keeps meaning prints by `model`, in place of those before. */
+  saveEmbeddings(model: string, prints: EntryPrint[]): Promise<void>;
+  /** The entries closest in meaning to a print by `model`, closest first. */
+  searchMeaning(
+    vector: number[],
+    model: string,
+    options: { spaceId: string | null; typeId: string | null; limit: number },
+  ): Promise<MeaningHit[]>;
   /** Sessions outside the trash, the latest first; dates as YYYY-MM-DD, both included. */
   listSessions(options: {
     spaceId: string | null;
@@ -680,6 +707,45 @@ export function createSupabaseStore(config: ApiConfig, accessToken: string): Lib
         page: row.page,
         transcript_id: row.transcript_id,
         start_s: row.start_s,
+      }));
+    },
+
+    async entriesToEmbed(model, limit) {
+      return data(await supabase.rpc('entries_to_embed', { p_model: model, p_limit: limit }));
+    },
+
+    async saveEmbeddings(model, prints) {
+      if (prints.length === 0) return;
+      const { error } = await supabase.from('entry_embeddings').upsert(
+        prints.map((print) => ({
+          entry_id: print.entry_id,
+          model,
+          text_hash: print.text_hash,
+          embedding: JSON.stringify(print.vector),
+        })),
+        { onConflict: 'entry_id' },
+      );
+      if (error) throw toStoreError(error);
+    },
+
+    async searchMeaning(vector, model, { spaceId, typeId, limit }) {
+      const rows = data(
+        await supabase.rpc('search_meaning', {
+          p_embedding: JSON.stringify(vector),
+          p_model: model,
+          p_limit: limit,
+          ...(spaceId ? { p_space_id: spaceId } : {}),
+          ...(typeId ? { p_type_id: typeId } : {}),
+        }),
+      );
+      return rows.map((row) => ({
+        entry_id: row.entry_id,
+        type_id: row.type_id,
+        title: row.title,
+        fields: readFields(row.fields),
+        space_ids: row.space_ids,
+        excerpt: row.excerpt,
+        similarity: row.similarity,
       }));
     },
 

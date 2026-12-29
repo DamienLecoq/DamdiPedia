@@ -21,6 +21,22 @@ export interface AiProvider {
    * (lot added to step 4: transcripts of YouTube lessons).
    */
   transcribeVideo?(input: TranscribeVideoInput): Promise<GenerateStructuredResult>;
+  /**
+   * The meaning prints (embeddings) of texts, one per text, in the same order (step 11). Each
+   * print has `dimensions` numbers and a length of 1: two prints compare by their dot product.
+   */
+  embed?(input: EmbedInput): Promise<EmbedResult>;
+}
+
+export interface EmbedInput {
+  /** Already written for the task (see `meaningDocument` and `meaningQuery`). */
+  texts: string[];
+  dimensions: number;
+}
+
+export interface EmbedResult {
+  vectors: number[][];
+  model: string;
 }
 
 export interface TranscribeVideoInput extends GenerateStructuredInput {

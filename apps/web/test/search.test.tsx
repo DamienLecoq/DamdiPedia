@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { textToDoc } from '@damdipedia/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newRepo, renderApp } from './render';
 
 /** Two songs in "Guitare", a notion in "UE5", and a session about Wonderwall. */
@@ -132,5 +132,66 @@ describe('search', () => {
     await screen.findByText(
       'Rien trouvé pour « beginplay » avec ces filtres. Essaie « Tous les espaces » et « Tous les types ».',
     );
+  });
+
+  it('adds the entries that speak of it with other words, without showing one twice', async () => {
+    const { repo, guitar, song, wonderwall, hotel, events } = await library();
+    const close = (entryId: string, title: string, typeId: string) => ({
+      entry_id: entryId,
+      type_id: typeId,
+      title,
+      fields: {},
+      space_ids: [guitar.id],
+      excerpt: 'Capo 7, arpèges.',
+      similarity: 0.71,
+    });
+    const searchMeaning = vi.fn(() =>
+      Promise.resolve([
+        close(wonderwall, 'Wonderwall', song.id),
+        close(hotel, 'Hotel California', song.id),
+      ]),
+    );
+    const { user } = renderApp('/chercher', repo, { searchMeaning });
+    await screen.findByText(/Cherche dans les titres/);
+
+    await user.type(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }), 'refrain');
+    const meaning = within(await screen.findByRole('region', { name: 'Proches par le sens' }));
+    expect(
+      meaning.getByText('Ces fiches parlent de ce que tu cherches, avec d’autres mots.'),
+    ).toBeTruthy();
+    // Wonderwall holds the word: it is only among the results by words.
+    expect(meaning.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      `/fiches/${hotel}`,
+    ]);
+    expect(searchMeaning).toHaveBeenLastCalledWith({ query: 'refrain' });
+    expect(screen.queryByText('Je cherche aussi par le sens…')).toBeNull();
+
+    // Nothing by words, something by meaning: no « Rien trouvé ».
+    searchMeaning.mockResolvedValue([close(events, 'Événements', song.id)]);
+    await user.clear(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }), 'boucle de jeu');
+    expect(
+      await within(await screen.findByRole('region', { name: 'Proches par le sens' })).findByRole(
+        'link',
+        { name: /Événements/ },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Rien trouvé/)).toBeNull();
+  });
+
+  it('keeps the results by words alone when the search by meaning does not answer', async () => {
+    const { repo } = await library();
+    const searchMeaning = vi.fn(() => Promise.reject(new Error('Gemini en panne')));
+    const { user } = renderApp('/chercher', repo, { searchMeaning });
+    await screen.findByText(/Cherche dans les titres/);
+    await user.type(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }), 'refrain');
+    await screen.findByRole('region', { name: 'Résultats' });
+    await waitFor(() => expect(searchMeaning).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Je cherche aussi par le sens…')).toBeNull());
+    expect(screen.queryByRole('region', { name: 'Proches par le sens' })).toBeNull();
+
+    await user.clear(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Ce que tu cherches' }), 'zzz');
+    await screen.findByText('Rien trouvé pour « zzz ».');
   });
 });

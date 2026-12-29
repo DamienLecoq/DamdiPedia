@@ -45,6 +45,9 @@ export const searchText = {
     `Rien trouvé pour « ${query} » avec ces filtres. Essaie « Tous les espaces » et « Tous les types ».`,
   capped: (count: number) =>
     `Les ${count} meilleurs résultats sont affichés : ajoute un mot pour préciser.`,
+  meaning: 'Proches par le sens',
+  meaningIntro: 'Ces fiches parlent de ce que tu cherches, avec d’autres mots.',
+  meaningSearching: 'Je cherche aussi par le sens…',
 } as const;
 
 export const trashText = {
@@ -173,6 +176,7 @@ export const settingsText = {
     coach_path: 'Parcours (Coach)',
     memory: 'Questions (Mémoire)',
     action: 'Actions IA',
+    search: 'Recherche par le sens',
     ai_test: 'Test de l’IA',
   } as Record<string, string>,
   otherFeature: 'Autre',

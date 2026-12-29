@@ -569,3 +569,75 @@ describe('transcribe', () => {
     ).rejects.toBeInstanceOf(AiQuotaError);
   });
 });
+
+describe('embed', () => {
+  it('asks for the prints of a batch of texts and brings each to a length of 1', async () => {
+    const fetchMock = fakeFetch(200, {
+      embeddings: [{ values: [3, 4, 0] }, { values: [0, 0, 2] }],
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fetchMock,
+    });
+
+    const result = await provider.embed({ texts: ['title: A | text: a', 'b'], dimensions: 3 });
+
+    expect(result).toEqual({
+      vectors: [
+        [0.6, 0.8, 0],
+        [0, 0, 1],
+      ],
+      model: 'gemini-embedding-2',
+    });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents',
+    );
+    expect(new Headers(init?.headers).get('x-goog-api-key')).toBe(API_KEY);
+    expect(JSON.parse(init?.body as string)).toEqual({
+      requests: [
+        {
+          model: 'models/gemini-embedding-2',
+          content: { parts: [{ text: 'title: A | text: a' }] },
+          outputDimensionality: 3,
+        },
+        {
+          model: 'models/gemini-embedding-2',
+          content: { parts: [{ text: 'b' }] },
+          outputDimensionality: 3,
+        },
+      ],
+    });
+  });
+
+  it('refuses an answer that does not give one print of the right size per text', async () => {
+    const short = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(200, { embeddings: [{ values: [1, 0] }] }),
+    });
+    await expect(short.embed({ texts: ['a', 'b'], dimensions: 2 })).rejects.toBeInstanceOf(
+      AiProviderError,
+    );
+    const wrongSize = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(200, { embeddings: [{ values: [1, 0, 0] }] }),
+    });
+    await expect(wrongSize.embed({ texts: ['a'], dimensions: 2 })).rejects.toBeInstanceOf(
+      AiProviderError,
+    );
+  });
+
+  it('turns a 429 into a quota error', async () => {
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-test',
+      fetch: fakeFetch(429, minuteQuota),
+    });
+    const error = await provider.embed({ texts: ['a'], dimensions: 2 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AiQuotaError);
+    expect((error as AiQuotaError).period).toBe('minute');
+  });
+});

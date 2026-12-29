@@ -1,3 +1,4 @@
+import { EMBEDDING_MODEL } from '@damdipedia/shared';
 import type {
   AiImage,
   AiProvider,
@@ -5,6 +6,8 @@ import type {
   ChatInput,
   ChatPart,
   ChatResult,
+  EmbedInput,
+  EmbedResult,
   GenerateStructuredInput,
   GenerateStructuredResult,
   GenerateTextInput,
@@ -61,6 +64,20 @@ const geminiResponseSchema = z.object({
     .optional(),
   modelVersion: z.string().optional(),
 });
+
+/** The prints of a batch of texts, in their order. */
+const embeddingsSchema = z.object({
+  embeddings: z.array(z.object({ values: z.array(z.number()) })),
+});
+
+/** Prints come back in a second: a search does not wait long for them. */
+const EMBED_TIMEOUT_MS = 20_000;
+
+/** A print brought to a length of 1, so that prints compare by their dot product. */
+function unit(values: number[]): number[] {
+  const length = Math.hypot(...values);
+  return length > 0 ? values.map((value) => value / length) : values;
+}
 
 export interface GeminiOptions {
   apiKey: string;
@@ -198,7 +215,23 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
     body: Record<string, unknown>,
     timeoutOverride?: number,
   ): Promise<z.infer<typeof geminiResponseSchema>> {
-    const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
+    const payload = await call(
+      `models/${encodeURIComponent(model)}:generateContent`,
+      body,
+      timeoutOverride,
+    );
+    const parsed = geminiResponseSchema.safeParse(payload);
+    if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
+    return parsed.data;
+  }
+
+  /** One call to a method of Gemini, tried again after a passing failure; its answer, unread. */
+  async function call(
+    method: string,
+    body: Record<string, unknown>,
+    timeoutOverride?: number,
+  ): Promise<unknown> {
+    const url = `${GEMINI_API_BASE}/${method}`;
     const init: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
@@ -238,10 +271,7 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
       if (isAbort(error) || signal?.aborted) throw late();
       throw error;
     }
-
-    const parsed = geminiResponseSchema.safeParse(payload);
-    if (!parsed.success) throw new AiProviderError('Réponse de Gemini illisible');
-    return parsed.data;
+    return payload;
   }
 
   function usageOf(data: z.infer<typeof geminiResponseSchema>): AiUsage {
@@ -413,6 +443,32 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
         responseJsonSchema: toGeminiSchema(input.schema),
       });
       return parseJson(result);
+    },
+
+    async embed(input: EmbedInput): Promise<EmbedResult> {
+      const payload = await call(
+        `models/${EMBEDDING_MODEL}:batchEmbedContents`,
+        {
+          requests: input.texts.map((text) => ({
+            model: `models/${EMBEDDING_MODEL}`,
+            content: { parts: [{ text }] },
+            outputDimensionality: input.dimensions,
+          })),
+        },
+        EMBED_TIMEOUT_MS,
+      );
+      const parsed = embeddingsSchema.safeParse(payload);
+      if (
+        !parsed.success ||
+        parsed.data.embeddings.length !== input.texts.length ||
+        parsed.data.embeddings.some((one) => one.values.length !== input.dimensions)
+      ) {
+        throw new AiProviderError('Réponse de Gemini illisible');
+      }
+      return {
+        vectors: parsed.data.embeddings.map((one) => unit(one.values)),
+        model: EMBEDDING_MODEL,
+      };
     },
 
     async transcribe(input: TranscribeInput): Promise<GenerateStructuredResult> {

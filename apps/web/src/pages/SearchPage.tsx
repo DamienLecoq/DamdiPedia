@@ -1,21 +1,41 @@
 import { Link, useSearchParams } from 'react-router';
 import { FileText } from 'lucide-react';
+import type { EntryType, MeaningHit, Space } from '@damdipedia/shared';
 import { LoadError, PageTitle, SpaceDot, TypeIcon } from '@/components/common';
 import { NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import { useSearch, useSpaces, useTypes } from '@/data/queries';
+import { useMeaningSearch, useSearch, useSpaces, useTypes } from '@/data/queries';
+import type { SearchResult } from '@/data/repo';
 import { useSettled } from '@/lib/useSettled';
+import { useOnline } from '@/pwa/online';
 import { resultFile, resultKey, resultPath, resultTitle, searchableTypes } from '@/search/describe';
 import { Highlighted } from '@/search/Highlighted';
 import { searchText } from '@/texts/app';
 
 const PAGE_LIMIT = 50;
 const SEARCH_DELAY_MS = 200;
+/** The search by meaning asks Gemini: once typing has really paused. */
+const MEANING_DELAY_MS = 700;
+
+/** An entry found by its meaning, shown as an entry found by its words. */
+function fromMeaning(hit: MeaningHit): SearchResult {
+  return {
+    ...hit,
+    rank: hit.similarity,
+    updated_at: '',
+    file_id: null,
+    file_name: null,
+    file_kind: null,
+    page: null,
+    transcript_id: null,
+    start_s: null,
+  };
+}
 
 /**
  * The search screen (spec 10.5): every entry and session holding the words typed, best first,
- * with the passage that holds them. What is searched stays in the address: back from an entry,
- * the results are there again.
+ * with the passage that holds them; then the entries that speak of it with other words (step 11).
+ * What is searched stays in the address: back from an entry, the results are there again.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -24,14 +44,26 @@ export function SearchPage() {
   const typeId = params.get('type') ?? '';
   const typed = query.replace(/\s+/g, ' ').trim();
   const settled = useSettled(typed, SEARCH_DELAY_MS);
+  const paused = useSettled(typed, MEANING_DELAY_MS);
+  const online = useOnline();
   const spaces = useSpaces().data ?? [];
   const types = useTypes().data ?? [];
-  const found = useSearch(settled, {
+  const options = {
     limit: PAGE_LIMIT,
     ...(spaceId && { spaceId }),
     ...(typeId && { typeId }),
-  });
+  };
+  const found = useSearch(settled, options);
+  // Asked once typing pauses, and only for what is typed now: an earlier answer is not shown.
+  const meaningAsked = online && paused === typed;
+  const meaning = useMeaningSearch(paused, options, meaningAsked);
   const results = found.data ?? [];
+  // What the words found already is not shown twice.
+  const shown = new Set(results.map((result) => result.entry_id));
+  const close = (meaningAsked ? (meaning.data ?? []) : [])
+    .filter((hit) => !shown.has(hit.entry_id))
+    .map(fromMeaning);
+  const meaningPending = online && typed !== '' && (!meaningAsked || meaning.isPending);
   const filtered = spaceId !== '' || typeId !== '';
 
   function update(key: string, value: string) {
@@ -97,67 +129,102 @@ export function SearchPage() {
         <p role="status" className="text-muted-foreground">
           {searchText.searching}
         </p>
-      ) : results.length === 0 ? (
-        <p role="status" className="text-muted-foreground">
-          {filtered ? searchText.noResultFiltered(settled) : searchText.noResult(settled)}
-        </p>
       ) : (
-        <section aria-label={searchText.results} className="flex flex-col gap-3">
-          <p role="status" className="text-sm font-extrabold text-muted-foreground">
-            {searchText.count(results.length)}
-          </p>
-          <ul className="flex flex-col gap-2">
-            {results.map((result) => {
-              const type = types.find((candidate) => candidate.id === result.type_id);
-              const where = spaces.filter((space) => result.space_ids.includes(space.id));
-              const file = resultFile(result);
-              return (
-                <li key={resultKey(result)}>
-                  <Link
-                    to={resultPath(result)}
-                    className="flex flex-col gap-1.5 rounded-xl border-2 border-border-strong px-4 py-3 hover:border-primary hover:bg-accent"
-                  >
-                    <span className="flex items-center gap-3">
-                      <TypeIcon
-                        icon={type?.icon ?? null}
-                        className="size-5 shrink-0 text-sidebar-foreground"
-                      />
-                      <span className="min-w-0 flex-1 font-extrabold break-words">
-                        {resultTitle(result, type)}
-                      </span>
-                      {type && <span className="text-sm text-muted-foreground">{type.name}</span>}
-                    </span>
-                    {file && (
-                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-sidebar-foreground">
-                        <FileText aria-hidden="true" className="size-4 shrink-0" />
-                        <span className="break-words">{file}</span>
-                      </span>
-                    )}
-                    {result.excerpt.trim() !== '' && (
-                      <span className="line-clamp-2 text-muted-foreground">
-                        <Highlighted text={result.excerpt} />
-                      </span>
-                    )}
-                    {where.length > 0 && (
-                      <span className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                        {where.map((space) => (
-                          <span key={space.id} className="flex items-center gap-1.5">
-                            <SpaceDot color={space.color} size={8} />
-                            {space.name}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          {results.length === PAGE_LIMIT && (
-            <p className="text-sm text-muted-foreground">{searchText.capped(PAGE_LIMIT)}</p>
+        <>
+          {results.length > 0 ? (
+            <section aria-label={searchText.results} className="flex flex-col gap-3">
+              <p role="status" className="text-sm font-extrabold text-muted-foreground">
+                {searchText.count(results.length)}
+              </p>
+              <ResultList results={results} types={types} spaces={spaces} />
+              {results.length === PAGE_LIMIT && (
+                <p className="text-sm text-muted-foreground">{searchText.capped(PAGE_LIMIT)}</p>
+              )}
+            </section>
+          ) : (
+            !meaningPending &&
+            close.length === 0 && (
+              <p role="status" className="text-muted-foreground">
+                {filtered ? searchText.noResultFiltered(settled) : searchText.noResult(settled)}
+              </p>
+            )
           )}
-        </section>
+          {close.length > 0 && (
+            <section aria-label={searchText.meaning} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-extrabold">{searchText.meaning}</h2>
+                <p className="text-sm text-muted-foreground">{searchText.meaningIntro}</p>
+              </div>
+              <ResultList results={close} types={types} spaces={spaces} />
+            </section>
+          )}
+          {meaningPending && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {searchText.meaningSearching}
+            </p>
+          )}
+        </>
       )}
     </>
+  );
+}
+
+function ResultList({
+  results,
+  types,
+  spaces,
+}: {
+  results: SearchResult[];
+  types: EntryType[];
+  spaces: Space[];
+}) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {results.map((result) => {
+        const type = types.find((candidate) => candidate.id === result.type_id);
+        const where = spaces.filter((space) => result.space_ids.includes(space.id));
+        const file = resultFile(result);
+        return (
+          <li key={resultKey(result)}>
+            <Link
+              to={resultPath(result)}
+              className="flex flex-col gap-1.5 rounded-xl border-2 border-border-strong px-4 py-3 hover:border-primary hover:bg-accent"
+            >
+              <span className="flex items-center gap-3">
+                <TypeIcon
+                  icon={type?.icon ?? null}
+                  className="size-5 shrink-0 text-sidebar-foreground"
+                />
+                <span className="min-w-0 flex-1 font-extrabold break-words">
+                  {resultTitle(result, type)}
+                </span>
+                {type && <span className="text-sm text-muted-foreground">{type.name}</span>}
+              </span>
+              {file && (
+                <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-sidebar-foreground">
+                  <FileText aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="break-words">{file}</span>
+                </span>
+              )}
+              {result.excerpt.trim() !== '' && (
+                <span className="line-clamp-2 text-muted-foreground">
+                  <Highlighted text={result.excerpt} />
+                </span>
+              )}
+              {where.length > 0 && (
+                <span className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  {where.map((space) => (
+                    <span key={space.id} className="flex items-center gap-1.5">
+                      <SpaceDot color={space.color} size={8} />
+                      {space.name}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -99,6 +99,8 @@ export const queryKeys = {
   allSearch: ['search'] as const,
   search: (query: string, options: SearchOptions) =>
     ['search', query, options.spaceId ?? '', options.typeId ?? '', options.limit ?? 0] as const,
+  searchMeaning: (query: string, options: SearchOptions) =>
+    ['search-meaning', query, options.spaceId ?? '', options.typeId ?? ''] as const,
   entryTitles: (ids: readonly string[]) => ['entry-titles', ...ids] as const,
   trash: ['trash'] as const,
   versions: (entryId: string) => ['versions', entryId] as const,
@@ -737,6 +739,26 @@ export function useSearch(query: string, options: SearchOptions, enabled = true)
     queryFn: () => repo.searchAll(query, options),
     enabled: enabled && query !== '',
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The entries close in meaning to what was searched (step 11), from the Worker: none when Gemini
+ * does not answer. Asked again only when what is searched changes.
+ */
+export function useMeaningSearch(query: string, options: SearchOptions, enabled = true) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: queryKeys.searchMeaning(query, options),
+    queryFn: () =>
+      api.searchMeaning({
+        query,
+        ...(options.spaceId && { space_id: options.spaceId }),
+        ...(options.typeId && { type_id: options.typeId }),
+      }),
+    enabled: enabled && query !== '',
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

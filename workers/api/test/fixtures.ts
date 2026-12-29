@@ -2,6 +2,7 @@ import type {
   EntryAiResponse,
   FieldDef,
   LibrarianAnswer,
+  MeaningHit,
   ProposalInput,
   SetupProposalAnswer,
   SessionInput,
@@ -15,6 +16,8 @@ import type {
   ContextEntry,
   ContextSkill,
   StoredGithubAccount,
+  EntryPrint,
+  EntryToEmbed,
   StoredRepo,
   SourceLesson,
   SourcePage,
@@ -306,6 +309,9 @@ function toRow({ space_ids: _spaces, ...row }: ContextEntry): EntryRow {
 }
 
 export interface FakeStoreOptions {
+  /** Entries whose meaning print is to be made (step 11), and the entries close in meaning. */
+  toEmbed?: EntryToEmbed[];
+  meaning?: MeaningHit[];
   capture?: StoredCapture | null;
   spaces?: ContextSpace[];
   types?: ContextType[];
@@ -480,6 +486,17 @@ export function fakeStore(options: FakeStoreOptions = {}) {
       Promise.resolve(proposals.map((proposal) => proposal.id)),
     ),
     listRepos: vi.fn(() => Promise.resolve(options.repos ?? [])),
+    entriesToEmbed: vi.fn((_model: string, limit: number) =>
+      Promise.resolve((options.toEmbed ?? []).slice(0, limit)),
+    ),
+    saveEmbeddings: vi.fn((_model: string, _prints: EntryPrint[]) => Promise.resolve()),
+    searchMeaning: vi.fn(
+      (
+        _vector: number[],
+        _model: string,
+        _options: { spaceId: string | null; typeId: string | null; limit: number },
+      ) => Promise.resolve(options.meaning ?? []),
+    ),
     getGithubAccount: vi.fn(() => Promise.resolve(options.github ?? null)),
     saveGithubAccount: vi.fn((_account: StoredGithubAccount) => Promise.resolve()),
     sourceLessons: vi.fn((id: string) => Promise.resolve(options.lessons?.[id] ?? [])),

@@ -21,6 +21,7 @@ export const API_ROUTES = {
   transcribeVideo: '/transcribe/youtube',
   githubToken: '/github/token',
   githubRepo: '/github/repo',
+  searchMeaning: '/search/meaning',
 } as const;
 
 export const API_ERROR_CODES = [

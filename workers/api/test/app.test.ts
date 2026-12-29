@@ -1573,3 +1573,68 @@ describe('POST /training/correct', () => {
     expect(body.error.message).toContain('Tes réponses sont gardées.');
   });
 });
+
+describe('POST /search/meaning', () => {
+  function meaningRequest(body: unknown, token = 'valid-token') {
+    return new Request('https://api.example.workers.dev/search/meaning', {
+      method: 'POST',
+      headers: {
+        Origin: APP_ORIGIN,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const CLOSE = {
+    entry_id: IDS.wonderwall,
+    type_id: '00000000-0000-4000-8000-0000000000e8',
+    title: 'Spring Arm',
+    fields: {},
+    space_ids: [],
+    excerpt: 'Le bras qui tient la caméra.',
+    similarity: 0.78,
+  };
+
+  function printing(): Partial<AiProvider> {
+    return {
+      embed: vi.fn((input: { texts: string[] }) =>
+        Promise.resolve({ vectors: input.texts.map(() => [1, 0]), model: 'gemini-embedding-2' }),
+      ),
+    };
+  }
+
+  it('gives the entries close in meaning, in the space asked for', async () => {
+    const store = fakeStore({
+      meaning: [CLOSE, { ...CLOSE, entry_id: IDS.katakana, similarity: 0.3 }],
+    });
+    const deps = makeDeps(printing(), store);
+    const response = await handleRequest(
+      meaningRequest({ query: 'régler la caméra', space_id: IDS.japonais }),
+      makeEnv(),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ results: [CLOSE] });
+    expect(store.searchMeaning).toHaveBeenCalledWith([1, 0], 'gemini-embedding-2', {
+      spaceId: IDS.japonais,
+      typeId: null,
+      limit: 8,
+    });
+  });
+
+  it('gives none when Gemini does not answer, and refuses a bad request or a stranger', async () => {
+    const failing = makeDeps({ embed: () => Promise.reject(new AiQuotaError('day')) });
+    const response = await handleRequest(meaningRequest({ query: 'caméra' }), makeEnv(), failing);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ results: [] });
+
+    const deps = makeDeps(printing());
+    expect((await handleRequest(meaningRequest({ query: ' ' }), makeEnv(), deps)).status).toBe(400);
+    expect(
+      (await handleRequest(meaningRequest({ query: 'caméra' }, 'stranger'), makeEnv(), deps))
+        .status,
+    ).toBe(401);
+  });
+});
