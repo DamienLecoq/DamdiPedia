@@ -66,6 +66,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
 | 53 | Lot ajouté : les fichiers joints sur Cloudflare R2 (10 Go gratuits au lieu de 1 Go) | Fait (validé le 2026-12-29) |
 | 54 | Lot ajouté : un texte venu d'une autre app (Hevy, par exemple) reconnu et rangé : plusieurs types de séance, un type par app, le résumé de la page d'un lien | Déployé, à valider |
+| 55 | Lot ajouté : une logique simple à l'écran : un espace montre ses dernières séances, une fiche montre à part les séances qui parlent d'elle | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -351,3 +352,19 @@ Le lot (ligne 54) :
 - La durée n'est ni dans le texte ni sur la page : elle est proposée d'après l'heure de début et l'heure du récit, à corriger si besoin.
 - Hors lot : recevoir des images partagées (celle de Hevy n'a que le résumé ; « Pièces jointes des captures » reste en attente) ; l'API de Hevy, réservée à son abonnement payant ; l'adresse interne d'où le site de Hevy charge le détail, qui n'est pas documentée ; l'historique d'une app importé en CSV, écarté par l'utilisateur le 2026-12-29 (pas utile).
 - Fait : la première fois qu'un texte vient d'une app, la séance est rangée avec son tableau (une ligne par exercice, pour Hevy) et une ligne « Ranger tes séances Hevy dans le type « Séance Hevy » » attend l'accord, le nom et les valeurs modifiables ; validée, elle crée le type (les champs de « Séance », puis ceux de l'app, et le tableau en modèle) et y range la séance ; « Annuler » rend la séance d'avant et retire le type s'il ne sert à rien d'autre. Ensuite, chaque texte de la même app est rangé dans son type d'emblée, ses champs remplis. Un type refusé n'est plus reproposé pour cette app. Le type se voit dans Réglages → Types (champs et blocs modifiables, pas de suppression ni de « Proposer avec l'IA »). Les liens du texte (deux au plus) sont lus par le Worker : titre et description de la page, pour le volume de Hevy. Sans durée dans le texte, l'heure de début d'une séance du jour et l'heure du récit la donnent (entre 5 min et 4 h), avec une note qui le dit.
+
+### Une logique simple à l'écran
+
+Demandé par l'utilisateur le 2026-12-29, en testant la ligne 54 : la séance Hevy n'apparaissait que dans le Journal, sans qu'on voie quand elle apparaîtrait dans les fiches. « Il faut une logique assez simple pour m'y retrouver dans l'app. » La règle retenue :
+
+- Tu racontes ce que tu as fait : ça devient une séance, datée, dans le Journal.
+- Un espace montre deux choses : ce que tu y as fait (ses séances) et ce que tu y suis (ses fiches).
+- L'IA relie les deux : une fiche montre les séances qui parlent d'elle.
+- Le reste (compétences, objectifs, entraînements, tableaux de bord) est en plus, pour suivre une progression.
+
+Le lot (ligne 55), pour que l'écran montre cette règle :
+
+- La page d'un espace montre ses dernières séances, avant ses fiches, avec un lien vers toutes ses séances dans le Journal. Le bouton « Séances » de l'en-tête, qui ouvrait le Journal, disparaît.
+- Une fiche montre les séances qui parlent d'elle dans une section à elle, ouverte, au lieu de les ranger dans « Liens », fermée au départ.
+- Pour le sport, rien de plus pour l'instant (avis donné à l'utilisateur, qui n'avait pas d'idée arrêtée) : le Journal et le type « Séance Hevy » suffisent ; des fiches d'exercice ou un objectif viendront si le besoin apparaît à l'usage.
+- Fait : la page d'un espace montre ses trois dernières séances (« Dernières séances », la même carte que dans le Journal, son jour à la place de l'espace) avant ses fiches, désormais sous leur titre « Fiches » dans tous les espaces, avec « Voir dans le Journal » ou « Les N dans le Journal » ; rien tant que l'espace n'a pas de séance. Le bouton « Séances » de l'en-tête est retiré. Un espace sans compétence finit par l'encart « Compétences et objectifs ». Sur une fiche, une section « Séances (N) », ouverte, liste les séances reliées dans un sens ou dans l'autre, cinq d'abord puis « Voir les N autres séances », chacune avec son jour, sa durée et son début ; un lien se retire comme avant. « Liens » ne compte plus les séances.

@@ -69,6 +69,7 @@ import { EntryAiPanel, type EntryAiState } from '@/entry/EntryAi';
 import { DropFrame, EntryFiles } from '@/entry/EntryFiles';
 import { useFileDrop, useFileUploads } from '@/entry/file-uploads';
 import { EntryLinks } from '@/entry/EntryLinks';
+import { EntrySessions } from '@/entry/EntrySessions';
 import { EntryTranscripts } from '@/entry/EntryTranscripts';
 import { useRecordingPicker } from '@/entry/recording-picker';
 import { EntrySpaces } from '@/entry/EntrySpaces';
@@ -718,6 +719,12 @@ function EntryEditor({
       {recordings.input}
       {dragging && <DropFrame />}
 
+      <EntrySessions
+        entryId={entry.id}
+        types={types}
+        mentioned={mentioned}
+        fieldLinks={fieldLinks}
+      />
       <EntryLinks
         entryId={entry.id}
         types={types}

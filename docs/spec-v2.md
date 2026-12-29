@@ -192,6 +192,8 @@ Le but : qu'on ne se perde jamais dans l'app, sans qu'elle devienne un coach qui
 
 ## 7. Écrans
 
+**La règle à l'écran** (ajoutée le 2026-12-29, plan ligne 55) : ce que tu racontes devient une séance, datée, dans le Journal ; un espace montre ce que tu y as fait (ses dernières séances) et ce que tu y suis (ses fiches) ; l'IA relie les deux, et une fiche montre les séances qui parlent d'elle. Compétences, objectifs, entraînements et tableaux de bord sont en plus, pour suivre une progression.
+
 **Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (étape 8), une barre en bas avec un + central.
 
 | Écran | Contenu |
@@ -199,8 +201,8 @@ Le but : qu'on ne se perde jamais dans l'app, sans qu'elle devienne un coach qui
 | Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
 | À ranger | Captures non traitées et propositions en attente. |
-| Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Le reste est dans un menu « Plus » : séances, fiches et leurs vues, tableau de bord de l'espace, réglages de l'espace. |
-| Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
+| Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et ses fiches et leurs vues. Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
+| Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
 | Entraînement | Plein écran, un exercice à la fois : réponse au clavier, en photo ou par auto-évaluation, puis correction et bilan (6.6). |
 | Création d'espace | Une courte conversation guidée (6.2). |
 | Réglages | Compte, politique de validation, profil IA (lecture et notes), types de fiches, formats d'entraînement par espace, actions IA perso, « Une idée pour la suite » (activée ou non), consommation IA du jour, export, connecteur Claude (mode d'emploi, jetons actifs). |

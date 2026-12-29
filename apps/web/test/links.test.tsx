@@ -57,6 +57,45 @@ const mentionDoc = (...mentions: [string, string][]) => ({
 });
 
 describe('links between entries', () => {
+  it('shows the sessions about an entry apart from its links, the latest five first (plan, line 55)', async () => {
+    const { repo, blueprints, events } = await notions();
+    await repo.linkEntries(events, blueprints, 'part_of');
+    const [ue5] = await repo.listSpaces();
+    for (let day = 1; day <= 7; day += 1) {
+      const capture = await repo.createCapture(`Révision n° ${day}`);
+      const session = await repo.fileCaptureAsSession(capture.id, {
+        spaceId: ue5?.id ?? '',
+        date: `2026-12-0${day}`,
+      });
+      // Both ways: a session tells about the entry, or the entry points to a session.
+      if (day === 7) await repo.linkEntries(events, session, 'related_to');
+      else await repo.linkEntries(session, events, 'related_to');
+    }
+    const { user } = renderApp(`/fiches/${events}`, repo);
+
+    const sessions = within(await screen.findByRole('region', { name: 'Séances (7)' }));
+    expect(
+      sessions.getByText('Les séances qui parlent de cette fiche, les plus récentes d’abord.'),
+    ).toBeTruthy();
+    expect(sessions.getAllByText(/^Séance du/).map((title) => title.textContent)).toEqual([
+      'Séance du 7 décembre 2026',
+      'Séance du 6 décembre 2026',
+      'Séance du 5 décembre 2026',
+      'Séance du 4 décembre 2026',
+      'Séance du 3 décembre 2026',
+    ]);
+    expect(sessions.getByText('Révision n° 7')).toBeTruthy();
+    await user.click(sessions.getByRole('button', { name: 'Voir les 2 autres séances' }));
+    expect(sessions.getAllByText(/^Séance du/)).toHaveLength(7);
+    expect(sessions.queryByRole('button', { name: /autres séances/ })).toBeNull();
+
+    // The other links keep their section, folded: the sessions are not counted there.
+    await user.click(screen.getByText('Liens (1)'));
+    const links = within(await screen.findByRole('region', { name: 'Fait partie de' }));
+    expect(links.getByRole('link', { name: /Blueprints/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'En rapport avec' })).toBeNull();
+  });
+
   it('links an entry to another by hand, and shows it from both ends', async () => {
     const { repo, blueprints, events } = await notions();
     const { user, router } = renderApp(`/fiches/${events}`, repo);

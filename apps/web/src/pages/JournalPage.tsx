@@ -1,7 +1,7 @@
-import { formatDuration, type Space } from '@damdipedia/shared';
+import type { Space } from '@damdipedia/shared';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { FormField, LoadError, Loading, PageTitle, SpaceDot } from '@/components/common';
 import { EmptyCard } from '@/components/EmptyCard';
 import { NativeSelect } from '@/components/ui/form-controls';
@@ -9,6 +9,7 @@ import { Dashboard } from '@/dashboards/Dashboard';
 import type { SessionSummary } from '@/data/repo';
 import { useSessions, useSpaces } from '@/data/queries';
 import { formatLongDay } from '@/lib/dates';
+import { SessionCard } from '@/sessions/SessionCard';
 import { journalText } from '@/texts/app';
 import { dashboardsText } from '@/texts/dashboards';
 
@@ -106,32 +107,20 @@ function SessionDays({ sessions, spaces }: { sessions: SessionSummary[]; spaces:
           <ul className="flex flex-col gap-3">
             {list.map((session) => (
               <li key={session.id}>
-                <Link
-                  to={`/fiches/${session.id}`}
-                  className="flex flex-col gap-2 rounded-2xl border-2 border-border bg-card px-5 py-4 hover:border-border-strong"
-                >
-                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-extrabold">
-                    {session.space_ids.map((id) => {
-                      const space = spaceById.get(id);
-                      return (
-                        space && (
-                          <span key={id} className="flex items-center gap-2">
-                            <SpaceDot color={space.color} />
-                            {space.name}
-                          </span>
-                        )
-                      );
-                    })}
-                    {session.duration_min !== null && (
-                      <span className="text-muted-foreground">
-                        {formatDuration(session.duration_min)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="line-clamp-4 whitespace-pre-line text-sidebar-foreground">
-                    {session.content_text}
-                  </span>
-                </Link>
+                <SessionCard
+                  session={session}
+                  label={session.space_ids.map((id) => {
+                    const space = spaceById.get(id);
+                    return (
+                      space && (
+                        <span key={id} className="flex items-center gap-2">
+                          <SpaceDot color={space.color} />
+                          {space.name}
+                        </span>
+                      )
+                    );
+                  })}
+                />
               </li>
             ))}
           </ul>

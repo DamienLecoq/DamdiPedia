@@ -13,7 +13,10 @@ export const spacesText = {
   newEntry: 'Nouvelle fiche',
   entries: 'Fiches',
   noEntries: 'Aucune fiche ici pour l’instant. Crée la première avec « Nouvelle fiche ».',
-  sessions: 'Séances',
+  /** The latest sessions of a space, on its page (plan, line 55). */
+  recentSessions: 'Dernières séances',
+  allSessions: (count: number) =>
+    count === 1 ? 'Voir dans le Journal' : `Les ${count} dans le Journal`,
   settings: 'Réglages de l’espace',
   track: 'Compétences et objectifs',
   trackIntro:

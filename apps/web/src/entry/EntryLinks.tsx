@@ -5,16 +5,14 @@ import { LoadError, Problem, TypeIcon } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { useEntryLinks, useRemoveLink } from '@/data/queries';
 import type { EntryLink } from '@/data/repo';
-import { formatCalendarDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+import { isSessionLink } from './session-links';
 
 type Group = keyof typeof linksText.groups;
 
-/** The order of the groups: what the entry belongs to first, the sessions last. */
+/** The order of the groups: what the entry belongs to first, the evidence last. */
 const GROUPS: readonly Group[] = [
   'part_of',
   'contains',
@@ -23,14 +21,12 @@ const GROUPS: readonly Group[] = [
   'related_to',
   'mentions',
   'mentioned_in',
-  'sessions',
   'evidence_for',
   'evidence',
 ];
 
 /** Where a link goes, read from the entry: "part of X", or "contains Y" the other way. */
-function groupOf(link: EntryLink, other: EntryType | undefined): Group {
-  if (other?.system_kind === 'session' && !link.outgoing) return 'sessions';
+function groupOf(link: EntryLink): Group {
   switch (link.kind) {
     case 'part_of':
       return link.outgoing ? 'part_of' : 'contains';
@@ -45,28 +41,17 @@ function groupOf(link: EntryLink, other: EntryType | undefined): Group {
   }
 }
 
-function sessionDate(link: EntryLink): string | null {
-  const date = link.fields.date;
-  return typeof date === 'string' && DAY.test(date) ? date : null;
-}
-
-/** What a link shows of the other end: a session by its day and its first words. */
+/** What a link shows of the other end: its title and its type. */
 function describe(link: EntryLink, type: EntryType | undefined) {
-  if (type?.system_kind === 'session') {
-    const date = sessionDate(link);
-    return {
-      title: date ? linksText.session(formatCalendarDay(date)) : linksText.sessionUndated,
-      detail: link.excerpt.replace(/\s+/g, ' ').trim(),
-    };
-  }
   return { title: link.title || common.untitled, detail: type?.name ?? '' };
 }
 
 /**
  * The links of an entry, both ways (spec 5 and 7), folded and grouped by kind: what it is part
- * of, what it contains, its prerequisites, the entries it mentions, the sessions about it... A
- * link can be removed, the entries stay; a link made by an @ mention goes with the mention, one
- * made by a link field with the field's value.
+ * of, what it contains, its prerequisites, the entries it mentions... The sessions linked to it
+ * are not among them: they have their section (EntrySessions, plan, line 55). A link can be
+ * removed, the entries stay; a link made by an @ mention goes with the mention, one made by a link
+ * field with the field's value.
  */
 export function EntryLinks({
   entryId,
@@ -91,18 +76,15 @@ export function EntryLinks({
   const remove = useRemoveLink();
 
   if (links.isError) return <LoadError error={links.error} onRetry={() => void links.refetch()} />;
-  if (!links.data || links.data.length === 0) return null;
+  const others = (links.data ?? []).filter((link) => !isSessionLink(link, types));
+  if (others.length === 0) return null;
 
   const typeOf = (link: EntryLink) => types.find((candidate) => candidate.id === link.type_id);
   const grouped = new Map<Group, EntryLink[]>();
-  for (const link of links.data) {
-    const group = groupOf(link, typeOf(link));
+  for (const link of others) {
+    const group = groupOf(link);
     grouped.set(group, [...(grouped.get(group) ?? []), link]);
   }
-  // The latest sessions first, like the journal.
-  grouped
-    .get('sessions')
-    ?.sort((a, b) => (sessionDate(b) ?? '').localeCompare(sessionDate(a) ?? ''));
 
   return (
     <details
@@ -111,7 +93,7 @@ export function EntryLinks({
       className="rounded-2xl border-2 border-border bg-card px-6 py-4"
     >
       <summary className="cursor-pointer font-extrabold text-sidebar-foreground">
-        {linksText.section(links.data.length)}
+        {linksText.section(others.length)}
       </summary>
       <div className="mt-3 flex flex-col gap-4">
         {GROUPS.filter((group) => grouped.has(group)).map((group) => (

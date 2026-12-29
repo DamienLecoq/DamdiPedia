@@ -151,6 +151,14 @@ export const entryAiText = {
   undoing: 'Annulation…',
 } as const;
 
+/** The sessions that tell about an entry, in their own section (plan, line 55). */
+export const entrySessionsText = {
+  section: (count: number) => `Séances (${count})`,
+  intro: 'Les séances qui parlent de cette fiche, les plus récentes d’abord.',
+  more: (count: number) =>
+    count === 1 ? 'Voir l’autre séance' : `Voir les ${count} autres séances`,
+} as const;
+
 /** The links of an entry, both ways (spec 5 and 7), and linking by hand. */
 export const linksText = {
   section: (count: number) => `Liens (${count})`,
@@ -162,7 +170,6 @@ export const linksText = {
     related_to: 'En rapport avec',
     mentions: 'Mentionne',
     mentioned_in: 'Mentionnée dans',
-    sessions: 'Séances',
     evidence_for: 'Preuve de',
     evidence: 'Preuves',
   },

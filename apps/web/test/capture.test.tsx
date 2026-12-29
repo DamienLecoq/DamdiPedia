@@ -197,17 +197,50 @@ describe('journal', () => {
     expect(await screen.findByDisplayValue('2025-06-02')).toBeTruthy();
   });
 
-  it('leaves sessions out of the space’s entries, and links to them from the space', async () => {
+  it('shows the latest sessions of a space apart from its entries, all in the Journal (plan, line 55)', async () => {
     const { repo, spaces } = await withSpaces('Guitare');
+    const spaceId = spaces[0]?.id ?? '';
+    for (const [text, date] of [
+      ['Gammes', '2025-06-01'],
+      ['Accords', '2025-06-02'],
+      ['Arpèges', '2025-06-03'],
+      ['Rythme', '2025-06-04'],
+    ] as const) {
+      const capture = await repo.createCapture(text);
+      await repo.fileCaptureAsSession(capture.id, { spaceId, date });
+    }
+    const { user } = renderApp(`/espaces/${spaceId}`, repo);
+
+    // What was done here, the latest three, then what is followed here: no entry yet.
+    const recent = await screen.findByRole('region', { name: 'Dernières séances' });
+    const cards = within(recent)
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('href')?.startsWith('/fiches/'));
+    expect(cards.map((card) => card.textContent)).toEqual([
+      'Mercredi 4 juin 2025Rythme',
+      'Mardi 3 juin 2025Arpèges',
+      'Lundi 2 juin 2025Accords',
+    ]);
+    expect(
+      within(screen.getByRole('region', { name: 'Fiches' })).getByText(/Aucune fiche/),
+    ).toBeTruthy();
+
+    await user.click(within(recent).getByRole('link', { name: 'Les 4 dans le Journal' }));
+    expect(await screen.findByRole('link', { name: /Gammes/ })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>('Espace').value).toBe(spaceId);
+  });
+
+  it('shows no sessions on the page of a space that has none', async () => {
+    const { repo, spaces } = await withSpaces('Guitare', 'Japonais');
     const capture = await repo.createCapture('Gammes');
     await repo.fileCaptureAsSession(capture.id, {
       spaceId: spaces[0]?.id ?? '',
       date: '2025-06-02',
     });
-    const { user } = renderApp(`/espaces/${spaces[0]?.id ?? ''}`, repo);
+    renderApp(`/espaces/${spaces[1]?.id ?? ''}`, repo);
 
     expect(await screen.findByText(/Aucune fiche/)).toBeTruthy();
-    await user.click(screen.getByRole('link', { name: 'Séances' }));
-    expect(await screen.findByRole('link', { name: /Gammes/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Dernières séances' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /dans le Journal/ })).toBeNull();
   });
 });

@@ -280,16 +280,20 @@ describe('the path, the tree and the goals of a space', () => {
   it('keeps the entries and the sessions in view once the space follows skills', async () => {
     const { repo, space } = await japanese();
     await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
+    const capture = await repo.createCapture('Lu les hiragana de la ligne K.');
+    await repo.fileCaptureAsSession(capture.id, { spaceId: space.id, date: '2026-12-01' });
     const { user } = renderApp(`/espaces/${space.id}`, repo);
 
     expect(await screen.findByRole('list', { name: 'Chemin des compétences' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Nouvelle compétence' })).toBeTruthy();
-    const entries = screen.getByRole('region', { name: 'Fiches' });
-    expect(within(entries).getByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Séances' })).toHaveProperty(
+    const recent = await screen.findByRole('region', { name: 'Dernières séances' });
+    expect(within(recent).getByRole('link', { name: /ligne K/ })).toBeTruthy();
+    expect(within(recent).getByRole('link', { name: 'Voir dans le Journal' })).toHaveProperty(
       'href',
       expect.stringContaining(`/journal?espace=${space.id}`),
     );
+    const entries = screen.getByRole('region', { name: 'Fiches' });
+    expect(within(entries).getByRole('button', { name: 'Nouvelle fiche' })).toBeTruthy();
     await user.click(within(entries).getByRole('button', { name: 'Nouvelle fiche' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });

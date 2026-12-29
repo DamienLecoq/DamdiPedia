@@ -1,6 +1,5 @@
 import { spaceActionAppliesTo, type AiAction, type Space } from '@damdipedia/shared';
 import {
-  BookOpen,
   ExternalLink,
   FileDown,
   LayoutDashboard,
@@ -33,6 +32,7 @@ import { GoalList } from '@/skills/GoalList';
 import { NewSkillDialog } from '@/skills/NewSkillDialog';
 import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
+import { SpaceSessions } from '@/sessions/SpaceSessions';
 import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
 import { VideoImportDialog } from '@/sources/VideoImportDialog';
 import { dashboardsText } from '@/texts/dashboards';
@@ -56,7 +56,7 @@ export function SpacePage() {
 }
 
 /**
- * The header of a space: its name, its colour, its sessions and its notebook at hand, and « Plus ».
+ * The header of a space: its name, its colour, its notebook at hand, and « Plus ».
  */
 function SpaceHeader({
   space,
@@ -91,13 +91,6 @@ function SpaceHeader({
         </div>
         {space.description && <p className="text-muted-foreground">{space.description}</p>}
       </div>
-      <Link
-        to={`/journal?espace=${space.id}`}
-        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
-      >
-        <BookOpen aria-hidden="true" className="size-5" />
-        {spacesText.sessions}
-      </Link>
       {space.notebook_url && (
         <a
           href={space.notebook_url}
@@ -147,9 +140,38 @@ function SpaceHeader({
 }
 
 /**
- * A space (spec 7). One that follows skills or goals shows them first, its path (or its tree) and
- * its goals, then its entries. Any other space shows its entries first, with a way to start
- * following skills.
+ * The entries of a space, under their heading, with « Nouvelle fiche »: the main action of a space
+ * that follows no skill, a second one beside « Nouvelle compétence » otherwise.
+ */
+function SpaceEntries({
+  spaceId,
+  primary,
+  onNew,
+}: {
+  spaceId: string;
+  primary: boolean;
+  onNew: () => void;
+}) {
+  return (
+    <section aria-labelledby="space-entries" className="flex flex-col gap-4">
+      <div className="flex items-center gap-4">
+        <h2 id="space-entries" className="flex-1 text-[22px] font-extrabold">
+          {spacesText.entries}
+        </h2>
+        <Button variant={primary ? 'primary' : 'outline'} size="sm" onClick={onNew}>
+          <Plus aria-hidden="true" className="size-5" />
+          {spacesText.newEntry}
+        </Button>
+      </div>
+      <SpaceViews spaceId={spaceId} />
+    </section>
+  );
+}
+
+/**
+ * A space (spec 7, plan line 55): what was done there (its latest sessions), then what is followed
+ * there (its entries). One that follows skills or goals shows them first, its path (or its tree)
+ * and its goals; any other space ends with a way to start following skills.
  */
 function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [picking, setPicking] = useState(false);
@@ -211,27 +233,15 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
           openId={openSkill}
         />
         <GoalList goals={spaceGoals} onNew={() => create('goal')} />
-        <section aria-labelledby="space-entries" className="flex flex-col gap-4">
-          <div className="flex items-center gap-4">
-            <h2 id="space-entries" className="flex-1 text-[22px] font-extrabold">
-              {spacesText.entries}
-            </h2>
-            <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
-              <Plus aria-hidden="true" className="size-5" />
-              {spacesText.newEntry}
-            </Button>
-          </div>
-          <SpaceViews spaceId={space.id} />
-        </section>
+        <SpaceSessions spaceId={space.id} />
+        <SpaceEntries spaceId={space.id} primary={false} onNew={() => setPicking(true)} />
       </>
     );
   } else {
     body = (
       <>
-        <Button className="self-start" onClick={() => setPicking(true)}>
-          <Plus aria-hidden="true" className="size-5" />
-          {spacesText.newEntry}
-        </Button>
+        <SpaceSessions spaceId={space.id} />
+        <SpaceEntries spaceId={space.id} primary onNew={() => setPicking(true)} />
         <section
           aria-labelledby="space-tracking"
           className="flex flex-col gap-3 rounded-2xl border-2 border-dashed border-border p-6"
@@ -251,7 +261,6 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
             </Button>
           </div>
         </section>
-        <SpaceViews spaceId={space.id} />
       </>
     );
   }

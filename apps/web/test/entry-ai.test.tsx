@@ -294,13 +294,15 @@ describe('the AI on an entry', () => {
     });
     const { user } = renderApp(`/fiches/${wonderwall}`, repo);
 
-    await user.click(await screen.findByText('Liens (1)'));
-    expect(screen.getByText('Séance du 12 décembre 2026')).toBeTruthy();
-    expect(screen.getByText('Wonderwall en entier à 87 bpm.')).toBeTruthy();
+    // Apart from the links, open (plan, line 55).
+    const sessions = within(await screen.findByRole('region', { name: 'Séances (1)' }));
+    expect(sessions.getByText('Séance du 12 décembre 2026')).toBeTruthy();
+    expect(sessions.getByText('Wonderwall en entier à 87 bpm.')).toBeTruthy();
+    expect(screen.queryByText(/Liens \(/)).toBeNull();
     await user.click(
-      screen.getByRole('button', { name: 'Retirer le lien avec « Séance du 12 décembre 2026 »' }),
+      sessions.getByRole('button', { name: 'Retirer le lien avec « Séance du 12 décembre 2026 »' }),
     );
-    await waitFor(() => expect(screen.queryByText(/Liens \(/)).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Séances/ })).toBeNull());
     expect(await repo.listEntryLinks(wonderwall)).toEqual([]);
   });
 });
