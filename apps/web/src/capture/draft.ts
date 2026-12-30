@@ -76,13 +76,19 @@ export function draftFileIds(userId: string): string[] {
 }
 
 /**
- * Adds a text after the draft of an account (a share from another app, step 8): it shows in the
- * capture zone of "Aujourd’hui", ready to be filed.
+ * Adds a text after the draft of an account, and files after its files (a share from another app,
+ * steps 8 and 12): they show in the capture zone of "Aujourd’hui", ready to be filed.
  */
-export function addToCaptureDraft(userId: string, text: string): void {
+export function addToCaptureDraft(
+  userId: string,
+  text: string,
+  files: readonly NewCaptureFile[] = [],
+): void {
   const key = storageKey(userId);
   const draft = readDraft(key);
-  writeDraft(key, { ...draft, text: draft.text.trim() === '' ? text : `${draft.text}\n\n${text}` });
+  const told =
+    text.trim() === '' ? draft.text : draft.text.trim() === '' ? text : `${draft.text}\n\n${text}`;
+  writeDraft(key, { ...draft, text: told, files: [...draft.files, ...files] });
 }
 
 /**

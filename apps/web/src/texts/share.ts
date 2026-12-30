@@ -8,4 +8,7 @@ export const shareText = {
   tell: 'En faire un récit',
   noSpace: 'Crée d’abord un espace pour y importer la vidéo.',
   empty: 'Rien à ranger dans ce partage.',
+  filesLost:
+    'Les photos ou fichiers partagés ne sont pas arrivés : mets DamdiPedia à jour, puis partage-les à nouveau.',
+  restKept: 'Le reste du partage t’attend dans ton récit, sur « Aujourd’hui ».',
 } as const;

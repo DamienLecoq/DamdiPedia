@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addedFileType, splitTextPages } from '../src/files';
+import { addedFileType, extensionOfType, splitTextPages } from '../src/files';
 import { githubRepoRef, readLinkPreview, youtubeVideoId } from '../src/links';
 
 describe('files', () => {
@@ -9,6 +9,14 @@ describe('files', () => {
     expect(addedFileType('jaquette.jpeg')).toEqual({ kind: 'image', contentType: 'image/jpeg' });
     expect(addedFileType('archive.zip')).toBeNull();
     expect(addedFileType('README')).toBeNull();
+  });
+
+  it('knows which extension a file of a type takes, for a name that has none', () => {
+    expect(extensionOfType('application/pdf')).toBe('pdf');
+    expect(extensionOfType('image/JPEG')).toBe('jpg');
+    expect(extensionOfType('text/plain; charset=UTF-8')).toBe('txt');
+    expect(extensionOfType('application/zip')).toBeNull();
+    expect(extensionOfType('')).toBeNull();
   });
 
   it('cuts a long text into pages at line breaks', () => {

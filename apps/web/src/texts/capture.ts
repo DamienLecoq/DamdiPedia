@@ -44,6 +44,8 @@ export const captureFilesText = {
   tooBig: (name: string) => `« ${name} » n’est pas joint : 50 Mo au plus par fichier.`,
   tooMany: (max: number) =>
     `${max} photos ou fichiers au plus par récit : les suivants ne sont pas joints.`,
+  /** The name of a shared file that came without one. */
+  unnamed: 'fichier',
 } as const;
 
 /** Telling without a network (step 9): the text waits in this browser. */

@@ -1,10 +1,14 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  // The front is a Worker that only serves the built files (no server code).
+  // The front is a Worker that serves the built files. Its code (worker.ts) runs for /partager
+  // only: a share from another app that no service worker received (step 12, lot 2).
   "name": "damdipedia-web",
+  "main": "./worker.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
+    "run_worker_first": ["/partager"],
   },
 }

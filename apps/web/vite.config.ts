@@ -98,11 +98,34 @@ export default defineConfig({
           },
         ],
         // "Partager" → DamdiPedia from another app, on Android (step 8, lot 3): pages/SharePage.
+        // Photos and files too (step 12, lot 2): the share comes as a form, that the service
+        // worker receives (public/share-target.js).
         share_target: {
           action: '/partager',
-          method: 'GET',
-          enctype: 'application/x-www-form-urlencoded',
-          params: { title: 'title', text: 'text', url: 'url' },
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [
+              {
+                name: 'files',
+                // The types a capture takes (ADDED_FILE_KINDS in packages/shared/src/files.ts).
+                accept: [
+                  'image/*',
+                  'application/pdf',
+                  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                  'text/plain',
+                  'text/markdown',
+                  '.pdf',
+                  '.pptx',
+                  '.txt',
+                  '.md',
+                ],
+              },
+            ],
+          },
         },
         shortcuts: [
           { name: 'Chercher', url: '/chercher' },
@@ -111,6 +134,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Receives a share with photos or files (step 12, lot 2).
+        importScripts: ['/share-target.js'],
         // The shell, and the Latin Nunito. PDF reading (2 MB) and the Japanese font (129 files)
         // are kept the first time they are used.
         globPatterns: [

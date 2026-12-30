@@ -64,6 +64,16 @@ export function addedFileType(name: string): { kind: AddedFileKind; contentType:
   return extension ? (BY_EXTENSION[extension] ?? null) : null;
 }
 
+/**
+ * The extension a file of this type takes, when its name has none: another app may share a file
+ * named after its place in a phone (step 12), its type alone saying what it is.
+ */
+export function extensionOfType(contentType: string): string | null {
+  const type = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const found = Object.entries(BY_EXTENSION).find(([, known]) => known.contentType === type);
+  return found ? found[0] : null;
+}
+
 /** The content types of the files the app stores, whatever their extension. */
 export const STORED_FILE_TYPES: readonly string[] = [
   ...new Set(Object.values(BY_EXTENSION).map((type) => type.contentType)),

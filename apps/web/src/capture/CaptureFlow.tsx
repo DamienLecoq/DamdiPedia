@@ -1,10 +1,7 @@
 import {
   ACCEPTED_FILE_EXTENSIONS,
-  addedFileType,
   CAPTURE_FILES_MAX,
-  MAX_FILE_BYTES,
   type Capture,
-  type NewCaptureFile,
   type Space,
 } from '@damdipedia/shared';
 import { Check, CloudUpload, Paperclip } from 'lucide-react';
@@ -25,12 +22,12 @@ import {
 } from '@/data/queries';
 import { repoErrorCode } from '@/data/repo';
 import { localDay } from '@/lib/dates';
-import { dropFileContent, keepFileContent, useFileContentUrls } from '@/lib/kept-files';
-import { shrinkPhoto } from '@/lib/photos';
+import { dropFileContent, useFileContentUrls } from '@/lib/kept-files';
 import { captureFilesText, captureText, keptText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
 import { FileStrip, Told } from './CaptureFiles';
 import { draftOf, EMPTY_DRAFT, useCaptureDraft, type Draft, type SetDraft } from './draft';
+import { prepareFiles } from './join-files';
 import { lastSpaceId, rememberSpace } from './last-space';
 import { keepCapture, type Filing } from './outbox';
 import { useShownCaptureFiles, type ShownFile } from './shown-files';
@@ -274,36 +271,7 @@ function WriteStep({
   async function join(chosen: File[]) {
     if (chosen.length === 0) return;
     setJoining(true);
-    const added: NewCaptureFile[] = [];
-    const problems: string[] = [];
-    for (const file of chosen) {
-      if (added.length >= room) {
-        problems.push(captureFilesText.tooMany(CAPTURE_FILES_MAX));
-        break;
-      }
-      // A photo from a phone may come without a known extension: its type says it.
-      const picture = file.type.startsWith('image/');
-      const type = addedFileType(file.name);
-      const content = type?.kind === 'image' || (!type && picture) ? await shrinkPhoto(file) : file;
-      const kept = addedFileType(content.name);
-      if (!kept) {
-        problems.push(captureFilesText.notTaken(file.name));
-        continue;
-      }
-      if (content.size > MAX_FILE_BYTES) {
-        problems.push(captureFilesText.tooBig(file.name));
-        continue;
-      }
-      const id = crypto.randomUUID();
-      await keepFileContent(userId, id, content);
-      added.push({
-        id,
-        name: content.name,
-        mime: kept.contentType,
-        size_bytes: content.size,
-        kind: kept.kind,
-      });
-    }
+    const { added, problems } = await prepareFiles(userId, chosen, room);
     setDraft((current) => ({ ...current, files: [...current.files, ...added] }));
     setRefused(problems);
     setJoining(false);
