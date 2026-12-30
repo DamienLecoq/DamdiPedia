@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-29.
+**Dernière mise à jour** : 2026-12-30.
 
 ## Ordre de travail
 
@@ -70,6 +70,9 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Fait (validé le 2026-12-29) |
 | 57 | Étape 12, lot 1 : joindre des photos et des fichiers à un récit, lus par le Bibliothécaire et gardés avec la séance | Fait (validé le 2026-12-30) |
 | 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | Déployé, à valider |
+| 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Déployé, à valider |
+| 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, déplacer une carte sans réseau | À faire |
+| 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
 
 ## Étape 3 : compétences
 
@@ -280,6 +283,18 @@ Choisie le 2026-12-29 par l'utilisateur, après l'étape 11 (parmi photos dans u
    - Plusieurs photos ou fichiers d'un coup, dix au plus comme avec « Joindre », allégés de même. Ceux que l'app ne prend pas (une vidéo, une archive) sont nommés sur la page du partage, le reste rangé dans le récit.
    - Le partage d'un texte ou d'un lien (étape 8) ne change pas : une vidéo ou une playlist YouTube propose toujours l'import.
    - Tant que l'app installée n'est pas mise à jour (« Mettre à jour »), un partage garde son texte et dit que les fichiers ne sont pas arrivés.
+
+## Étape 13 : modifier sans réseau
+
+Choisie le 2026-12-30 par l'utilisateur, après l'étape 12 (parmi validation des lots en attente, édition hors ligne, pages publiques et bloc dessin ; la validation se fait en parallèle, avec le parcours de test publié le même jour). La spec gardait « Hors ligne (capture et édition) » pour plus tard ; l'étape 9 a fait le récit et la lecture. Le besoin : au téléphone, sans réseau (train, salle de sport), compléter une fiche et cocher ce qu'on a vu, sans rien perdre. Trois lots.
+
+1. **Modifier une fiche sans réseau.**
+   - Une fiche déjà ouverte sur l'appareil (elle s'y lit depuis l'étape 9) se modifie comme d'habitude : titre, champs, texte et blocs. Sans réseau, ou quand il tombe pendant l'envoi, l'indicateur dit « Gardé sur cet appareil » et une ligne en haut des pages dit quelle fiche attend.
+   - Les changements restent sur l'appareil, même app fermée, et la fiche rouverte les montre. Au retour du réseau, ils partent d'eux-mêmes.
+   - Si la fiche a changé ailleurs entre-temps : un champ changé seulement ailleurs (une automatisation, Claude, le PC) garde sa valeur ; le titre et le texte changés sans réseau l'emportent, et l'état qu'ils remplacent reste dans l'historique (« Avant tes modifications faites sans réseau »). L'app le dit, avec un lien vers la fiche.
+   - Une fiche supprimée pour de bon entre-temps : l'app le dit, les changements sont perdus.
+2. **Cocher et déplacer sans réseau.** Une chose à savoir cochée, le niveau d'une compétence, une carte déplacée dans des colonnes ou une tier list : gardés sur l'appareil, envoyés au retour du réseau.
+3. **Créer une fiche sans réseau**, dans un espace déjà ouvert, avec un type connu de l'appareil ; elle part au retour du réseau, avec ce qui y a été écrit.
 
 ## Lots ajoutés en cours de route
 

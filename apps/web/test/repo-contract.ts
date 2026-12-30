@@ -1582,6 +1582,81 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listTrash()).toEqual([]);
   });
 
+  it('applies changes made without a network, keeping what changed elsewhere (step 13)', async () => {
+    const japanese = await space('Japonais');
+    const lesson = await type('Leçon');
+    const id = await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Particules',
+    });
+    await repo.updateEntry(id, {
+      fields: { statut: 'À faire', note: 12, lien: 'https://example.test' },
+      content: textToDoc('は'),
+      content_text: 'は',
+    });
+    const read = async () => {
+      const entry = defined((await repo.getEntry(id)) ?? undefined);
+      return { title: entry.title, fields: entry.fields, content: entry.content };
+    };
+    const offlineReasons = async () =>
+      (await repo.listVersions(id)).filter((version) => version.reason === 'offline');
+
+    // Nothing changed elsewhere: applied as they are, a field taken out too.
+    let base = await read();
+    expect(
+      await repo.applyKeptEdit(id, base, {
+        title: 'Particules は et が',
+        fields: { statut: 'En cours', note: 12 },
+      }),
+    ).toEqual({ conflict: false, fields: { statut: 'En cours', note: 12 } });
+    expect(await read()).toMatchObject({ title: 'Particules は et が' });
+
+    // A field changed elsewhere keeps its value; the one changed here takes its own.
+    base = await read();
+    await repo.updateEntry(id, { fields: { ...base.fields, note: 15 } });
+    expect(await repo.applyKeptEdit(id, base, { fields: { statut: 'Fini', note: 12 } })).toEqual({
+      conflict: false,
+      fields: { statut: 'Fini', note: 15 },
+    });
+    expect(await offlineReasons()).toEqual([]);
+
+    // The title changed elsewhere too: the version made here wins, the other stays in the history.
+    base = await read();
+    await repo.updateEntry(id, { title: 'Particules (bis)' });
+    const answer = await repo.applyKeptEdit(id, base, {
+      title: 'Particules : révision',
+      content: textToDoc('は ici'),
+      content_text: 'は ici',
+    });
+    expect(answer.conflict).toBe(true);
+    expect(await repo.getEntry(id)).toMatchObject({
+      title: 'Particules : révision',
+      content_text: 'は ici',
+    });
+    expect(await offlineReasons()).toMatchObject([
+      { actor: 'user', snapshot: { title: 'Particules (bis)', content_text: 'は' } },
+    ]);
+
+    // The same changes sent again (an answer lost on the way) change nothing, and are no conflict.
+    expect(
+      (
+        await repo.applyKeptEdit(id, base, {
+          title: 'Particules : révision',
+          content: textToDoc('は ici'),
+          content_text: 'は ici',
+        })
+      ).conflict,
+    ).toBe(false);
+
+    // In the trash too; an entry gone for good is not found.
+    await repo.trashEntry(id);
+    expect((await repo.applyKeptEdit(id, await read(), { fields: { etoiles: 4 } })).fields).toEqual(
+      { etoiles: 4 },
+    );
+    expect(await codeOf(repo.applyKeptEdit(MISSING, base, { title: 'x' }))).toBe('not_found');
+  });
+
   it('keeps the links the Librarian made when the session text changes', async () => {
     const filed = await fileA1();
     await repo.decideProposals(filed.captureId, [filed.toWonderwall], {});

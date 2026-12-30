@@ -76,6 +76,7 @@ import { EntrySpaces } from '@/entry/EntrySpaces';
 import { FieldInput } from '@/entry/FieldInput';
 import { LinkEntryDialog } from '@/entry/LinkEntryDialog';
 import type { EntryPageState } from '@/entry/NewEntryDialog';
+import { openedWithKeptEdit } from '@/entry/kept-edits';
 import { mergeStoredFields, useAutosave, type SaveStatus } from '@/entry/useAutosave';
 import { useTranscription } from '@/entry/transcription';
 import { VersionsDialog } from '@/entry/VersionsDialog';
@@ -86,7 +87,7 @@ import { cn } from '@/lib/utils';
 import { SkillDetails } from '@/skills/SkillDetails';
 import { SourcePathDialog } from '@/sources/SourcePathDialog';
 import { useServices } from '@/services';
-import { entriesText, entryAiText, historyText, linksText } from '@/texts/entries';
+import { entriesText, entryAiText, historyText, keptEditsText, linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
 import { notebookText } from '@/texts/notebook';
@@ -170,7 +171,9 @@ function SaveIndicator({ status, onRetry }: { status: SaveStatus; onRetry: () =>
       ? entriesText.saving
       : status === 'saved'
         ? entriesText.saved
-        : '';
+        : status === 'kept'
+          ? keptEditsText.saved
+          : '';
   return (
     <span role="status" className="text-sm font-bold text-muted-foreground">
       {text}
@@ -205,10 +208,12 @@ function EntryEditor({
   const typeSpaces = useTypeSpaces();
   const createFromAction = useCreateFromAction();
   const waiting = useEntryProposals(entry.id);
-  const { status, queue, flush, rebase } = useAutosave(entry.id);
+  const { status, queue, flush, rebase, userId } = useAutosave(entry.id);
   const notebook = useEntryNotebookExport(flush);
-  const [title, setTitle] = useState(entry.title);
-  const [fields, setFields] = useState<Record<string, unknown>>(entry.fields);
+  // Changes made here without a network and not sent yet (step 13) show as they were left.
+  const [opened] = useState(() => openedWithKeptEdit(userId, entry));
+  const [title, setTitle] = useState(opened.title);
+  const [fields, setFields] = useState<Record<string, unknown>>(opened.fields);
   // The fields as the base last gave them. A change there that this page did not make (an
   // automation of the type, spec 8.11) shows at once, and what is being typed stays.
   const storedFields = useRef(entry.fields);
@@ -221,10 +226,10 @@ function EntryEditor({
   }, [entry.fields, rebase]);
   // The editor opens on this content; a new version remounts it (after the AI changed the text).
   const [content, setContent] = useState<{ doc: unknown; version: number }>({
-    doc: entry.content,
+    doc: opened.content,
     version: 0,
   });
-  const [doc, setDoc] = useState<unknown>(entry.content);
+  const [doc, setDoc] = useState<unknown>(opened.content);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
   const [linking, setLinking] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);

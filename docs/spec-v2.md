@@ -754,6 +754,16 @@ Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 11.
 
 **Fini quand** : la photo d'une page de cahier, envoyée seule depuis le téléphone, devient une séance du bon espace dont le résumé dit ce que la page montre, la photo visible dans le Journal ; « Annuler » la rend au récit, sans rien perdre.
 
+### Étape 13 — Modifier sans réseau
+
+Ajoutée le 2026-12-30, choisie par l'utilisateur après l'étape 12. L'étape 9 laissait la lecture et le récit sans réseau ; les modifications restaient « pour plus tard », deux appareils pouvant changer la même fiche.
+
+- Une fiche déjà ouverte sur l'appareil se modifie sans réseau : titre, champs, texte et blocs. Les changements attendent sur l'appareil et partent au retour du réseau ; un champ changé ailleurs entre-temps garde sa valeur, et ce que la version faite sans réseau remplace reste dans l'historique de la fiche, ce que l'app dit (lot 1).
+- Cocher une chose à savoir et changer le niveau d'une compétence sans réseau ; déplacer une carte dans des colonnes ou une tier list (lot 2).
+- Créer une fiche sans réseau, dans un espace déjà ouvert (lot 3).
+
+**Fini quand** : dans le train, la fiche d'une leçon complétée et trois kana cochés au téléphone arrivent sur le PC au retour du réseau, sans rien perdre de ce qui avait changé sur le PC entre-temps.
+
 ## 15. Hors périmètre
 
 | Élément | Décision |

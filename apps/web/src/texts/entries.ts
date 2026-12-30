@@ -197,6 +197,21 @@ export const linksText = {
   noEntries: 'Aucune autre fiche pour l’instant.',
 } as const;
 
+/** Changing an entry without a network (step 13). */
+export const keptEditsText = {
+  saved: 'Gardé sur cet appareil',
+  waiting: (titles: readonly string[]) =>
+    titles.length === 1
+      ? `« ${titles[0]} » modifiée sur cet appareil : elle partira au retour du réseau.`
+      : `${titles.length} fiches modifiées sur cet appareil : elles partiront au retour du réseau.`,
+  conflict: (title: string) =>
+    `« ${title} » avait aussi changé ailleurs pendant que tu étais sans réseau : ta version est gardée, l’autre est dans son historique.`,
+  gone: (title: string) =>
+    `« ${title} » a été supprimée ailleurs : ce que tu y as changé sans réseau n’a pas pu être gardé.`,
+  open: 'Ouvrir la fiche',
+  dismiss: 'OK',
+} as const;
+
 export const historyText = {
   menu: 'Historique des versions',
   title: 'Historique des versions',
@@ -213,6 +228,7 @@ export const historyText = {
     undo: 'Avant une annulation',
     restore: 'Avant une restauration',
     automation: 'Avant une automatisation',
+    offline: 'Avant tes modifications faites sans réseau',
   } as Record<string, string>,
   other: 'Version',
   viaClaude: ' (via Claude)',

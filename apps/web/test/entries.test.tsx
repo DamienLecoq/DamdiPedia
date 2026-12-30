@@ -224,9 +224,10 @@ describe('entries', () => {
     const flaky: Repo = {
       ...repo,
       updateEntry: (entryId, patch) => {
+        // Not the network (kept on the device instead, step 13): the base refused it.
         if (failures > 0) {
           failures -= 1;
-          return Promise.reject(new RepoError('network'));
+          return Promise.reject(new RepoError('unknown'));
         }
         return repo.updateEntry(entryId, patch);
       },

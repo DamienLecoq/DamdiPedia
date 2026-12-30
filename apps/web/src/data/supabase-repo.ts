@@ -698,6 +698,22 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       });
     },
 
+    async applyKeptEdit(id, base, patch) {
+      const result = data(
+        await supabase.rpc('apply_kept_edit', {
+          p_id: id,
+          p_base: toJson(base),
+          p_patch: toJson(patch),
+        }),
+        { '22P02': 'not_found' },
+      );
+      const answer = (typeof result === 'object' && result !== null ? result : {}) as Record<
+        string,
+        Json
+      >;
+      return { conflict: answer.conflict === true, fields: readFields(answer.fields ?? {}) };
+    },
+
     async listPendingCaptures() {
       const rows = data(
         await supabase

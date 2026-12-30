@@ -119,6 +119,14 @@ export interface Repo {
   listVersions(entryId: string): Promise<EntryVersion[]>;
   /** Puts an entry back as a version holds it; the state it had joins the history. */
   restoreVersion(versionId: string): Promise<void>;
+  /**
+   * Applies the changes made to an entry without a network (step 13), from the state it had when
+   * they began: each field changed here takes its value, the others keep theirs; the title and the
+   * text changed here replace those of the base. When something they replace changed elsewhere
+   * meanwhile (`conflict`), that state is kept in the history first. Applied to an entry in the
+   * trash too.
+   */
+  applyKeptEdit(id: string, base: EntryBase, patch: EntryPatch): Promise<KeptEditResult>;
 
   /**
    * Captures waiting in "À ranger" (spec 6.1), most recent first: not filed yet (`new`), or filed
@@ -1090,6 +1098,20 @@ export interface EntryPatch {
   fields?: Record<string, unknown>;
   content?: unknown;
   content_text?: string;
+}
+
+/** An entry as a device last read it, before changes made there without a network (step 13). */
+export interface EntryBase {
+  title: string;
+  fields: Record<string, unknown>;
+  content: unknown;
+}
+
+export interface KeptEditResult {
+  /** Something the changes replace had changed elsewhere: it stays in the history. */
+  conflict: boolean;
+  /** The fields as the base keeps them, after the rules of the entry's type. */
+  fields: Record<string, unknown>;
 }
 
 export type RepoErrorCode =

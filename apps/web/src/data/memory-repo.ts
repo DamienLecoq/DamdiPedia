@@ -1717,6 +1717,46 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         );
     },
 
+    async applyKeptEdit(id, base, patch) {
+      await settle();
+      const entry = found(entries.get(id));
+      const baseFields = base.fields;
+      const fields = clone(entry.fields);
+      let conflict = false;
+      if (patch.fields !== undefined) {
+        const local = patch.fields;
+        for (const key of new Set([...Object.keys(baseFields), ...Object.keys(local)])) {
+          if (sameValue(local[key], baseFields[key])) continue;
+          if (
+            !sameValue(entry.fields[key], baseFields[key]) &&
+            !sameValue(entry.fields[key], local[key])
+          )
+            conflict = true;
+          if (key in local) fields[key] = clone(local[key]);
+          else delete fields[key];
+        }
+      }
+      if (patch.title !== undefined && entry.title !== base.title && entry.title !== patch.title)
+        conflict = true;
+      if (
+        patch.content !== undefined &&
+        !sameValue(entry.content ?? null, base.content ?? null) &&
+        !sameValue(entry.content ?? null, patch.content ?? null)
+      )
+        conflict = true;
+      const change: Partial<StoredEntry> = { fields };
+      if (patch.title !== undefined) change.title = patch.title;
+      if (patch.content !== undefined) change.content = clone(patch.content);
+      if (patch.content_text !== undefined) change.content_text = patch.content_text;
+      // The state replaced stays in the history; otherwise, as any change by hand.
+      if (conflict) keepVersion(entry, 'offline');
+      else noteEdit(entry, change);
+      const before = entry.fields;
+      changeEntry(entry, { ...change, updated_at: now() });
+      if (patch.fields !== undefined) fieldsChanged(entry, before);
+      return { conflict, fields: clone(entry.fields) };
+    },
+
     async restoreVersion(versionId) {
       await settle();
       const version = found(versions.get(versionId));
