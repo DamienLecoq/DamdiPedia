@@ -109,13 +109,13 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
 
 ### 6.3 Poser une question (Mémoire)
 
-- La question se pose dans la palette « Chercher » (barre latérale ou Ctrl+K), ouverte depuis n'importe quel écran. Elle répond en langage naturel, avec des sources cliquables : fiche, séance, page de PDF, horaire de transcription.
+- La question se pose dans « Chercher », ouvert depuis n'importe quel écran : la palette (Ctrl+K), ou l'écran du même nom (barre latérale, barre du bas au téléphone) avec son bouton « Demander à l'IA ». La réponse est en langage naturel, avec des sources cliquables : fiche, séance, journée, page de PDF, horaire de transcription.
 - Exemples :
   - « Qu'est-ce que je n'ai pas encore vu en katakana ? »
   - « C'était quoi le grattage de Wonderwall ? »
   - « Quels jeux Switch 2 j'ai notés au-dessus de 16 ? »
   - « Où j'avais noté comment utiliser une Timeline en Blueprints ? »
-- La même palette fait aussi une recherche classique, sans IA, dans les titres, les contenus et les champs.
+- « Chercher » fait aussi une recherche classique, sans IA, dans les titres, les contenus et les champs.
 
 ### 6.4 Suivre une compétence
 

@@ -1,16 +1,27 @@
 import { Link, useSearchParams } from 'react-router';
-import { FileText } from 'lucide-react';
+import { FileText, Sparkles } from 'lucide-react';
 import type { EntryType, MeaningHit, Space } from '@damdipedia/shared';
 import { LoadError, PageTitle, SpaceDot, TypeIcon } from '@/components/common';
+import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { useMeaningSearch, useSearch, useSpaces, useTypes } from '@/data/queries';
 import type { SearchResult } from '@/data/repo';
 import { useSettled } from '@/lib/useSettled';
 import { useOnline } from '@/pwa/online';
-import { resultFile, resultKey, resultPath, resultTitle, searchableTypes } from '@/search/describe';
+import {
+  resultFile,
+  resultKey,
+  resultPath,
+  resultTitle,
+  searchableTypes,
+  speaksToAi,
+} from '@/search/describe';
 import { Highlighted } from '@/search/Highlighted';
+import { MemoryAnswer } from '@/search/MemoryAnswer';
+import { usePageAsk } from '@/search/page-ask';
 import { searchText } from '@/texts/app';
+import { memoryText } from '@/texts/memory';
 
 const PAGE_LIMIT = 50;
 const SEARCH_DELAY_MS = 200;
@@ -35,7 +46,8 @@ function fromMeaning(hit: MeaningHit): SearchResult {
 /**
  * The search screen (spec 10.5): every entry and session holding the words typed, best first,
  * with the passage that holds them; then the entries that speak of it with other words (step 11).
- * What is searched stays in the address: back from an entry, the results are there again.
+ * What is searched stays in the address: back from an entry, the results are there again. What is
+ * typed can also be asked to the Memory (spec 6.3): on a phone, there is no Ctrl+K.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -46,6 +58,8 @@ export function SearchPage() {
   const settled = useSettled(typed, SEARCH_DELAY_MS);
   const paused = useSettled(typed, MEANING_DELAY_MS);
   const online = useOnline();
+  const memory = usePageAsk(typed);
+  const { answer } = memory;
   const spaces = useSpaces().data ?? [];
   const types = useTypes().data ?? [];
   const options = {
@@ -55,7 +69,7 @@ export function SearchPage() {
   };
   const found = useSearch(settled, options);
   // Asked once typing pauses, and only for what is typed now: an earlier answer is not shown.
-  const meaningAsked = online && paused === typed;
+  const meaningAsked = online && paused === typed && !answer;
   const meaning = useMeaningSearch(paused, options, meaningAsked);
   const results = found.data ?? [];
   // What the words found already is not shown twice.
@@ -78,20 +92,57 @@ export function SearchPage() {
     );
   }
 
+  if (answer) {
+    return (
+      <>
+        <PageTitle>{memoryText.title}</PageTitle>
+        <MemoryAnswer
+          state={answer}
+          onWiden={() => memory.ask('base_general')}
+          onRetry={() => memory.ask(answer.mode)}
+          onBack={memory.back}
+        />
+      </>
+    );
+  }
+
+  const canAsk = online && typed !== '';
+  // A question or a request: Enter asks it, as in the palette.
+  const askFirst = canAsk && speaksToAi(typed);
+
   return (
     <>
       <PageTitle>{searchText.title}</PageTitle>
 
       <div className="flex flex-col gap-4">
-        <Input
-          type="search"
-          aria-label={searchText.label}
-          placeholder={searchText.placeholder}
-          autoFocus
-          autoComplete="off"
-          value={query}
-          onChange={(event) => update('q', event.target.value)}
-        />
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (askFirst) memory.ask('base');
+          }}
+        >
+          <Input
+            type="search"
+            aria-label={searchText.label}
+            placeholder={searchText.placeholder}
+            autoFocus
+            autoComplete="off"
+            enterKeyHint={askFirst ? 'send' : 'search'}
+            value={query}
+            onChange={(event) => update('q', event.target.value)}
+          />
+          {canAsk && (
+            <Button
+              variant={askFirst ? 'primary' : 'outline'}
+              onClick={() => memory.ask('base')}
+              className="sm:self-start"
+            >
+              <Sparkles aria-hidden="true" className="size-5" />
+              {memoryText.title}
+            </Button>
+          )}
+        </form>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-2">
             <span className="font-extrabold">{searchText.space}</span>
@@ -122,7 +173,9 @@ export function SearchPage() {
       </div>
 
       {typed === '' ? (
-        <p className="text-muted-foreground">{searchText.hint}</p>
+        <p className="text-muted-foreground">
+          {searchText.hint} <span className="pointer-coarse:hidden">{searchText.shortcut}</span>
+        </p>
       ) : found.isError ? (
         <LoadError error={found.error} onRetry={() => void found.refetch()} />
       ) : !found.isSuccess ? (

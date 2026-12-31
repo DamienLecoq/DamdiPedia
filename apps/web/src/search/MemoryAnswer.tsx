@@ -13,9 +13,9 @@ import { transcriptsText } from '@/texts/transcripts';
 import { resultPath } from './describe';
 
 /**
- * The Memory's answer in the palette (spec 6.3, 8.6): what it does as it goes, then the answer
- * with its sources as chips that open the entry, the page of the file or the day. An answer from the
- * base only says so, and can be widened to general knowledge.
+ * The Memory's answer, in the palette or on the search screen (spec 6.3, 8.6): what it does as it
+ * goes, then the answer with its sources as chips that open the entry, the page of the file or the
+ * day. An answer from the base only says so, and can be widened to general knowledge.
  */
 export function MemoryAnswer({
   state,
@@ -28,11 +28,11 @@ export function MemoryAnswer({
   onWiden: () => void;
   onRetry: () => void;
   onBack: () => void;
-  /** Closes the palette: a source was opened. */
-  onClose: () => void;
+  /** A source was opened: the palette closes. */
+  onClose?: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
         <Button variant="ghost" size="icon" onClick={onBack} aria-label={memoryText.back}>
           <ArrowLeft aria-hidden="true" className="size-5" />
@@ -124,7 +124,7 @@ export function AnswerText({
 }: {
   text: string;
   sources: Record<string, MemorySource>;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const lines = text
     .split('\n')
@@ -182,7 +182,7 @@ function Inline({
 }: {
   line: string;
   sources: Record<string, MemorySource>;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   return answerPieces(line).map((piece, index) => {
     if ('ref' in piece) {
@@ -194,7 +194,7 @@ function Inline({
   });
 }
 
-function SourceChip({ source, onOpen }: { source: MemorySource; onOpen: () => void }) {
+function SourceChip({ source, onOpen }: { source: MemorySource; onOpen?: () => void }) {
   return (
     <Link
       to={sourcePath(source)}

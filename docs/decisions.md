@@ -932,3 +932,9 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Une seule lecture du texte de l'IA** (`answerPieces`, `packages/shared`) : gras, italique et citations se lisent de la même façon à l'écran et dans une fiche créée à partir d'une réponse. Le vrai Gemini a raconté le mois en mettant les titres en italique, que l'app affichait avec leurs astérisques, et ses sources entre parenthèses, que le Worker retire : les puces se voient sans elles.
 - **Pas de bouton « Raconter ce mois » dans le calendrier** : la question se pose déjà à la Mémoire (Ctrl+K) et à Claude, et l'écran garde une seule chose à faire. À revoir si le besoin apparaît.
 - **Les tests du calendrier ont leur date** (le 31 décembre 2026) : une date d'une autre année s'écrit avec son année, et ils auraient échoué dès le 1er janvier 2027. Toutes les suites ont été passées avec une horloge réglée en 2027.
+
+## Lot ajouté : demander à l'IA depuis l'écran « Chercher »
+
+- **Le manque** : la question à la Mémoire n'existait que dans la palette (Ctrl+K), donc pas au téléphone, où « Chercher » ouvre un écran. Trouvé pendant l'étape 14, demandé par l'utilisateur le 2026-12-31.
+- **Un bouton sous la case de recherche**, toujours au même endroit dès que quelque chose est tapé, plutôt qu'une ligne parmi les résultats, qui changerait de place. Il devient le bouton principal quand le texte est une question ou une demande, et Entrée la pose alors, comme dans la palette. Sans réseau, il n'est pas proposé.
+- **La réponse a sa place dans l'historique du navigateur** (`page-ask.ts`) : le geste « retour » du téléphone revient aux résultats, avec le texte tapé. Revenir d'une fiche citée montre la réponse à nouveau, sans la redemander : une question compte dans le quota du jour. La réponse y est gardée avec l'entrée de l'historique, rien n'est enregistré en base.

@@ -32,8 +32,9 @@ export const journalText = {
 export const searchText = {
   title: 'Chercher',
   label: 'Ce que tu cherches',
-  placeholder: 'Un mot, un titre, un bout de phrase…',
-  hint: 'Cherche dans les titres, les champs, les textes de tes fiches et tes séances. Ctrl K ouvre la recherche depuis n’importe quel écran.',
+  placeholder: 'Un mot, un titre, une question…',
+  hint: 'Cherche dans les titres, les champs, les textes de tes fiches et tes séances, ou pose une question à l’IA.',
+  shortcut: 'Ctrl K ouvre la recherche depuis n’importe quel écran.',
   space: 'Espace',
   allSpaces: 'Tous les espaces',
   type: 'Type',

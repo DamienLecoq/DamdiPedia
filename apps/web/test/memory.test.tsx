@@ -1,5 +1,5 @@
 import type { MemoryEvent, MemoryMode } from '@damdipedia/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from '../src/lib/api';
 import { speaksToAi } from '../src/search/describe';
@@ -222,6 +222,115 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     const palette = within(await screen.findByRole('dialog', { name: 'Recherche rapide' }));
     await palette.findByText('Pas encore de fiche.');
     expect(palette.queryByRole('option', { name: /Demander à l’IA/ })).toBeNull();
+  });
+});
+
+describe('the Memory on the search screen, without Ctrl+K (a phone)', () => {
+  const box = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Ce que tu cherches' });
+
+  it('asks what is typed, leaves the answer with « back », and shows it again', async () => {
+    const askMemory = memory({ base: FROM_BASE });
+    const { user, router } = renderApp('/chercher', newRepo(), { askMemory });
+    await screen.findByText(/ou pose une question à l’IA/);
+    expect(screen.queryByRole('button', { name: 'Demander à l’IA' })).toBeNull();
+
+    await user.type(box(), 'katakana');
+    await user.click(screen.getByRole('button', { name: 'Demander à l’IA' }));
+    await screen.findByRole('heading', { name: 'Demander à l’IA' });
+    expect(askMemory).toHaveBeenCalledWith(
+      'katakana',
+      'base',
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+    const answer = within(await screen.findByRole('region', { name: 'Réponse' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    // A source opens; back from it, the answer is there again, without asking twice.
+    await user.click(answer.getByRole('link', { name: 'Katakana' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/fiches/${KATAKANA}`));
+    await act(() => router.navigate(-1));
+    await screen.findByRole('region', { name: 'Réponse' });
+    expect(askMemory).toHaveBeenCalledTimes(1);
+
+    // The « back » of the phone leaves it for the results, what was typed still there.
+    await act(() => router.navigate(-1));
+    await screen.findByRole('heading', { name: 'Chercher' });
+    expect(box().value).toBe('katakana');
+    expect(screen.queryByRole('region', { name: 'Réponse' })).toBeNull();
+  });
+
+  it('asks a question with Enter, but not a word; widens, then goes back by its arrow', async () => {
+    const askMemory = memory({
+      base: [{ type: 'answer', text: 'Je ne trouve rien.', mode: 'base' }],
+      base_general: [{ type: 'answer', text: '🧠 Des syllabes.', mode: 'base_general' }],
+    });
+    const { user } = renderApp('/chercher', newRepo(), { askMemory });
+    await screen.findByText(/ou pose une question à l’IA/);
+    await user.type(box(), 'katakana{Enter}');
+    expect(askMemory).not.toHaveBeenCalled();
+    await user.type(box(), ' ?{Enter}');
+    await screen.findByText('Je ne trouve rien.');
+    expect(askMemory).toHaveBeenLastCalledWith(
+      'katakana ?',
+      'base',
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Élargir à la connaissance générale' }));
+    await screen.findByText('🧠 Des syllabes.');
+    expect(screen.queryByText('Je ne trouve rien.')).toBeNull();
+    // Wider, it is the same place: one step back is the search.
+    await user.click(screen.getByRole('button', { name: 'Revenir à la recherche' }));
+    await screen.findByRole('heading', { name: 'Chercher' });
+    expect(box().value).toBe('katakana ?');
+  });
+
+  it('says what went wrong, and asks again', async () => {
+    const askMemory = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError('ai_busy', 'L’IA est surchargée.'))
+      .mockImplementationOnce(
+        (_question: string, _mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+          onEvent({ type: 'answer', text: 'Voilà.', mode: 'base' });
+          return Promise.resolve();
+        },
+      );
+    const { user } = renderApp('/chercher', newRepo(), { askMemory });
+    await user.type(await screen.findByRole('searchbox'), 'Où en suis-je ?{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toContain('L’IA est surchargée.');
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await screen.findByText('Voilà.');
+  });
+
+  it('shows the answer of the question of the page, not of the last one asked', async () => {
+    const askMemory = vi.fn(
+      (question: string, mode: MemoryMode, onEvent: (event: MemoryEvent) => void) => {
+        onEvent({ type: 'answer', text: `Réponse à « ${question} »`, mode });
+        return Promise.resolve();
+      },
+    );
+    const { user, router } = renderApp('/chercher', newRepo(), { askMemory });
+    await user.type(await screen.findByRole('searchbox'), 'Un ?{Enter}');
+    await screen.findByText('Réponse à « Un ? »');
+    // « Chercher » again, from the bar: a new search, empty.
+    await act(() => router.navigate('/chercher'));
+    await waitFor(() => expect(box().value).toBe(''));
+    await user.type(box(), 'Deux ?{Enter}');
+    await screen.findByText('Réponse à « Deux ? »');
+    await act(() => router.navigate(-2));
+    await screen.findByText('Réponse à « Un ? »');
+    expect(askMemory).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers nothing to ask without a network', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { user } = renderApp('/chercher', newRepo(), { askMemory: memory({}) });
+    await user.type(await screen.findByRole('searchbox'), 'katakana ?');
+    await screen.findByText('Rien trouvé pour « katakana ? ».');
+    expect(screen.queryByRole('button', { name: 'Demander à l’IA' })).toBeNull();
+    vi.restoreAllMocks();
   });
 });
 

@@ -75,6 +75,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
 | 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
 | 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |
+| 64 | Lot ajouté (passé avant 60) : demander à l'IA depuis l'écran « Chercher », donc aussi au téléphone | Déployé, à valider |
 
 ## Étape 3 : compétences
 

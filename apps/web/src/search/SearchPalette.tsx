@@ -158,7 +158,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     return (
       <div className="flex flex-col">
         <DialogTitle className="sr-only">{memoryText.title}</DialogTitle>
-        <div className="max-h-[min(75vh,36rem)] overflow-y-auto">
+        <div className="max-h-[min(75vh,36rem)] overflow-y-auto p-5">
           <MemoryAnswer
             state={state}
             onWiden={() => memory.ask(state.question, 'base_general')}
