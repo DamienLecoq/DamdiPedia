@@ -1,9 +1,10 @@
 import type { DayNotePatch } from '@damdipedia/shared';
-import { useSyncExternalStore } from 'react';
 import {
-  listsChanged,
+  onSentElsewhere,
   readList,
-  subscribeLists,
+  sendList,
+  setSendingFailed,
+  useSendingFailed,
   useStoredList,
   writeList,
 } from '@/lib/stored-list';
@@ -39,15 +40,6 @@ function readKeptDays(userId: string): KeptDay[] {
   return readList(daysKey(userId), isKeptDay);
 }
 
-/** The last sending failed: what is kept waits for the next one. */
-let failed = false;
-
-function setFailed(next: boolean): void {
-  if (failed === next) return;
-  failed = next;
-  listsChanged();
-}
-
 /** Keeps a change to a day until it is sent, over those already kept for it. */
 export function keepDay(userId: string, day: string, patch: DayNotePatch): void {
   const days = readKeptDays(userId);
@@ -57,7 +49,7 @@ export function keepDay(userId: string, day: string, patch: DayNotePatch): void 
     patch: { ...existing?.patch, ...patch },
     rev: (existing?.rev ?? 0) + 1,
   };
-  failed = false;
+  setSendingFailed(daysKey(userId), false);
   writeList(daysKey(userId), [...days.filter((one) => one.day !== day), next], { orInTab: true });
 }
 
@@ -66,12 +58,17 @@ export function useKeptDays(userId: string): KeptDay[] {
   return useStoredList(daysKey(userId), isKeptDay);
 }
 
-export function useSendingFailed(): boolean {
-  return useSyncExternalStore(
-    subscribeLists,
-    () => failed,
-    () => false,
-  );
+/** Their last sending failed: they wait for the next one. */
+export function useDaysFailed(userId: string): boolean {
+  return useSendingFailed(daysKey(userId));
+}
+
+/** Another tab of the app sent some of them. */
+export function onDaysSentElsewhere(
+  userId: string,
+  listener: (days: KeptDay[]) => void,
+): () => void {
+  return onSentElsewhere(daysKey(userId), isKeptDay, (one) => one.day, listener);
 }
 
 export interface DaySender {
@@ -80,18 +77,13 @@ export interface DaySender {
   saved: (day: string, patch: DayNotePatch) => Promise<void>;
 }
 
-// One sending at a time in this tab; across tabs, a Web Lock when the browser has them.
-let queue: Promise<unknown> = Promise.resolve();
-
 /** Sends the days kept. Stops at the first one that cannot be saved: `failed` is then true. */
 export function sendKeptDays(userId: string, sender: DaySender): Promise<{ failed: boolean }> {
-  const run = async () => {
-    // Read again under the lock: another tab may have sent some already.
+  return sendList(daysKey(userId), async () => {
     for (const { day, patch, rev } of readKeptDays(userId)) {
       try {
         await sender.save(day, patch);
       } catch {
-        setFailed(true);
         return { failed: true };
       }
       await sender.saved(day, patch);
@@ -100,12 +92,6 @@ export function sendKeptDays(userId: string, sender: DaySender): Promise<{ faile
       const left = days.filter((one) => one.day !== day || one.rev !== rev);
       if (left.length < days.length) writeList(daysKey(userId), left, { orInTab: true });
     }
-    setFailed(false);
     return { failed: false };
-  };
-  const locked = () =>
-    typeof navigator.locks === 'undefined' ? run() : navigator.locks.request(daysKey(userId), run);
-  const result = queue.then(locked, locked);
-  queue = result;
-  return result;
+  });
 }

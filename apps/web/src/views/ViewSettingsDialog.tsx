@@ -10,6 +10,7 @@ import {
 } from '@damdipedia/shared';
 import { Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useUserId } from '@/auth/auth-context';
 import { FormField, Problem } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { NumberInput } from '@/components/NumberInput';
@@ -24,13 +25,8 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox, NativeSelect } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
-import {
-  useDeleteView,
-  useMovePlacements,
-  useSetDefaultView,
-  useTierPlacements,
-  useUpdateView,
-} from '@/data/queries';
+import { useDeleteView, useSetDefaultView, useTierPlacements, useUpdateView } from '@/data/queries';
+import { keepPlaces } from '@/entry/kept-changes';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { viewsText } from '@/texts/views';
@@ -126,7 +122,7 @@ function SettingsForm({
   );
   const [deleting, setDeleting] = useState(false);
   const placements = useTierPlacements(view.id, layout === 'tierlist');
-  const moves = useMovePlacements(view.id);
+  const userId = useUserId();
   const columns = viewColumns(type);
   const groupable = groupableColumns(columns);
   const boardColumns = columns.filter((column) => column.def && isBoardKind(column.def.kind));
@@ -162,7 +158,8 @@ function SettingsForm({
       const kept = new Set(tiers?.map((tier) => tier.id));
       const orphans = (placements.data ?? []).filter((placement) => !kept.has(placement.tier));
       if (layout === 'tierlist' && orphans.length > 0) {
-        moves.mutate({ place: [], unplace: orphans.map((placement) => placement.entry_id) });
+        const ids = orphans.map((placement) => placement.entry_id);
+        keepPlaces(userId, view, [], ids);
       }
       onDone();
     } catch {

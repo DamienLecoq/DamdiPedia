@@ -1,5 +1,6 @@
 import type { Capture, NewCaptureFile } from '@damdipedia/shared';
 import { useSyncExternalStore } from 'react';
+import { sendList } from '@/lib/stored-list';
 import { readCaptureFiles } from './draft';
 
 export type Filing = 'ai' | 'hand';
@@ -128,9 +129,6 @@ export interface Sender {
   fileWithAi: (captureId: string) => Promise<unknown>;
 }
 
-// One sending at a time in this tab; across tabs, a Web Lock when the browser has them.
-let queue: Promise<unknown> = Promise.resolve();
-
 /**
  * Sends the kept captures, oldest first, and files with the AI those told for it. A capture is
  * dropped from this browser once saved; a filing that fails leaves it in "À ranger". Stops at
@@ -140,9 +138,8 @@ export function sendKeptCaptures(
   userId: string,
   sender: Sender,
 ): Promise<{ sent: number; failed: boolean }> {
-  const run = async () => {
+  return sendList(storageKey(userId), async () => {
     let sent = 0;
-    // Read again under the lock: another tab may have sent some already.
     for (const item of readKept(userId)) {
       let capture: Capture;
       try {
@@ -157,12 +154,5 @@ export function sendKeptCaptures(
       }
     }
     return { sent, failed: false };
-  };
-  const locked = () =>
-    typeof navigator.locks === 'undefined'
-      ? run()
-      : navigator.locks.request(storageKey(userId), run);
-  const result = queue.then(locked, locked);
-  queue = result;
-  return result;
+  });
 }

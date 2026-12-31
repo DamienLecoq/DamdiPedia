@@ -17,6 +17,7 @@ function skill(id: string, extra: Partial<SkillSummary> = {}): SkillSummary {
   return {
     id,
     title: id,
+    fields: {},
     level: 0,
     level_set_at: null,
     space_ids: ['jp'],

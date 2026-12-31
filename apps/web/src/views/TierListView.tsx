@@ -1,9 +1,12 @@
 import { tiersOf, type ViewConfig } from '@damdipedia/shared';
 import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
-import { LoadError, Loading, Problem, TypeIcon } from '@/components/common';
-import { useMovePlacements, useTierPlacements } from '@/data/queries';
+import { useUserId } from '@/auth/auth-context';
+import { LoadError, Loading, TypeIcon } from '@/components/common';
+import { useTierPlacements } from '@/data/queries';
 import type { SpaceEntry } from '@/data/repo';
+import { keepPlaces } from '@/entry/kept-changes';
+import { KeptHere } from '@/entry/KeptHere';
 import { cn } from '@/lib/utils';
 import { viewsText } from '@/texts/views';
 import {
@@ -26,7 +29,8 @@ interface Target {
 /**
  * A tier list (spec 10.1, annex A4): tiers S, A, B… from the best, each with its entries in order,
  * then the entries not placed yet. Cards move with the mouse, dropped between two others or at the
- * end of a tier, or from their "Déplacer" menu.
+ * end of a tier, or from their "Déplacer" menu: kept on this device first, then sent, without a
+ * network too (step 13).
  */
 export function TierListView({
   view,
@@ -43,7 +47,7 @@ export function TierListView({
   context: ViewContext;
 }) {
   const placements = useTierPlacements(view.id);
-  const moves = useMovePlacements(view.id);
+  const userId = useUserId();
   const [target, setTarget] = useState<Target | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
 
@@ -61,11 +65,11 @@ export function TierListView({
 
   function place(entryId: string, tier: string, index: number) {
     const others = idsOf(tier).filter((id) => id !== entryId);
-    moves.mutate({ place: placeAt(entryId, tier, index, others, saved), unplace: [] });
+    keepPlaces(userId, view, placeAt(entryId, tier, index, others, saved), []);
   }
 
   function unplace(entryId: string) {
-    if (tierOf(entryId) !== null) moves.mutate({ place: [], unplace: [entryId] });
+    if (tierOf(entryId) !== null) keepPlaces(userId, view, [], [entryId]);
   }
 
   /** A drop at `index` of what the tier shows, the card dragged included. */
@@ -171,7 +175,7 @@ export function TierListView({
 
   return (
     <div className="flex flex-col gap-4">
-      {moves.isError && <Problem>{viewsText.moveFailed}</Problem>}
+      <KeptHere change={(one) => one.kind === 'place' && one.viewId === view.id} />
       <div
         role="group"
         aria-label={viewsText.tierList(view.name)}

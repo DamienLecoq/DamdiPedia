@@ -9,7 +9,6 @@ import type {
   MemorySource,
   PathSkill,
   PreviewKind,
-  SkillLevel,
   TierPlacement,
   View,
   Widget,
@@ -24,7 +23,6 @@ import type {
 } from '@damdipedia/shared';
 import {
   docToText,
-  LESSON_FIELDS,
   shownActions,
   shownAutomations,
   type AiAction,
@@ -39,6 +37,19 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useUserId } from '../auth/auth-context';
+import { useKeptChanges } from '../entry/kept-changes';
+import { useKeptEdits } from '../entry/kept-edits';
+import { useHeld } from '../entry/useHeld';
+import {
+  withKeptEntries,
+  withKeptGoals,
+  withKeptItems,
+  withKeptLessons,
+  withKeptOpenItems,
+  withKeptPlacements,
+  withKeptSkills,
+} from '../entry/kept-view';
 import { extractPages } from '../files/extract';
 import type { MemoryActionTarget } from '../lib/api';
 import { dropFileContent, readFileContent } from '../lib/kept-files';
@@ -51,9 +62,9 @@ import {
   type FileCaptureInput,
   type FinishTrainingInput,
   type LinkPreviewInput,
+  type GoalSummary,
   type LinkKind,
   type NewEntry,
-  type NewPlacement,
   type NewSkill,
   type NewSpaceWithTypes,
   type SavedAction,
@@ -66,7 +77,7 @@ import {
   type Repo,
   type SearchOptions,
   type SkillItem,
-  type SkillItemPatch,
+  type SkillSummary,
   type SpaceInput,
   type SpaceEntry,
   type SpacePatch,
@@ -199,10 +210,13 @@ export function useTypeSpaces() {
 
 export function useSpaceEntries(spaceId: string, enabled = true) {
   const { repo } = useServices();
+  // What was changed on this device and not sent yet shows over what was read (step 13).
+  const edits = useKeptEdits(useUserId());
   return useQuery({
     queryKey: queryKeys.spaceEntries(spaceId),
     queryFn: () => repo.listSpaceEntries(spaceId),
     enabled,
+    select: useCallback((entries: SpaceEntry[]) => withKeptEntries(entries, edits), [edits]),
   });
 }
 
@@ -1128,69 +1142,18 @@ export function useDeleteView(spaceId: string) {
   });
 }
 
-/** Where the entries sit in a tier list (step 6). */
+/** Where the entries sit in a tier list (step 6), as moved on this device (step 13). */
 export function useTierPlacements(viewId: string, enabled = true) {
   const { repo } = useServices();
+  const changes = useKeptChanges(useUserId());
   return useQuery({
     queryKey: queryKeys.placements(viewId),
     queryFn: () => repo.listPlacements(viewId),
     enabled,
-  });
-}
-
-/**
- * Moves entries in a tier list: into tiers at a rank, or back under the tiers. The list shows the
- * move at once, and goes back if it fails.
- */
-export function useMovePlacements(viewId: string) {
-  const { repo } = useServices();
-  const queryClient = useQueryClient();
-  const key = queryKeys.placements(viewId);
-  return useMutation({
-    mutationFn: async ({ place, unplace }: { place: NewPlacement[]; unplace: string[] }) => {
-      await repo.placeEntries(viewId, place);
-      await repo.unplaceEntries(viewId, unplace);
-    },
-    onMutate: async ({ place, unplace }) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<TierPlacement[]>(key);
-      const moved = new Set([...unplace, ...place.map((placement) => placement.entry_id)]);
-      queryClient.setQueryData<TierPlacement[]>(key, (old) => [
-        ...(old ?? []).filter((placement) => !moved.has(placement.entry_id)),
-        ...place.map((placement) => ({ ...placement, view_id: viewId })),
-      ]);
-      return { before };
-    },
-    onError: (_error, _input, saved) => {
-      queryClient.setQueryData(key, saved?.before);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
-  });
-}
-
-/**
- * A card moved to another column of a columns view: the field of its entry takes that option, or
- * is emptied. The view shows the move at once, and goes back if it fails.
- */
-export function useSetEntryChoice(spaceId: string) {
-  const { repo } = useServices();
-  const queryClient = useQueryClient();
-  const key = queryKeys.spaceEntries(spaceId);
-  return useMutation({
-    mutationFn: ({ entry, fields }: { entry: SpaceEntry; fields: Record<string, unknown> }) =>
-      repo.updateEntry(entry.id, { fields }),
-    onMutate: async ({ entry, fields }) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<SpaceEntry[]>(key);
-      queryClient.setQueryData<SpaceEntry[]>(key, (old) =>
-        old?.map((candidate) => (candidate.id === entry.id ? { ...candidate, fields } : candidate)),
-      );
-      return { before };
-    },
-    onError: (_error, _input, saved) => {
-      queryClient.setQueryData(key, saved?.before);
-    },
-    onSettled: () => refreshEntries(queryClient),
+    select: useCallback(
+      (placements: TierPlacement[]) => withKeptPlacements(viewId, placements, changes),
+      [viewId, changes],
+    ),
   });
 }
 
@@ -1399,9 +1362,20 @@ export function useRemoveGithubAccount() {
   });
 }
 
+/** With the levels chosen and the things to know checked on this device (step 13). */
 export function useSkills() {
   const { repo } = useServices();
-  return useQuery({ queryKey: queryKeys.skills, queryFn: () => repo.listSkills() });
+  const userId = useUserId();
+  const edits = useKeptEdits(userId);
+  const changes = useKeptChanges(userId);
+  return useQuery({
+    queryKey: queryKeys.skills,
+    queryFn: () => repo.listSkills(),
+    select: useCallback(
+      (skills: SkillSummary[]) => withKeptSkills(skills, edits, changes),
+      [edits, changes],
+    ),
+  });
 }
 
 export function useCreateSkill() {
@@ -1419,11 +1393,13 @@ export function useCreateSkill() {
 
 export function useSkillItems(skillId: string) {
   const { repo } = useServices();
+  const changes = useKeptChanges(useUserId());
   return useQuery({
     queryKey: queryKeys.skillItems(skillId),
     queryFn: () => repo.listSkillItems(skillId),
     // Without a skill (a training on an entry), nothing to read.
     enabled: skillId !== '',
+    select: useCallback((items: SkillItem[]) => withKeptItems(items, changes), [changes]),
   });
 }
 
@@ -1512,10 +1488,12 @@ export function useCopyPathToNotes(skillId: string) {
 /** The things to know not checked yet, of every skill (spec 6.7). */
 export function useOpenSkillItems(enabled = true) {
   const { repo } = useServices();
+  const changes = useKeptChanges(useUserId());
   return useQuery({
     queryKey: queryKeys.openSkillItems,
     queryFn: () => repo.listOpenSkillItems(),
     enabled,
+    select: useCallback((items: SkillItem[]) => withKeptOpenItems(items, changes), [changes]),
   });
 }
 
@@ -1552,28 +1530,20 @@ export function useAddSkillItem(skillId: string) {
   });
 }
 
-/** Checked or renamed at once on the screen; put back if the change fails. */
-export function useUpdateSkillItem(skillId: string) {
+/** Renamed at once on the screen; put back if it fails. */
+export function useRenameSkillItem(skillId: string) {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   const changed = useItemsChanged(skillId);
   const key = queryKeys.skillItems(skillId);
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: SkillItemPatch }) =>
-      repo.updateSkillItem(id, patch),
-    onMutate: async ({ id, patch }) => {
+    mutationFn: ({ id, label }: { id: string; label: string }) =>
+      repo.updateSkillItem(id, { label }),
+    onMutate: async ({ id, label }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const before = queryClient.getQueryData<SkillItem[]>(key);
       queryClient.setQueryData<SkillItem[]>(key, (old) =>
-        old?.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                ...(patch.label !== undefined && { label: patch.label.trim() }),
-                ...(patch.done !== undefined && { done: patch.done }),
-              }
-            : item,
-        ),
+        old?.map((item) => (item.id === id ? { ...item, label: label.trim() } : item)),
       );
       return { before };
     },
@@ -1616,20 +1586,6 @@ export function useReorderSkillItems(skillId: string) {
   });
 }
 
-export function useSetSkillLevel() {
-  const { repo } = useServices();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ skillId, level, day }: { skillId: string; level: SkillLevel; day: string }) =>
-      repo.setSkillLevel(skillId, level, day),
-    onSuccess: (_result, { skillId }) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.entry(skillId) }),
-      ]),
-  });
-}
-
 /** What proves a skill, the latest first (spec 6.4). */
 export function useSkillEvidence(skillId: string) {
   const { repo } = useServices();
@@ -1646,7 +1602,12 @@ export function useSkillLinks() {
 
 export function useGoals() {
   const { repo } = useServices();
-  return useQuery({ queryKey: queryKeys.goals, queryFn: () => repo.listGoals() });
+  const edits = useKeptEdits(useUserId());
+  return useQuery({
+    queryKey: queryKeys.goals,
+    queryFn: () => repo.listGoals(),
+    select: useCallback((goals: GoalSummary[]) => withKeptGoals(goals, edits), [edits]),
+  });
 }
 
 export function useCreateGoal() {
@@ -1838,23 +1799,17 @@ export function useApplySourcePath() {
 /** The next lesson of each playlist (spec 6.7). */
 export function useNextLessons(enabled = true) {
   const { repo } = useServices();
+  const userId = useUserId();
+  const edits = useKeptEdits(userId);
+  const held = useHeld(userId);
   return useQuery({
     queryKey: queryKeys.nextLessons,
     queryFn: () => repo.listNextLessons(),
     enabled,
-  });
-}
-
-/** « C'est vue »: the lesson is checked as seen, its other fields kept. */
-export function useMarkLessonSeen() {
-  const { repo } = useServices();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (lesson: NextLesson) =>
-      repo.updateEntry(lesson.lesson_id, {
-        fields: { ...lesson.lesson_fields, [LESSON_FIELDS.seen]: true },
-      }),
-    onSuccess: () => refreshEntries(queryClient),
+    select: useCallback(
+      (lessons: NextLesson[]) => withKeptLessons(lessons, edits, held),
+      [edits, held],
+    ),
   });
 }
 

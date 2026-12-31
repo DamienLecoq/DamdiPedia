@@ -268,7 +268,6 @@ function LoadedViews({
         boardField ? (
           <BoardView
             name={name}
-            spaceId={spaceId}
             entries={shownEntries}
             field={boardField}
             columns={shown}

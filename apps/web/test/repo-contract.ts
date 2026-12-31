@@ -1779,38 +1779,48 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(list.config.tiers?.map((tier) => tier.label)).toEqual(['S', 'A']);
     expect(await repo.listPlacements(list.id)).toEqual([]);
 
-    await repo.placeEntries(list.id, [
-      { entry_id: zelda, tier: 's', rank: 1 },
-      { entry_id: hades, tier: 's', rank: 0.5 },
-    ]);
+    const place = (view_id: string, entry_id: string, tier: string | null, rank: number) => ({
+      view_id,
+      entry_id,
+      tier,
+      rank,
+    });
+    await repo.applyKeptChanges({
+      checks: [],
+      places: [place(list.id, zelda, 's', 1), place(list.id, hades, 's', 0.5)],
+    });
     expect(await repo.listPlacements(list.id)).toEqual([
       { view_id: list.id, entry_id: hades, tier: 's', rank: 0.5 },
       { view_id: list.id, entry_id: zelda, tier: 's', rank: 1 },
     ]);
     // Placed again: it moves.
-    await repo.placeEntries(list.id, [{ entry_id: hades, tier: 'a', rank: 0 }]);
+    await repo.applyKeptChanges({ checks: [], places: [place(list.id, hades, 'a', 0)] });
     expect((await repo.listPlacements(list.id)).map((p) => `${p.tier}:${p.rank}`)).toEqual([
       'a:0',
       's:1',
     ]);
-    // Only a tier list places entries, and only known entries.
+    // Only a tier list places entries, and only known entries: the rest is passed over.
     const table = await repo.createView({
       spaceId: games.id,
       typeId: null,
       name: 'Tout',
       layout: 'table',
     });
-    expect(
-      await codeOf(repo.placeEntries(table.id, [{ entry_id: zelda, tier: 's', rank: 0 }])),
-    ).toBe('invalid');
-    expect(
-      await codeOf(repo.placeEntries(list.id, [{ entry_id: MISSING, tier: 's', rank: 0 }])),
-    ).toBe('not_found');
+    await repo.applyKeptChanges({
+      checks: [],
+      places: [
+        place(table.id, zelda, 's', 0),
+        place(list.id, MISSING, 's', 0),
+        place(MISSING, zelda, 's', 0),
+      ],
+    });
+    expect(await repo.listPlacements(table.id)).toEqual([]);
+    expect(await repo.listPlacements(list.id)).toHaveLength(2);
 
     const backup = await repo.exportTables();
     expect(backup.tierlist_placements).toHaveLength(2);
 
-    await repo.unplaceEntries(list.id, [zelda]);
+    await repo.applyKeptChanges({ checks: [], places: [place(list.id, zelda, null, 0)] });
     expect((await repo.listPlacements(list.id)).map((p) => p.entry_id)).toEqual([hades]);
     await repo.deleteView(list.id);
     expect(await repo.listPlacements(list.id)).toEqual([]);
@@ -2049,6 +2059,13 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await repo.listSpaces()).toHaveLength(spaces);
   });
 
+  /** The level the user chose for a skill (spec 8.7), and their day (YYYY-MM-DD). */
+  async function chooseLevel(skillId: string, level: number, day: string) {
+    await repo.updateEntry(skillId, {
+      fields: { ...(await fieldsOf(skillId)), level, level_set_at: day },
+    });
+  }
+
   /** What a day held, as the calendar puts it together. */
   async function dayOf(day: string) {
     return readDays(await repo.readDays(day, day), await repo.listTypes()).get(day);
@@ -2147,7 +2164,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     const [japanese] = await repo.listSpaces();
     const goal = await repo.createGoal({ spaceId: defined(japanese).id, title: 'Lire un menu' });
     await repo.updateEntry(goal, { fields: { status: 'reached' } });
-    await repo.setSkillLevel(skill, 4, today);
+    await chooseLevel(skill, 4, today);
     expect(await dayOf(today)).toMatchObject({
       progress: [
         { entry: { id: goal, title: 'Lire un menu' }, reached: true },
@@ -2158,7 +2175,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
 
     // A step back is not shown: nothing to point at.
     await repo.updateEntry(goal, { fields: { status: 'open' } });
-    await repo.setSkillLevel(skill, 0, today);
+    await chooseLevel(skill, 0, today);
     await repo.updateSkillItem(ka.id, { done: false });
     expect(await dayOf(today)).toBeUndefined();
 
@@ -2222,6 +2239,66 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await notes()).toEqual(saved);
   });
 
+  it('dates what was checked and chosen on a device from when it was, sent later (step 13)', async () => {
+    const japanese = await space('Japonais');
+    const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
+    const a = await repo.addSkillItem(kana, 'あ');
+    const i = await repo.addSkillItem(kana, 'い');
+    const entry = { id: kana, title: 'Kana' };
+    // Some days before the skill was made: the in-memory repo has a clock of its own.
+    const made = Date.parse(defined((await repo.getEntry(kana)) ?? undefined).created_at);
+    const ago = (days: number) => new Date(made - days * 86_400_000).toISOString();
+    const dayAgo = (days: number) => localDay(new Date(ago(days)));
+    const doneAt = async () =>
+      (await repo.listSkillItems(kana)).map((item) => item.done_at && Date.parse(item.done_at));
+
+    const checks = [
+      { id: i.id, done: true, at: ago(2) },
+      { id: a.id, done: true, at: ago(3) },
+      // Deleted since then: passed over.
+      { id: MISSING, done: true, at: ago(3) },
+    ];
+    await repo.applyKeptChanges({ checks, places: [] });
+    expect(await doneAt()).toEqual([Date.parse(ago(3)), Date.parse(ago(2))]);
+    // The app's rule started the skill with the first of them, on its day.
+    expect(await dayOf(dayAgo(3))).toMatchObject({
+      progress: [{ entry, level: { from: 0, to: 2 }, items: ['あ'] }],
+    });
+    expect(await dayOf(dayAgo(2))).toMatchObject({
+      progress: [{ entry, level: null, items: ['い'] }],
+    });
+
+    // Sent again (an answer lost on the way): nothing changes. Nor does it when unchecked before
+    // it was checked elsewhere.
+    await repo.applyKeptChanges({ checks, places: [] });
+    await repo.applyKeptChanges({ checks: [{ id: i.id, done: false, at: ago(5) }], places: [] });
+    expect(await doneAt()).toEqual([Date.parse(ago(3)), Date.parse(ago(2))]);
+    await repo.applyKeptChanges({ checks: [{ id: i.id, done: false, at: ago(1) }], places: [] });
+    expect(await doneAt()).toEqual([Date.parse(ago(3)), null]);
+
+    // A level chosen on a device that had not seen what the rule did: no conflict, on its day.
+    const level = { level: 3, level_set_at: dayAgo(1) };
+    expect(
+      await repo.applyKeptEdit(
+        kana,
+        { title: 'Kana', fields: { level: 0 }, content: null },
+        { fields: level },
+        ago(1),
+      ),
+    ).toEqual({ conflict: false, fields: level });
+    expect(await dayOf(dayAgo(1))).toMatchObject({
+      progress: [{ entry, level: { from: 2, to: 3 }, items: [] }],
+    });
+    expect((await repo.listSkills())[0]).toMatchObject({ level: 3, items_done: 1, fields: level });
+
+    // A clock that is wrong is not believed: now.
+    await repo.applyKeptChanges({
+      checks: [{ id: i.id, done: true, at: '2020-01-01T00:00:00.000Z' }],
+      places: [],
+    });
+    expect((await doneAt())[1]).toBeGreaterThanOrEqual(made);
+  });
+
   it('runs the automations of a type, whatever made the change (step 7 lot 4)', async () => {
     const japanese = await space('Japonais');
     // The app's rule: a thing to know checked takes the skill from « Pas commencé » to « En cours ».
@@ -2234,7 +2311,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       'automation',
     );
     // A level chosen stays.
-    await repo.setSkillLevel(kana, 3, '2026-12-24');
+    await chooseLevel(kana, 3, '2026-12-24');
     await repo.updateSkillItem((await repo.addSkillItem(kana, 'い')).id, { done: true });
     expect((await repo.getEntry(kana))?.fields.level).toBe(3);
 
@@ -2794,7 +2871,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       ],
     });
     await repo.decideProposals(capture.id, [evidence], {});
-    await repo.setSkillLevel(hiragana, 2, '2026-12-16');
+    await chooseLevel(hiragana, 2, '2026-12-16');
     expect((await repo.listSkills())[0]).toMatchObject({
       level: 2,
       items_done: 1,
@@ -2917,7 +2994,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     const japanese = await space('Japonais');
     const kanji = await repo.createSkill({ spaceId: japanese.id, title: 'Kanji' });
     expect((await repo.listSkills())[0]?.last_worked_at).toBeNull();
-    await repo.setSkillLevel(kanji, 1, '2026-12-01');
+    await chooseLevel(kanji, 1, '2026-12-01');
     expect((await repo.listSkills())[0]?.last_worked_at?.slice(0, 10)).toBe('2026-12-01');
     const item = await repo.addSkillItem(kanji, 'Les deux lectures');
     const checked = await repo.updateSkillItem(item.id, { done: true });

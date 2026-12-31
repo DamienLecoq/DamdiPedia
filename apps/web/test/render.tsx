@@ -1,10 +1,11 @@
 import type { LibrarianFileResponse, ProposalInput, SessionInput } from '@damdipedia/shared';
 import type { Session } from '@supabase/supabase-js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
+import { vi } from 'vitest';
 import { AuthContext, type AuthState } from '../src/auth/auth-context';
 import { createMemoryRepo, type MemoryRepo } from '../src/data/memory-repo';
 import type { Repo } from '../src/data/repo';
@@ -17,6 +18,14 @@ export const signedIn: AuthState = {
   status: 'signed-in',
   session: { user: { id: 'user-a', email: 'a@example.test' } } as unknown as Session,
 };
+
+/** The network goes, or comes back. Restore the mocks, back online, after each test. */
+export function setOnline(value: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
+  act(() => {
+    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+  });
+}
 
 /** A fresh in-memory account, with its system types like a real one. */
 export function newRepo(): MemoryRepo {

@@ -40,7 +40,6 @@ import {
   EXPORT_PAGE_SIZE,
   EXPORT_TABLE_KEYS,
   EXPORT_TABLES,
-  readSkillLevel,
   playlistImportSchema,
   videoImportSchema,
   sourcePathAppliedSchema,
@@ -56,6 +55,7 @@ import {
   readActor,
   readSnapshot,
   readGoal,
+  readLevel,
   readNextStepSettings,
   readTraining,
   RepoError,
@@ -86,12 +86,6 @@ const VIEW_COLUMNS =
   'id, space_id, type_id, name, layout, config, position, created_at, updated_at';
 const FILE_COLUMNS =
   'id, entry_id, name, kind, mime, size_bytes, path, extract_status, page_count, created_at';
-/** The day a level was chosen, as set_skill_level keeps it. */
-function readSetAt(fields: Record<string, unknown>): string | null {
-  const day = fields.level_set_at;
-  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
-}
-
 const SKILL_ITEM_COLUMNS =
   'id, skill_id, label, position, done, done_at, evidence_entry_id, created_at, ' +
   'resources:skill_item_resources(position, page, start_s, ' +
@@ -699,12 +693,13 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       });
     },
 
-    async applyKeptEdit(id, base, patch) {
+    async applyKeptEdit(id, base, patch, at) {
       const result = data(
         await supabase.rpc('apply_kept_edit', {
           p_id: id,
           p_base: toJson(base),
           p_patch: toJson(patch),
+          ...(at !== undefined && { p_at: at }),
         }),
         { '22P02': 'not_found' },
       );
@@ -713,6 +708,15 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
         Json
       >;
       return { conflict: answer.conflict === true, fields: readFields(answer.fields ?? {}) };
+    },
+
+    async applyKeptChanges({ checks, places }) {
+      ok(
+        await supabase.rpc('apply_kept_changes', {
+          p_checks: toJson(checks),
+          p_places: toJson(places),
+        }),
+      );
     },
 
     async listPendingCaptures() {
@@ -1087,28 +1091,6 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
           .order('rank')
           .order('entry_id'),
         { '22P02': 'not_found' },
-      );
-    },
-
-    async placeEntries(viewId, placements) {
-      if (placements.length === 0) return;
-      ok(
-        await supabase.from('tierlist_placements').upsert(
-          placements.map(({ entry_id, tier, rank }) => ({ view_id: viewId, entry_id, tier, rank })),
-          { onConflict: 'view_id,entry_id' },
-        ),
-        { '23503': 'not_found', '23514': 'invalid' },
-      );
-    },
-
-    async unplaceEntries(viewId, entryIds) {
-      if (entryIds.length === 0) return;
-      ok(
-        await supabase
-          .from('tierlist_placements')
-          .delete()
-          .eq('view_id', viewId)
-          .in('entry_id', entryIds),
       );
     },
 
@@ -1539,13 +1521,9 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
 
     async listSkills() {
       const rows = data(await supabase.rpc('list_skills'));
-      return rows.map(({ fields, ...row }) => {
-        const values = readFields(fields);
-        return {
-          ...row,
-          level: readSkillLevel(values),
-          level_set_at: readSetAt(values),
-        };
+      return rows.map((row) => {
+        const fields = readFields(row.fields);
+        return { ...row, fields, ...readLevel(fields) };
       });
     },
 
@@ -1633,16 +1611,6 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
 
     async reorderSkillItems(skillId, ids) {
       ok(await supabase.rpc('reorder_skill_items', { p_skill_id: skillId, p_ids: ids }));
-    },
-
-    async setSkillLevel(skillId, level, day) {
-      ok(
-        await supabase.rpc('set_skill_level', {
-          p_skill_id: skillId,
-          p_level: level,
-          p_day: day,
-        }),
-      );
     },
 
     async listSkillLinks() {

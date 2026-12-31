@@ -1,9 +1,10 @@
 import { withFieldValue, type FieldDef } from '@damdipedia/shared';
 import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
-import { Problem } from '@/components/common';
-import { useSetEntryChoice } from '@/data/queries';
+import { useUserId } from '@/auth/auth-context';
 import type { SpaceEntry } from '@/data/repo';
+import { keepFields } from '@/entry/kept-edits';
+import { KeptHere } from '@/entry/KeptHere';
 import { cn } from '@/lib/utils';
 import { viewsText } from '@/texts/views';
 import { cellText, ENTRY_DRAG_TYPE, type ViewColumn, type ViewContext } from './engine';
@@ -24,18 +25,17 @@ interface BoardColumn {
 /**
  * A columns view (spec 10.1, annex A4): one column per option of a "Statut" or "Choix" field, in
  * the order of its options, then the entries left empty. A card dragged to another column, or
- * sent there from its "Déplacer" menu, changes that field of its entry.
+ * sent there from its "Déplacer" menu, changes that field of its entry: kept on this device first,
+ * then sent, without a network too (step 13).
  */
 export function BoardView({
   name,
-  spaceId,
   entries,
   field,
   columns,
   context,
 }: {
   name: string;
-  spaceId: string;
   /** The entries of the view, in its order. */
   entries: SpaceEntry[];
   field: FieldDef;
@@ -43,7 +43,7 @@ export function BoardView({
   columns: ViewColumn[];
   context: ViewContext;
 }) {
-  const setChoice = useSetEntryChoice(spaceId);
+  const userId = useUserId();
   const [over, setOver] = useState<string | null>(null);
   const lines = columns.filter((column) => column.key !== '$title' && column.key !== field.key);
 
@@ -62,8 +62,8 @@ export function BoardView({
 
   function move(entry: SpaceEntry, to: string) {
     if (valueOf(entry) === to) return;
-    const fields = withFieldValue(entry.fields, field.key, to === EMPTY ? undefined : to);
-    setChoice.mutate({ entry, fields });
+    const value = to === EMPTY ? undefined : to;
+    keepFields(userId, entry, withFieldValue(entry.fields, field.key, value));
   }
 
   function drop(event: DragEvent, to: string) {
@@ -76,7 +76,7 @@ export function BoardView({
 
   return (
     <div className="flex flex-col gap-3">
-      {setChoice.isError && <Problem>{viewsText.moveFailed}</Problem>}
+      <KeptHere edit={(one) => entries.some((entry) => entry.id === one.entryId)} />
       <div
         role="group"
         aria-label={viewsText.board(name)}

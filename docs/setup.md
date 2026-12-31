@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 478 passed | 82 skipped » (app : les 82 tests d'intégration attendent la base locale, voir 0.3), « 366 passed | 16 skipped » (API : 16 tests d'intégration, de même), « 186 passed » (code partagé) puis « 6 passed | 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 503 passed | 83 skipped » (app : les 83 tests d'intégration attendent la base locale, voir 0.3), « 366 passed | 16 skipped » (API : 16 tests d'intégration, de même), « 186 passed » (code partagé) puis « 6 passed | 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -60,7 +60,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start   # la première fois, télécharge l'image Postgres : quelques minutes
-   npm run db:test    # attendu : « All tests successful. », « Tests=657 », « Result: PASS »
+   npm run db:test    # attendu : « All tests successful. », « Tests=691 », « Result: PASS »
    npm run db:stop    # arrête la base et libère la mémoire
    ```
 
@@ -68,7 +68,7 @@ Docker Desktop est déjà installé. Il ne sert qu'à lancer les tests de la bas
 
    ```powershell
    npm run db:start:api      # la base, plus la connexion (Auth), l'API REST et le stockage des fichiers : quelques minutes la première fois
-   npm run test:integration  # attendu : « 74 passed » (app), « 15 passed » (Worker api), puis « 1 passed » (sauvegarde)
+   npm run test:integration  # attendu : « 83 passed » (app), « 16 passed » (Worker api), puis « 1 passed » (sauvegarde)
    npm run db:stop
    ```
 
@@ -302,7 +302,7 @@ Le push de `main` lance la CI. Le même commit supprime l'ancien workflow de la 
    | Job | Durée | Ce qu'il fait |
    |---|---|---|
    | Lint, types, tests, build | moins d'une minute | vérifie le code et construit l'app |
-   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 657 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 82 pour l'app, 16 pour le Worker `api`, 1 pour la sauvegarde |
+   | Database (migrations, RLS, generated types, app data layer) | 2 à 4 min | lance Postgres, la connexion et l'API REST sur la machine de GitHub, y applique les migrations, passe les 691 tests de la base, vérifie que les types générés sont à jour, puis passe les tests d'intégration : 83 pour l'app, 16 pour le Worker `api`, 1 pour la sauvegarde |
    | AI evaluations (real Gemini) | une minute environ | trois étapes. « Librarian, capture A1 » raconte à Gemini le récit de référence de la spec (annexe A1) et vérifie ce que le Bibliothécaire en tire. « Guided space creation, games space » demande les questions d'un nouvel espace, puis la proposition pour un espace de jeux vidéo, et vérifie qu'elle ressemble au type Jeu de la spec (annexe A4). « Étoffer and rewriting, Wonderwall » demande à Étoffer de compléter la fiche Wonderwall (capo et tempo tirés de ses notes et d'une séance), puis réécrit ses notes au propre. Chaque étape tourne même si une précédente échoue ; six appels, sur le quota gratuit de la clé `GEMINI_EVAL_API_KEY`, séparé de celui de l’app. Le job ne lance les évaluations que si le push change le Worker `api`, les évaluations ou le code partagé lu par l’IA (sinon : « Rien de l’IA n’a changé : évaluations sautées »). Pour les lancer quand même : Actions, CI, « Run workflow ». Le job renseigne sans bloquer : son échec n'empêche pas le déploiement, il signale que l'IA comprend moins bien (après un changement d'un prompt ou du modèle). Quota épuisé ou Gemini surchargé : le test est sauté, avec un avertissement ; après « quota du jour atteint », les évaluations suivantes du job sont sautées sans appeler Gemini |
    | Deploy | moins d'une minute, après les deux autres | applique la migration à Supabase, déploie les deux Workers, puis vérifie qu'ils répondent (5.5) |
 

@@ -776,7 +776,7 @@ Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 11.
 Ajoutée le 2026-12-30, choisie par l'utilisateur après l'étape 12. L'étape 9 laissait la lecture et le récit sans réseau ; les modifications restaient « pour plus tard », deux appareils pouvant changer la même fiche.
 
 - Une fiche déjà ouverte sur l'appareil se modifie sans réseau : titre, champs, texte et blocs. Les changements attendent sur l'appareil et partent au retour du réseau ; un champ changé ailleurs entre-temps garde sa valeur, et ce que la version faite sans réseau remplace reste dans l'historique de la fiche, ce que l'app dit (lot 1).
-- Cocher une chose à savoir et changer le niveau d'une compétence sans réseau ; déplacer une carte dans des colonnes ou une tier list (lot 2).
+- Sans réseau aussi : cocher une chose à savoir, changer le niveau d'une compétence, marquer une leçon vue, déplacer une carte dans des colonnes ou une tier list. Le geste se voit tout de suite dans toute l'app, part au retour du réseau, et compte pour le jour où il a été fait (lot 2).
 - Créer une fiche sans réseau, dans un espace déjà ouvert (lot 3).
 
 **Fini quand** : dans le train, la fiche d'une leçon complétée et trois kana cochés au téléphone arrivent sur le PC au retour du réseau, sans rien perdre de ce qui avait changé sur le PC entre-temps.
@@ -799,7 +799,7 @@ Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente
 | Révision espacée | Non prévue : Duolingo couvre le vocabulaire et la reconnaissance des caractères |
 | Révisions et examens blancs sur documents de cours dans l'app | Non : Gemini Notebook s'en charge (décidé) |
 | Optimisation pour téléphone | Faite à l'étape 8 (ajoutée le 2026-12-24) |
-| Hors ligne (capture et édition) | Capture et lecture faites à l'étape 9 (ajoutée le 2026-12-25) ; édition des fiches plus tard |
+| Hors ligne (capture et édition) | Capture et lecture faites à l'étape 9 (ajoutée le 2026-12-25), édition à l'étape 13 (ajoutée le 2026-12-30) |
 | Saisie vocale dans l'app | Non (gadget) ; possible en passant par Claude |
 | Lecture des vidéos dans l'app | Non : lien YouTube ou lecteur local |
 | Fichiers Guitar Pro | Non : tablatures en texte |

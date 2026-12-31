@@ -151,7 +151,6 @@ export const viewsText = {
   moveEarlier: 'Avancer d’une place',
   moveLater: 'Reculer d’une place',
   unplace: 'Remettre dans « À classer »',
-  moveFailed: 'Le déplacement n’a pas été enregistré. Réessaie.',
   stars: (value: string) => `${value} sur 20`,
 
   columns: {

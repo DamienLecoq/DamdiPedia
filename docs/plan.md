@@ -71,7 +71,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 57 | Étape 12, lot 1 : joindre des photos et des fichiers à un récit, lus par le Bibliothécaire et gardés avec la séance | Fait (validé le 2026-12-30) |
 | 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | Déployé, à valider |
 | 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Déployé, à valider |
-| 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, déplacer une carte sans réseau | À faire |
+| 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, marquer une leçon vue, déplacer une carte sans réseau | Déployé, à valider |
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
 | 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
 | 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |

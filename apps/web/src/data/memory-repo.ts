@@ -61,7 +61,6 @@ import {
   type ExportTable,
   type GithubAccount,
   type LinkPreview,
-  readSkillLevel,
   LESSON_FIELDS,
   LESSON_TYPE_NAME,
   youtubePlaylistUrl,
@@ -72,6 +71,7 @@ import {
   MARK_END,
   MARK_START,
   readGoal,
+  readLevel,
   readTraining,
   RepoError,
   sessionSummary,
@@ -339,6 +339,40 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
   function clone<T>(value: T): T {
     return structuredClone(value);
+  }
+
+  /**
+   * When a change sent later was made, as the device that made it says, while it is applied: like
+   * the base's setting damdipedia.changed_at. Null: now.
+   */
+  let changedAt: string | null = null;
+
+  /** Like private.made_at: null when it cannot have been made then (a clock that is wrong). */
+  function madeAt(at: string | undefined): string | null {
+    const time = Date.parse(at ?? '');
+    return time <= clock && time >= clock - 60 * 86_400_000 ? new Date(time).toISOString() : null;
+  }
+
+  function dated(at: string | null, change: () => void): void {
+    changedAt = at;
+    try {
+      change();
+    } finally {
+      changedAt = null;
+    }
+  }
+
+  /**
+   * When a change kept now was made: never before the last one of its entry, whose changes stay in
+   * the order they were applied (private.keep_entry_changes).
+   */
+  function changeTime(entryId: string): string {
+    if (changedAt === null) return now();
+    let time = Date.parse(changedAt);
+    for (const change of changes.values()) {
+      if (change.entry_id === entryId) time = Math.max(time, Date.parse(change.created_at) + 1);
+    }
+    return new Date(time).toISOString();
   }
 
   function fileOf(file: StoredFile): EntryFile {
@@ -839,7 +873,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         value_before,
         value_after,
         session_id: sessionId,
-        created_at: now(),
+        created_at: changeTime(entry.id),
       });
     }
   }
@@ -866,6 +900,20 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     changeEntry(entry, { fields: next, updated_at: now() });
     keepChanges(entry, before, { sessionId });
     automate(entryId, { trigger: 'field_set', before }, sessionId, depth + 1);
+  }
+
+  /**
+   * Like private.changed_by_rule: whether a rule, and nothing else since, took a field from one
+   * value to another.
+   */
+  function changedByRule(entryId: string, key: string, from: unknown, to: unknown): boolean {
+    const kept = [...versions.values()].filter((version) => version.entry_id === entryId);
+    return kept.some(
+      (version, index) =>
+        version.reason === 'automation' &&
+        sameValue(version.snapshot.fields[key], from) &&
+        kept.slice(index + 1).every((later) => sameValue(later.snapshot.fields[key], to)),
+    );
   }
 
   /** A link was made: one from a session or a training works on the entry it points to. */
@@ -1817,7 +1865,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         );
     },
 
-    async applyKeptEdit(id, base, patch) {
+    async applyKeptEdit(id, base, patch, at) {
       await settle();
       const entry = found(entries.get(id));
       const baseFields = base.fields;
@@ -1829,7 +1877,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           if (sameValue(local[key], baseFields[key])) continue;
           if (
             !sameValue(entry.fields[key], baseFields[key]) &&
-            !sameValue(entry.fields[key], local[key])
+            !sameValue(entry.fields[key], local[key]) &&
+            !changedByRule(id, key, baseFields[key], entry.fields[key])
           )
             conflict = true;
           if (key in local) fields[key] = clone(local[key]);
@@ -1852,9 +1901,39 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (conflict) keepVersion(entry, 'offline');
       else noteEdit(entry, change);
       const before = entry.fields;
-      changeEntry(entry, { ...change, updated_at: now() });
-      if (patch.fields !== undefined) fieldsChanged(entry, before);
+      dated(madeAt(at), () => {
+        changeEntry(entry, { ...change, updated_at: now() });
+        if (patch.fields !== undefined) fieldsChanged(entry, before);
+      });
       return { conflict, fields: clone(entry.fields) };
+    },
+
+    async applyKeptChanges({ checks, places }) {
+      await settle();
+      // In the order they were made, like the base: the rules they set off follow it.
+      for (const { id, done, at } of [...checks].sort((a, b) => a.at.localeCompare(b.at))) {
+        const item = skillItems.get(id);
+        if (!item || item.done === done) continue;
+        const made = madeAt(at);
+        const moment = made ?? now();
+        // Checked elsewhere since then: an older gesture does not undo it. The clocks of two
+        // devices may differ by a few minutes.
+        const latest = Date.parse(moment) + 5 * 60_000;
+        if (!done && item.done_at !== null && Date.parse(item.done_at) > latest) continue;
+        item.done = done;
+        item.done_at = done ? moment : null;
+        if (done) {
+          const proof = sessionOnly(item.evidence_entry_id);
+          dated(made, () => automate(item.skill_id, { trigger: 'worked_on' }, proof));
+        }
+      }
+      for (const { view_id, entry_id, tier, rank } of places) {
+        const key = `${view_id}:${entry_id}`;
+        if (tier === null) placements.delete(key);
+        else if (views.get(view_id)?.layout === 'tierlist' && entries.has(entry_id)) {
+          placements.set(key, { view_id, entry_id, tier, rank });
+        }
+      }
     },
 
     async restoreVersion(versionId) {
@@ -2688,22 +2767,6 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         .map(clone);
     },
 
-    async placeEntries(viewId, placed) {
-      await settle();
-      // Like the base: a tier list of a known view, known entries.
-      const view = found(views.get(viewId));
-      if (view.layout !== 'tierlist') throw new RepoError('invalid', 'not a tier list');
-      for (const { entry_id } of placed) found(entries.get(entry_id));
-      for (const { entry_id, tier, rank } of placed) {
-        placements.set(`${viewId}:${entry_id}`, { view_id: viewId, entry_id, tier, rank });
-      }
-    },
-
-    async unplaceEntries(viewId, entryIds) {
-      await settle();
-      for (const entryId of entryIds) placements.delete(`${viewId}:${entryId}`);
-    },
-
     async getDashboard(spaceId) {
       await settle();
       const dashboard = dashboards.get(spaceId ?? '');
@@ -2983,9 +3046,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           return {
             id: entry.id,
             title: entry.title,
-            level: readSkillLevel(entry.fields),
-            level_set_at:
-              typeof entry.fields.level_set_at === 'string' ? entry.fields.level_set_at : null,
+            fields: clone(entry.fields),
+            ...readLevel(entry.fields),
             space_ids: [...entry.space_ids],
             items_done: items.filter((item) => item.done).length,
             items_total: items.length,
@@ -3419,19 +3481,6 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         const item = skillItems.get(id);
         if (item?.skill_id === skillId) item.position = index + 1;
       });
-    },
-
-    async setSkillLevel(skillId, level, day) {
-      await settle();
-      const skill = entries.get(skillId);
-      if (!skill || types.get(skill.type_id)?.system_kind !== 'skill') {
-        throw new RepoError('not_found');
-      }
-      const before = skill.fields;
-      const fields = { ...before, level, level_set_at: day };
-      noteEdit(skill, { fields });
-      changeEntry(skill, { fields, updated_at: now() });
-      fieldsChanged(skill, before);
     },
 
     async startTraining({

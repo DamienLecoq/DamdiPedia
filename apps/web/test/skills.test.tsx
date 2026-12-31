@@ -147,7 +147,7 @@ describe('skills of a space', () => {
   it('shows the levels in the AI profile, as the AI reads them', async () => {
     const { repo, space } = await japanese();
     const skill = await repo.createSkill({ spaceId: space.id, title: 'Hiragana' });
-    await repo.setSkillLevel(skill, 1, '2026-12-16');
+    await repo.updateEntry(skill, { fields: { level: 1, level_set_at: '2026-12-16' } });
     renderApp('/reglages', repo);
 
     expect(
@@ -164,7 +164,7 @@ describe('the path, the tree and the goals of a space', () => {
     const bases = await repo.createSkill({ spaceId: space.id, title: 'Bases' });
     await repo.linkEntries(hiragana, kana, 'part_of');
     await repo.linkEntries(bases, kana, 'prerequisite_of');
-    await repo.setSkillLevel(hiragana, 2, '2026-12-16');
+    await repo.updateEntry(hiragana, { fields: { level: 2, level_set_at: '2026-12-16' } });
     renderApp(`/espaces/${space.id}`, repo);
 
     const path = await screen.findByRole('list', { name: 'Chemin des compétences' });

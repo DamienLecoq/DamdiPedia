@@ -1,7 +1,7 @@
 import { CAPTURE_FILES_MAX, youtubePlaylistId, youtubeVideoId } from '@damdipedia/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useAuth } from '@/auth/auth-context';
+import { useUserId } from '@/auth/auth-context';
 import { addToCaptureDraft, draftFileIds } from '@/capture/draft';
 import { prepareFiles } from '@/capture/join-files';
 import { readShare } from '@/capture/share';
@@ -14,11 +14,6 @@ import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
 import { VideoImportDialog } from '@/sources/VideoImportDialog';
 import { navText } from '@/texts/app';
 import { shareText } from '@/texts/share';
-
-function useUserId(): string {
-  const auth = useAuth();
-  return auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
-}
 
 /**
  * Where "Partager" → DamdiPedia from another app lands (step 8, lot 3). A YouTube video or

@@ -18,5 +18,5 @@ export const pwaText = {
   updateReady: 'Une nouvelle version de DamdiPedia est prête.',
   update: 'Mettre à jour',
   offline:
-    'Pas de connexion : tu vois ce que tu as déjà ouvert sur cet appareil. Tu peux quand même raconter ta séance ; les autres changements attendent le retour du réseau.',
+    'Pas de connexion : tu vois ce que tu as déjà ouvert sur cet appareil. Raconter, modifier une fiche, cocher et déplacer marchent quand même ; le reste attend le réseau.',
 } as const;

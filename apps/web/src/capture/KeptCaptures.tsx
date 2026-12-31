@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CloudUpload } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useAuth, useUserId } from '@/auth/auth-context';
 import { sendCapture } from '@/data/queries';
 import { sweepFileContents } from '@/lib/kept-files';
 import { useOnline } from '@/pwa/online';
@@ -20,7 +20,7 @@ const RETRY_MS = 30_000;
  */
 export function KeptCaptures() {
   const auth = useAuth();
-  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
+  const userId = useUserId();
   const { repo, api } = useServices();
   const queryClient = useQueryClient();
   const kept = useKeptCaptures(userId);

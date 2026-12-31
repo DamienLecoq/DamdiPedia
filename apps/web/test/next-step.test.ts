@@ -23,6 +23,7 @@ function skill(id: string, space: string, patch: Partial<SkillSummary> = {}): Sk
   return {
     id,
     title: id,
+    fields: {},
     level: 0,
     level_set_at: null,
     space_ids: [space],

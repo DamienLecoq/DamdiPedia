@@ -1,10 +1,11 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useUserId } from '@/auth/auth-context';
 import { repoErrorCode, type EntryDetail, type EntryPatch } from '@/data/repo';
 import { queryKeys } from '@/data/queries';
 import { useServices } from '@/services';
 import { keepEdit, readKeptEdit, useKeptEdits } from './kept-edits';
+import { sameValue } from './kept-fields';
 
 /** `kept`: saved on this device, without a network; sent when it is back (step 13). */
 export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'failed' | 'kept';
@@ -14,10 +15,6 @@ const RETRY_MS = 4000;
 
 function isEmpty(patch: EntryPatch): boolean {
   return Object.keys(patch).length === 0;
-}
-
-function sameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**
@@ -70,10 +67,13 @@ export function followEntrySave(
     void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks });
     void queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks });
   }
-  // A skill or a goal shows its title, its level or its status in its space.
+  // A skill or a goal shows its title, its level or its status in its space; a lesson, whether it
+  // was seen, beside the things to know it teaches and in the next step.
   if ('fields' in patch || 'title' in patch) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.skills });
     void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.nextLessons });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems });
   }
   if ('title' in patch) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries });
@@ -89,8 +89,7 @@ export function followEntrySave(
  */
 export function useAutosave(entryId: string) {
   const { repo } = useServices();
-  const auth = useAuth();
-  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
+  const userId = useUserId();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<SaveStatus>('idle');
   const keptHere = useKeptEdits(userId).some((edit) => edit.entryId === entryId);

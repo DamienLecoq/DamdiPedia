@@ -1,6 +1,6 @@
 import { ADDED_FILE_KINDS, type Capture, type NewCaptureFile } from '@damdipedia/shared';
 import { useCallback, useRef, useState } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useUserId } from '@/auth/auth-context';
 
 /**
  * What is being told and not filed yet: the text, the files joined to it (their contents wait on
@@ -97,8 +97,7 @@ export function addToCaptureDraft(
  * capture. With `persist` off, the draft is the screen's own (a capture opened from "À ranger").
  */
 export function useCaptureDraft(persist: boolean, initial: Draft = EMPTY_DRAFT) {
-  const auth = useAuth();
-  const key = storageKey(auth.status === 'signed-in' ? auth.session.user.id : 'anonymous');
+  const key = storageKey(useUserId());
   const [draft, setDraftState] = useState<Draft>(() => (persist ? readDraft(key) : initial));
   // Files are joined after a wait (a photo made lighter): what was typed meanwhile stays.
   const latest = useRef(draft);

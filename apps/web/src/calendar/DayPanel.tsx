@@ -23,7 +23,7 @@ import { useOnline } from '@/pwa/online';
 import { SessionCard } from '@/sessions/SessionCard';
 import { calendarText } from '@/texts/calendar';
 import { common } from '@/texts/common';
-import { keepDay, useKeptDays, useSendingFailed } from './kept-days';
+import { keepDay, useDaysFailed, useKeptDays } from './kept-days';
 import { EntryLine, Part, ShortList } from './parts';
 
 /**
@@ -90,7 +90,7 @@ export function DayPanel({
 function DayWords({ at, userId }: { at: Day; userId: string }) {
   const id = useId();
   const online = useOnline();
-  const failed = useSendingFailed();
+  const failed = useDaysFailed(userId);
   const waiting = useKeptDays(userId).some((one) => one.day === at.day);
   const [changed, setChanged] = useState(false);
 

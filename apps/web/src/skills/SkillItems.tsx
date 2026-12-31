@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { useUserId } from '@/auth/auth-context';
 import { LoadError, Loading, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,11 +25,13 @@ import { Input } from '@/components/ui/input';
 import {
   useAddSkillItem,
   useDeleteSkillItem,
+  useRenameSkillItem,
   useReorderSkillItems,
   useSkillItems,
-  useUpdateSkillItem,
+  useSkills,
 } from '@/data/queries';
 import type { SkillItem } from '@/data/repo';
+import { keepCheck } from '@/entry/kept-changes';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
@@ -83,11 +86,15 @@ function saveDisplay(skillId: string, display: Display): void {
  * The things to know of a skill (spec 6.4): checked with a click, renamed, put in order or
  * removed from their menu, and added one at a time at the end. From four, they can show as a
  * grid, a cell each, checked with a click: first when all are short (a character, a chord), and
- * then as chosen for the skill.
+ * then as chosen for the skill. A thing checked is kept on this device first, then sent: without a
+ * network too (step 13).
  */
 export function SkillItems({ skillId }: { skillId: string }) {
   const items = useSkillItems(skillId);
-  const update = useUpdateSkillItem(skillId);
+  const userId = useUserId();
+  const skills = useSkills();
+  const title = skills.data?.find((skill) => skill.id === skillId)?.title ?? '';
+  const rename = useRenameSkillItem(skillId);
   const remove = useDeleteSkillItem(skillId);
   const reorder = useReorderSkillItems(skillId);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -96,7 +103,7 @@ export function SkillItems({ skillId }: { skillId: string }) {
   if (items.isPending) return <Loading />;
   if (items.isError) return <LoadError error={items.error} onRetry={() => void items.refetch()} />;
   const list = items.data;
-  const failed = [update, remove, reorder].find((mutation) => mutation.isError);
+  const failed = [rename, remove, reorder].find((mutation) => mutation.isError);
   const gridable = list.length >= GRID_MIN;
   const display =
     (chosen?.skillId === skillId ? chosen.display : savedDisplay(skillId)) ??
@@ -106,6 +113,10 @@ export function SkillItems({ skillId }: { skillId: string }) {
   function choose(option: Display) {
     saveDisplay(skillId, option);
     setChosen({ skillId, display: option });
+  }
+
+  function check(item: SkillItem, done: boolean) {
+    keepCheck(userId, { id: item.id, skillId, title, done });
   }
 
   function move(index: number, by: -1 | 1) {
@@ -161,7 +172,7 @@ export function SkillItems({ skillId }: { skillId: string }) {
                 type="button"
                 aria-pressed={item.done}
                 title={length(item.label) > GRID_LABEL ? item.label : undefined}
-                onClick={() => update.mutate({ id: item.id, patch: { done: !item.done } })}
+                onClick={() => check(item, !item.done)}
                 className={cn(
                   'relative flex h-full min-h-16 w-full items-center justify-center rounded-xl border-2 px-2 py-2 text-center font-extrabold break-words',
                   cellText(item.label),
@@ -191,7 +202,7 @@ export function SkillItems({ skillId }: { skillId: string }) {
                   onDone={(label) => {
                     setRenaming(null);
                     if (label !== null && label !== item.label) {
-                      update.mutate({ id: item.id, patch: { label } });
+                      rename.mutate({ id: item.id, label });
                     }
                   }}
                 />
@@ -204,9 +215,7 @@ export function SkillItems({ skillId }: { skillId: string }) {
                 <Checkbox
                   id={`skill-item-${item.id}`}
                   checked={item.done}
-                  onChange={(event) =>
-                    update.mutate({ id: item.id, patch: { done: event.target.checked } })
-                  }
+                  onChange={(event) => check(item, event.target.checked)}
                 />
                 <div className="flex min-w-0 flex-1 flex-col py-2">
                   <label

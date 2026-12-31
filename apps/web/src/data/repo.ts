@@ -47,7 +47,7 @@ import type {
   YoutubePlaylist,
   YoutubePreview,
 } from '@damdipedia/shared';
-import { trainingCitationSchema } from '@damdipedia/shared';
+import { readSkillLevel, trainingCitationSchema } from '@damdipedia/shared';
 
 /**
  * Everything the screens read and write. Two implementations: Supabase for the app, and an
@@ -122,13 +122,26 @@ export interface Repo {
   /** Puts an entry back as a version holds it; the state it had joins the history. */
   restoreVersion(versionId: string): Promise<void>;
   /**
-   * Applies the changes made to an entry without a network (step 13), from the state it had when
-   * they began: each field changed here takes its value, the others keep theirs; the title and the
-   * text changed here replace those of the base. When something they replace changed elsewhere
-   * meanwhile (`conflict`), that state is kept in the history first. Applied to an entry in the
-   * trash too.
+   * Applies the changes made to an entry on a device and sent after (step 13), from the state it
+   * had when they began: each field changed here takes its value, the others keep theirs; the title
+   * and the text changed here replace those of the base. When something they replace changed
+   * elsewhere meanwhile (`conflict`), that state is kept in the history first; a field a rule of
+   * its type changed is no conflict. Applied to an entry in the trash too. `at`: when they were
+   * made, which the calendar follows; now without it, or when the clock of the device is wrong.
    */
-  applyKeptEdit(id: string, base: EntryBase, patch: EntryPatch): Promise<KeptEditResult>;
+  applyKeptEdit(
+    id: string,
+    base: EntryBase,
+    patch: EntryPatch,
+    at?: string,
+  ): Promise<KeptEditResult>;
+  /**
+   * Applies what was checked and placed on a device and sent after (step 13), all or nothing: things
+   * to know checked or not, each dated from when it was, and entries put in tier lists or taken
+   * out. What no longer exists is passed over; a thing to know checked elsewhere since then stays
+   * checked.
+   */
+  applyKeptChanges(changes: { checks: ItemCheck[]; places: TierPlace[] }): Promise<void>;
 
   /**
    * Captures waiting in "À ranger" (spec 6.1), most recent first: not filed yet (`new`), or filed
@@ -255,10 +268,6 @@ export interface Repo {
   deleteView(id: string): Promise<void>;
   /** Where the entries sit in a tier list (step 6), the best rank first in each tier. */
   listPlacements(viewId: string): Promise<TierPlacement[]>;
-  /** Puts entries in tiers of a tier list, at a rank: an entry already placed moves. */
-  placeEntries(viewId: string, placements: NewPlacement[]): Promise<void>;
-  /** Takes entries out of a tier list: they wait again, under the tiers. */
-  unplaceEntries(viewId: string, entryIds: string[]): Promise<void>;
 
   /**
    * The widgets of a dashboard (spec 7): the account's (null) or a space's; null while it was never
@@ -360,8 +369,6 @@ export interface Repo {
   deleteSkillItem(id: string): Promise<void>;
   /** Puts the things to know of a skill in this order. */
   reorderSkillItems(skillId: string, ids: string[]): Promise<void>;
-  /** The level the user chose (spec 8.7), on their day (YYYY-MM-DD). */
-  setSkillLevel(skillId: string, level: SkillLevel, day: string): Promise<void>;
   /**
    * The links between skills and goals outside the trash (spec 6.4): prerequisites, parts of a
    * skill, goals served. They are made with linkEntries and removed with removeLink.
@@ -472,6 +479,8 @@ export interface Repo {
 export interface SkillSummary {
   id: string;
   title: string;
+  /** Its fields as stored; its level is read from them. */
+  fields: Record<string, unknown>;
   /** The level the user chose, and their day (YYYY-MM-DD). */
   level: SkillLevel;
   level_set_at: string | null;
@@ -535,6 +544,17 @@ export interface GoalSummary {
   target_date: string | null;
   space_ids: string[];
   created_at: string;
+}
+
+/** The level of a skill as its fields store it (spec 10.2), and the day it was chosen. */
+export function readLevel(
+  fields: Record<string, unknown>,
+): Pick<SkillSummary, 'level' | 'level_set_at'> {
+  const day = fields.level_set_at;
+  return {
+    level: readSkillLevel(fields),
+    level_set_at: typeof day === 'string' && DAY_PATTERN.test(day) ? day : null,
+  };
 }
 
 /** The goal fields as stored (spec 10.2: target_date, status). */
@@ -1115,6 +1135,21 @@ export interface EntryBase {
   title: string;
   fields: Record<string, unknown>;
   content: unknown;
+}
+
+/** A thing to know checked on a device, or not, and when (step 13). */
+export interface ItemCheck {
+  id: string;
+  done: boolean;
+  at: string;
+}
+
+/** Where a device put an entry of a tier list: without a tier, it waits again under them. */
+export interface TierPlace {
+  view_id: string;
+  entry_id: string;
+  tier: string | null;
+  rank: number;
 }
 
 export interface KeptEditResult {

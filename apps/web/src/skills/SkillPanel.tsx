@@ -2,14 +2,16 @@ import { LEVEL_NAMES, type SkillLevel } from '@damdipedia/shared';
 import { ChevronDown, ExternalLink, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { LoadError, Loading, Problem } from '@/components/common';
+import { useUserId } from '@/auth/auth-context';
+import { LoadError, Loading } from '@/components/common';
 import { Button } from '@/components/ui/button';
-import { useSetSkillLevel, useSkills } from '@/data/queries';
+import { useSkills } from '@/data/queries';
 import type { SkillSummary } from '@/data/repo';
+import { keepFields } from '@/entry/kept-edits';
+import { KeptHere } from '@/entry/KeptHere';
 import { localDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { common } from '@/texts/common';
-import { describeError } from '@/texts/errors';
 import { skillsText } from '@/texts/skills';
 import { SkillEvidence } from './SkillEvidence';
 import { SkillItems } from './SkillItems';
@@ -104,7 +106,7 @@ export function SkillPanel({
 
 function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string }) {
   const [open, setOpen] = useState<Section | null>('items');
-  const setLevel = useSetSkillLevel();
+  const userId = useUserId();
   const tally = useSkillTally(skill.id) ?? {
     done: skill.items_done,
     total: skill.items_total,
@@ -123,6 +125,10 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
           )}
         </p>
         <SkillProgress done={tally.done} total={tally.total} />
+        <KeptHere
+          edit={(one) => one.entryId === skill.id}
+          change={(one) => one.kind === 'check' && one.skillId === skill.id}
+        />
       </div>
 
       <StartTraining
@@ -144,12 +150,10 @@ function SkillBody({ skill, spaceId }: { skill: SkillSummary; spaceId: string })
             setOn={skill.level_set_at}
             progress={tally}
             withParts={tally.withParts}
-            disabled={setLevel.isPending}
             onChoose={(level: SkillLevel) =>
-              setLevel.mutate({ skillId: skill.id, level, day: localDay() })
+              keepFields(userId, skill, { ...skill.fields, level, level_set_at: localDay() })
             }
           />
-          {setLevel.isError && <Problem>{describeError(setLevel.error)}</Problem>}
         </Fold>
         <Fold id="evidence" title={skillsText.evidence} open={open} onOpen={setOpen}>
           <SkillEvidence skillId={skill.id} />

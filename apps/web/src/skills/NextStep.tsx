@@ -1,24 +1,25 @@
-import { LEVEL_NAMES } from '@damdipedia/shared';
+import { LESSON_FIELDS, LEVEL_NAMES } from '@damdipedia/shared';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useUserId } from '@/auth/auth-context';
 import { Card, CardTitle, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import {
-  useMarkLessonSeen,
   useNextLessons,
   useNextStepSettings,
   useOpenSkillItems,
   useSaveNextStepSettings,
   useSessions,
-  useSetSkillLevel,
   useSkillEvidence,
   useSkillLinks,
   useSkills,
   useSpaces,
-  useUpdateSkillItem,
 } from '@/data/queries';
 import type { ItemResource } from '@/data/repo';
+import { keepCheck } from '@/entry/kept-changes';
+import { keepFields } from '@/entry/kept-edits';
+import { justSeen } from '@/entry/kept-view';
 import { formatCalendarDay, localDay } from '@/lib/dates';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
@@ -315,8 +316,12 @@ function ResourceName({ resource }: { resource: ItemResource }) {
   );
 }
 
+/**
+ * A thing to know checked: kept on this device first, then sent (step 13), like a lesson seen and a
+ * level taken. The idea leaves at once.
+ */
 function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; variant: Variant }) {
-  const update = useUpdateSkillItem(idea.skill.id);
+  const userId = useUserId();
   // The first lesson not seen yet, else the first resource.
   const resource =
     idea.item.resources.find((candidate) => candidate.seen === false) ?? idea.item.resources[0];
@@ -335,8 +340,14 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
       <Button
         variant={variant}
         size="sm"
-        disabled={update.isPending}
-        onClick={() => update.mutate({ id: idea.item.id, patch: { done: true } })}
+        onClick={() =>
+          keepCheck(userId, {
+            id: idea.item.id,
+            skillId: idea.skill.id,
+            title: idea.skill.title,
+            done: true,
+          })
+        }
       >
         {known ? nextStepText.itemKnown : nextStepText.itemSeen}
       </Button>
@@ -355,11 +366,11 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
           label={trainingText.startOn(idea.item.label)}
         />
       )}
-      {update.isError && <ActionError error={update.error} />}
     </>
   );
 }
 
+/** The lesson stays until the one after it in its playlist is read. */
 function MarkLessonSeen({
   idea,
   variant,
@@ -367,11 +378,12 @@ function MarkLessonSeen({
   idea: Extract<Idea, { kind: 'lesson' }>;
   variant: Variant;
 }) {
-  const seen = useMarkLessonSeen();
+  const userId = useUserId();
+  const { lesson_id, lesson_title, lesson_fields } = idea.lesson;
   return (
     <>
       <Link
-        to={`/fiches/${idea.lesson.lesson_id}`}
+        to={`/fiches/${lesson_id}`}
         className={buttonVariants({ variant: 'outline', size: 'sm' })}
       >
         {nextStepText.lessonOpen}
@@ -379,12 +391,17 @@ function MarkLessonSeen({
       <Button
         variant={variant}
         size="sm"
-        disabled={seen.isPending}
-        onClick={() => seen.mutate(idea.lesson)}
+        disabled={justSeen(idea.lesson)}
+        onClick={() =>
+          keepFields(
+            userId,
+            { id: lesson_id, title: lesson_title, fields: lesson_fields },
+            { ...lesson_fields, [LESSON_FIELDS.seen]: true },
+          )
+        }
       >
         {nextStepText.lessonSeen}
       </Button>
-      {seen.isError && <ActionError error={seen.error} />}
     </>
   );
 }
@@ -423,20 +440,17 @@ function TakeLevel({
   data: NextStepData;
   variant: Variant;
 }) {
-  const setLevel = useSetSkillLevel();
+  const userId = useUserId();
+  const { skill, suggested } = idea;
   return (
-    <>
-      <Button
-        variant={variant}
-        size="sm"
-        disabled={setLevel.isPending}
-        onClick={() =>
-          setLevel.mutate({ skillId: idea.skill.id, level: idea.suggested, day: data.today })
-        }
-      >
-        {nextStepText.levelTake(LEVEL_NAMES[idea.suggested])}
-      </Button>
-      {setLevel.isError && <ActionError error={setLevel.error} />}
-    </>
+    <Button
+      variant={variant}
+      size="sm"
+      onClick={() =>
+        keepFields(userId, skill, { ...skill.fields, level: suggested, level_set_at: data.today })
+      }
+    >
+      {nextStepText.levelTake(LEVEL_NAMES[suggested])}
+    </Button>
   );
 }

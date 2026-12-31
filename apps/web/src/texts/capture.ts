@@ -1,8 +1,4 @@
-/** "A", "A et B", "A, B et C". */
-function frenchList(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} et ${items.at(-1) ?? ''}`;
-}
+import { frenchList } from './list';
 
 export const captureText = {
   title: 'Qu’as-tu fait ?',

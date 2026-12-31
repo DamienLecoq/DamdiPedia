@@ -1454,7 +1454,11 @@ export type Database = {
     };
     Functions: {
       ai_usage_today: { Args: Record<PropertyKey, never>; Returns: Json };
-      apply_kept_edit: { Args: { p_base: Json; p_id: string; p_patch: Json }; Returns: Json };
+      apply_kept_changes: { Args: { p_checks?: Json; p_places?: Json }; Returns: undefined };
+      apply_kept_edit: {
+        Args: { p_at?: string; p_base: Json; p_id: string; p_patch: Json };
+        Returns: Json;
+      };
       apply_mcp_proposals: { Args: { p_ids: string[] }; Returns: Json };
       apply_source_path: {
         Args: { p_skills: Json; p_source_id: string; p_space_id: string };

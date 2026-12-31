@@ -1,19 +1,41 @@
 import type { EntryBase, EntryPatch, KeptEditResult } from '@/data/repo';
 import { repoErrorCode } from '@/data/repo';
-import { readList, useStoredList, writeList } from '@/lib/stored-list';
+import {
+  onSentElsewhere,
+  readList,
+  sendList,
+  useSendingFailed,
+  useStoredList,
+  writeList,
+} from '@/lib/stored-list';
+import {
+  editFields,
+  fieldsLeft,
+  keysOf,
+  sameValue,
+  withFieldEdit,
+  type FieldEdit,
+  type Fields,
+} from './kept-fields';
 
 /**
- * The changes made to an entry without a network (step 13), kept in this browser until they can be
- * sent: with the entry as this device last read it (`base`), so that what changed elsewhere
- * meanwhile is kept too.
+ * The changes made to an entry and not sent yet (step 13), kept in this browser with the entry as
+ * this device last read it (`base`), so that what changed elsewhere meanwhile is kept too. What
+ * is typed on its page is kept without a network only; what changes in one gesture (a level, a
+ * card moved to another column) is always kept first, then sent.
  */
 export interface KeptEdit {
   entryId: string;
   /** Its title as changed here: the line that says what waits names it. */
   title: string;
   base: EntryBase;
-  /** The changes, newer over older: the whole fields, the title, the text. */
+  /**
+   * The changes, newer over older: the title, the text, the fields. Its fields and those of the
+   * base go together (`FieldEdit`): all of them, or only some.
+   */
   patch: EntryPatch;
+  /** When the last of them was made. */
+  at?: string;
   /** Grows with each change kept: a sending knows whether more came meanwhile. */
   rev: number;
 }
@@ -68,53 +90,138 @@ export function readKeptEdit(userId: string, entryId: string): KeptEdit | null {
   return readKeptEdits(userId).find((edit) => edit.entryId === entryId) ?? null;
 }
 
+/** The fields an edit changes; null when it changes none. */
+function fieldEditOf({ base, patch }: Pick<KeptEdit, 'base' | 'patch'>): FieldEdit | null {
+  return patch.fields === undefined ? null : { base: base.fields, patch: patch.fields };
+}
+
+/** The fields of an entry as this device shows them: with those an edit changes over them. */
+export function withKeptFields(fields: Fields, kept: Pick<KeptEdit, 'base' | 'patch'>): Fields {
+  const changed = fieldEditOf(kept);
+  return changed ? withFieldEdit(fields, changed) : fields;
+}
+
 /** An entry as it opens: with the changes kept here and not sent yet. */
 export function openedWithKeptEdit(userId: string, entry: EntryBase & { id: string }): EntryBase {
   const kept = readKeptEdit(userId, entry.id);
+  if (!kept) return entry;
   return {
-    title: kept?.patch.title ?? entry.title,
-    fields: kept?.patch.fields ?? entry.fields,
-    content: kept && 'content' in kept.patch ? kept.patch.content : entry.content,
+    title: kept.patch.title ?? entry.title,
+    fields: withKeptFields(entry.fields, kept),
+    content: 'content' in kept.patch ? kept.patch.content : entry.content,
   };
 }
 
+function keep(
+  userId: string,
+  existing: KeptEdit | null,
+  next: Omit<KeptEdit, 'at' | 'rev'>,
+  options?: { orInTab: boolean },
+): void {
+  const others = readKeptEdits(userId).filter((edit) => edit.entryId !== next.entryId);
+  const edit: KeptEdit = {
+    ...next,
+    at: new Date().toISOString(),
+    rev: (existing?.rev ?? 0) + 1,
+  };
+  writeList(editsKey(userId), [...others, edit], options);
+}
+
 /**
- * Keeps changes to an entry until the network is back, after those already kept for it. `base` is
- * the entry as last read, used when none were kept yet. Throws when this browser cannot store them.
+ * Keeps changes to an entry until the network is back, after those already kept for it. `read` is
+ * the entry as last read: what was not changed here yet starts from there. `patch.fields` holds all
+ * its fields. Throws when this browser cannot store them.
  */
 export function keepEdit(
   userId: string,
   entryId: string,
-  base: EntryBase,
+  read: EntryBase,
   patch: EntryPatch,
 ): void {
-  const edits = readKeptEdits(userId);
-  const existing = edits.find((edit) => edit.entryId === entryId);
-  const title = patch.title ?? existing?.title ?? base.title;
-  const next: KeptEdit = existing
-    ? { ...existing, title, patch: { ...existing.patch, ...patch }, rev: existing.rev + 1 }
-    : { entryId, title, base, patch, rev: 1 };
-  writeList(editsKey(userId), [...edits.filter((edit) => edit.entryId !== entryId), next]);
+  const existing = readKeptEdit(userId, entryId);
+  const kept = existing && fieldEditOf(existing);
+  const fields =
+    patch.fields &&
+    editFields(
+      kept,
+      read.fields,
+      patch.fields,
+      keysOf(kept?.base, kept?.patch, read.fields, patch.fields),
+    );
+  keep(userId, existing, {
+    entryId,
+    title: patch.title ?? existing?.title ?? read.title,
+    base: {
+      title: existing?.patch.title === undefined ? read.title : existing.base.title,
+      fields: fields?.base ?? existing?.base.fields ?? read.fields,
+      content: existing && 'content' in existing.patch ? existing.base.content : read.content,
+    },
+    patch: { ...existing?.patch, ...patch, ...(fields && { fields: fields.patch }) },
+  });
 }
 
 /**
- * The changes `rev` of an entry are sent: forgotten, unless more came meanwhile. Those are sent
- * next, from what the base now holds.
+ * Keeps the fields of an entry changed in one gesture, after what is kept already for it: `entry`
+ * as the screen shows it, `fields` as they become. Only those that change are kept and sent: the
+ * others may have changed elsewhere since the screen read them. In this tab alone when this browser
+ * stores nothing.
  */
-function sentEdit(userId: string, entryId: string, rev: number, base: EntryBase): void {
-  const edits = readKeptEdits(userId);
-  const current = edits.find((edit) => edit.entryId === entryId);
-  if (!current) return;
-  try {
-    writeList(
-      editsKey(userId),
-      current.rev === rev
-        ? edits.filter((edit) => edit !== current)
-        : edits.map((edit) => (edit === current ? { ...edit, base } : edit)),
-    );
-  } catch {
-    // Sent again next time: the same changes again change nothing, and are no conflict.
-  }
+export function keepFields(
+  userId: string,
+  entry: { id: string; title: string; fields: Fields },
+  fields: Fields,
+): void {
+  const changed = [...keysOf(entry.fields, fields)].filter(
+    (key) => !sameValue(entry.fields[key], fields[key]),
+  );
+  if (changed.length === 0) return;
+  const existing = readKeptEdit(userId, entry.id);
+  const edit = editFields(existing && fieldEditOf(existing), entry.fields, fields, changed);
+  keep(
+    userId,
+    existing,
+    {
+      entryId: entry.id,
+      title: existing?.title ?? entry.title,
+      base: { ...(existing?.base ?? { title: entry.title, content: null }), fields: edit.base },
+      patch: { ...existing?.patch, fields: edit.patch },
+    },
+    { orInTab: true },
+  );
+}
+
+/** What is left to send of an edit once `sent` went through, the entry now holding `stored`. */
+function editLeft(current: KeptEdit, sent: KeptEdit, stored: Fields): KeptEdit | null {
+  const { patch } = current;
+  const changed = fieldEditOf(current);
+  const fields = changed && fieldsLeft(changed, fieldEditOf(sent), stored);
+  const titled = patch.title !== undefined && patch.title !== sent.patch.title;
+  const written =
+    'content' in patch &&
+    !('content' in sent.patch && sameValue(patch.content, sent.patch.content));
+  if (!fields && !titled && !written) return null;
+  return {
+    ...current,
+    base: {
+      title: sent.patch.title ?? current.base.title,
+      fields: fields?.base ?? {},
+      content: 'content' in sent.patch ? sent.patch.content : current.base.content,
+    },
+    patch: {
+      ...(titled && { title: patch.title }),
+      ...(written && { content: patch.content, content_text: patch.content_text }),
+      ...(fields && { fields: fields.patch }),
+    },
+  };
+}
+
+/** An edit is sent: forgotten, but for what changed meanwhile, which is sent next. */
+function forget(userId: string, sent: KeptEdit, stored: Fields): void {
+  const edits = readKeptEdits(userId).flatMap((edit) => {
+    if (edit.entryId !== sent.entryId) return [edit];
+    return edit.rev === sent.rev ? [] : (editLeft(edit, sent, stored) ?? []);
+  });
+  writeList(editsKey(userId), edits, { orInTab: true });
 }
 
 export function readEditNotices(userId: string): EditNotice[] {
@@ -146,6 +253,19 @@ export function useKeptEdits(userId: string): KeptEdit[] {
   return useStoredList(editsKey(userId), isKeptEdit);
 }
 
+/** Their last sending failed: they wait for the next one. */
+export function useEditsFailed(userId: string): boolean {
+  return useSendingFailed(editsKey(userId));
+}
+
+/** Another tab of the app sent some of them. */
+export function onEditsSentElsewhere(
+  userId: string,
+  listener: (edits: KeptEdit[]) => void,
+): () => void {
+  return onSentElsewhere(editsKey(userId), isKeptEdit, (edit) => edit.entryId, listener);
+}
+
 /** What the sending of kept changes has to say. */
 export function useEditNotices(userId: string): EditNotice[] {
   return useStoredList(noticesKey(userId), isNotice);
@@ -153,63 +273,54 @@ export function useEditNotices(userId: string): EditNotice[] {
 
 export interface EditSender {
   apply: (edit: KeptEdit) => Promise<KeptEditResult>;
-  /** Once applied: the screens follow (the entry, its lists). */
+  /**
+   * Once applied, as it is forgotten here: what the screens read follows at that same moment, so
+   * that they never go back to what was before.
+   */
   applied: (edit: KeptEdit, result: KeptEditResult) => void;
+  /** The entry was deleted for good elsewhere. */
+  gone: (edit: KeptEdit) => void;
 }
-
-// One sending at a time in this tab; across tabs, a Web Lock when the browser has them.
-let queue: Promise<unknown> = Promise.resolve();
 
 /**
  * Sends the kept changes, entry by entry. An entry that is gone for good is said so and its
- * changes are dropped. Stops at the first sending that fails otherwise (no network again):
- * `failed` is then true.
+ * changes are dropped. `failed` is true when some could not be sent: without a network, nothing
+ * more is tried; one refused for another reason does not hold the others.
  */
 export function sendKeptEdits(
   userId: string,
   sender: EditSender,
 ): Promise<{ sent: number; failed: boolean }> {
-  const run = async () => {
+  return sendList(editsKey(userId), async () => {
     let sent = 0;
-    // Read again under the lock: another tab may have sent some already.
+    let failed = false;
     for (const edit of readKeptEdits(userId)) {
+      const { entryId, title } = edit;
       let result: KeptEditResult;
       try {
         result = await sender.apply(edit);
       } catch (error) {
-        if (repoErrorCode(error) !== 'not_found') return { sent, failed: true };
-        addNotice(userId, { entryId: edit.entryId, title: edit.title, kind: 'gone' });
-        dropGone(userId, edit.entryId);
+        const code = repoErrorCode(error);
+        if (code === 'not_found') {
+          addNotice(userId, { entryId, title, kind: 'gone' });
+          dropGone(userId, entryId);
+          sender.gone(edit);
+          continue;
+        }
+        failed = true;
+        if (code === 'network') break;
         continue;
       }
-      const base: EntryBase = {
-        title: edit.patch.title ?? edit.base.title,
-        fields: result.fields,
-        content: 'content' in edit.patch ? edit.patch.content : edit.base.content,
-      };
-      sentEdit(userId, edit.entryId, edit.rev, base);
-      if (result.conflict) {
-        addNotice(userId, { entryId: edit.entryId, title: edit.title, kind: 'conflict' });
-      }
       sender.applied(edit, result);
+      forget(userId, edit, result.fields);
+      if (result.conflict) addNotice(userId, { entryId, title, kind: 'conflict' });
       sent += 1;
     }
-    return { sent, failed: false };
-  };
-  const locked = () =>
-    typeof navigator.locks === 'undefined' ? run() : navigator.locks.request(editsKey(userId), run);
-  const result = queue.then(locked, locked);
-  queue = result;
-  return result;
+    return { sent, failed };
+  });
 }
 
 function dropGone(userId: string, entryId: string): void {
-  try {
-    writeList(
-      editsKey(userId),
-      readKeptEdits(userId).filter((edit) => edit.entryId !== entryId),
-    );
-  } catch {
-    // Tried again, and dropped again, next time.
-  }
+  const edits = readKeptEdits(userId).filter((edit) => edit.entryId !== entryId);
+  writeList(editsKey(userId), edits, { orInTab: true });
 }

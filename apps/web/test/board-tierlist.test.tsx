@@ -198,10 +198,13 @@ describe('tier lists', () => {
       name: 'Tous les temps',
       layout: 'tierlist',
     });
-    await repo.placeEntries(view.id, [
-      { entry_id: ids.Zelda ?? '', tier: 's', rank: 0 },
-      { entry_id: ids.Hades ?? '', tier: 'a', rank: 0 },
-    ]);
+    await repo.applyKeptChanges({
+      checks: [],
+      places: [
+        { view_id: view.id, entry_id: ids.Zelda ?? '', tier: 's', rank: 0 },
+        { view_id: view.id, entry_id: ids.Hades ?? '', tier: 'a', rank: 0 },
+      ],
+    });
     const { user } = renderApp(`/espaces/${space.id}?vue=${view.id}`, repo);
 
     const list = await screen.findByRole('group', { name: 'Tier list « Tous les temps »' });

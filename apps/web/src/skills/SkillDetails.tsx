@@ -1,5 +1,6 @@
 import { readSkillLevel, type SkillLevel } from '@damdipedia/shared';
 import { Card, CardTitle } from '@/components/common';
+import { KeptHere } from '@/entry/KeptHere';
 import { skillsText } from '@/texts/skills';
 import { SkillItems } from './SkillItems';
 import { SkillLevelPicker } from './SkillLevelPicker';
@@ -26,6 +27,7 @@ export function SkillDetails({
       <Card labelledBy="skill-items">
         <CardTitle id="skill-items">{skillsText.items}</CardTitle>
         <SkillItems skillId={skillId} />
+        <KeptHere change={(one) => one.kind === 'check' && one.skillId === skillId} />
       </Card>
       <Card labelledBy="skill-level">
         <CardTitle id="skill-level">{skillsText.level}</CardTitle>

@@ -1,6 +1,6 @@
 import { emptyDay, readDays, type Day } from '@damdipedia/shared';
 import { useMemo } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useUserId } from '@/auth/auth-context';
 import { useDays, useTypes } from '@/data/queries';
 import { useKeptDays, type KeptDay } from './kept-days';
 
@@ -18,8 +18,7 @@ function withKept(days: Map<string, Day>, kept: readonly KeptDay[]): Map<string,
  * reading fails.
  */
 export function useCalendarDays(from: string, to: string, { texts = true } = {}) {
-  const auth = useAuth();
-  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
+  const userId = useUserId();
   const period = useDays(from, to, texts);
   const types = useTypes();
   const kept = useKeptDays(userId);

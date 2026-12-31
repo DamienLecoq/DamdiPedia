@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useAuth, useUserId } from '@/auth/auth-context';
 import { followDayNote } from '@/data/queries';
 import { useOnline } from '@/pwa/online';
 import { useServices } from '@/services';
-import { sendKeptDays, useKeptDays } from './kept-days';
+import { onDaysSentElsewhere, sendKeptDays, useKeptDays } from './kept-days';
 
 /** Sent once the typing pauses, not at each letter. */
 const PAUSE_MS = 600;
@@ -17,7 +17,7 @@ const RETRY_MS = 30_000;
  */
 export function KeptDays() {
   const auth = useAuth();
-  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
+  const userId = useUserId();
   const { repo } = useServices();
   const queryClient = useQueryClient();
   const kept = useKeptDays(userId);
@@ -43,6 +43,14 @@ export function KeptDays() {
       clearTimeout(timer);
     };
   }, [auth.status, userId, online, signature, attempt, repo, queryClient]);
+
+  useEffect(
+    () =>
+      onDaysSentElsewhere(userId, (days) => {
+        for (const { day, patch } of days) void followDayNote(queryClient, day, patch);
+      }),
+    [userId, queryClient],
+  );
 
   return null;
 }

@@ -7,7 +7,7 @@ import {
 import { Check, CloudUpload, Paperclip } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useAuth } from '@/auth/auth-context';
+import { useAuth, useUserId } from '@/auth/auth-context';
 import { FormField, LoadError, Loading, Problem } from '@/components/common';
 import { NewSpaceDialog } from '@/components/NewSpaceDialog';
 import { Button } from '@/components/ui/button';
@@ -241,7 +241,7 @@ function WriteStep({
   onKept: (how: Filing) => void;
 }) {
   const auth = useAuth();
-  const userId = auth.status === 'signed-in' ? auth.session.user.id : 'anonymous';
+  const userId = useUserId();
   const save = useSaveCapture();
   const [how, setHow] = useState<Filing>('ai');
   const [joining, setJoining] = useState(false);

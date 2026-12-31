@@ -1,3 +1,5 @@
+import { frenchList } from './list';
+
 export const entriesText = {
   pickTitle: 'Nouvelle fiche',
   pickIntro: 'Quel genre de fiche ?',
@@ -198,16 +200,23 @@ export const linksText = {
 } as const;
 
 /** Changing an entry without a network (step 13). */
+/** "« A », « B » et « C »", then "« A », « B » et 4 autres". */
+function named(titles: readonly string[]): string {
+  const shown = titles.slice(0, titles.length > 3 ? 2 : 3).map((title) => `« ${title} »`);
+  const others = titles.length - shown.length;
+  return frenchList(others > 0 ? [...shown, `${others} autres`] : shown);
+}
+
 export const keptEditsText = {
   saved: 'Gardé sur cet appareil',
   waiting: (titles: readonly string[]) =>
     titles.length === 1
-      ? `« ${titles[0]} » modifiée sur cet appareil : elle partira au retour du réseau.`
-      : `${titles.length} fiches modifiées sur cet appareil : elles partiront au retour du réseau.`,
+      ? `${named(titles)} modifiée sur cet appareil : elle partira au retour du réseau.`
+      : `${named(titles)} modifiées sur cet appareil : elles partiront au retour du réseau.`,
   conflict: (title: string) =>
-    `« ${title} » avait aussi changé ailleurs pendant que tu étais sans réseau : ta version est gardée, l’autre est dans son historique.`,
+    `« ${title} » avait aussi changé ailleurs entre-temps : ta version est gardée, l’autre est dans son historique.`,
   gone: (title: string) =>
-    `« ${title} » a été supprimée ailleurs : ce que tu y as changé sans réseau n’a pas pu être gardé.`,
+    `« ${title} » a été supprimée ailleurs : ce que tu y as changé n’a pas pu être gardé.`,
   open: 'Ouvrir la fiche',
   dismiss: 'OK',
 } as const;

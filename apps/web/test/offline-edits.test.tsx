@@ -1,21 +1,14 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepoError, type EntryBase, type Repo } from '../src/data/repo';
 import { keepEdit, readKeptEdits, sendKeptEdits } from '../src/entry/kept-edits';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 /** Changing an entry without a network (step 13, lot 1). */
 
 const SAVE = { timeout: 3000 };
 /** The account of renderApp. */
 const USER = 'user-a';
-
-function setOnline(value: boolean) {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
-  act(() => {
-    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
-  });
-}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -96,7 +89,7 @@ describe('changing an entry without a network', () => {
 
     expect(
       await screen.findByText(
-        '« Particules : révision » avait aussi changé ailleurs pendant que tu étais sans réseau : ta version est gardée, l’autre est dans son historique.',
+        '« Particules : révision » avait aussi changé ailleurs entre-temps : ta version est gardée, l’autre est dans son historique.',
       ),
     ).toBeTruthy();
     expect((await repo.getEntry(id))?.title).toBe('Particules : révision');
@@ -120,7 +113,7 @@ describe('changing an entry without a network', () => {
 
     expect(
       await screen.findByText(
-        '« Particules : révision » a été supprimée ailleurs : ce que tu y as changé sans réseau n’a pas pu être gardé.',
+        '« Particules : révision » a été supprimée ailleurs : ce que tu y as changé n’a pas pu être gardé.',
       ),
     ).toBeTruthy();
     expect(readKeptEdits(USER)).toEqual([]);
@@ -132,8 +125,9 @@ describe('the changes kept on this device', () => {
     const base: EntryBase = { title: 'Kana', fields: { n: 0 }, content: null };
     keepEdit(USER, 'e1', base, { title: 'A' });
     keepEdit(USER, 'e1', { ...base, title: 'ignoré' }, { fields: { n: 1 } });
+    const at = expect.any(String) as string;
     expect(readKeptEdits(USER)).toEqual([
-      { entryId: 'e1', title: 'A', base, patch: { title: 'A', fields: { n: 1 } }, rev: 2 },
+      { entryId: 'e1', title: 'A', base, patch: { title: 'A', fields: { n: 1 } }, at, rev: 2 },
     ]);
 
     const sent: unknown[] = [];
@@ -144,15 +138,17 @@ describe('the changes kept on this device', () => {
         return Promise.resolve({ conflict: false, fields: { n: 1, auto: true } });
       },
       applied: () => undefined,
+      gone: () => undefined,
     };
     expect(await sendKeptEdits(USER, sender)).toEqual({ sent: 1, failed: false });
-    // What came meanwhile waits, from what the base now holds.
+    // What came meanwhile waits, and only that, from what the base now holds.
     expect(readKeptEdits(USER)).toEqual([
       {
         entryId: 'e1',
         title: 'B',
-        base: { title: 'A', fields: { n: 1, auto: true }, content: null },
-        patch: { title: 'B', fields: { n: 1 } },
+        base: { title: 'A', fields: {}, content: null },
+        patch: { title: 'B' },
+        at,
         rev: 3,
       },
     ]);
@@ -166,6 +162,7 @@ describe('the changes kept on this device', () => {
     const failing = {
       apply: () => Promise.reject(new RepoError('network')),
       applied: () => undefined,
+      gone: () => undefined,
     };
     expect(await sendKeptEdits(USER, failing)).toEqual({ sent: 0, failed: true });
     expect(readKeptEdits(USER)).toHaveLength(1);
