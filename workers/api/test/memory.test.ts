@@ -918,6 +918,11 @@ describe('cleanAnswer', () => {
       'Ceci [[e1]], cela et.',
     );
     expect(cleanAnswer('Vu [[ e1 ]].', sources)).toBe('Vu [[e1]].');
+    // The parentheses the AI puts around citations go; those around words stay.
+    expect(cleanAnswer('Vu ([[e1]], [[e9]] et [[e1]]), puis (rien) ([[x]]).', sources)).toBe(
+      'Vu [[e1]] [[e1]], puis (rien).',
+    );
+    expect(cleanAnswer('Vu (dans [[e1]]).', sources)).toBe('Vu (dans [[e1]]).');
     // French spaces these.
     expect(cleanAnswer('Il te reste : les règles ! Tu vois ?', sources)).toBe(
       'Il te reste : les règles ! Tu vois ?',

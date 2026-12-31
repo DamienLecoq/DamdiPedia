@@ -1,6 +1,6 @@
-import type { MemorySource } from '@damdipedia/shared';
+import { answerPieces, type MemorySource } from '@damdipedia/shared';
 import { ArrowLeft, CalendarDays, Check, FileText, LoaderCircle, Video } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -114,7 +114,6 @@ export function MemorySteps({ state }: { state: Answer }) {
   );
 }
 
-const CITATION = /(\[\[[epmd]\d+\]\])/;
 const BULLET = /^[-*•]\s+/;
 
 /** Paragraphs and lists of the answer, its citations as chips. */
@@ -185,35 +184,27 @@ function Inline({
   sources: Record<string, MemorySource>;
   onOpen: () => void;
 }) {
-  const parts: ReactNode[] = line.split(CITATION).map((part, index) => {
-    const ref = /^\[\[([epmd]\d+)\]\]$/.exec(part)?.[1];
-    if (ref === undefined) return <Bold key={index} text={part} />;
-    const source = sources[ref];
-    if (!source) return null;
-    return (
-      <Link
-        key={index}
-        to={sourcePath(source)}
-        onClick={onOpen}
-        className="mx-0.5 inline-flex max-w-[16rem] items-center gap-1 rounded-full border-2 border-border px-2.5 align-middle text-sm font-bold text-info hover:bg-secondary"
-      >
-        {source.kind === 'page' && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
-        {source.kind === 'moment' && <Video aria-hidden="true" className="size-3.5 shrink-0" />}
-        {source.kind === 'day' && <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />}
-        <span className="truncate">{sourceLabel(source)}</span>
-      </Link>
-    );
+  return answerPieces(line).map((piece, index) => {
+    if ('ref' in piece) {
+      const source = sources[piece.ref];
+      return source && <SourceChip key={index} source={source} onOpen={onOpen} />;
+    }
+    const text = piece.italic ? <em>{piece.text}</em> : piece.text;
+    return <Fragment key={index}>{piece.bold ? <strong>{text}</strong> : text}</Fragment>;
   });
-  return <>{parts}</>;
 }
 
-/** **bold** written by the AI. */
-function Bold({ text }: { text: string }) {
+function SourceChip({ source, onOpen }: { source: MemorySource; onOpen: () => void }) {
   return (
-    <>
-      {text
-        .split(/\*\*(.+?)\*\*/)
-        .map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : part))}
-    </>
+    <Link
+      to={sourcePath(source)}
+      onClick={onOpen}
+      className="mx-0.5 inline-flex max-w-[16rem] items-center gap-1 rounded-full border-2 border-border px-2.5 align-middle text-sm font-bold text-info hover:bg-secondary"
+    >
+      {source.kind === 'page' && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
+      {source.kind === 'moment' && <Video aria-hidden="true" className="size-3.5 shrink-0" />}
+      {source.kind === 'day' && <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />}
+      <span className="truncate">{sourceLabel(source)}</span>
+    </Link>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerToDoc } from '../src/content';
+import { answerPieces, answerToDoc } from '../src/content';
 import {
   actionAppliesTo,
   actionEntryTitle,
@@ -125,6 +125,56 @@ describe('custom AI actions (spec 8.11)', () => {
     expect(actionEntryTitle('Fiche de révision', 'Les kana')).toBe('Fiche de révision : Les kana');
   });
 
+  it('reads bold, italic and citations in a line, one in the other', () => {
+    const plain = (text: string) => ({ text, bold: false, italic: false });
+    expect(answerPieces('Tu as joué *Wonderwall* en **entier** [[ d1 ]].')).toEqual([
+      plain('Tu as joué '),
+      { text: 'Wonderwall', bold: false, italic: true },
+      plain(' en '),
+      { text: 'entier', bold: true, italic: false },
+      plain(' '),
+      { ref: 'd1' },
+      plain('.'),
+    ]);
+    expect(answerPieces('**Vu [[e1]], *enfin*** ***oui***')).toEqual([
+      { text: 'Vu ', bold: true, italic: false },
+      { ref: 'e1' },
+      { text: ', ', bold: true, italic: false },
+      { text: 'enfin', bold: true, italic: true },
+      plain(' '),
+      { text: 'oui', bold: true, italic: true },
+    ]);
+    // Stars that mark nothing.
+    for (const line of ['2*3*4 = 24', '3 * 4 * 5', 'une * seule', '5* et 4*', '**'])
+      expect(answerPieces(line)).toEqual([plain(line)]);
+    expect(answerPieces('')).toEqual([]);
+  });
+
+  it('leaves no trace of the citations left out of a document', () => {
+    const entry = (ref: string) => (ref === 'e1' ? { id: TYPE, label: 'Katakana' } : null);
+    expect(answerToDoc('- *Le 12* : lu [[d1]] [[e1]] [[p1]].', entry).content).toEqual([
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'Le 12', marks: [{ type: 'italic' }] },
+                  { type: 'text', text: ' : lu ' },
+                  { type: 'mention', attrs: { id: TYPE, label: 'Katakana' } },
+                  { type: 'text', text: '.' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
   it('writes an answer as a document: lists, bold, citations of entries as mentions', () => {
     const entry = (ref: string) => (ref === 'e1' ? { id: TYPE, label: 'Katakana' } : null);
     expect(answerToDoc('Vu [[e1]] et [[p2]].\n\n- un\n- **deux**\n## Titre', entry)).toEqual({
@@ -135,8 +185,7 @@ describe('custom AI actions (spec 8.11)', () => {
           content: [
             { type: 'text', text: 'Vu ' },
             { type: 'mention', attrs: { id: TYPE, label: 'Katakana' } },
-            { type: 'text', text: ' et ' },
-            { type: 'text', text: '.' },
+            { type: 'text', text: ' et.' },
           ],
         },
         {

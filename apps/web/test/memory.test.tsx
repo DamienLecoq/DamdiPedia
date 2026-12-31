@@ -117,7 +117,7 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
       base: [
         { type: 'step', text: 'Je relis ta journée du 14 décembre…' },
         { type: 'source', source: { ref: 'd1', kind: 'day', day: '2025-12-14' } },
-        { type: 'answer', text: 'Tu l’as notée 5 sur 5 [[d1]].', mode: 'base' },
+        { type: 'answer', text: 'Tu as joué *Wonderwall* [[d1]].', mode: 'base' },
       ],
     });
     const { user, router } = renderApp('/journal', newRepo(), { askMemory });
@@ -129,6 +129,7 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Demander à l’IA' }));
     const chip = await dialog.findByRole('link', { name: 'Dimanche 14 décembre 2025' });
     expect(chip.getAttribute('href')).toBe('/calendrier?jour=2025-12-14');
+    expect(dialog.getByText('Wonderwall').tagName).toBe('EM');
     await user.click(chip);
     await screen.findByRole('heading', { name: 'Dimanche 14 décembre 2025' });
     expect(router.state.location.pathname).toBe('/calendrier');

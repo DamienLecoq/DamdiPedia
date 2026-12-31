@@ -1,5 +1,6 @@
 import {
   formatClock,
+  keepCitations,
   LEVEL_NAMES,
   MEMORY_MAX_STEPS,
   readSkillLevel,
@@ -773,16 +774,13 @@ async function chatOnce(
 
 /** The answer as it is shown: citations of sources it was not given removed. */
 export function cleanAnswer(answer: string, sources: ReadonlyMap<string, MemorySource>): string {
-  return (
-    answer
-      .replace(/\[\[([^\]]*)\]\]/g, (_whole: string, ref: string) =>
-        sources.has(ref.trim()) ? `[[${ref.trim()}]]` : '',
-      )
-      // Not before « : ; ! ? », which French spaces.
-      .replace(/[ \t]+([.,)])/g, '$1')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
+  // « ([[e1]], [[e2]]) »: the chips stand out without parentheses, which would be left empty around
+  // citations taken out.
+  const bare = answer.replace(
+    /\(((?:[\s,;]|et\b|\[\[[^\]]*\]\])+)\)/g,
+    (whole: string, inside: string) => (inside.match(/\[\[[^\]]*\]\]/g) ?? [whole]).join(' '),
   );
+  return keepCitations(bare, (ref) => sources.has(ref)).trim();
 }
 
 /**
