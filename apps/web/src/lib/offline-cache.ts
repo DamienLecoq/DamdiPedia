@@ -91,6 +91,19 @@ function isStored(value: unknown): value is Stored {
 }
 
 /**
+ * What this device kept is shown at once, and each screen reads again what it shows, even what was
+ * read a moment ago: the copy is written up to a second after a change, so an app closed or
+ * reloaded just then comes back with what was there before it.
+ */
+function toReadAgain(client: PersistedClient): PersistedClient {
+  const queries = client.clientState.queries.map((query) => ({
+    ...query,
+    state: { ...query.state, isInvalidated: true },
+  }));
+  return { ...client, clientState: { ...client.clientState, queries } };
+}
+
+/**
  * Keeps the cache of the account signed in, written at most once a second and when the app is
  * hidden. It comes back only for the same account; signed out, it is removed.
  */
@@ -130,7 +143,7 @@ export function createCachePersister(
       if (!id) return undefined;
       try {
         const stored = await store.get();
-        return isStored(stored) && stored.userId === id ? stored.client : undefined;
+        return isStored(stored) && stored.userId === id ? toReadAgain(stored.client) : undefined;
       } catch {
         return undefined;
       }

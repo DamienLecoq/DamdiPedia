@@ -1,4 +1,4 @@
-import { dehydrate, onlineManager, QueryClient } from '@tanstack/react-query';
+import { dehydrate, onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   persistQueryClientRestore,
   persistQueryClientSave,
@@ -77,6 +77,25 @@ describe('what was read, kept on this device', () => {
     expect(back.getQueryData(['entry', 'e1'])).toEqual({ id: 'e1', title: 'Wonderwall' });
     expect(back.getQueryData(['spaces'])).toEqual([{ id: 's1', name: 'Guitare' }]);
     expect(back.getQueryData(['file-urls', 'e1', 'f1'])).toBeUndefined();
+  });
+
+  it('is shown at once, then read again, even read a moment ago', async () => {
+    // Reloaded right after a change, the app may come back with what was there before it.
+    const store = memoryStore();
+    await save(store, 'user-a');
+    const back = await restore(store, 'user-a');
+    const read = vi.fn(() => Promise.resolve([{ id: 's1', name: 'Guitare folk' }]));
+    const shown: unknown[] = [];
+    const stop = new QueryObserver(back, {
+      queryKey: ['spaces'],
+      queryFn: read,
+      staleTime: 30_000,
+    }).subscribe((result) => shown.push(result.data));
+
+    await vi.waitFor(() => expect(shown.at(-1)).toEqual([{ id: 's1', name: 'Guitare folk' }]));
+    expect(shown[0]).toEqual([{ id: 's1', name: 'Guitare' }]);
+    expect(read).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it('never comes back for another account, nor after an update of the app', async () => {
