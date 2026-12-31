@@ -9,6 +9,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Star } from 'lucide-react';
 import { useState } from 'react';
+import { Loading } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { useGithubAccount, useLinkPreviews, useSaveLinkPreview } from '@/data/queries';
 import { ApiError } from '@/lib/api';
@@ -122,13 +123,7 @@ function Details({ kind, linkRef, url }: { kind: PreviewKind; linkRef: string; u
     linkRef,
   );
 
-  if (loading) {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {linkDetailsText.loading}
-      </p>
-    );
-  }
+  if (loading) return <Loading text={linkDetailsText.loading} className="text-sm" />;
   const failure =
     error instanceof LinkFetchError && error.code === 'limited'
       ? withToken

@@ -1,6 +1,6 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 /** Photos and files joined to what is told (step 12). */
 
@@ -32,16 +32,8 @@ async function pictureOf(name: string) {
   return screen.getByRole('img', { name });
 }
 
-function setOnline(value: boolean) {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
-  act(() => {
-    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
-  });
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
-  window.dispatchEvent(new Event('online'));
 });
 
 describe('photos and files joined to what is told', () => {

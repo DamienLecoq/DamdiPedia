@@ -46,12 +46,18 @@ export function Problem({ children, onRetry }: { children: ReactNode; onRetry?: 
   );
 }
 
-export function Loading() {
+export function Loading({
+  text = common.loading,
+  className,
+}: {
+  text?: string;
+  className?: string;
+}) {
   // Without a network, what was never opened on this device cannot come (step 9).
   const online = useOnline();
   return (
-    <p role="status" className="text-muted-foreground">
-      {online ? common.loading : common.notOffline}
+    <p role="status" className={cn('text-muted-foreground', className)}>
+      {online ? text : common.notOffline}
     </p>
   );
 }

@@ -9,6 +9,7 @@ import { createSupabaseRepo } from './data/supabase-repo';
 import { loadEnv } from './env';
 import { createApiClient } from './lib/api';
 import { createConnectorClient } from './lib/connector';
+import { followNetwork } from './pwa/online';
 import { startPwa } from './pwa/register';
 import { authStorageKey, createSupabase, readStoredSession } from './lib/supabase';
 import type { Services } from './services';
@@ -16,7 +17,7 @@ import type { Services } from './services';
 // Created once, outside React: in development React renders twice, and a second Supabase
 // client would compete with the first for the session.
 function createServices(env: WebEnv): Services {
-  const supabase = createSupabase(env);
+  const supabase = createSupabase(env, followNetwork(env));
   const files = createFileApi(
     env.VITE_API_URL,
     async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,

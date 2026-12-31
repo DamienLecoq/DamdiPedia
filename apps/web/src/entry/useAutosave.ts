@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useUserId } from '@/auth/auth-context';
 import { repoErrorCode, type EntryDetail, type EntryPatch } from '@/data/repo';
 import { queryKeys } from '@/data/queries';
+import { isOnline } from '@/pwa/online';
 import { useServices } from '@/services';
 import { keepEdit, readKeptEdit, useKeptEdits } from './kept-edits';
 import { sameValue } from './kept-fields';
@@ -126,7 +127,7 @@ export function useAutosave(entryId: string) {
       if (isEmpty(patch)) return;
       pending.current = {};
       // Without a network, or after changes already kept: kept too, sent with them in order.
-      if ((!navigator.onLine || readKeptEdit(userId, entryId) !== null) && keep(patch)) {
+      if ((!isOnline() || readKeptEdit(userId, entryId) !== null) && keep(patch)) {
         setStatus(isEmpty(pending.current) ? 'kept' : 'pending');
         return;
       }

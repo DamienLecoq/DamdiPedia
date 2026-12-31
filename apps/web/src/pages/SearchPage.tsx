@@ -16,6 +16,7 @@ import {
   resultTitle,
   searchableTypes,
   speaksToAi,
+  waitsForNetwork,
 } from '@/search/describe';
 import { Highlighted } from '@/search/Highlighted';
 import { MemoryAnswer } from '@/search/MemoryAnswer';
@@ -178,9 +179,9 @@ export function SearchPage() {
         </p>
       ) : found.isError ? (
         <LoadError error={found.error} onRetry={() => void found.refetch()} />
-      ) : !found.isSuccess ? (
+      ) : waitsForNetwork(found) || !found.isSuccess ? (
         <p role="status" className="text-muted-foreground">
-          {searchText.searching}
+          {waitsForNetwork(found) ? searchText.offline : searchText.searching}
         </p>
       ) : (
         <>

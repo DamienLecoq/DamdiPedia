@@ -7,10 +7,17 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useFindEntries, useMemoryAsk, useSearch, useTypes } from '@/data/queries';
 import { cn } from '@/lib/utils';
 import { useSettled } from '@/lib/useSettled';
-import { paletteText } from '@/texts/app';
+import { paletteText, searchText } from '@/texts/app';
 import { describeError } from '@/texts/errors';
 import { memoryText } from '@/texts/memory';
-import { resultFile, resultKey, resultPath, resultTitle, speaksToAi } from './describe';
+import {
+  resultFile,
+  resultKey,
+  resultPath,
+  resultTitle,
+  speaksToAi,
+  waitsForNetwork,
+} from './describe';
 import { Highlighted } from './Highlighted';
 import { MemoryAnswer } from './MemoryAnswer';
 
@@ -84,6 +91,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const settled = useSettled(typed);
   const recent = useFindEntries('', '', typed === '');
   const found = useSearch(settled, { limit: PALETTE_LIMIT }, typed !== '');
+  const awaited = typed !== '' && waitsForNetwork(found);
   const typeOf = (id: string) => types.find((type) => type.id === id);
   const toAll = `/chercher?q=${encodeURIComponent(typed)}`;
   const memory = useMemoryAsk();
@@ -101,7 +109,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         }))
       : [
           ...(askFirst ? [askItem] : []),
-          ...(found.data ?? []).map((result) => {
+          ...(awaited ? [] : (found.data ?? [])).map((result) => {
             const type = typeOf(result.type_id);
             return {
               key: resultKey(result),
@@ -213,9 +221,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               role="listbox"
               aria-label={typed === '' ? paletteText.recent : paletteText.results}
             >
-              {typed !== '' && found.isSuccess && found.data.length === 0 && (
+              {(awaited || (typed !== '' && found.isSuccess && found.data.length === 0)) && (
                 <li role="presentation" className="px-4 py-2 text-muted-foreground">
-                  {paletteText.noResult}
+                  {awaited ? searchText.offline : paletteText.noResult}
                 </li>
               )}
               {items.map((item, index) => (

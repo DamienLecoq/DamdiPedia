@@ -26,7 +26,6 @@ const NOTE: FieldDef = { key: 'note', label: 'Note', kind: 'rating20' };
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  window.dispatchEvent(new Event('online'));
 });
 
 async function japanese(labels: string[]) {

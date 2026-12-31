@@ -6,8 +6,10 @@ export function authStorageKey(url: string): string {
   return `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
 }
 
-export function createSupabase(env: WebEnv) {
+/** `request`: the `fetch` its calls go through, which notices a server that does not answer. */
+export function createSupabase(env: WebEnv, request: typeof fetch) {
   return createClient<Database>(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
+    global: { fetch: request },
     auth: {
       persistSession: true,
       autoRefreshToken: true,

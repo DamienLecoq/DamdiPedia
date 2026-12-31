@@ -776,7 +776,7 @@ Ajoutée le 2026-12-29, choisie par l'utilisateur après l'étape 11.
 Ajoutée le 2026-12-30, choisie par l'utilisateur après l'étape 12. L'étape 9 laissait la lecture et le récit sans réseau ; les modifications restaient « pour plus tard », deux appareils pouvant changer la même fiche.
 
 - Une fiche déjà ouverte sur l'appareil se modifie sans réseau : titre, champs, texte et blocs. Les changements attendent sur l'appareil et partent au retour du réseau ; un champ changé ailleurs entre-temps garde sa valeur, et ce que la version faite sans réseau remplace reste dans l'historique de la fiche, ce que l'app dit (lot 1).
-- Sans réseau aussi : cocher une chose à savoir, changer le niveau d'une compétence, marquer une leçon vue, déplacer une carte dans des colonnes ou une tier list. Le geste se voit tout de suite dans toute l'app, part au retour du réseau, et compte pour le jour où il a été fait (lot 2).
+- Sans réseau aussi : cocher une chose à savoir, changer le niveau d'une compétence, marquer une leçon vue, déplacer une carte dans des colonnes ou une tier list. Le geste se voit tout de suite dans toute l'app, part au retour du réseau, et compte pour le jour où il a été fait (lot 2). « Sans réseau » vaut aussi pour un réseau qui ne répond pas (Wi-Fi sans Internet, train) : l'app s'en rend compte et garde à l'écran ce que l'appareil connaît.
 - Créer une fiche sans réseau, dans un espace déjà ouvert (lot 3).
 
 **Fini quand** : dans le train, la fiche d'une leçon complétée et trois kana cochés au téléphone arrivent sur le PC au retour du réseau, sans rien perdre de ce qui avait changé sur le PC entre-temps.

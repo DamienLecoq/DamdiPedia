@@ -1,6 +1,6 @@
 import type { LibrarianFileResponse, ProposalInput, SessionInput } from '@damdipedia/shared';
 import type { Session } from '@supabase/supabase-js';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
@@ -19,12 +19,10 @@ export const signedIn: AuthState = {
   session: { user: { id: 'user-a', email: 'a@example.test' } } as unknown as Session,
 };
 
-/** The network goes, or comes back. Restore the mocks, back online, after each test. */
+/** The network goes, or comes back. Restore the mocks after each test: it is back online. */
 export function setOnline(value: boolean) {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
-  act(() => {
-    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
-  });
+  act(() => onlineManager.setOnline(value));
 }
 
 /** A fresh in-memory account, with its system types like a real one. */

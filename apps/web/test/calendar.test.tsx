@@ -5,7 +5,7 @@ import { keepDay } from '../src/calendar/kept-days';
 import type { MemoryRepo } from '../src/data/memory-repo';
 import { RepoError, type Repo } from '../src/data/repo';
 import { localDay } from '../src/lib/dates';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 /** The calendar of days (step 14). */
 
@@ -14,13 +14,6 @@ const SAVE = { timeout: 3000 };
 const USER = 'user-a';
 /** The clock of the in-memory repo starts the day before. */
 const DAY = '2026-12-14';
-
-function setOnline(value: boolean) {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
-  act(() => {
-    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
-  });
-}
 
 // The day these tests happen on: a day of another year is written with its year.
 beforeEach(() => {
@@ -31,7 +24,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
-  window.dispatchEvent(new Event('online'));
 });
 
 const FIELDS: FieldDef[] = [

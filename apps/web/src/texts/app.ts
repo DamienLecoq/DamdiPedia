@@ -42,6 +42,7 @@ export const searchText = {
   results: 'Résultats',
   count: (count: number) => (count === 1 ? '1 résultat' : `${count} résultats`),
   searching: 'Recherche…',
+  offline: 'La recherche attend le retour du réseau.',
   noResult: (query: string) => `Rien trouvé pour « ${query} ».`,
   noResultFiltered: (query: string) =>
     `Rien trouvé pour « ${query} » avec ces filtres. Essaie « Tous les espaces » et « Tous les types ».`,

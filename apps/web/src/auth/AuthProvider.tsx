@@ -1,14 +1,13 @@
 import type { Session } from '@supabase/supabase-js';
-import { useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { isOnline } from '../pwa/online';
 import { useServices } from '../services';
 import { AuthContext, type AuthState } from './auth-context';
 
 /** Without a network, the session kept in this browser says who is signed in. */
 function offlineState(stored: Session | null): AuthState {
-  return !navigator.onLine && stored
-    ? { status: 'signed-in', session: stored }
-    : { status: 'loading' };
+  return !isOnline() && stored ? { status: 'signed-in', session: stored } : { status: 'loading' };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -36,6 +35,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => data.subscription.unsubscribe();
   }, [supabase, queryClient, storedSession]);
+
+  // The same, once the app finds out that the network it was opened on does not answer.
+  useEffect(
+    () =>
+      onlineManager.subscribe((online) => {
+        if (online) return;
+        setState((current) =>
+          current.status === 'loading' ? offlineState(storedSession()) : current,
+        );
+      }),
+    [storedSession],
+  );
 
   return <AuthContext value={state}>{children}</AuthContext>;
 }

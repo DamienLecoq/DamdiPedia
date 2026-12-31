@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from '../src/lib/api';
 import { speaksToAi } from '../src/search/describe';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 const KATAKANA = '00000000-0000-4000-8000-0000000000f2';
 const FILE = '00000000-0000-4000-8000-0000000000aa';
@@ -324,12 +324,20 @@ describe('the Memory on the search screen, without Ctrl+K (a phone)', () => {
     expect(askMemory).toHaveBeenCalledTimes(2);
   });
 
-  it('offers nothing to ask without a network', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  it('offers nothing to ask without a network, and says that the search waits for it', async () => {
     const { user } = renderApp('/chercher', newRepo(), { askMemory: memory({}) });
-    await user.type(await screen.findByRole('searchbox'), 'katakana ?');
-    await screen.findByText('Rien trouvé pour « katakana ? ».');
+    await user.type(await screen.findByRole('searchbox'), 'katakana');
+    await screen.findByText('Rien trouvé pour « katakana ».');
+    setOnline(false);
+    await user.type(screen.getByRole('searchbox'), ' ?');
+    // What was found for something else is no answer.
+    await screen.findByText('La recherche attend le retour du réseau.');
+    expect(screen.queryByText(/Rien trouvé/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Demander à l’IA' })).toBeNull();
+
+    setOnline(true);
+    await screen.findByText('Rien trouvé pour « katakana ? ».');
+    expect(screen.getByRole('button', { name: 'Demander à l’IA' })).toBeTruthy();
     vi.restoreAllMocks();
   });
 });

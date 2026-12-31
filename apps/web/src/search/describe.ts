@@ -77,3 +77,14 @@ export function resultFile(result: Found): string | null {
   if (!result.file_id || !result.file_name) return null;
   return filesText.foundIn(result.file_name, result.page, result.file_kind);
 }
+
+/**
+ * A search made without a network waits for it: what is still shown was found for something else.
+ */
+export function waitsForNetwork(found: {
+  isPaused: boolean;
+  isPending: boolean;
+  isPlaceholderData: boolean;
+}): boolean {
+  return found.isPaused && (found.isPending || found.isPlaceholderData);
+}

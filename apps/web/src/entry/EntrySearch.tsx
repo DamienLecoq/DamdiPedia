@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { useFindEntries } from '@/data/queries';
 import type { EntrySummary } from '@/data/repo';
 import { useSettled } from '@/lib/useSettled';
+import { waitsForNetwork } from '@/search/describe';
+import { searchText } from '@/texts/app';
 import { common } from '@/texts/common';
 import { linksText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
@@ -62,6 +64,10 @@ export function EntrySearch({
 
       {found.isError ? (
         <Problem onRetry={() => void found.refetch()}>{describeError(found.error)}</Problem>
+      ) : waitsForNetwork(found) ? (
+        <p role="status" className="text-muted-foreground">
+          {searchText.offline}
+        </p>
       ) : found.isSuccess && results.length === 0 ? (
         <p className="text-muted-foreground">{settled === '' ? noEntries : linksText.noResult}</p>
       ) : (

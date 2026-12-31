@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listenForInstall, resetPwa, setUpdateReady } from '../src/pwa/state';
 import { listenForLaunch } from '../src/pwa/launch';
-import { renderApp } from './render';
+import { renderApp, setOnline } from './render';
 
 afterEach(() => {
   resetPwa();
@@ -66,17 +66,14 @@ describe('installable app', () => {
   });
 
   it('says when there is no network, and stops saying it when it is back', async () => {
-    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    setOnline(false);
     renderApp('/journal');
     expect(
       await screen.findByText(/^Pas de connexion : tu vois ce que tu as déjà ouvert/),
     ).toBeTruthy();
-    online.mockReturnValue(true);
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
+    setOnline(true);
     expect(screen.queryByText(/Pas de connexion/)).toBeNull();
-    online.mockRestore();
+    vi.restoreAllMocks();
   });
 });
 

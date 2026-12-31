@@ -8,22 +8,12 @@ import { keepCapture, readKept, sendKeptCaptures } from '../src/capture/outbox';
 import { RepoError } from '../src/data/repo';
 import { authStorageKey, readStoredSession } from '../src/lib/supabase';
 import { ServicesContext, type Services } from '../src/services';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 const TOLD = 'Gammes de sol majeur dans le train, 20 min.';
 
-function setOnline(value: boolean) {
-  const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
-  act(() => {
-    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
-  });
-  return spy;
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
-  // Back online for the next test: TanStack Query follows these events.
-  window.dispatchEvent(new Event('online'));
 });
 
 describe('telling without a network', () => {
@@ -71,9 +61,8 @@ describe('telling without a network', () => {
     expect(screen.queryByText(/Le serveur ne répond pas/)).toBeNull();
 
     // Sent at the next try; told to be filed by hand, it waits in "À ranger" for its space.
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
+    setOnline(false);
+    setOnline(true);
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     await waitFor(async () => expect(await repo.listPendingCaptures()).toHaveLength(1));
     expect(fileWithAi).not.toHaveBeenCalled();
@@ -131,7 +120,8 @@ describe('the session kept in this browser', () => {
     expect(readStoredSession(key)).toBeNull();
   });
 
-  it('keeps the account signed in when its token cannot be refreshed offline', () => {
+  /** The app of an account whose session is kept here, its token to be refreshed. */
+  function openApp() {
     function Who() {
       const auth = useAuth();
       return <p>{auth.status === 'signed-in' ? auth.session.user.id : auth.status}</p>;
@@ -147,7 +137,6 @@ describe('the session kept in this browser', () => {
       },
     };
     const services = { supabase, storedSession: () => stored } as unknown as Services;
-    setOnline(false);
     render(
       <ServicesContext value={services}>
         <QueryClientProvider client={new QueryClient()}>
@@ -157,14 +146,31 @@ describe('the session kept in this browser', () => {
         </QueryClientProvider>
       </ServicesContext>,
     );
+    return {
+      refresh: (next: Session | null) => act(() => emit(next)),
+      signOut: () => {
+        stored = null;
+        act(() => emit(null));
+      },
+    };
+  }
 
+  it('keeps the account signed in when its token cannot be refreshed offline', () => {
+    setOnline(false);
+    const { refresh, signOut } = openApp();
     // At once, without waiting for Supabase's refresh to give up.
     expect(screen.getByText('user-a')).toBeTruthy();
-    act(() => emit(null));
+    refresh(null);
     expect(screen.getByText('user-a')).toBeTruthy();
     // A sign-out removes the kept session first.
-    stored = null;
-    act(() => emit(null));
+    signOut();
     expect(screen.getByText('signed-out')).toBeTruthy();
+  });
+
+  it('opens on it too once the network it was opened on turns out not to answer', () => {
+    openApp();
+    expect(screen.getByText('loading')).toBeTruthy();
+    setOnline(false);
+    expect(screen.getByText('user-a')).toBeTruthy();
   });
 });

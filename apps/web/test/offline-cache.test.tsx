@@ -1,4 +1,4 @@
-import { dehydrate, onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
+import { dehydrate, QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   persistQueryClientRestore,
   persistQueryClientSave,
@@ -11,7 +11,7 @@ import {
   keptOffline,
   type CacheStore,
 } from '../src/lib/offline-cache';
-import { newRepo, renderApp } from './render';
+import { newRepo, renderApp, setOnline } from './render';
 
 /** IndexedDB, played by a variable: values go through a structured clone, as in a browser. */
 function memoryStore() {
@@ -65,7 +65,6 @@ async function restore(store: CacheStore, userId: string | null, buster = 'v1') 
 
 afterEach(() => {
   vi.restoreAllMocks();
-  onlineManager.setOnline(true);
 });
 
 describe('what was read, kept on this device', () => {
@@ -137,8 +136,7 @@ describe('what was read, kept on this device', () => {
 
 describe('a screen never opened on this device', () => {
   it('says it will show once the network is back, then shows', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    onlineManager.setOnline(false);
+    setOnline(false);
     renderApp('/a-ranger');
     expect(
       await screen.findByText(
@@ -146,11 +144,7 @@ describe('a screen never opened on this device', () => {
       ),
     ).toBeTruthy();
 
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    act(() => {
-      onlineManager.setOnline(true);
-      window.dispatchEvent(new Event('online'));
-    });
+    setOnline(true);
     expect(await screen.findByRole('heading', { name: 'À ranger' })).toBeTruthy();
     expect(screen.queryByText(/Pas encore ouvert/)).toBeNull();
   });

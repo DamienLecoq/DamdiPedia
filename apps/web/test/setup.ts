@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
@@ -5,6 +6,7 @@ afterEach(() => {
   cleanup();
   // Drafts and remembered choices live in the browser: each test starts from a clean one.
   if (typeof localStorage !== 'undefined') localStorage.clear();
+  onlineManager.setOnline(true);
 });
 
 // What jsdom lacks and the menus (Radix, Floating UI) or the editor (ProseMirror) call. The

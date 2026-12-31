@@ -23,6 +23,7 @@ import {
 import { repoErrorCode } from '@/data/repo';
 import { localDay } from '@/lib/dates';
 import { dropFileContent, useFileContentUrls } from '@/lib/kept-files';
+import { isOnline } from '@/pwa/online';
 import { captureFilesText, captureText, keptText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
 import { FileStrip, Told } from './CaptureFiles';
@@ -308,7 +309,7 @@ function WriteStep({
     // The id of the capture this draft creates: sent again, a single capture with its files.
     const newId = draft.newId ?? crypto.randomUUID();
     if (draft.newId === null) setDraft((current) => ({ ...current, newId }));
-    if (!navigator.onLine && keep(filing, newId)) return;
+    if (!isOnline() && keep(filing, newId)) return;
     try {
       onSaved(
         await save.mutateAsync({

@@ -13,7 +13,6 @@ const USER = 'user-a';
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
-  window.dispatchEvent(new Event('online'));
 });
 
 async function accountWithEntry() {

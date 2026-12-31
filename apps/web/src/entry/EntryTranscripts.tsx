@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { LoadError, Problem } from '@/components/common';
+import { LoadError, Loading, Problem } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { useDeleteTranscript, useTranscriptLines, useTranscripts } from '@/data/queries';
@@ -331,13 +331,7 @@ function TranscriptLines({
   }, [shown]);
 
   if (lines.isError) return <LoadError error={lines.error} onRetry={() => void lines.refetch()} />;
-  if (lines.isPending) {
-    return (
-      <p role="status" className="px-2 text-sm text-muted-foreground">
-        {transcriptsText.loading}
-      </p>
-    );
-  }
+  if (lines.isPending) return <Loading text={transcriptsText.loading} className="px-2 text-sm" />;
   if (list.length === 0) {
     return <p className="px-2 text-sm text-muted-foreground">{transcriptsText.empty}</p>;
   }
