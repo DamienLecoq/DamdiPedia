@@ -5,7 +5,6 @@ import {
   formatDuration,
   LEVEL_NAMES,
   type Day,
-  type DayEntry,
   type DayNotePatch,
   type DayProgress,
   type DayRating as Rating,
@@ -13,9 +12,8 @@ import {
   type Space,
 } from '@damdipedia/shared';
 import { Star, XIcon } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { SpaceDot, TypeIcon } from '@/components/common';
+import { useId, useState } from 'react';
+import { SpaceDot } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form-controls';
 import { useFileLinks } from '@/data/queries';
@@ -26,9 +24,7 @@ import { SessionCard } from '@/sessions/SessionCard';
 import { calendarText } from '@/texts/calendar';
 import { common } from '@/texts/common';
 import { keepDay, useKeptDays, useSendingFailed } from './kept-days';
-
-/** An import may add a hundred entries in a day: the first ones show, the others on demand. */
-const ADDED_SHOWN = 5;
+import { EntryLine, Part, ShortList } from './parts';
 
 /**
  * What a day held (step 14), its recap: what the user says of it, its sessions, what moved forward
@@ -78,21 +74,15 @@ export function DayPanel({
           </ul>
         </Part>
       )}
-      {at.added.length > 0 && <AddedEntries added={at.added} types={types} />}
+      {at.added.length > 0 && (
+        <Part title={calendarText.addedTitle}>
+          <ShortList items={at.added} keyOf={(entry) => entry.id}>
+            {(entry) => <EntryLine entry={entry} types={types} />}
+          </ShortList>
+        </Part>
+      )}
       {empty && !future && <p className="text-muted-foreground">{calendarText.nothing}</p>}
     </>
-  );
-}
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h3 id={id} className="text-[17px] font-extrabold">
-        {title}
-      </h3>
-      {children}
-    </section>
   );
 }
 
@@ -232,38 +222,6 @@ function DaySessions({ at, spaces }: { at: Day; spaces: Map<string, Space> }) {
   );
 }
 
-/** An entry by its title, with the icon of its type; a skill opens in its space. */
-function EntryLine({
-  entry,
-  types,
-  children,
-}: {
-  entry: DayEntry;
-  types: Map<string, EntryType>;
-  children?: ReactNode;
-}) {
-  const type = types.get(entry.type_id);
-  const space = entry.space_ids[0];
-  const to =
-    type?.system_kind === 'skill' && space
-      ? `/espaces/${space}?competence=${entry.id}`
-      : `/fiches/${entry.id}`;
-  return (
-    <div className="flex min-w-0 gap-2.5">
-      <TypeIcon
-        icon={type?.icon ?? null}
-        className="mt-0.5 size-5 shrink-0 text-muted-foreground"
-      />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Link to={to} className="font-bold break-words hover:underline">
-          {entry.title.trim() || common.untitled}
-        </Link>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function ProgressLine({
   progress,
   types,
@@ -287,27 +245,5 @@ function ProgressLine({
         <p className="text-sm break-words text-accent-foreground">✓ {items.join(', ')}</p>
       )}
     </EntryLine>
-  );
-}
-
-function AddedEntries({ added, types }: { added: DayEntry[]; types: Map<string, EntryType> }) {
-  const [all, setAll] = useState(false);
-  // One more line would take the place of the button.
-  const shown = all || added.length <= ADDED_SHOWN + 1 ? added : added.slice(0, ADDED_SHOWN);
-  return (
-    <Part title={calendarText.addedTitle}>
-      <ul className="flex flex-col gap-2.5">
-        {shown.map((entry) => (
-          <li key={entry.id}>
-            <EntryLine entry={entry} types={types} />
-          </li>
-        ))}
-      </ul>
-      {shown.length < added.length && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
-          {calendarText.showOthers(added.length - shown.length)}
-        </Button>
-      )}
-    </Part>
   );
 }

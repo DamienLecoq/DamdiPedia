@@ -3,11 +3,9 @@ import { citedRefs, memoryAskRequestSchema, memoryEventSchema } from '../src/mem
 
 describe('the Memory’s contract', () => {
   it('reads the citations of an answer, in order, each once', () => {
-    expect(citedRefs('Vu [[e3]] et [[p2]], puis [[e3]] et [[m1]] ; pas [[x1]] ni [e4].')).toEqual([
-      'e3',
-      'p2',
-      'm1',
-    ]);
+    expect(
+      citedRefs('Vu [[e3]] et [[p2]], puis [[e3]], [[m1]] et [[d1]] ; pas [[x1]] ni [e4].'),
+    ).toEqual(['e3', 'p2', 'm1', 'd1']);
   });
 
   it('checks the question and the events', () => {
@@ -34,5 +32,16 @@ describe('the Memory’s contract', () => {
     expect(
       memoryEventSchema.parse({ type: 'answer', text: 'Voilà [[e1]].', mode: 'base_general' }),
     ).toEqual({ type: 'answer', text: 'Voilà [[e1]].', mode: 'base_general' });
+  });
+
+  it('names a day of the calendar by its date alone (step 14)', () => {
+    const source = (patch: object) =>
+      memoryEventSchema.safeParse({
+        type: 'source',
+        source: { ref: 'd1', kind: 'day', day: '2026-12-14', ...patch },
+      }).success;
+    expect(source({})).toBe(true);
+    expect(source({ ref: 'e1' })).toBe(false);
+    expect(source({ day: 'hier' })).toBe(false);
   });
 });

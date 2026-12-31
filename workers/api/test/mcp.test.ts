@@ -13,6 +13,7 @@ import {
   CHORDS_ENTRY,
   CHORDS_ITEMS,
   CHORDS_SESSION,
+  DECEMBER_DAYS,
   fakeStore,
   IDS,
   KATAKANA_HIT,
@@ -143,6 +144,7 @@ describe('the MCP protocol', () => {
       'list_spaces',
       'get_space_overview',
       'list_sessions',
+      'list_days',
       'list_trainings',
       'get_skill_tree',
       'get_skill',
@@ -290,7 +292,7 @@ describe('the /mcp route', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'damdipedia' });
     expect(client.getInstructions()).toContain('apply_proposals');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(16);
+    expect(tools).toHaveLength(17);
     const result = await client.callTool({ name: 'search', arguments: { query: 'katakana' } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({
@@ -441,6 +443,65 @@ describe('the reading tools', () => {
       ],
     });
     expect((await mcp.call('get_skill', { id: IDS.wonderwall })).isError).toBe(true);
+  });
+});
+
+describe('list_days', () => {
+  it('tells the days of a month, each with its link, and what moved with its entry', async () => {
+    const { mcp, store } = server({ days: DECEMBER_DAYS });
+    const result = data(await mcp.call('list_days', { from: '2026-12-01', to: '2026-12-31' }));
+    expect(store.readDays).toHaveBeenCalledWith('2026-12-01', '2026-12-31', { texts: true });
+    expect(result.total).toMatchObject({ sessions: 2, average_mark: '3,5/5' });
+    expect(result.days).toMatchObject([
+      {
+        url: `${APP}/calendrier?jour=2026-12-12`,
+        date: '2026-12-12',
+        mark: '5/5',
+        words: 'Enfin en entier !',
+        sessions: [
+          {
+            id: IDS.session,
+            url: `${APP}/fiches/${IDS.session}`,
+            title: 'Séance du 12 décembre',
+            spaces: ['Guitare'],
+          },
+        ],
+        moved_forward: [
+          {
+            id: IDS.wonderwall,
+            url: `${APP}/fiches/${IDS.wonderwall}`,
+            title: 'Wonderwall',
+            what: ['Statut : Appris', 'BPM : 80 bpm → 87 bpm'],
+          },
+        ],
+      },
+      { date: '2026-12-14', entries_added: [{ id: IDS.kana, title: 'Leçon 3' }] },
+      { date: '2026-12-20', mark: '2/5' },
+    ]);
+  });
+
+  it('sums a year up, and refuses a period it cannot read', async () => {
+    const { mcp, store } = server({ days: DECEMBER_DAYS });
+    const year = data(await mcp.call('list_days', { from: '2026-01-01', to: '2026-12-31' }));
+    expect(year).toMatchObject({
+      by_space: [{ space: 'Guitare', time: '45 min' }, { space: 'Japonais' }],
+      skills: [{ id: IDS.katakana, level: 'Découverte → En cours' }],
+      days_spoken_of: [
+        { url: `${APP}/calendrier?jour=2026-12-12`, words: 'Enfin en entier !' },
+        { date: '2026-12-20', mark: '2/5' },
+      ],
+    });
+    expect(year).not.toHaveProperty('days');
+    expect(store.readDays).toHaveBeenCalledTimes(1);
+
+    const refused = await mcp.call('list_days', { from: '2026-12-31', to: '2026-12-01' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toContain('La date de fin vient avant la date de début.');
+    expect((await mcp.call('list_days', { from: '2024-01-01', to: '2026-12-31' })).isError).toBe(
+      true,
+    );
+    expect((await mcp.call('list_days', { from: 'hier' })).isError).toBe(true);
+    expect(store.readDays).toHaveBeenCalledTimes(1);
   });
 });
 

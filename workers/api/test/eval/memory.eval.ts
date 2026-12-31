@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
 import { askMemory } from '../../src/memory/ask';
 import {
+  DECEMBER_DAYS,
   fakeRepos,
   fakeStore,
   IDS,
@@ -18,7 +19,8 @@ import { apiKey, model, noGemini, real } from './real';
 // encore vu en katakana ? » on a base where the skill Katakana has « présentation » checked and
 // « règles de katakanisation » not, asked of the real Gemini. Run by `npm run eval:memory`; skipped
 // without GEMINI_API_KEY and GEMINI_MODEL. Up to seven calls on the free quota (one per tool used,
-// and the answer).
+// and the answer). Then « Raconte-moi mon mois de décembre », read from its days (step 14 lot 2):
+// two calls when all goes well.
 
 describe.skipIf(noGemini)('Memory, a question on the base, real Gemini', () => {
   it('reads the skill and answers with what is left to see, citing it', async ({ skip }) => {
@@ -73,7 +75,41 @@ describe.skipIf(noGemini)('Memory, a question on the base, real Gemini', () => {
     const sources = new Map<string, MemorySource>();
     for (const event of events)
       if (event.type === 'source') sources.set(event.source.ref, event.source);
-    const cited = citedRefs(answer.text).map((ref) => sources.get(ref)?.entry_id);
+    const cited = citedRefs(answer.text).map((ref) => {
+      const source = sources.get(ref);
+      return source?.kind === 'day' ? source.day : source?.entry_id;
+    });
     expect(cited).toContain(IDS.katakana);
+  }, 400_000);
+
+  it('tells a month from its days, citing them', async ({ skip }) => {
+    const store = fakeStore({ days: DECEMBER_DAYS });
+    const ai = createGeminiProvider({ apiKey, model });
+    const events: MemoryEvent[] = [];
+    await real(
+      () =>
+        askMemory(
+          { ai, store, model, repos: fakeRepos() },
+          {
+            question: 'Raconte-moi mon mois de décembre',
+            mode: 'base',
+            day_sources: true,
+            now: '2026-12-31T18:42:00+01:00',
+          },
+          (event) => {
+            events.push(event);
+            return Promise.resolve();
+          },
+        ),
+      skip,
+      'de la Mémoire',
+    );
+    console.log(JSON.stringify(events, null, 2));
+
+    expect(store.readDays).toHaveBeenCalledWith('2026-12-01', '2026-12-31', { texts: true });
+    const answer = events.at(-1);
+    if (answer?.type !== 'answer') throw new Error('No answer');
+    expect(answer.text).toContain('Wonderwall');
+    expect(citedRefs(answer.text).length).toBeGreaterThanOrEqual(1);
   }, 400_000);
 });

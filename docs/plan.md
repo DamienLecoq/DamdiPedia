@@ -74,7 +74,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, déplacer une carte sans réseau | À faire |
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
 | 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
-| 63 | Étape 14, lot 2 : l'année en un écran et son récap ; les journées lues par Claude et la Mémoire | À faire |
+| 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -309,10 +309,10 @@ Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente
    - Le passé y est : ce qui a changé avant ce lot est retrouvé dans l'historique des fiches.
    - La note et le mot s'enregistrent en les donnant, même sans réseau : ils partent à son retour.
    - L'export et la sauvegarde les gardent, avec un fichier « Journées 2026.md » lisible sans l'app.
-2. **L'année.**
-   - « Mois | Année » : douze petits mois sur un écran, chaque jour coloré par sa note ; un clic l'ouvre.
-   - Le récap de l'année : séances, temps, avancées et note moyenne ; le temps par espace ; les compétences qui ont monté, les objectifs atteints, ce qui a été fini ; les meilleures journées avec leur mot.
-   - Claude (connecteur) et la Mémoire lisent les journées d'une période : « Raconte-moi mon mois de décembre ».
+2. **L'année et les récaps.**
+   - « Mois | Année » : douze petits mois sur un écran, chaque jour coloré par sa note. Un clic sur un jour l'ouvre ; au doigt, c'est le mois qui s'ouvre.
+   - Le récap d'une année, et le même pour un mois quand aucun jour n'est choisi (« ‹ Récap du mois ») : le temps par espace, les objectifs atteints, les compétences qui ont monté, les fiches qui ont avancé, regroupées par état, et les meilleures journées avec leur mot. Au-dessus, la période en une ligne : séances, temps, avancées, note moyenne.
+   - Claude (connecteur) et la Mémoire (Ctrl+K) lisent les journées d'une période, jusqu'à un an : « Raconte-moi mon mois de décembre ». Une journée citée par la Mémoire est une puce qui l'ouvre dans le calendrier.
 
 ## Lots ajoutés en cours de route
 

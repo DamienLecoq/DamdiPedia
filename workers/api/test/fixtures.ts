@@ -1,12 +1,14 @@
-import type {
-  EntryAiResponse,
-  FieldDef,
-  LibrarianAnswer,
-  MeaningHit,
-  ProposalInput,
-  SetupProposalAnswer,
-  SessionInput,
-  SetupQuestionsAnswer,
+import {
+  emptyDays,
+  type DaysData,
+  type EntryAiResponse,
+  type FieldDef,
+  type LibrarianAnswer,
+  type MeaningHit,
+  type ProposalInput,
+  type SetupProposalAnswer,
+  type SessionInput,
+  type SetupQuestionsAnswer,
 } from '@damdipedia/shared';
 import { vi } from 'vitest';
 import type { RepoFile, RepoReader } from '../src/github/repos';
@@ -422,6 +424,87 @@ function toRow({ space_ids: _spaces, ...row }: ContextEntry): EntryRow {
   return row;
 }
 
+/**
+ * Some days of December 2026, as read_days gives them (step 14): a song learnt on the 12th, a skill
+ * that went up and a lesson added on the 14th, a mark alone on the 20th.
+ */
+export const DECEMBER_DAYS: Partial<DaysData> = {
+  sessions: [
+    {
+      id: IDS.session,
+      day: '2026-12-12',
+      title: '',
+      duration_min: 45,
+      space_ids: [IDS.guitare],
+      text: 'Wonderwall en entier.',
+      picture_id: null,
+      created_at: '2026-12-12T20:00:00Z',
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000d2',
+      day: '2026-12-14',
+      title: 'Les katakana',
+      duration_min: null,
+      space_ids: [IDS.japonais],
+      text: 'Lu un menu.',
+      picture_id: null,
+      created_at: '2026-12-14T18:00:00Z',
+    },
+  ],
+  items: [
+    {
+      id: IDS.katakanisation,
+      day: '2026-12-14',
+      entry_id: IDS.katakana,
+      label: 'règles de katakanisation',
+    },
+  ],
+  changes: [
+    {
+      day: '2026-12-12',
+      entry_id: IDS.wonderwall,
+      field: 'statut',
+      before: 'en_cours',
+      after: 'appris',
+      now: 'appris',
+    },
+    {
+      day: '2026-12-12',
+      entry_id: IDS.wonderwall,
+      field: 'bpm',
+      before: 80,
+      after: 87,
+      now: 87,
+    },
+    {
+      day: '2026-12-14',
+      entry_id: IDS.katakana,
+      field: 'level',
+      before: 1,
+      after: 2,
+      now: 2,
+    },
+  ],
+  worked: [
+    {
+      day: '2026-12-14',
+      entry_id: IDS.katakana,
+      session_id: '00000000-0000-4000-8000-0000000000d2',
+      note: 'Lent sur シ et ツ.',
+    },
+  ],
+  added: [{ day: '2026-12-14', entry_id: IDS.kana }],
+  entries: [
+    { id: IDS.wonderwall, title: 'Wonderwall', type_id: IDS.morceau, space_ids: [IDS.guitare] },
+    { id: IDS.katakana, title: 'Katakana', type_id: SKILL_TYPE.id, space_ids: [IDS.japonais] },
+    { id: IDS.kana, title: 'Leçon 3', type_id: IDS.lecon, space_ids: [IDS.japonais] },
+  ],
+  notes: [
+    { day: '2026-12-12', rating: 5, note: 'Enfin\nen entier !' },
+    { day: '2026-12-20', rating: 2, note: '' },
+  ],
+};
+
 export interface FakeStoreOptions {
   /** Entries whose meaning print is to be made (step 11), and the entries close in meaning. */
   toEmbed?: EntryToEmbed[];
@@ -448,6 +531,8 @@ export interface FakeStoreOptions {
   /** What the search of the Memory can find: a hit is found by any word of its title or excerpt. */
   hits?: SearchHit[];
   sessions?: SessionRow[];
+  /** What read_days gives, whatever the period. */
+  days?: Partial<DaysData>;
   tree?: SkillTree;
   /** More entries getEntry reads, beside `entry`. */
   stored?: StoredEntry[];
@@ -568,6 +653,9 @@ export function fakeStore(options: FakeStoreOptions = {}) {
           .filter((session) => !spaceId || session.space_ids.includes(spaceId))
           .slice(0, limit),
       ),
+    ),
+    readDays: vi.fn((_from: string, _to: string, _options: { texts: boolean }) =>
+      Promise.resolve({ ...emptyDays(), ...options.days }),
     ),
     skillTree: vi.fn((spaceId: string | null) => {
       const tree = options.tree ?? { skills: [], links: [] };

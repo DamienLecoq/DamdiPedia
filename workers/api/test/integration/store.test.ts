@@ -1,4 +1,10 @@
-import type { AiProvider, ApiConfig, Database, Json } from '@damdipedia/shared';
+import {
+  emptyDays,
+  type AiProvider,
+  type ApiConfig,
+  type Database,
+  type Json,
+} from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { enrichEntry } from '../../src/entry/enrich';
@@ -659,6 +665,28 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       });
       expect(december.map((row) => row.id)).toEqual([newer]);
 
+      // The days of a month, with the start of the texts on demand (step 14).
+      noError(
+        await client.from('day_notes').insert({ day: '2026-12-12', rating: 4, note: 'Bien lu.' }),
+      );
+      const days = await store.readDays('2026-12-05', '2026-12-31', { texts: true });
+      expect(days.sessions).toEqual([
+        expect.objectContaining({
+          id: newer,
+          day: '2026-12-12',
+          space_ids: [ids.japonais],
+          text: 'Révisé les katakana.',
+        }),
+      ]);
+      expect(days.notes).toEqual([{ day: '2026-12-12', rating: 4, note: 'Bien lu.' }]);
+      const bare = await store.readDays('2026-12-01', '2026-12-31', { texts: false });
+      expect(bare.sessions.map((row) => [row.id, row.text])).toEqual(
+        expect.arrayContaining([
+          [older, ''],
+          [newer, ''],
+        ]),
+      );
+
       const tree = await store.skillTree(ids.japonais);
       expect(tree.skills.map((row) => [row.title, row.level])).toEqual([
         ['Hiragana', 3],
@@ -1140,6 +1168,14 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       expect(
         await other.store.listSessions({ spaceId: null, from: null, to: null, limit: 5 }),
       ).toEqual([]);
+      noError(
+        await owner.client
+          .from('day_notes')
+          .insert({ day: '2026-12-13', rating: 5, note: 'Enfin !' }),
+      );
+      expect(await other.store.readDays('2026-01-01', '2026-12-31', { texts: true })).toEqual(
+        emptyDays(),
+      );
       expect(await other.store.skillTree(null)).toEqual({ skills: [], links: [] });
       expect(await other.store.searchEntries('Wonderwall', { limit: 5, any: false })).toEqual([]);
       expect(await other.store.entrySpaces([ids.wonderwall])).toEqual(new Map());

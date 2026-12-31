@@ -63,6 +63,10 @@ export class Base {
     return `${this.appUrl}/espaces/${id}`;
   }
 
+  dayUrl(day: string): string {
+    return `${this.appUrl}/calendrier?jour=${day}`;
+  }
+
   /** A moment of a transcript: the entry opens on the transcript, at that time. */
   momentUrl(entryId: string, transcriptId: string, startS: number): string {
     return `${this.entryUrl(entryId)}?transcription=${transcriptId}&t=${Math.floor(startS)}`;

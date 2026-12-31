@@ -91,7 +91,7 @@ export function textToDoc(text: string): DocNode {
 /**
  * A document from an answer of the Memory (step 7, an action that creates an entry): paragraphs,
  * lists (« - », « 1. »), bold (**…**); a citation of an entry becomes a mention of it, the other
- * citations (a page, a moment) are left out.
+ * citations (a page, a moment, a day) are left out.
  */
 export function answerToDoc(
   text: string,

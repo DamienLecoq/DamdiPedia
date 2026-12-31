@@ -1,7 +1,7 @@
 import type { Space } from '@damdipedia/shared';
 import { lazy, Suspense, useState } from 'react';
+import { Segmented } from '@/components/Segmented';
 import type { SkillLink, SkillSummary } from '@/data/repo';
-import { cn } from '@/lib/utils';
 import { skillsText } from '@/texts/skills';
 import { isLinear } from './graph';
 import { SkillPath } from './SkillPath';
@@ -75,28 +75,15 @@ export function SkillMap({
           {skillsText.title}
         </h2>
         {spaceSkills.length > 0 && (
-          <div
-            role="group"
-            aria-label={skillsText.display}
-            className="flex rounded-xl border-2 border-border bg-card p-1"
-          >
-            {(['path', 'tree'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={display === value}
-                onClick={() => choose(value)}
-                className={cn(
-                  'min-h-10 rounded-lg px-4 font-extrabold',
-                  display === value
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-                )}
-              >
-                {value === 'path' ? skillsText.path : skillsText.tree}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={skillsText.display}
+            options={[
+              { value: 'path', label: skillsText.path },
+              { value: 'tree', label: skillsText.tree },
+            ]}
+            value={display}
+            onChange={choose}
+          />
         )}
       </div>
 

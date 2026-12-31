@@ -1,4 +1,5 @@
 import {
+  daysDataSchema,
   entryAiResponseSchema,
   githubPreviewSchema,
   githubRepoRef,
@@ -12,6 +13,7 @@ import {
   type EntryAiResponse,
   type ApiConfig,
   type Database,
+  type DaysData,
   type FieldDef,
   type Json,
   type MeaningHit,
@@ -21,6 +23,7 @@ import {
 } from '@damdipedia/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { TIME_ZONE } from '../base/describe';
 
 /**
  * What the Librarian reads and writes, as the signed-in user: every query goes through PostgREST
@@ -395,6 +398,11 @@ export interface LibrarianStore {
     to: string | null;
     limit: number;
   }): Promise<SessionRow[]>;
+  /**
+   * What each day of a period held (step 14), both days included, about a year at most; the start
+   * of the sessions' texts on demand.
+   */
+  readDays(from: string, to: string, options: { texts: boolean }): Promise<DaysData>;
   /** The skills of a space (every space when null) and the links between skills. */
   skillTree(spaceId: string | null): Promise<SkillTree>;
   /**
@@ -845,6 +853,19 @@ export function createSupabaseStore(
         space_ids: spaces.get(row.id) ?? [],
         created_at: row.created_at,
       }));
+    },
+
+    async readDays(from, to, { texts }) {
+      return daysDataSchema.parse(
+        data(
+          await supabase.rpc('read_days', {
+            p_from: from,
+            p_to: to,
+            p_time_zone: TIME_ZONE,
+            p_texts: texts,
+          }),
+        ),
+      );
     },
 
     async skillTree(spaceId) {

@@ -235,7 +235,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     let buffer = '';
     const handle = (line: string): boolean => {
       if (line.trim() === '') return false;
-      const event = memoryEventSchema.parse(JSON.parse(line));
+      const parsed = memoryEventSchema.safeParse(JSON.parse(line));
+      // Of a Worker newer than this app, not updated yet: the answer reads without it.
+      if (!parsed.success) return false;
+      const event = parsed.data;
       if (event.type === 'error') throw new ApiError(event.code, event.message);
       onEvent(event);
       return event.type === 'answer';
@@ -352,7 +355,13 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
 
     async askMemory(question, mode, onEvent, signal, action) {
       const token = await accessToken();
-      const request: MemoryAskRequest = { question, mode, ...action, now: localMoment() };
+      const request: MemoryAskRequest = {
+        question,
+        mode,
+        ...action,
+        day_sources: true,
+        now: localMoment(),
+      };
       const timeout = AbortSignal.timeout(TIMEOUT_MS);
       const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
       try {

@@ -1,28 +1,15 @@
 import { formatDuration, spacesOfDay, type Day, type Space } from '@damdipedia/shared';
 import { Check } from 'lucide-react';
 import { SpaceDot } from '@/components/common';
-import { calendarDays, dayDate, formatFullDay } from '@/lib/dates';
+import { calendarDays, dayDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { calendarText } from '@/texts/calendar';
 import { viewsText } from '@/texts/views';
+import { dayLabel } from './labels';
 
 /** At most this many spaces named in a day, and this many dots when there is no room for names. */
 const NAMED = 2;
 const DOTS = 4;
-
-/** "Mercredi 30 décembre, 4 étoiles sur 5, 2 séances, 3 avancées": a day for screen readers. */
-function dayLabel(day: string, at: Day | undefined): string {
-  if (!at) return formatFullDay(day);
-  return [
-    formatFullDay(day),
-    at.rating !== null && calendarText.stars(at.rating),
-    at.note.trim() !== '' && calendarText.withWords,
-    at.sessions.length > 0 && calendarText.sessions(at.sessions.length),
-    at.advances > 0 && calendarText.advances(at.advances),
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
 
 /**
  * A month in weeks (step 14): in each day, its mark, the spaces of its sessions, the start of its

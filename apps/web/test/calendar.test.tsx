@@ -1,13 +1,13 @@
 import { textToDoc, type FieldDef } from '@damdipedia/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepDay } from '../src/calendar/kept-days';
 import type { MemoryRepo } from '../src/data/memory-repo';
 import { RepoError, type Repo } from '../src/data/repo';
 import { localDay } from '../src/lib/dates';
 import { newRepo, renderApp } from './render';
 
-/** The calendar of days (step 14, lot 1). */
+/** The calendar of days (step 14). */
 
 const SAVE = { timeout: 3000 };
 /** The account of renderApp. */
@@ -21,6 +21,11 @@ function setOnline(value: boolean) {
     window.dispatchEvent(new Event(value ? 'online' : 'offline'));
   });
 }
+
+// The day these tests happen on: a day of another year is written with its year.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T12:00:00') });
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -99,7 +104,13 @@ async function account() {
 }
 
 const dayPanel = () => within(screen.getByRole('region', { name: 'Le jour choisi' }));
+const recap = (name = 'Récap du mois') => within(screen.getByRole('region', { name }));
 const month = () => within(screen.getByRole('region', { name: 'Décembre 2026' }));
+/** A part of a recap, as its lines read. */
+const linesOf = (within_: ReturnType<typeof recap>, name: string) =>
+  within(within_.getByRole('region', { name }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
 const cell = (name: string | RegExp) => month().getByRole('button', { name });
 const notesOf = async (repo: Repo) => (await repo.readDays('2026-12-01', '2026-12-31')).notes;
 
@@ -263,10 +274,10 @@ describe('the calendar of days', () => {
     await user.click(screen.getByRole('button', { name: 'Mois suivant' }));
     expect(screen.getByRole('heading', { name: 'Février 2027' })).toBeTruthy();
     expect(at()).toBe('?mois=2027-02');
-    expect(
-      dayPanel().getByText('Choisis un jour pour voir ce qu’il contient et lui donner une note.'),
-    ).toBeTruthy();
     expect(await screen.findByText('Rien de noté ce mois-là.')).toBeTruthy();
+    expect(
+      recap().getByText('Choisis un jour pour voir ce qu’il contient et lui donner une note.'),
+    ).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Aujourd’hui' }));
     expect(at()).toBe('');
@@ -275,6 +286,136 @@ describe('the calendar of days', () => {
       .find((button) => button.getAttribute('aria-current') === 'date');
     expect(today?.getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Aujourd’hui' })).toBeNull();
+  });
+
+  it('sums up the month when no day is chosen, and leads to its best days', async () => {
+    const { repo, japanese } = await account();
+    await repo.saveDayNote('2026-12-03', { rating: 5, note: 'Enfin fluide !' });
+    await repo.saveDayNote('2026-12-05', { rating: 2, note: 'Fatigué.' });
+    await repo.saveDayNote(DAY, { rating: 4 });
+    // Before the month, on its first week.
+    await repo.saveDayNote('2026-11-30', { rating: 5 });
+    const { user, router } = renderApp(`/calendrier?jour=${DAY}`, repo);
+
+    await dayPanel().findByRole('heading', { name: 'Lundi 14 décembre' });
+    await user.click(dayPanel().getByRole('button', { name: 'Récap du mois' }));
+    expect(router.state.location.search).toBe('?mois=2026-12');
+
+    expect(linesOf(recap(), 'Temps par espace')).toEqual([
+      'Guitare1 h 05 · 2 séances',
+      'Japonais30 min · 1 séance',
+    ]);
+    expect(recap().getByRole('link', { name: 'Japonais' }).getAttribute('href')).toBe(
+      `/espaces/${japanese.id}`,
+    );
+    expect(linesOf(recap(), 'Objectifs atteints')).toEqual([
+      'Jouer un morceau entierLundi 14 décembre',
+    ]);
+    expect(linesOf(recap(), 'Compétences')).toEqual([
+      'HiraganaNiveau : Pas commencé → En cours · 2 choses apprises',
+    ]);
+    expect(linesOf(recap(), 'Fiches qui ont avancé')).toEqual([
+      'Morceau · Jouée en entier (2)Wonderwall, Creep',
+      'Morceau · ApprisWonderwall',
+      'WonderwallHeures : 1 h → 1 h 45',
+    ]);
+    // Marked 4 or 5, as they came; a day of another month is not of this one.
+    expect(linesOf(recap(), 'Meilleures journées')).toEqual([
+      'Jeudi 3 décembre★★★★★Enfin fluide !',
+      'Lundi 14 décembre★★★★',
+    ]);
+
+    await user.click(recap().getByRole('button', { name: /^Jeudi 3 décembre/ }));
+    expect(router.state.location.search).toBe('?jour=2026-12-03');
+    expect(dayPanel().getByDisplayValue('Enfin fluide !')).toBeTruthy();
+  });
+
+  it('shows a year in one screen, with its recap; a month and a day open from it', async () => {
+    const { repo } = await account();
+    await repo.saveDayNote('2026-12-03', { rating: 5, note: 'Enfin fluide !' });
+    await repo.saveDayNote('2026-03-08', { rating: 4 });
+    const { user, router } = renderApp(`/calendrier?jour=${DAY}`, repo);
+    const at = () => router.state.location.search;
+
+    await user.click(await screen.findByRole('button', { name: 'Année' }));
+    expect(at()).toBe('?annee=2026');
+    const year = within(screen.getByRole('region', { name: '2026' }));
+    expect(
+      await year.findByRole('button', {
+        name: 'Décembre 2026, 3 séances, 5 étoiles sur 5 en moyenne',
+      }),
+    ).toBeTruthy();
+    expect(
+      year.getByRole('button', { name: 'Mars 2026, 4 étoiles sur 5 en moyenne' }),
+    ).toBeTruthy();
+    expect(year.getByRole('button', { name: 'Juin 2026' })).toBeTruthy();
+    expect(year.getByRole('heading', { name: '2026' }).parentElement?.textContent).toContain(
+      '3 séances · 1 h 35 · 8 avancées · 4,5 ★ en moyenne',
+    );
+    expect(linesOf(recap('Récap de l’année'), 'Meilleures journées')).toEqual([
+      'Dimanche 8 mars★★★★',
+      'Jeudi 3 décembre★★★★★Enfin fluide !',
+    ]);
+
+    // A day under the mouse says what it held, and opens; under a finger, its month does.
+    const cellOf = (day: string) => {
+      const found = document.querySelector<HTMLElement>(`[data-day="${day}"]`);
+      if (!found) throw new Error(`No day ${day}`);
+      return found;
+    };
+    expect(cellOf(DAY).title).toBe('Lundi 14 décembre, 2 séances, 8 avancées');
+    await user.click(cellOf(DAY));
+    expect(at()).toBe(`?jour=${DAY}`);
+    await user.click(screen.getByRole('button', { name: 'Année' }));
+    fireEvent(
+      cellOf(DAY),
+      Object.assign(new MouseEvent('click', { bubbles: true }), { pointerType: 'touch' }),
+    );
+    expect(at()).toBe('?mois=2026-12');
+    expect(recap().getByRole('region', { name: 'Temps par espace' })).toBeTruthy();
+
+    // The month by its name, from the keyboard as well.
+    await user.click(screen.getByRole('button', { name: 'Année' }));
+    screen.getByRole('button', { name: /^Mars 2026/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(at()).toBe('?mois=2026-03');
+  });
+
+  it('goes from year to year; one without anything says so', async () => {
+    const { repo } = await account();
+    const { user, router } = renderApp('/calendrier?annee=2026', repo);
+    const at = () => router.state.location.search;
+    await screen.findByRole('region', { name: 'Récap de l’année' });
+
+    await user.click(screen.getByRole('button', { name: 'Année précédente' }));
+    expect(at()).toBe('?annee=2025');
+    expect(await screen.findByText('Rien de noté cette année-là.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Récap de l’année' })).toBeNull();
+
+    // Back to the months: the last one of a year gone.
+    await user.click(screen.getByRole('button', { name: 'Mois' }));
+    expect(at()).toBe('?mois=2025-12');
+    expect(screen.getByRole('heading', { name: 'Décembre 2025' })).toBeTruthy();
+  });
+
+  it('names the first entries that reached the same state, the others on demand', async () => {
+    const repo = newRepo();
+    const games = await repo.createSpace({ name: 'Jeux', color: 'lime', description: null });
+    const game = await repo.createType({ name: 'Jeu', icon: 'gamepad-2', fields: FIELDS });
+    for (let index = 1; index <= 9; index += 1) {
+      const id = await repo.createEntry({
+        typeId: game.id,
+        spaceIds: [games.id],
+        title: `Jeu ${index}`,
+      });
+      await repo.updateEntry(id, { fields: { statut: 'appris' } });
+    }
+    const { user } = renderApp('/calendrier?mois=2026-12', repo);
+    const states = within(await screen.findByRole('region', { name: 'Fiches qui ont avancé' }));
+    expect(states.getByText('Jeu · Appris').textContent).toBe('Jeu · Appris (9)');
+    expect(states.getAllByRole('link')).toHaveLength(5);
+    await user.click(states.getByRole('button', { name: 'et 4 autres' }));
+    expect(states.getAllByRole('link')).toHaveLength(9);
   });
 
   it('opens from the menu; an address that means nothing shows this month', async () => {

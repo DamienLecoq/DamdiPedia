@@ -23,6 +23,7 @@ export * from './notebook';
 export * from './librarian';
 export * from './memory';
 export * from './playlist';
+export * from './recap';
 export * from './setup';
 export * from './skills';
 export * from './source-path';

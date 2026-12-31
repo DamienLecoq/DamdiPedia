@@ -4,6 +4,9 @@ import { dayAndMonth, describeValue } from '../librarian/context';
 
 /** How the base is told to an AI (the Memory, the connector for Claude): plain values and names. */
 
+/** Where the user lives their days: the Worker has no browser to ask. */
+export const TIME_ZONE = 'Europe/Paris';
+
 /** Field kinds whose value means nothing to the AI: ids of entries or files, sheets of music. */
 export const HIDDEN_KINDS: ReadonlySet<string> = new Set(['entry_ref', 'file', 'chords', 'strum']);
 

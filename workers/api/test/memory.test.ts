@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { askMemory, cleanAnswer, MemoryError } from '../src/memory/ask';
 import {
   DAMDIPEDIA_REPO,
+  DECEMBER_DAYS,
   fakeRepos,
   fakeStore,
   IDS,
@@ -189,6 +190,7 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
       'search_entries',
       'get_entry',
       'list_sessions',
+      'list_days',
       'get_skill_tree',
       'search_sources',
       'read_repo',
@@ -503,6 +505,91 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
       ],
       links: ['e2 est un prérequis de e3'],
     });
+  });
+
+  it('reads the days of a month, each a source of its own (step 14)', async () => {
+    const store = fakeStore({ days: DECEMBER_DAYS });
+    const ai = scripted([
+      { calls: [{ name: 'list_days', args: { from: '2026-12-01', to: '2026-12-31' } }] },
+      { text: 'Le 12, tu as joué Wonderwall en entier [[d1]] [[e2]]. Le 25, rien [[d9]].' },
+    ]);
+    const events = await run(ai, store, { ...REQUEST, day_sources: true });
+
+    expect(store.readDays).toHaveBeenCalledWith('2026-12-01', '2026-12-31', { texts: true });
+    expect(events[0]).toEqual({
+      type: 'step',
+      text: 'Je relis tes journées du 1er décembre au 31 décembre…',
+    });
+    const sources = events.flatMap((event) => (event.type === 'source' ? [event.source] : []));
+    expect(sources).toContainEqual({ ref: 'd1', kind: 'day', day: '2026-12-12' });
+    expect(sources).toContainEqual(expect.objectContaining({ ref: 'e2', title: 'Wonderwall' }));
+    expect(sources.filter((source) => source.kind === 'day')).toHaveLength(3);
+    // The day it was not given is taken out.
+    expect(events.at(-1)).toEqual({
+      type: 'answer',
+      text: 'Le 12, tu as joué Wonderwall en entier [[d1]] [[e2]]. Le 25, rien.',
+      mode: 'base',
+    });
+    expect(responses(ai.chat.mock.calls[1]?.[0])[0]).toMatchObject({
+      total: { sessions: 2 },
+      days: [
+        {
+          ref: 'd1',
+          date: '2026-12-12',
+          mark: '5/5',
+          sessions: [{ ref: 'e1', title: 'Séance du 12 décembre' }],
+          moved_forward: [{ ref: 'e2', what: ['Statut : Appris', 'BPM : 80 bpm → 87 bpm'] }],
+        },
+        { ref: 'd2', date: '2026-12-14' },
+        { ref: 'd3', date: '2026-12-20', mark: '2/5' },
+      ],
+    });
+    const system = ai.chat.mock.calls[0]?.[0].system ?? '';
+    expect(system).toContain('[[d1]] pour une journée');
+  });
+
+  it('gives no day as a source to an app that does not know them yet', async () => {
+    const ai = scripted([
+      { calls: [{ name: 'list_days', args: { from: '2026-12-12' } }] },
+      { text: 'Tu as joué Wonderwall en entier [[d1]] [[e2]].' },
+    ]);
+    const events = await run(ai, fakeStore({ days: DECEMBER_DAYS }));
+    expect(events[0]).toEqual({ type: 'step', text: 'Je relis ta journée du 12 décembre…' });
+    expect(events.some((event) => event.type === 'source' && event.source.kind === 'day')).toBe(
+      false,
+    );
+    expect(events.at(-1)).toMatchObject({ text: 'Tu as joué Wonderwall en entier [[e2]].' });
+    const [told] = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(told).toMatchObject({ days: [{ date: '2026-12-12' }, {}, {}] });
+    expect((told?.days as unknown[])[0]).not.toHaveProperty('ref');
+  });
+
+  it('says why it cannot read some days, and reads no entry by the reference of a day', async () => {
+    const store = fakeStore({ days: DECEMBER_DAYS });
+    const ai = scripted([
+      {
+        calls: [
+          { name: 'list_days', args: { from: 'hier' } },
+          { name: 'list_days', args: { from: '2026-12-31', to: '2026-12-01' } },
+          { name: 'list_days', args: { from: '2026-12-01', to: '2026-12-31' } },
+          { name: 'get_entry', args: { ref: 'd1' } },
+        ],
+      },
+      { text: 'Je ne trouve rien là-dessus dans ta base.' },
+    ]);
+    const events = await run(ai, store, { ...REQUEST, day_sources: true });
+    expect(events.filter((event) => event.type === 'step').map((step) => step.text)).toEqual([
+      'Je relis tes journées…',
+      'Je relis tes journées du 31 décembre au 1er décembre…',
+      'Je relis tes journées du 1er décembre au 31 décembre…',
+      'Je lis une fiche…',
+    ]);
+    const answers = responses(ai.chat.mock.calls[1]?.[0]);
+    expect(answers[0]).toEqual({ error: 'from et to sont des dates AAAA-MM-JJ.' });
+    expect(answers[1]).toEqual({ error: 'La date de fin vient avant la date de début.' });
+    expect(answers[2]).toHaveProperty('days');
+    expect(answers[3]).toHaveProperty('error');
+    expect(store.readDays).toHaveBeenCalledTimes(1);
   });
 
   it('searches the pages of files, each with its own reference', async () => {

@@ -197,7 +197,9 @@ Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à teni
 - **Où** : l'écran « Calendrier ». Un jour montre ses séances, ce qui a avancé et les fiches ajoutées. On peut lui donner une note sur 5 étoiles et un mot.
 - **Ce qui compte comme une avancée** : une compétence qui monte de niveau, une chose à savoir cochée, un objectif atteint ; et, pour les types créés par l'utilisateur, un statut choisi (sauf le premier de sa liste, où tout commence), une case cochée, un nombre ou une durée qui a grandi (heures jouées, page atteinte, record). Une compétence travaillée dans une séance est montrée, sans être comptée.
 - **Le bon jour** : ce qu'une séance a fait avancer est au jour de la séance, même validé plus tard ; le reste, au jour où on l'a changé.
-- **Des constats, jamais des objectifs** (P2) : rien de ce qui recule, aucun jour vide montré du doigt, pas de série. L'app ne demande jamais de noter une journée.
+- **Les récaps** : un mois et une année se résument à partir de leurs jours, sans IA : le temps donné à chaque espace, les objectifs atteints, les compétences (du premier niveau au dernier, et ce qui a été appris), les fiches qui ont avancé, regroupées par état (« Jeu · Fini »), et les journées notées 4 ou 5 étoiles, avec leur mot. L'année tient en un écran : douze petits mois, chaque jour coloré par sa note.
+- **Raconté par l'IA, sur demande** : la Mémoire (8.6) et Claude (9) lisent les journées d'une période, jusqu'à un an : « Raconte-moi mon mois de décembre ». Une journée est une source, citée par une puce qui l'ouvre dans le calendrier.
+- **Des constats, jamais des objectifs** (P2) : rien de ce qui recule, aucun jour vide montré du doigt, pas de série, aucune période comparée à une autre, aucune liste de mauvaises journées. L'app ne demande jamais de noter une journée.
 
 ## 7. Écrans
 
@@ -209,7 +211,7 @@ Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à teni
 |---|---|
 | Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
-| Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit. |
+| Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit ; sans jour choisi, c'est le récap du mois. « Mois \| Année » passe à l'année en un écran, avec son récap dessous. |
 | À ranger | Captures non traitées et propositions en attente. |
 | Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
 | Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
@@ -316,6 +318,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
   - `search_entries(query, space?, type?, limit)`
   - `get_entry(id)`
   - `list_sessions(space?, from?, to?)`
+  - `list_days(from, to)` : ses journées (6.8), avec leur note et leur mot
   - `get_skill_tree(space)`
   - `search_sources(query)` : pages de PDF, diapositives, segments de transcription
   - `read_repo_file(entry_id, path)`
@@ -395,7 +398,7 @@ Il sert à Claude dès maintenant, et pourra servir à Gemini si ses connecteurs
 - **Authentification** : OAuth 2.1, selon la spécification d'autorisation MCP en vigueur (PKCE ; mode d'enregistrement des clients pris en charge par Claude : **à vérifier**). **À choisir** : la bibliothèque OAuth de Cloudflare Workers ou, s'il convient, le serveur OAuth de Supabase Auth.
 - **Identité** : le compte DamdiPedia (Supabase Auth). Chaque utilisateur relie son propre compte Claude.
 - **Ajout** : sur claude.ai (web ou bureau), dans les connecteurs, ajouter un connecteur personnalisé avec l'URL du serveur. Une fois ajouté, il est aussi utilisable sur mobile.
-- **Outils de lecture** : `search`, `get_entry`, `list_spaces`, `get_space_overview`, `list_sessions`, `list_trainings`, `get_skill_tree`, `get_skill`, `get_profile`, `get_transcript`, `search_sources`.
+- **Outils de lecture** : `search`, `get_entry`, `list_spaces`, `get_space_overview`, `list_sessions`, `list_days`, `list_trainings`, `get_skill_tree`, `get_skill`, `get_profile`, `get_transcript`, `search_sources`.
 - **Outils d'écriture** :
   - `log_session(space, text, date?, duration_min?)` : automatique, conformément à 8.4 ;
   - `propose_changes(ops[])` : crée des propositions et renvoie un résumé lisible avec leurs identifiants ;

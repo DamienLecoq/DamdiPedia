@@ -1,11 +1,12 @@
 import type { MemorySource } from '@damdipedia/shared';
-import { ArrowLeft, Check, FileText, LoaderCircle, Video } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, FileText, LoaderCircle, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import type { MemoryAnswer as Answer } from '@/data/queries';
 import { ApiError } from '@/lib/api';
+import { formatFullDay } from '@/lib/dates';
 import { describeError } from '@/texts/errors';
 import { memoryText } from '@/texts/memory';
 import { transcriptsText } from '@/texts/transcripts';
@@ -13,7 +14,7 @@ import { resultPath } from './describe';
 
 /**
  * The Memory's answer in the palette (spec 6.3, 8.6): what it does as it goes, then the answer
- * with its sources as chips that open the entry (or the page of the file). An answer from the
+ * with its sources as chips that open the entry, the page of the file or the day. An answer from the
  * base only says so, and can be widened to general knowledge.
  */
 export function MemoryAnswer({
@@ -113,7 +114,7 @@ export function MemorySteps({ state }: { state: Answer }) {
   );
 }
 
-const CITATION = /(\[\[[epm]\d+\]\])/;
+const CITATION = /(\[\[[epmd]\d+\]\])/;
 const BULLET = /^[-*•]\s+/;
 
 /** Paragraphs and lists of the answer, its citations as chips. */
@@ -155,6 +156,26 @@ export function AnswerText({
   );
 }
 
+/** What a chip says: the title of an entry, a page, a moment of a recording, a day. */
+function sourceLabel(source: MemorySource): string {
+  switch (source.kind) {
+    case 'day':
+      return formatFullDay(source.day);
+    case 'page':
+      return memoryText.page(source.title, source.page, source.slide === true);
+    case 'moment':
+      return transcriptsText.moment(source.title, source.start_s ?? 0);
+    default:
+      return source.title;
+  }
+}
+
+function sourcePath(source: MemorySource): string {
+  return source.kind === 'day'
+    ? `/calendrier?jour=${source.day}`
+    : resultPath({ ...source, file_name: null, file_kind: null });
+}
+
 function Inline({
   line,
   sources,
@@ -165,26 +186,21 @@ function Inline({
   onOpen: () => void;
 }) {
   const parts: ReactNode[] = line.split(CITATION).map((part, index) => {
-    const ref = /^\[\[([epm]\d+)\]\]$/.exec(part)?.[1];
+    const ref = /^\[\[([epmd]\d+)\]\]$/.exec(part)?.[1];
     if (ref === undefined) return <Bold key={index} text={part} />;
     const source = sources[ref];
     if (!source) return null;
-    const label =
-      source.kind === 'page'
-        ? memoryText.page(source.title, source.page, source.slide === true)
-        : source.kind === 'moment'
-          ? transcriptsText.moment(source.title, source.start_s ?? 0)
-          : source.title;
     return (
       <Link
         key={index}
-        to={resultPath({ ...source, file_name: null, file_kind: null })}
+        to={sourcePath(source)}
         onClick={onOpen}
         className="mx-0.5 inline-flex max-w-[16rem] items-center gap-1 rounded-full border-2 border-border px-2.5 align-middle text-sm font-bold text-info hover:bg-secondary"
       >
         {source.kind === 'page' && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
         {source.kind === 'moment' && <Video aria-hidden="true" className="size-3.5 shrink-0" />}
-        <span className="truncate">{label}</span>
+        {source.kind === 'day' && <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />}
+        <span className="truncate">{sourceLabel(source)}</span>
       </Link>
     );
   });

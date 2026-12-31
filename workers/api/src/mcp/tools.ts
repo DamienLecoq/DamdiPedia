@@ -17,7 +17,8 @@ import {
   type AiProvider,
 } from '@damdipedia/shared';
 import { z } from 'zod';
-import { day, difficultiesOf, entryTitle } from '../base/describe';
+import { daysForAi, periodProblem } from '../base/days';
+import { day, difficultiesOf, entryTitle, TIME_ZONE } from '../base/describe';
 import { shorten } from '../entry/ask';
 import { librarianFields } from '../librarian/context';
 import {
@@ -54,7 +55,6 @@ export interface McpDeps {
   ai?: () => AiProvider;
 }
 
-const TIME_ZONE = 'Europe/Paris';
 const SEARCH_LIMIT = 10;
 const SEARCH_MAX = 25;
 const SESSIONS_LIMIT = 20;
@@ -67,7 +67,7 @@ const TRAININGS_LIMIT = 20;
 const TRAININGS_MAX = 50;
 
 export const INSTRUCTIONS = `DamdiPedia est le journal de bord personnel de l'utilisateur : ses espaces (domaines d'apprentissage ou de vie), ses fiches, ses séances, ses compétences et ses fichiers.
-- Avant de répondre sur ce qu'il a fait, appris ou noté, lis sa base (search, get_entry, list_sessions…) plutôt que de supposer. Cite les fiches et séances utilisées avec leur lien (url).
+- Avant de répondre sur ce qu'il a fait, appris ou noté, lis sa base (search, get_entry, list_sessions, list_days…) plutôt que de supposer. Cite les fiches et séances utilisées avec leur lien (url).
 - Quand il te raconte ce qu'il vient de faire (une séance de travail, d'entraînement, de pratique), enregistre-le avec log_session.
 - Pour créer ou changer des fiches, relier des fiches, ajouter une preuve à une compétence ou cocher une chose à savoir : appelle propose_changes, montre-lui le résumé rendu, et n'appelle apply_proposals qu'après son accord explicite dans la conversation.
 - Rien ne peut être supprimé par ce connecteur : pour supprimer, il passe par l'application.`;
@@ -93,6 +93,10 @@ const inputs = {
     from: z.iso.date().optional().describe('Depuis ce jour inclus (AAAA-MM-JJ).'),
     to: z.iso.date().optional().describe("Jusqu'à ce jour inclus (AAAA-MM-JJ)."),
     limit: z.number().int().min(1).max(SESSIONS_MAX).optional(),
+  }),
+  list_days: z.object({
+    from: z.iso.date().describe('Le premier jour (AAAA-MM-JJ).'),
+    to: z.iso.date().describe('Le dernier jour, inclus (AAAA-MM-JJ). Un an au plus.'),
   }),
   list_trainings: z.object({
     space: z.string().optional().describe('Seulement dans cet espace : son id ou son nom.'),
@@ -295,6 +299,13 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     annotations: READ,
   },
   {
+    name: 'list_days',
+    title: 'Lire les journées',
+    description:
+      "Ce que chaque jour d'une période a contenu : la note que l'utilisateur lui a donnée (sur 5) et son mot, ses séances, ce qui a avancé (niveaux, choses apprises, objectifs, statuts, nombres) et les fiches ajoutées. Jusqu'à un mois, jour par jour ; au-delà, le récap de la période (temps par espace et par mois, ce qui a avancé) et les jours dont il a dit quelque chose. À lire pour raconter ou résumer une journée, une semaine, un mois ou une année.",
+    annotations: READ,
+  },
+  {
     name: 'list_trainings',
     title: 'Lister les entraînements',
     description:
@@ -470,6 +481,8 @@ async function run(
       return spaceOverview(await spaceOf(base, inputs.get_space_overview.parse(args).space), base);
     case 'list_sessions':
       return listSessions(inputs.list_sessions.parse(args), base);
+    case 'list_days':
+      return listDays(inputs.list_days.parse(args), base);
     case 'list_trainings':
       return listTrainings(inputs.list_trainings.parse(args), base);
     case 'get_skill_tree':
@@ -674,6 +687,24 @@ async function listSessions(
       })),
     ),
   };
+}
+
+async function listDays(
+  { from, to }: z.infer<(typeof inputs)['list_days']>,
+  base: Base,
+): Promise<Record<string, unknown>> {
+  const problem = periodProblem(from, to);
+  if (problem) throw new Refused([problem]);
+  const [spaces, types] = await Promise.all([base.spaces(), base.types()]);
+  return daysForAi(
+    base.store,
+    { from, to },
+    { spaces, types },
+    {
+      entry: (id, title) => ({ id, url: base.entryUrl(id), title }),
+      day: (day) => ({ url: base.dayUrl(day) }),
+    },
+  );
 }
 
 const FORMAT_NAMES: Record<string, string> = {

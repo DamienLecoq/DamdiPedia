@@ -112,6 +112,29 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('cites a day of the calendar, which opens on it (step 14)', async () => {
+    const askMemory = memory({
+      base: [
+        { type: 'step', text: 'Je relis ta journée du 14 décembre…' },
+        { type: 'source', source: { ref: 'd1', kind: 'day', day: '2025-12-14' } },
+        { type: 'answer', text: 'Tu l’as notée 5 sur 5 [[d1]].', mode: 'base' },
+      ],
+    });
+    const { user, router } = renderApp('/journal', newRepo(), { askMemory });
+    await screen.findByRole('heading', { name: 'Journal' });
+    pressPaletteKey();
+    const palette = within(await screen.findByRole('dialog', { name: 'Recherche rapide' }));
+    await user.type(palette.getByRole('combobox'), 'Et le 14 décembre ?{Enter}');
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Demander à l’IA' }));
+    const chip = await dialog.findByRole('link', { name: 'Dimanche 14 décembre 2025' });
+    expect(chip.getAttribute('href')).toBe('/calendrier?jour=2025-12-14');
+    await user.click(chip);
+    await screen.findByRole('heading', { name: 'Dimanche 14 décembre 2025' });
+    expect(router.state.location.pathname).toBe('/calendrier');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('widens to general knowledge, labelled, and goes back to the search', async () => {
     const askMemory = memory({
       base: [{ type: 'answer', text: 'Je ne trouve rien là-dessus dans ta base.', mode: 'base' }],
@@ -223,6 +246,28 @@ describe('askMemory, the client of the Worker’s stream', () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('https://api.example/memory/ask');
     expect(JSON.parse(init?.body as string)).toMatchObject({ question: 'Où ?', mode: 'base' });
+    fetchMock.mockRestore();
+  });
+
+  it('says it shows days, and reads on past an event it does not know (step 14)', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        streamed([
+          '{"type":"source","source":{"ref":"z1","kind":"planet","name":"Mars"}}\n',
+          '{"type":"thought","text":"Hum."}\n',
+          '{"type":"source","source":{"ref":"d1","kind":"day","day":"2026-12-14"}}\n',
+          '{"type":"answer","text":"Voilà [[d1]].","mode":"base"}\n',
+        ]),
+      );
+    const events: MemoryEvent[] = [];
+    await createApiClient(env, supabase).askMemory('Où ?', 'base', (event) => events.push(event));
+    expect(events).toEqual([
+      { type: 'source', source: { ref: 'd1', kind: 'day', day: '2026-12-14' } },
+      { type: 'answer', text: 'Voilà [[d1]].', mode: 'base' },
+    ]);
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(JSON.parse(init?.body as string)).toMatchObject({ day_sources: true });
     fetchMock.mockRestore();
   });
 

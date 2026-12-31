@@ -5,6 +5,7 @@ import {
   type AiProvider,
   type FieldDef,
   type FieldValue,
+  type EntrySource,
   type MemorySource,
   type ProposalInput,
 } from '@damdipedia/shared';
@@ -104,7 +105,7 @@ export async function proposeFromAnswer(
   const linked = new Set((await store.entryLinks(entry.id)).map((link) => link.entry_id));
   const fields = changeableFields(entry);
   const candidates = [...sources.values()].filter(
-    (source) =>
+    (source): source is EntrySource =>
       source.kind === 'entry' && source.entry_id !== entry.id && !linked.has(source.entry_id),
   );
   if (fields.length === 0 && candidates.length === 0) {
@@ -170,7 +171,7 @@ export function checkProposals(
   answer: z.infer<typeof answerSchema>,
   entry: StoredEntry,
   fields: FieldDef[],
-  candidates: MemorySource[],
+  candidates: EntrySource[],
   /** Kept in each preview's note: the review is titled with it. */
   actionName: string | null = null,
 ): ProposalInput[] {

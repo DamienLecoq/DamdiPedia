@@ -118,6 +118,13 @@ export function formatMonth(month: string): string {
   return capitalize(monthYear.format(dayDate(`${month}-01`)));
 }
 
+const monthOnly = new Intl.DateTimeFormat('fr-FR', { month: 'long' });
+
+/** "Décembre", from YYYY-MM: a month within its year. */
+export function formatMonthName(month: string): string {
+  return capitalize(monthOnly.format(dayDate(`${month}-01`)));
+}
+
 /** "Mer. 23", "Lun. 1er", from YYYY-MM-DD: a day within its month. */
 export function formatWeekDay(day: string): string {
   return capitalize(format(weekDayNumber, dayDate(day)));

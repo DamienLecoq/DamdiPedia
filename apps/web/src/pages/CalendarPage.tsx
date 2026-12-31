@@ -1,62 +1,43 @@
-import { emptyDay, formatDuration, totalOfDays, type Day } from '@damdipedia/shared';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { DayPanel } from '@/calendar/DayPanel';
-import { MonthGrid } from '@/calendar/MonthGrid';
-import { useCalendarDays } from '@/calendar/useCalendarDays';
-import { LoadError, Loading, PageTitle } from '@/components/common';
-import { Button } from '@/components/ui/button';
+import { MonthView } from '@/calendar/MonthView';
+import { YearView } from '@/calendar/YearView';
+import { PageTitle } from '@/components/common';
+import { Segmented } from '@/components/Segmented';
 import { useSpaces, useTypes } from '@/data/queries';
-import { addMonths, calendarDays, dayDate, formatMonth, localDay } from '@/lib/dates';
-import { formatDecimal } from '@/lib/numbers';
+import { dayDate, localDay } from '@/lib/dates';
 import { calendarText } from '@/texts/calendar';
 
 function isDay(value: string | null): value is string {
   return value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value) && localDay(dayDate(value)) === value;
 }
 
+type Shown =
+  { view: 'month'; month: string; chosen: string | null } | { view: 'year'; year: string };
+
 /**
- * What the address shows: a day in its month, a month with no day chosen, or, by default, this
+ * What the address shows: a day in its month, a month with its recap, a year, or, by default, this
  * month with today. Coming back from an entry finds the same day.
  */
-function shownPeriod(params: URLSearchParams, today: string) {
+function shownPeriod(params: URLSearchParams, today: string): Shown {
   const day = params.get('jour');
-  if (isDay(day)) return { month: day.slice(0, 7), chosen: day };
+  if (isDay(day)) return { view: 'month', month: day.slice(0, 7), chosen: day };
   const month = params.get('mois');
-  if (isDay(`${month}-01`)) return { month: `${month}`, chosen: null };
-  return { month: today.slice(0, 7), chosen: today };
-}
-
-/** « 12 séances · 14 h 30 · 23 avancées · 3,8 ★ en moyenne ». */
-function Totals({ days }: { days: Day[] }) {
-  const total = totalOfDays(days);
-  const facts = [
-    total.sessions > 0 && calendarText.sessions(total.sessions),
-    total.minutes > 0 && formatDuration(total.minutes),
-    total.advances > 0 && calendarText.advances(total.advances),
-  ].filter(Boolean);
-  if (total.average === null) return facts.join(' · ') || calendarText.emptyMonth;
-  const average = formatDecimal(Math.round(total.average * 10) / 10);
-  return (
-    <>
-      {[...facts, ''].join(' · ')}
-      <span className="whitespace-nowrap text-[#ffd37a]">{average} ★</span>
-      <span className="max-sm:sr-only"> {calendarText.onAverage}</span>
-    </>
-  );
+  if (isDay(`${month}-01`)) return { view: 'month', month: `${month}`, chosen: null };
+  const year = params.get('annee');
+  if (isDay(`${year}-01-01`)) return { view: 'year', year: `${year}` };
+  return { view: 'month', month: today.slice(0, 7), chosen: today };
 }
 
 /**
- * The calendar (spec 7, step 14): the days of a month with what each held, and the day chosen
- * beside them, or under them on a narrow screen: its mark, its words, its sessions, what moved.
+ * The calendar (spec 6.8, step 14): what each day held, its mark and its words, by month or by
+ * year, with the recap of a day, a month or a year.
  */
 export function CalendarPage() {
   const today = localDay();
+  const thisMonth = today.slice(0, 7);
   const [params, setParams] = useSearchParams();
-  const { month, chosen } = shownPeriod(params, today);
-  const grid = calendarDays(month);
-  const { days, error, refetch, userId } = useCalendarDays(grid[0] ?? '', grid.at(-1) ?? '');
+  const shown = shownPeriod(params, today);
   const spaces = useSpaces();
   const types = useTypes();
   const spaceById = useMemo(
@@ -68,82 +49,56 @@ export function CalendarPage() {
     [types.data],
   );
 
-  // The day chosen or the month is where one is, not a page of its own: « Retour » leaves.
+  // The day chosen, the month or the year is where one is, not a page of its own: « Retour » leaves.
   const show = (next: Record<string, string>) => setParams(next, { replace: true });
-  const showMonth = (next: string) => show(next === today.slice(0, 7) ? {} : { mois: next });
+  const showDay = (day: string) => show(day === today ? {} : { jour: day });
+  const showRecap = (month: string) => show({ mois: month });
 
-  let panel;
-  if (!chosen) panel = <p className="text-muted-foreground">{calendarText.chooseDay}</p>;
-  else if (days) {
-    panel = (
-      <DayPanel
-        key={chosen}
-        at={days.get(chosen) ?? emptyDay(chosen)}
-        future={chosen > today}
-        userId={userId}
-        types={typeById}
-        spaces={spaceById}
-      />
-    );
-  } else if (error) panel = <LoadError error={error} onRetry={refetch} />;
-  else panel = <Loading />;
+  function showView(view: Shown['view']) {
+    if (view === shown.view) return;
+    if (shown.view === 'month') return show({ annee: shown.month.slice(0, 4) });
+    // Back to the months: this one, or the one of that year closest to it.
+    const { year } = shown;
+    if (year === thisMonth.slice(0, 4)) show({});
+    else showRecap(`${year}-${year < thisMonth ? '12' : '01'}`);
+  }
 
   return (
     <div data-wide className="flex flex-col gap-7">
-      <PageTitle>{calendarText.title}</PageTitle>
-      <div className="flex flex-col gap-7 lg:flex-row lg:items-start">
-        <section aria-labelledby="calendar-month" className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-1">
-            <h2 id="calendar-month" className="text-lg font-extrabold sm:text-[22px]">
-              {formatMonth(month)}
-            </h2>
-            <div className="ml-auto flex items-center">
-              {chosen !== today && (
-                <Button variant="ghost" size="sm" className="px-2" onClick={() => show({})}>
-                  {calendarText.today}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="w-10 sm:w-11"
-                aria-label={calendarText.previousMonth}
-                onClick={() => showMonth(addMonths(month, -1))}
-              >
-                <ChevronLeft aria-hidden="true" className="size-5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="w-10 sm:w-11"
-                aria-label={calendarText.nextMonth}
-                onClick={() => showMonth(addMonths(month, 1))}
-              >
-                <ChevronRight aria-hidden="true" className="size-5" />
-              </Button>
-            </div>
-            <p className="min-h-6 basis-full text-[15px] font-bold text-muted-foreground sm:text-base">
-              {days && (
-                <Totals days={[...days.values()].filter((at) => at.day.startsWith(month))} />
-              )}
-            </p>
-          </div>
-          <MonthGrid
-            month={month}
-            today={today}
-            chosen={chosen}
-            days={days}
-            spaces={spaceById}
-            onChoose={(day) => show(day === today ? {} : { jour: day })}
-          />
-        </section>
-        <section
-          aria-label={calendarText.dayPanel}
-          className="flex flex-col gap-6 rounded-2xl border-2 border-border bg-card p-5 lg:sticky lg:top-10 lg:max-h-[calc(100vh-5rem)] lg:w-[340px] lg:shrink-0 lg:overflow-y-auto xl:w-[380px]"
-        >
-          {panel}
-        </section>
+      <div className="flex items-center justify-between gap-3">
+        <PageTitle className="max-sm:text-[28px]">{calendarText.title}</PageTitle>
+        <Segmented
+          label={calendarText.display}
+          options={[
+            { value: 'month', label: calendarText.month },
+            { value: 'year', label: calendarText.year },
+          ]}
+          value={shown.view}
+          onChange={showView}
+        />
       </div>
+      {shown.view === 'month' ? (
+        <MonthView
+          month={shown.month}
+          chosen={shown.chosen}
+          today={today}
+          spaces={spaceById}
+          types={typeById}
+          onMonth={showRecap}
+          onDay={showDay}
+          onRecap={() => showRecap(shown.month)}
+        />
+      ) : (
+        <YearView
+          year={shown.year}
+          today={today}
+          spaces={spaceById}
+          types={typeById}
+          onYear={(year) => show({ annee: year })}
+          onMonth={showRecap}
+          onDay={showDay}
+        />
+      )}
     </div>
   );
 }

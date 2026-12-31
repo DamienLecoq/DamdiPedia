@@ -6,8 +6,8 @@ import { z } from 'zod';
  * it goes, one JSON event per line (NDJSON), then the answer.
  *
  * In the answer, a source is cited by its short reference between double brackets: [[e3]] for an
- * entry, [[p2]] for a page of a file. The app turns them into clickable chips, from the `source`
- * events that came before.
+ * entry, [[p2]] for a page of a file, [[d1]] for a day. The app turns them into clickable chips,
+ * from the `source` events that came before.
  */
 
 export const MEMORY_MODES = ['base', 'base_general'] as const;
@@ -46,12 +46,14 @@ export const memoryAskRequestSchema = z.object({
    */
   space_id: z.uuid().optional(),
   period_days: z.union(ACTION_PERIODS.map((days) => z.literal(days))).optional(),
+  /** The app shows days as sources (step 14): an older one, not updated yet, is given none. */
+  day_sources: z.boolean().optional(),
   /** The user's local date and time, with its offset. */
   now: z.iso.datetime({ offset: true }),
 });
 export type MemoryAskRequest = z.infer<typeof memoryAskRequestSchema>;
 
-export const memorySourceSchema = z.object({
+const entrySourceSchema = z.object({
   /** "e3" for an entry, "p2" for a page of a file, "m4" for a moment of a transcript. */
   ref: z.string().regex(/^[epm]\d+$/),
   kind: z.enum(['entry', 'page', 'moment']),
@@ -66,6 +68,17 @@ export const memorySourceSchema = z.object({
   transcript_id: z.uuid().nullable().optional(),
   start_s: z.number().nonnegative().nullable().optional(),
 });
+/** What an entry says, itself or by one of its files. */
+export type EntrySource = z.infer<typeof entrySourceSchema>;
+
+/** A day of the calendar: its mark and its words (step 14). */
+const daySourceSchema = z.object({
+  ref: z.string().regex(/^d\d+$/),
+  kind: z.literal('day'),
+  day: z.iso.date(),
+});
+
+export const memorySourceSchema = z.union([entrySourceSchema, daySourceSchema]);
 export type MemorySource = z.infer<typeof memorySourceSchema>;
 
 export const memoryEventSchema = z.discriminatedUnion('type', [
@@ -86,10 +99,10 @@ export const memoryEventSchema = z.discriminatedUnion('type', [
 ]);
 export type MemoryEvent = z.infer<typeof memoryEventSchema>;
 
-/** The citations of an answer, in order, each once: "e3", "p2", "m1"… */
+/** The citations of an answer, in order, each once: "e3", "p2", "m1", "d1"… */
 export function citedRefs(text: string): string[] {
   const refs: string[] = [];
-  for (const match of text.matchAll(/\[\[([epm]\d+)\]\]/g)) {
+  for (const match of text.matchAll(/\[\[([epmd]\d+)\]\]/g)) {
     const ref = match[1];
     if (ref && !refs.includes(ref)) refs.push(ref);
   }
