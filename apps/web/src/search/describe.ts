@@ -7,6 +7,14 @@ import { transcriptsText } from '@/texts/transcripts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * What is typed speaks to the AI more than it searches: a question (« … ? ») or a request
+ * (« Raconte-moi… », « Résume… »). « Comment… » and « Fais… » may begin a title: they search.
+ */
+export function speaksToAi(typed: string): boolean {
+  return typed.endsWith('?') || /^(raconte|résume|explique|\p{L}+-moi)\P{L}/iu.test(typed);
+}
+
 /** How an entry found shows: by its title, or a session by its day. */
 export function resultTitle(
   result: { title: string; fields?: Record<string, unknown> },

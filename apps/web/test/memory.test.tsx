@@ -2,6 +2,7 @@ import type { MemoryEvent, MemoryMode } from '@damdipedia/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createApiClient } from '../src/lib/api';
+import { speaksToAi } from '../src/search/describe';
 import { newRepo, renderApp } from './render';
 
 const KATAKANA = '00000000-0000-4000-8000-0000000000f2';
@@ -124,7 +125,8 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     await screen.findByRole('heading', { name: 'Journal' });
     pressPaletteKey();
     const palette = within(await screen.findByRole('dialog', { name: 'Recherche rapide' }));
-    await user.type(palette.getByRole('combobox'), 'Et le 14 décembre ?{Enter}');
+    // A request, without a question mark: Enter asks the AI all the same.
+    await user.type(palette.getByRole('combobox'), 'Raconte-moi le 14 décembre 2025{Enter}');
 
     const dialog = within(await screen.findByRole('dialog', { name: 'Demander à l’IA' }));
     const chip = await dialog.findByRole('link', { name: 'Dimanche 14 décembre 2025' });
@@ -134,6 +136,19 @@ describe('the Memory in the « Chercher » palette (spec 6.3, 8.6)', () => {
     await screen.findByRole('heading', { name: 'Dimanche 14 décembre 2025' });
     expect(router.state.location.pathname).toBe('/calendrier');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('tells a question or a request from a search', () => {
+    for (const typed of [
+      'katakana ?',
+      'Raconte-moi mon mois de décembre',
+      'raconte mon année',
+      'Résume ma semaine',
+      'Donne-moi les morceaux appris',
+    ])
+      expect(speaksToAi(typed)).toBe(true);
+    for (const typed of ['', 'katakana', 'raconter', 'Résumé du cours', 'Comment tenir un barré'])
+      expect(speaksToAi(typed)).toBe(false);
   });
 
   it('widens to general knowledge, labelled, and goes back to the search', async () => {

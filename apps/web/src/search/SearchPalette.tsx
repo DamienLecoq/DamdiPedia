@@ -10,7 +10,7 @@ import { useSettled } from '@/lib/useSettled';
 import { paletteText } from '@/texts/app';
 import { describeError } from '@/texts/errors';
 import { memoryText } from '@/texts/memory';
-import { resultFile, resultKey, resultPath, resultTitle } from './describe';
+import { resultFile, resultKey, resultPath, resultTitle, speaksToAi } from './describe';
 import { Highlighted } from './Highlighted';
 import { MemoryAnswer } from './MemoryAnswer';
 
@@ -29,7 +29,7 @@ function isPaletteKey(event: globalThis.KeyboardEvent): boolean {
 /**
  * The search palette (spec 10.5, P7): Ctrl+K, a few letters, Enter. Without anything typed, the
  * entries changed last; then the best results, the way to all of them, and the question to the
- * Memory (spec 6.3), first when what is typed ends with « ? ».
+ * Memory (spec 6.3), first when what is typed is a question or a request.
  */
 export function SearchPalette() {
   const [open, setOpen] = useState(false);
@@ -89,7 +89,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const memory = useMemoryAsk();
   const question = typed.slice(0, MEMORY_QUESTION_MAX);
   const askItem: Item = { key: 'ask', title: memoryText.ask(question), ask: true };
-  const isQuestion = typed.endsWith('?');
+  const askFirst = speaksToAi(typed);
 
   const items: Item[] =
     typed === ''
@@ -100,7 +100,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           type: typeOf(entry.type_id),
         }))
       : [
-          ...(isQuestion ? [askItem] : []),
+          ...(askFirst ? [askItem] : []),
           ...(found.data ?? []).map((result) => {
             const type = typeOf(result.type_id);
             return {
@@ -113,7 +113,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             };
           }),
           { key: 'all', to: toAll, title: paletteText.seeAll(typed), seeAll: true },
-          ...(isQuestion ? [] : [askItem]),
+          ...(askFirst ? [] : [askItem]),
         ];
   const current = Math.min(active, items.length - 1);
   const optionId = (index: number) => `${listId}-option-${index}`;
