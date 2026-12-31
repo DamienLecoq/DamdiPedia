@@ -47,6 +47,7 @@ import {
   docToText,
   textToDoc,
   LESSON_FIELDS,
+  daysDataSchema,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FileApi } from './file-api';
@@ -813,6 +814,26 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
 
     async unfileCapture(id) {
       ok(await supabase.rpc('unfile_capture', { p_capture_id: id }));
+    },
+
+    async readDays(from, to, { texts = true } = {}) {
+      return daysDataSchema.parse(
+        data(
+          await supabase.rpc('read_days', {
+            p_from: from,
+            p_to: to,
+            // A day is the user's own, where they are.
+            p_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+            p_texts: texts,
+          }),
+        ),
+      );
+    },
+
+    async saveDayNote(day, patch) {
+      ok(
+        await supabase.from('day_notes').upsert({ day, ...patch }, { onConflict: 'owner_id,day' }),
+      );
     },
 
     async listSessions() {

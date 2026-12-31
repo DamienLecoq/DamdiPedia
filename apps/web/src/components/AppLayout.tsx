@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { CaptureShortcut } from '@/capture/CaptureShortcut';
+import { KeptDays } from '@/calendar/KeptDays';
 import { KeptCaptures } from '@/capture/KeptCaptures';
 import { KeptEdits } from '@/entry/KeptEdits';
 import { queryKeys } from '@/data/queries';
@@ -48,10 +49,12 @@ export function AppLayout() {
           updateReady && 'pb-[calc(13rem+env(safe-area-inset-bottom))] md:pb-32',
         )}
       >
-        <div className="mx-auto flex max-w-[680px] flex-col gap-7">
+        {/* A page that needs more room than a text says so with `data-wide` (the calendar). */}
+        <div className="mx-auto flex max-w-[680px] flex-col gap-7 has-[[data-wide]]:max-w-[1160px]">
           <OfflineNotice />
           <KeptCaptures />
           <KeptEdits />
+          <KeptDays />
           <Outlet />
         </div>
       </main>

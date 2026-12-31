@@ -4,16 +4,16 @@ import { Link } from 'react-router';
 import type { SessionSummary } from '@/data/repo';
 
 /**
- * A session as a card, the same in the Journal and on the page of its space: what situates it (its
- * spaces in the Journal, its day in a space) and its duration, then the start of its text, and its
- * first photo beside (step 12). Opens the session.
+ * A session as a card, the same in the Journal, in the calendar and on the page of its space: what
+ * situates it (its spaces, or its day in a space) and its duration, then the start of its text, and
+ * its first photo beside (step 12). Opens the session.
  */
 export function SessionCard({
   session,
   label,
   picture,
 }: {
-  session: SessionSummary;
+  session: Pick<SessionSummary, 'id' | 'duration_min' | 'content_text' | 'picture_id'>;
   label: ReactNode;
   /** The link of its first photo, once read. */
   picture?: string | undefined;

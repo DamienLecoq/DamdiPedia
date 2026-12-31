@@ -369,6 +369,34 @@ export type Database = {
           },
         ];
       };
+      day_notes: {
+        Row: {
+          created_at: string;
+          day: string;
+          note: string;
+          owner_id: string;
+          rating: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          day: string;
+          note?: string;
+          owner_id?: string;
+          rating?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          day?: string;
+          note?: string;
+          owner_id?: string;
+          rating?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       entries: {
         Row: {
           content: Json | null;
@@ -425,6 +453,55 @@ export type Database = {
             columns: ['type_id', 'owner_id'];
             isOneToOne: false;
             referencedRelation: 'entry_types';
+            referencedColumns: ['id', 'owner_id'];
+          },
+        ];
+      };
+      entry_changes: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          field: string;
+          id: string;
+          owner_id: string;
+          session_id: string | null;
+          value_after: Json | null;
+          value_before: Json | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          field: string;
+          id?: string;
+          owner_id?: string;
+          session_id?: string | null;
+          value_after?: Json | null;
+          value_before?: Json | null;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          field?: string;
+          id?: string;
+          owner_id?: string;
+          session_id?: string | null;
+          value_after?: Json | null;
+          value_before?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'entry_changes_entry_id_owner_id_fkey';
+            columns: ['entry_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
+            referencedColumns: ['id', 'owner_id'];
+          },
+          {
+            foreignKeyName: 'entry_changes_session_id_owner_id_fkey';
+            columns: ['session_id', 'owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'entries';
             referencedColumns: ['id', 'owner_id'];
           },
         ];
@@ -1529,6 +1606,10 @@ export type Database = {
           remaining: number;
           space_ids: string[];
         }[];
+      };
+      read_days: {
+        Args: { p_from: string; p_texts?: boolean; p_time_zone: string; p_to: string };
+        Returns: Json;
       };
       reorder_skill_items: { Args: { p_ids: string[]; p_skill_id: string }; Returns: undefined };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };

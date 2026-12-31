@@ -1,6 +1,8 @@
 import type {
   AiSettings,
   CoachPathStep,
+  DayNotePatch,
+  DaysData,
   LinkPreview,
   MemoryEvent,
   MemoryMode,
@@ -87,6 +89,8 @@ export const queryKeys = {
   allCaptureFiles: ['capture-files'] as const,
   captureFiles: (captureIds: readonly string[]) => ['capture-files', ...captureIds] as const,
   sessions: ['sessions'] as const,
+  allDays: ['days'] as const,
+  days: (from: string, to: string, texts: boolean) => ['days', from, to, texts] as const,
   proposals: (captureId: string) => ['proposals', captureId] as const,
   aiProfile: ['ai-profile'] as const,
   aiSettings: ['ai-settings'] as const,
@@ -154,6 +158,7 @@ export function refreshAutomated(queryClient: ReturnType<typeof useQueryClient>)
     queryClient.invalidateQueries({ queryKey: ['entry'] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allDays }),
   ]);
 }
 
@@ -163,6 +168,7 @@ function refreshEntryLists(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.trash }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allSpaceEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allDays }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allFoundEntries }),
     queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles }),
@@ -358,6 +364,7 @@ export function useTrashEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.allEntryTitles });
       void queryClient.invalidateQueries({ queryKey: queryKeys.allSearch });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allDays });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trash });
       void queryClient.invalidateQueries({ queryKey: queryKeys.skills });
       void queryClient.invalidateQueries({ queryKey: queryKeys.skillLinks });
@@ -432,6 +439,40 @@ export function usePendingCaptures() {
 export function useSessions() {
   const { repo } = useServices();
   return useQuery({ queryKey: queryKeys.sessions, queryFn: () => repo.listSessions() });
+}
+
+/**
+ * What the days of a period held (step 14). Read again each time the calendar opens: anything done
+ * in the app, or by Claude, may have changed a day.
+ */
+export function useDays(from: string, to: string, texts: boolean) {
+  const { repo } = useServices();
+  return useQuery({
+    queryKey: queryKeys.days(from, to, texts),
+    queryFn: () => repo.readDays(from, to, { texts }),
+    staleTime: 0,
+  });
+}
+
+/** The screens follow the mark and the words of a day once saved. */
+export async function followDayNote(
+  queryClient: ReturnType<typeof useQueryClient>,
+  day: string,
+  patch: DayNotePatch,
+): Promise<void> {
+  const filter = { queryKey: queryKeys.allDays };
+  // What is being read may have been read before this change: read again after it.
+  const reading = queryClient.isFetching(filter) > 0;
+  if (reading) await queryClient.cancelQueries(filter);
+  for (const [key, data] of queryClient.getQueriesData<DaysData>(filter)) {
+    const [, from, to] = key as ReturnType<typeof queryKeys.days>;
+    if (!data || day < from || day > to) continue;
+    const old = data.notes.find((note) => note.day === day);
+    const next = { day, rating: null, note: '', ...old, ...patch };
+    const others = data.notes.filter((note) => note.day !== day);
+    queryClient.setQueryData<DaysData>(key, { ...data, notes: [...others, next] });
+  }
+  if (reading) void queryClient.invalidateQueries(filter);
 }
 
 /**
@@ -533,6 +574,7 @@ function refreshCaptures(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.pendingCaptures }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allDays }),
   ]);
 }
 
@@ -1911,6 +1953,7 @@ export function useFinishTraining(trainingId: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.training(trainingId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.entry(trainingId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allDays }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allEntryLinks }),
         queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
       ]),

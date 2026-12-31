@@ -190,16 +190,26 @@ Le but : qu'on ne se perde jamais dans l'app, sans qu'elle devienne un coach qui
 - Quand aucune règle ne s'applique, l'app n'invente pas de tâche : le panneau le dit simplement (« Tout est coché, rien ne presse ici. ») et la carte d'« Aujourd'hui » disparaît.
 - Pour aller plus loin, le parcours du Coach reste disponible à la demande, depuis le panneau d'une compétence (6.4).
 
+### 6.8 Revoir ses journées
+
+Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à tenir à jour (étape 14).
+
+- **Où** : l'écran « Calendrier ». Un jour montre ses séances, ce qui a avancé et les fiches ajoutées. On peut lui donner une note sur 5 étoiles et un mot.
+- **Ce qui compte comme une avancée** : une compétence qui monte de niveau, une chose à savoir cochée, un objectif atteint ; et, pour les types créés par l'utilisateur, un statut choisi (sauf le premier de sa liste, où tout commence), une case cochée, un nombre ou une durée qui a grandi (heures jouées, page atteinte, record). Une compétence travaillée dans une séance est montrée, sans être comptée.
+- **Le bon jour** : ce qu'une séance a fait avancer est au jour de la séance, même validé plus tard ; le reste, au jour où on l'a changé.
+- **Des constats, jamais des objectifs** (P2) : rien de ce qui recule, aucun jour vide montré du doigt, pas de série. L'app ne demande jamais de noter une journée.
+
 ## 7. Écrans
 
 **La règle à l'écran** (ajoutée le 2026-12-29, plan ligne 55) : ce que tu racontes devient une séance, datée, dans le Journal ; un espace montre ce que tu y as fait (ses dernières séances) et ce que tu y suis (ses fiches) ; l'IA relie les deux, et une fiche montre les séances qui parlent d'elle. Compétences, objectifs, entraînements et tableaux de bord sont en plus, pour suivre une progression.
 
-**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (étape 8), une barre en bas avec un + central.
+**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · Calendrier · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (étape 8), une barre en bas avec un + central ; le calendrier et les espaces sont dans son menu.
 
 | Écran | Contenu |
 |---|---|
 | Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
+| Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit. |
 | À ranger | Captures non traitées et propositions en attente. |
 | Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
 | Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
@@ -436,6 +446,10 @@ relations           id, owner_id, from_id, to_id,
                     note, unique (from_id, to_id, kind)
 entry_versions      id, owner_id, entry_id, snapshot jsonb,
                     actor 'user' | 'ai_app' | 'ai_mcp' | 'import', reason, created_at
+entry_changes       id, owner_id, entry_id, field, value_before jsonb, value_after jsonb,
+                    session_id null, created_at
+                    -- un niveau, un statut, une case, un nombre qui change (6.8) ; écrite par la base seule
+day_notes           owner_id, day, rating null (1 à 5), note   -- PK (owner_id, day) ; la note et le mot d'un jour
 
 skill_items         id, owner_id, skill_id (→ entries), label, position,
                     done bool, done_at, evidence_entry_id null
@@ -602,7 +616,7 @@ Utiliser les versions stables actuelles au moment de l'installation.
 | Mécanisme | Détail |
 |---|---|
 | Historique | Chaque modification d'une fiche crée une version (déclencheur SQL), restaurable en un clic. Corbeille de 30 jours. |
-| Export à la demande | Bouton « Tout exporter » : un ZIP avec `data.json` (tout), `fiches/<espace>/<titre>.md` (Markdown, champs dans l'en-tête YAML) et les fichiers joints. |
+| Export à la demande | Bouton « Tout exporter » : un ZIP avec `data.json` (tout), `fiches/<espace>/<titre>.md` (Markdown, champs dans l'en-tête YAML), `journal/` (les séances, et un fichier par année avec la note et le mot de chaque journée) et les fichiers joints. |
 | Sauvegarde quotidienne | Un workflow GitHub Actions planifié chaque jour (chaque semaine jusqu'au 2026-12-29), dans un dépôt privé dédié : `supabase db dump` (schéma et données), export Markdown, copie des fichiers joints (lus sur R2 avec un jeton en lecture seule ; absents d'un dump de base), puis commit. L'historique Git garde chaque jour. Une sauvegarde est aussi lancée avant chaque mise en ligne qui modifie la base. Secrets : la chaîne de connexion de la base (pooler de sessions : les runners n'ont pas d'IPv6) et une clé secrète. Détails dans `decisions.md` (lot 7 de l'étape 1). |
 | Restauration | Procédure écrite dans `docs/restauration.md` et testée une fois (2026-12-14). |
 
@@ -763,6 +777,15 @@ Ajoutée le 2026-12-30, choisie par l'utilisateur après l'étape 12. L'étape 9
 - Créer une fiche sans réseau, dans un espace déjà ouvert (lot 3).
 
 **Fini quand** : dans le train, la fiche d'une leçon complétée et trois kana cochés au téléphone arrivent sur le PC au retour du réseau, sans rien perdre de ce qui avait changé sur le PC entre-temps.
+
+### Étape 14 — Le calendrier de tes journées
+
+Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente ; passée avant les lots 2 et 3 de l'étape 13.
+
+- L'écran « Calendrier » : un mois et, pour chaque jour, ses séances, ses avancées, une note sur 5 étoiles et un mot (6.8, lot 1).
+- L'année en un écran, ses jours colorés par leur note, et son récap : le temps par espace, ce qui a progressé, les meilleures journées. Claude et la Mémoire lisent aussi les journées (« Raconte-moi mon mois de décembre ») (lot 2).
+
+**Fini quand** : sans rien saisir d'autre que ses séances, on retrouve pour n'importe quel jour ce qu'on y a fait et ce qui a avancé, et l'année se lit en un écran.
 
 ## 15. Hors périmètre
 

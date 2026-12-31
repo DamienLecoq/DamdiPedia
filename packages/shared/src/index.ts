@@ -5,6 +5,7 @@ export * from './config';
 export * from './coach';
 export * from './content';
 export * from './dashboards';
+export * from './days';
 export * from './entry-ai';
 export * from './export';
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from './database.types';

@@ -6,8 +6,15 @@ import {
   automationDraftSchema,
   runAutomations,
   shownAutomations,
+  automationValueOf,
   type Automation,
   type AutomationEvent,
+  type AutomationValue,
+  DAY_NOTE_MAX,
+  DAY_RATINGS,
+  type DayNote,
+  type DaysData,
+  emptyDays,
   docToText,
   FIELD_SOURCES_KEY,
   formatPoints,
@@ -88,6 +95,7 @@ import {
   type TypeInput,
   type TypeSpace,
 } from './repo';
+import { dayDate, localDay } from '../lib/dates';
 
 interface StoredEntry extends Omit<EntryDetail, 'space_ids'> {
   space_ids: Set<string>;
@@ -178,6 +186,27 @@ interface StoredVersion {
   actor: VersionActor;
   reason: string;
   created_at: string;
+}
+
+/** A change in the state of an entry, as the base's triggers keep it (entry_changes, step 14). */
+interface StoredChange {
+  id: string;
+  entry_id: string;
+  field: string;
+  value_before: AutomationValue | null;
+  value_after: AutomationValue | null;
+  session_id: string | null;
+  created_at: string;
+}
+
+/** The fields whose changes are kept, like private.tracked_fields. */
+function trackedFields(type: EntryType): string[] {
+  if (type.system_kind === 'skill') return ['level'];
+  if (type.system_kind === 'goal') return ['status'];
+  if (type.system_kind !== null) return [];
+  return type.fields
+    .filter((def) => ['status', 'checkbox', 'number', 'duration'].includes(def.kind))
+    .map((def) => def.key);
 }
 
 /**
@@ -285,6 +314,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
   let relations = new Map<string, StoredRelation>();
   let skillItems = new Map<string, StoredItem>();
   let trainingItems = new Map<string, StoredTrainingItem>();
+  let changes = new Map<string, StoredChange>();
+  let dayNotes = new Map<string, DayNote>();
   // Entries whose last change kept a version (the AI, a restore, an undo).
   let lastChangeKept = new Set<string>();
   let clock = Date.parse('2026-12-13T10:00:00Z');
@@ -652,6 +683,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       relations,
       skillItems,
       trainingItems,
+      changes,
       lastChangeKept,
     });
     try {
@@ -668,6 +700,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         relations,
         skillItems,
         trainingItems,
+        changes,
         lastChangeKept,
       } = saved);
       throw error;
@@ -744,6 +777,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     for (const [key, item] of trainingItems) {
       if (item.training_id === id) trainingItems.delete(key);
     }
+    for (const [key, change] of changes) {
+      if (change.entry_id === id) changes.delete(key);
+      else if (change.session_id === id) change.session_id = null;
+    }
     for (const [key, proposal] of proposals) {
       if (proposal.subject_entry_id === id || proposal.target_entry_id === id) {
         proposals.delete(key);
@@ -763,11 +800,60 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     return id;
   }
 
+  /** An entry when it is a session, null otherwise: a training is not one. */
+  function sessionOnly(id: string | null | undefined): string | null {
+    const entry = id == null ? undefined : entries.get(id);
+    return entry && types.get(entry.type_id)?.system_kind === 'session' ? entry.id : null;
+  }
+
+  /**
+   * Like the base's triggers (private.keep_entry_changes): keeps what changed in the state of an
+   * entry, with the session that told it, if one did. `before` is null for an entry just made: the
+   * numbers it starts with are no change. An undo takes back the changes it undoes.
+   */
+  function keepChanges(
+    entry: StoredEntry,
+    before: Record<string, unknown> | null,
+    { undone = false, sessionId = null }: { undone?: boolean; sessionId?: string | null } = {},
+  ): void {
+    const type = types.get(entry.type_id);
+    if (!type) return;
+    for (const field of trackedFields(type)) {
+      const value_before = automationValueOf(type, before ?? {}, field);
+      const value_after = automationValueOf(type, entry.fields, field);
+      if (value_before === value_after) continue;
+      if (before === null && typeof value_after === 'number') continue;
+      if (undone) {
+        const kept = [...changes.values()].filter(
+          (change) => change.entry_id === entry.id && change.field === field,
+        );
+        const since = kept.findLastIndex((change) => change.value_before === value_after);
+        if (since >= 0) for (const change of kept.slice(since)) changes.delete(change.id);
+        continue;
+      }
+      const id = crypto.randomUUID();
+      changes.set(id, {
+        id,
+        entry_id: entry.id,
+        field,
+        value_before,
+        value_after,
+        session_id: sessionId,
+        created_at: now(),
+      });
+    }
+  }
+
   /**
    * Like the base's triggers (private.run_automations): the rules of the entry's type run for an
    * event; a change they make keeps a version, and may set off other rules.
    */
-  function automate(entryId: string, event: AutomationEvent, depth = 0): void {
+  function automate(
+    entryId: string,
+    event: AutomationEvent,
+    sessionId: string | null = null,
+    depth = 0,
+  ): void {
     const entry = entries.get(entryId);
     const type = entry ? types.get(entry.type_id) : undefined;
     if (!entry || !type || entry.deleted_at !== null || depth > 5) return;
@@ -778,7 +864,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     keepVersion(entry, 'automation');
     const before = entry.fields;
     changeEntry(entry, { fields: next, updated_at: now() });
-    automate(entryId, { trigger: 'field_set', before }, depth + 1);
+    keepChanges(entry, before, { sessionId });
+    automate(entryId, { trigger: 'field_set', before }, sessionId, depth + 1);
   }
 
   /** A link was made: one from a session or a training works on the entry it points to. */
@@ -786,12 +873,20 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     if (kind !== 'mentions' && kind !== 'evidence_for') return;
     const from = entries.get(fromId);
     const fromKind = from ? types.get(from.type_id)?.system_kind : undefined;
-    if (fromKind === 'session' || fromKind === 'training') automate(toId, { trigger: 'worked_on' });
+    if (fromKind === 'session' || fromKind === 'training') {
+      automate(toId, { trigger: 'worked_on' }, sessionOnly(fromId));
+    }
   }
 
-  /** The fields of an entry changed: the rules watching a field run. */
-  function fieldsChanged(entry: StoredEntry, before: Record<string, unknown>): void {
-    if (!sameValue(before, entry.fields)) automate(entry.id, { trigger: 'field_set', before });
+  /** The fields of an entry changed: what moved is kept, and the rules watching a field run. */
+  function fieldsChanged(
+    entry: StoredEntry,
+    before: Record<string, unknown>,
+    sessionId: string | null = null,
+  ): void {
+    if (sameValue(before, entry.fields)) return;
+    keepChanges(entry, before, { sessionId });
+    automate(entry.id, { trigger: 'field_set', before }, sessionId);
   }
 
   /** The entries an entry points to: its @ mentions and its entry_ref fields. */
@@ -927,6 +1022,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         };
         entries.set(entry.id, entry);
         for (const spaceId of ids) propose(typeId, spaceId);
+        keepChanges(entry, null, { sessionId: capture?.session_entry_id ?? null });
         Object.assign(proposal, decided, { result: { entry_id: entry.id } });
         return;
       }
@@ -985,7 +1081,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }
         entry.updated_at = now();
         Object.assign(proposal, decided, { result });
-        fieldsChanged(entry, fieldsBefore);
+        fieldsChanged(entry, fieldsBefore, capture?.session_entry_id ?? null);
         return;
       }
       case 'add_field': {
@@ -1156,7 +1252,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           status: 'applied',
           result: { item_id: item.id, evidence_before: before },
         });
-        automate(skill.id, { trigger: 'worked_on' });
+        automate(skill.id, { trigger: 'worked_on' }, sessionOnly(item.evidence_entry_id));
         return;
       }
     }
@@ -1176,18 +1272,21 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         if (isObject(result.filled)) {
           // A field filled by Étoffer empties again, unless its value changed since.
           const filled = result.filled;
+          const before = entry.fields;
           entry.fields = Object.fromEntries(
             Object.entries(entry.fields).filter(
               ([key, value]) => !(key in filled) || !sameValue(value, filled[key]),
             ),
           );
           entry.updated_at = now();
+          keepChanges(entry, before);
           break;
         }
         const version = versions.get(String(result.version_id));
         if (version) {
           // The state being undone is kept too: nothing is lost.
           keepVersion(entry, 'undo');
+          const before = entry.fields;
           const { content, content_text, raw_text } = clone(version.snapshot);
           // After a rewrite, only the text comes back: the title and the fields may have changed.
           changeEntry(entry, {
@@ -1196,6 +1295,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
               : clone(version.snapshot)),
             updated_at: now(),
           });
+          keepChanges(entry, before, { undone: true });
         }
         break;
       }
@@ -1763,7 +1863,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       const entry = entries.get(version.entry_id);
       if (!entry || entry.deleted_at !== null) throw new RepoError('not_found');
       keepVersion(entry, 'restore');
+      const before = entry.fields;
       changeEntry(entry, { ...clone(version.snapshot), updated_at: now() });
+      keepChanges(entry, before, { undone: true });
     },
 
     async listPendingCaptures() {
@@ -1924,6 +2026,140 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           }),
         )
         .sort(bySessionDate);
+    },
+
+    async readDays(from, to, { texts = true } = {}) {
+      await settle();
+      const length = (dayDate(to).getTime() - dayDate(from).getTime()) / 86_400_000;
+      if (length < 0 || length > 400) throw new RepoError('invalid', 'period');
+      const within = (day: string) => day >= from && day <= to;
+      const dayOf = (moment: string) => localDay(new Date(moment));
+      /** The day of a session, as the base reads it; null for one in the trash, or none. */
+      const sessionDay = (id: string | null | undefined): string | null => {
+        const session = entries.get(sessionOnly(id) ?? '');
+        if (!session || session.deleted_at !== null) return null;
+        const { date } = session.fields;
+        return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? date
+          : dayOf(session.created_at);
+      };
+      const live = (id: string): StoredEntry | null => {
+        const entry = entries.get(id);
+        return entry && entry.deleted_at === null ? entry : null;
+      };
+      const days = emptyDays();
+
+      for (const entry of entries.values()) {
+        const day = sessionDay(entry.id);
+        if (day === null || !within(day)) continue;
+        const { duration_min } = entry.fields;
+        days.sessions.push({
+          id: entry.id,
+          day,
+          title: entry.title,
+          duration_min: typeof duration_min === 'number' ? duration_min : null,
+          space_ids: [...entry.space_ids],
+          text: texts ? entry.content_text.slice(0, 400) : '',
+          picture_id: texts ? firstPicture(entry.id) : null,
+          created_at: entry.created_at,
+        });
+      }
+
+      const items: (DaysData['items'][number] & { at: string })[] = [];
+      for (const item of skillItems.values()) {
+        if (!item.done || !item.done_at || !live(item.skill_id)) continue;
+        const day = sessionDay(item.evidence_entry_id) ?? dayOf(item.done_at);
+        if (within(day)) {
+          const { id, label, skill_id, done_at } = item;
+          items.push({ id, day, entry_id: skill_id, label, at: done_at });
+        }
+      }
+      days.items = items
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .map(({ at: _at, ...item }) => item);
+
+      // One per entry, field and day, from the first value to the last.
+      const moved = new Map<string, DaysData['changes'][number]>();
+      for (const change of changes.values()) {
+        const entry = live(change.entry_id);
+        const day = sessionDay(change.session_id) ?? dayOf(change.created_at);
+        if (!entry || !within(day)) continue;
+        const { field, value_before: before, value_after: after } = change;
+        const key = `${day}:${entry.id}:${field}`;
+        const first = moved.get(key);
+        if (first) first.after = after;
+        else {
+          moved.set(key, {
+            day,
+            entry_id: entry.id,
+            field,
+            before,
+            after,
+            now: entry.fields[field] ?? null,
+          });
+        }
+      }
+      days.changes = [...moved.values()].filter((change) => change.before !== change.after);
+
+      for (const relation of relations.values()) {
+        if (relation.kind !== 'evidence_for' || !live(relation.to_id)) continue;
+        const day = sessionDay(relation.from_id);
+        if (day === null || !within(day)) continue;
+        days.worked.push({
+          day,
+          entry_id: relation.to_id,
+          session_id: relation.from_id,
+          note: relation.note ?? null,
+        });
+      }
+
+      // An entry made from what a session told belongs to its day, like its changes.
+      const told = new Map<string, string>();
+      for (const proposal of proposals.values()) {
+        if (proposal.op !== 'create_entry' || proposal.status !== 'applied') continue;
+        const day = sessionDay(captureOf(proposal)?.session_entry_id);
+        if (day !== null) told.set(String(proposal.result?.entry_id), day);
+      }
+      for (const entry of entries.values()) {
+        if (entry.deleted_at !== null || isSystemEntry(entry)) continue;
+        const day = told.get(entry.id) ?? dayOf(entry.created_at);
+        if (within(day)) days.added.push({ day, entry_id: entry.id });
+      }
+
+      for (const note of dayNotes.values()) {
+        if (within(note.day) && (note.rating !== null || note.note !== '')) {
+          days.notes.push({ day: note.day, rating: note.rating, note: note.note });
+        }
+      }
+
+      const byDay = (a: { day: string }, b: { day: string }) => a.day.localeCompare(b.day);
+      for (const list of [
+        days.sessions,
+        days.items,
+        days.changes,
+        days.worked,
+        days.added,
+        days.notes,
+      ]) {
+        list.sort(byDay);
+      }
+      const named = new Set(
+        [...days.items, ...days.changes, ...days.worked, ...days.added].map((one) => one.entry_id),
+      );
+      days.entries = [...named].map((id) => {
+        const { title, type_id, space_ids } = found(entries.get(id));
+        return { id, title, type_id, space_ids: [...space_ids] };
+      });
+      return clone(days);
+    },
+
+    async saveDayNote(day, patch) {
+      await settle();
+      const { rating, note } = patch;
+      if (rating != null && !DAY_RATINGS.includes(rating)) throw new RepoError('invalid', 'rating');
+      if (note !== undefined && note.length > DAY_NOTE_MAX) throw new RepoError('invalid', 'note');
+      const before = dayNotes.get(day) ?? { day, rating: null, note: '' };
+      dayNotes.set(day, { ...before, ...patch });
     },
 
     async listProposals(captureId) {
@@ -2838,7 +3074,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         spaceIds: [spaceId],
         title: title.trim(),
       });
-      found(entries.get(id)).fields = { status: 'open' };
+      const goal = found(entries.get(id));
+      goal.fields = { status: 'open' };
+      keepChanges(goal, null);
       return id;
     },
 
@@ -2894,7 +3132,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
         let lessonId: string;
         if (lesson) {
-          lesson.fields = { ...lesson.fields, [LESSON_FIELDS.order]: video.position };
+          const before = lesson.fields;
+          lesson.fields = { ...before, [LESSON_FIELDS.order]: video.position };
+          keepChanges(lesson, before);
           if (lesson.content === null && lesson.content_text === '') {
             describe(lesson, video.description);
           }
@@ -3160,7 +3400,9 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (done !== undefined && done !== item.done) {
         item.done = done;
         item.done_at = done ? now() : null;
-        if (done) automate(item.skill_id, { trigger: 'worked_on' });
+        if (done) {
+          automate(item.skill_id, { trigger: 'worked_on' }, sessionOnly(item.evidence_entry_id));
+        }
       }
       return itemOf(item);
     },
@@ -3185,9 +3427,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       if (!skill || types.get(skill.type_id)?.system_kind !== 'skill') {
         throw new RepoError('not_found');
       }
-      const fields = { ...skill.fields, level, level_set_at: day };
+      const before = skill.fields;
+      const fields = { ...before, level, level_set_at: day };
       noteEdit(skill, { fields });
       changeEntry(skill, { fields, updated_at: now() });
+      fieldsChanged(skill, before);
     },
 
     async startTraining({
@@ -3386,7 +3630,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           const item = skillItems.get(itemId);
           if (item && !item.done) {
             Object.assign(item, { done: true, done_at: now(), evidence_entry_id: proof });
-            automate(item.skill_id, { trigger: 'worked_on' });
+            automate(item.skill_id, { trigger: 'worked_on' }, sessionOnly(proof));
           }
         }
         training.fields = { ...training.fields, reviewed: true };
@@ -3448,6 +3692,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         (item.resources ?? []).map((resource) => ({ ...clone(resource), item_id: item.id })),
       );
       tables.entry_versions = rows(versions.values());
+      tables.entry_changes = rows(changes.values());
+      tables.day_notes = rows(dayNotes.values());
       tables.files = [...files.values()].map(({ pages: _pages, ...file }) => ({
         ...clone(file),
         bucket: 'files',
@@ -3495,6 +3741,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         skillItems = new Map();
         trainingItems = new Map();
         versions = new Map();
+        changes = new Map();
+        dayNotes = new Map();
         captures = new Map();
         proposals = new Map();
         previews.clear();
@@ -3552,6 +3800,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       }
       counts.skill_item_resources = resourceRows;
       add('entry_versions', versions, tables.entry_versions, id);
+      add('entry_changes', changes, tables.entry_changes, id);
+      add('day_notes', dayNotes, tables.day_notes, (row) => String(row.day));
       let fileCount = 0;
       for (const row of tables.files) {
         if (files.has(id(row))) continue;

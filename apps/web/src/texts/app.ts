@@ -6,6 +6,7 @@ export const navText = {
   capture: 'Raconter',
   today: 'Aujourd’hui',
   journal: 'Journal',
+  calendar: 'Calendrier',
   spaces: 'Espaces',
   noSpace: 'Aucun espace pour l’instant.',
   newSpace: 'Nouvel espace',

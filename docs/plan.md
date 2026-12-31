@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-30.
+**Dernière mise à jour** : 2026-12-31.
 
 ## Ordre de travail
 
@@ -73,6 +73,8 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Déployé, à valider |
 | 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, déplacer une carte sans réseau | À faire |
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
+| 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
+| 63 | Étape 14, lot 2 : l'année en un écran et son récap ; les journées lues par Claude et la Mémoire | À faire |
 
 ## Étape 3 : compétences
 
@@ -295,6 +297,22 @@ Choisie le 2026-12-30 par l'utilisateur, après l'étape 12 (parmi validation de
    - Une fiche supprimée pour de bon entre-temps : l'app le dit, les changements sont perdus.
 2. **Cocher et déplacer sans réseau.** Une chose à savoir cochée, le niveau d'une compétence, une carte déplacée dans des colonnes ou une tier list : gardés sur l'appareil, envoyés au retour du réseau.
 3. **Créer une fiche sans réseau**, dans un espace déjà ouvert, avec un type connu de l'appareil ; elle part au retour du réseau, avec ce qui y a été écrit.
+
+## Étape 14 : le calendrier de tes journées
+
+Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente : « une vue principale globale d'un calendrier m'affichant pour chaque jour les séances, et avancées que j'ai effectué ces jours là, j'ai aussi la possibilité de donner une note sur 5 étoiles et un petit mot sur chaque jour. L'idée est ensuite d'aider pour avoir un recap de chaque jour et de mon année au global ». Deux lots, passés avant les lots 2 et 3 de l'étape 13.
+
+1. **Le mois, jour par jour.**
+   - « Calendrier » dans la barre latérale, sous Journal (dans le Menu, au téléphone). Un mois en semaines ; chaque jour montre sa note, les espaces de ses séances, le début de son mot, le nombre de ses avancées et son temps. Au-dessus, le mois en une ligne : séances, temps, avancées, note moyenne.
+   - Le jour choisi, aujourd'hui au départ, s'ouvre à côté : sa note, son mot, ses séances, « Ce qui a avancé », « Fiches ajoutées ». Un jour passé se note aussi, à tout moment.
+   - Une avancée : un niveau de compétence qui monte, une chose à savoir cochée, un objectif atteint, un statut choisi, une case cochée, un nombre ou une durée qui a grandi. Ce qu'une séance a fait avancer est au jour de cette séance, même validé plus tard. Rien de ce qui recule n'est montré, et aucun jour vide n'est signalé.
+   - Le passé y est : ce qui a changé avant ce lot est retrouvé dans l'historique des fiches.
+   - La note et le mot s'enregistrent en les donnant, même sans réseau : ils partent à son retour.
+   - L'export et la sauvegarde les gardent, avec un fichier « Journées 2026.md » lisible sans l'app.
+2. **L'année.**
+   - « Mois | Année » : douze petits mois sur un écran, chaque jour coloré par sa note ; un clic l'ouvre.
+   - Le récap de l'année : séances, temps, avancées et note moyenne ; le temps par espace ; les compétences qui ont monté, les objectifs atteints, ce qui a été fini ; les meilleures journées avec leur mot.
+   - Claude (connecteur) et la Mémoire lisent les journées d'une période : « Raconte-moi mon mois de décembre ».
 
 ## Lots ajoutés en cours de route
 

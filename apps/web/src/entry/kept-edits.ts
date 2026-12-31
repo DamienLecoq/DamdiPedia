@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react';
 import type { EntryBase, EntryPatch, KeptEditResult } from '@/data/repo';
 import { repoErrorCode } from '@/data/repo';
+import { readList, useStoredList, writeList } from '@/lib/stored-list';
 
 /**
  * The changes made to an entry without a network (step 13), kept in this browser until they can be
@@ -25,15 +25,12 @@ export interface EditNotice {
   kind: 'conflict' | 'gone';
 }
 
-const CHANGED = 'damdipedia:kept-edits';
-const NOTICES = 'damdipedia:edit-notices';
-
 function editsKey(userId: string): string {
-  return `${CHANGED}:${userId}`;
+  return `damdipedia:kept-edits:${userId}`;
 }
 
 function noticesKey(userId: string): string {
-  return `${NOTICES}:${userId}`;
+  return `damdipedia:edit-notices:${userId}`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -63,35 +60,8 @@ function isNotice(value: unknown): value is EditNotice {
   );
 }
 
-function readRaw(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function parseList<T>(raw: string | null, isItem: (value: unknown) => value is T): T[] {
-  try {
-    const value: unknown = JSON.parse(raw ?? '[]');
-    return Array.isArray(value) ? value.filter(isItem) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeList(key: string, items: readonly unknown[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(items));
-  } catch {
-    throw new Error('storage blocked');
-  }
-  window.dispatchEvent(new Event(CHANGED));
-}
-
 export function readKeptEdits(userId: string): KeptEdit[] {
-  return parseList(readRaw(editsKey(userId)), isKeptEdit);
+  return readList(editsKey(userId), isKeptEdit);
 }
 
 export function readKeptEdit(userId: string, entryId: string): KeptEdit | null {
@@ -148,7 +118,7 @@ function sentEdit(userId: string, entryId: string, rev: number, base: EntryBase)
 }
 
 export function readEditNotices(userId: string): EditNotice[] {
-  return parseList(readRaw(noticesKey(userId)), isNotice);
+  return readList(noticesKey(userId), isNotice);
 }
 
 function addNotice(userId: string, notice: EditNotice): void {
@@ -169,33 +139,6 @@ export function dismissEditNotice(userId: string, entryId: string): void {
   } catch {
     // Said again next time.
   }
-}
-
-function subscribe(listener: () => void) {
-  window.addEventListener(CHANGED, listener);
-  // Another tab of the app kept or sent some.
-  window.addEventListener('storage', listener);
-  return () => {
-    window.removeEventListener(CHANGED, listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-
-const snapshots = new Map<string, { raw: string | null; items: unknown[] }>();
-
-function useStoredList<T>(key: string, isItem: (value: unknown) => value is T): T[] {
-  return useSyncExternalStore(
-    subscribe,
-    () => {
-      const raw = readRaw(key);
-      const cached = snapshots.get(key);
-      if (cached?.raw === raw) return cached.items as T[];
-      const items = parseList(raw, isItem);
-      snapshots.set(key, { raw, items });
-      return items;
-    },
-    () => [],
-  );
 }
 
 /** The entries changed in this browser without a network, waiting to be sent. */

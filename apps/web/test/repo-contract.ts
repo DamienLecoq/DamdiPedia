@@ -6,6 +6,7 @@ import {
   EMPTY_VIEW_CONFIG,
   newWidget,
   planExport,
+  readDays,
   templateDoc,
   textToDoc,
   type EntryAiResponse,
@@ -17,6 +18,7 @@ import {
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AiFilingInput, EntryProposalsInput } from '../src/data/memory-repo';
 import { MARK_END, MARK_START, repoErrorCode, type Repo, type TypeSpace } from '../src/data/repo';
+import { localDay } from '../src/lib/dates';
 
 export interface TestAccount {
   repo: Repo;
@@ -113,7 +115,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
    * A text filed by the Librarian (spec annex A1): Wonderwall is learnt, Hotel California is to
    * learn, and the session mentions both.
    */
-  async function fileA1() {
+  async function fileA1(date = '2026-12-13') {
     const guitar = await space('Guitare');
     const song = await type('Morceau', [STATUS, CAPO]);
     const wonderwall = await repo.createEntry({
@@ -136,7 +138,7 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       rawText: text,
       session: {
         space_id: guitar.id,
-        date: '2026-12-13',
+        date,
         duration_min: 45,
         content: textToDoc('Wonderwall en entier.'),
         content_text: 'Wonderwall en entier.',
@@ -2045,6 +2047,179 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
       ),
     ).toBe('invalid');
     expect(await repo.listSpaces()).toHaveLength(spaces);
+  });
+
+  /** What a day held, as the calendar puts it together. */
+  async function dayOf(day: string) {
+    return readDays(await repo.readDays(day, day), await repo.listTypes()).get(day);
+  }
+  /** The user's day an entry was made: the in-memory repo has a clock of its own. */
+  async function dayMade(id: string) {
+    return localDay(new Date(defined((await repo.getEntry(id)) ?? undefined).created_at));
+  }
+
+  it('gives a day what its session told, even validated later (step 14)', async () => {
+    const told = '2026-11-20';
+    const a1 = await fileA1(told);
+    const { guitar, song, wonderwall, captureId, sessionId } = a1;
+    const today = await dayMade(wonderwall);
+
+    // Waiting for an answer: the day of the session only has the session. What was changed by hand
+    // belongs to the day it was.
+    const session = {
+      id: sessionId,
+      duration_min: 45,
+      space_ids: [guitar.id],
+      text: 'Wonderwall en entier.',
+      picture_id: null,
+    };
+    expect(await dayOf(told)).toMatchObject({
+      sessions: [session],
+      minutes: 45,
+      progress: [],
+      added: [],
+    });
+    expect((await repo.readDays(told, told, { texts: false })).sessions).toMatchObject([
+      { ...session, text: '' },
+    ]);
+    const entry = {
+      id: wonderwall,
+      title: 'Wonderwall',
+      type_id: song.id,
+      space_ids: [guitar.id],
+    };
+    const started = {
+      sessions: [],
+      progress: [{ entry, added: true, fields: [{ key: 'statut', to: 'En cours' }] }],
+      advances: 1,
+      added: [],
+    };
+    expect(await dayOf(today)).toMatchObject(started);
+
+    const all = [a1.update, a1.creation, a1.toWonderwall, a1.toCreation];
+    await repo.decideProposals(captureId, all, {});
+    const learnt = {
+      sessions: [{ id: sessionId }],
+      // A first number (the capo) is no step forward, nor is the first status of an entry.
+      progress: [{ entry, added: false, fields: [{ key: 'statut', to: 'Appris' }] }],
+      advances: 1,
+      added: [{ title: 'Hotel California', type_id: song.id }],
+    };
+    expect(await dayOf(told)).toMatchObject(learnt);
+    expect(await dayOf(today)).toMatchObject(started);
+
+    // Undone: nothing of it is left on the day. Decided again, then put back by hand: the same.
+    await repo.undoDecisions(captureId);
+    expect(await dayOf(told)).toMatchObject({ progress: [], added: [] });
+    await repo.decideProposals(captureId, all, {});
+    expect(await dayOf(told)).toMatchObject(learnt);
+    const before = defined(
+      (await repo.listVersions(wonderwall)).find((version) => version.reason === 'librarian'),
+    );
+    await repo.restoreVersion(before.id);
+    expect((await fieldsOf(wonderwall))?.statut).toBe('en_cours');
+    expect(await dayOf(told)).toMatchObject({
+      progress: [],
+      added: [{ title: 'Hotel California' }],
+    });
+
+    // Nothing of what is in the trash.
+    await repo.trashEntry(wonderwall);
+    expect(await dayOf(today)).toBeUndefined();
+    await repo.restoreEntry(wonderwall);
+    expect(await dayOf(today)).toMatchObject(started);
+    await repo.trashEntry(sessionId);
+    expect(await dayOf(told)).toBeUndefined();
+  });
+
+  it('gives a day what was learned: things to know, levels, goals reached (step 14)', async () => {
+    const { skill, a, ka, trainingId } = await katakanaTraining();
+    const today = await dayMade(skill);
+    await repo.updateSkillItem(ka.id, { done: true });
+    // The app's rule: the first thing to know checked starts the skill.
+    const entry = { id: skill, title: 'Katakana' };
+    expect(await dayOf(today)).toMatchObject({
+      progress: [{ entry, added: false, level: { from: 0, to: 2 }, items: ['カ'], worked: null }],
+      advances: 2,
+      added: [],
+    });
+
+    const [japanese] = await repo.listSpaces();
+    const goal = await repo.createGoal({ spaceId: defined(japanese).id, title: 'Lire un menu' });
+    await repo.updateEntry(goal, { fields: { status: 'reached' } });
+    await repo.setSkillLevel(skill, 4, today);
+    expect(await dayOf(today)).toMatchObject({
+      progress: [
+        { entry: { id: goal, title: 'Lire un menu' }, reached: true },
+        { entry, level: { from: 0, to: 4 }, items: ['カ'] },
+      ],
+      advances: 3,
+    });
+
+    // A step back is not shown: nothing to point at.
+    await repo.updateEntry(goal, { fields: { status: 'open' } });
+    await repo.setSkillLevel(skill, 0, today);
+    await repo.updateSkillItem(ka.id, { done: false });
+    expect(await dayOf(today)).toBeUndefined();
+
+    // A training reviewed: its session proves the skill, on its day; so does the rule it set off.
+    const day = '2026-11-21';
+    const sessionId = await repo.finishTraining(trainingId, { date: day, durationMin: 4 });
+    await repo.reviewTraining(trainingId, { skillIds: [skill], itemIds: [a.id] });
+    const reviewed = {
+      sessions: [{ id: sessionId, duration_min: 4 }],
+      progress: [
+        {
+          entry,
+          level: { from: 0, to: 2 },
+          items: ['ア'],
+          worked: ['Entraînement : 0 sur 3 juste.'],
+        },
+      ],
+      advances: 2,
+    };
+    expect(await dayOf(day)).toMatchObject(reviewed);
+
+    // A backup brings the days back as they were.
+    await repo.importBackup('replace', await repo.exportTables());
+    expect(await dayOf(day)).toMatchObject(reviewed);
+  });
+
+  it('keeps the mark and the words of a day, in a backup too (step 14)', async () => {
+    const notes = async () => (await repo.readDays('2026-12-01', '2026-12-31')).notes;
+    await repo.saveDayNote('2026-12-30', { rating: 4 });
+    await repo.saveDayNote('2026-12-30', { note: 'Bonne journée.' });
+    await repo.saveDayNote('2026-12-31', { note: 'Repos.' });
+    const saved = [
+      { day: '2026-12-30', rating: 4, note: 'Bonne journée.' },
+      { day: '2026-12-31', rating: null, note: 'Repos.' },
+    ];
+    expect(await notes()).toEqual(saved);
+    const backup = await repo.exportTables();
+    expect(planExport(backup, '2026-12-31T10:00:00.000Z').texts).toContainEqual(
+      expect.objectContaining({
+        path: 'journal/Journées 2026.md',
+        text: expect.stringContaining('Bonne journée.') as string,
+      }),
+    );
+
+    // A mark taken back, words erased: the day is as if nothing had been said of it.
+    await repo.saveDayNote('2026-12-30', { rating: null });
+    await repo.saveDayNote('2026-12-31', { note: '' });
+    expect(await notes()).toEqual([{ day: '2026-12-30', rating: null, note: 'Bonne journée.' }]);
+    // Adding what is missing leaves the days there; replacing brings them back.
+    await repo.importBackup('add', backup);
+    expect(await notes()).toHaveLength(1);
+    await repo.importBackup('replace', backup);
+    expect(await notes()).toEqual(saved);
+
+    expect(await codeOf(repo.saveDayNote('2026-12-31', { note: 'x'.repeat(1001) }))).toBe(
+      'invalid',
+    );
+    expect(await codeOf(repo.saveDayNote('2026-12-31', { rating: 6 as 5 }))).toBe('invalid');
+    expect(await codeOf(repo.readDays('2026-12-31', '2026-12-01'))).toBe('invalid');
+    expect(await codeOf(repo.readDays('2025-01-01', '2026-12-31'))).toBe('invalid');
+    expect(await notes()).toEqual(saved);
   });
 
   it('runs the automations of a type, whatever made the change (step 7 lot 4)', async () => {

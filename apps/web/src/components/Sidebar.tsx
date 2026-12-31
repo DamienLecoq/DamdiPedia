@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarDays,
   Menu,
   Plus,
   Search,
@@ -116,6 +117,7 @@ function NavPanel({ className }: { className?: string }) {
       <div className="flex flex-col gap-1">
         <NavItem to="/" end icon={Sun} label={navText.today} />
         <NavItem to="/journal" icon={BookOpen} label={navText.journal} />
+        <NavItem to="/calendrier" icon={CalendarDays} label={navText.calendar} />
       </div>
 
       <SpacesNav />

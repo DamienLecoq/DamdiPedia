@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './components/AppLayout';
+import { CalendarPage } from './pages/CalendarPage';
 import { ConsentPage } from './pages/ConsentPage';
 import { EntryPage } from './pages/EntryPage';
 import { InboxPage } from './pages/InboxPage';
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <TodayPage /> },
           { path: 'journal', element: <JournalPage /> },
+          { path: 'calendrier', element: <CalendarPage /> },
           { path: 'a-ranger', element: <InboxPage /> },
           { path: 'chercher', element: <SearchPage /> },
           // Where a share from another app lands (manifest share_target, step 8).

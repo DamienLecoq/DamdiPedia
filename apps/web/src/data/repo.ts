@@ -11,6 +11,8 @@ import type {
   AiSettings,
   AiUsageToday,
   Capture,
+  DayNotePatch,
+  DaysData,
   EntryType,
   NewCaptureFile,
   ExerciseKind,
@@ -169,6 +171,14 @@ export interface Repo {
   unfileCapture(id: string): Promise<void>;
   /** Sessions outside the trash, the most recent day first. */
   listSessions(): Promise<SessionSummary[]>;
+  /**
+   * What the days of a period hold (step 14), both ends included, a year or so at most: `readDays`
+   * (packages/shared) puts it day by day. Without `texts`, for a year, the sessions come without
+   * their text nor their picture.
+   */
+  readDays(from: string, to: string, options?: { texts?: boolean }): Promise<DaysData>;
+  /** The mark and the words of a day: only what `patch` holds changes. */
+  saveDayNote(day: string, patch: DayNotePatch): Promise<void>;
 
   /** What the AI proposed for a capture (spec 8.5), in its order. */
   listProposals(captureId: string): Promise<AiProposal[]>;

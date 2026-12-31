@@ -5,7 +5,8 @@
  * - `data.json`: every row of every table, for a restore or an import;
  * - `fiches/<espace>/<titre>.md`: one Markdown file per entry, its fields in a YAML header, readable
  *   without the app (Obsidian, VS Code, GitHub). Its files sit in a folder of the same name;
- * - `journal/`: the sessions, `corbeille/`: the entries in the trash.
+ * - `journal/`: the sessions, and for each year the marks and words of its days, `corbeille/`: the
+ *   entries in the trash.
  *
  * The French words of the export live here and not in the app's texts: the backup, which runs
  * outside the app, writes them too.
@@ -29,6 +30,7 @@ export const EXPORT_TABLES = [
   'skill_items',
   'skill_item_resources',
   'entry_versions',
+  'entry_changes',
   'files',
   'file_pages',
   'transcripts',
@@ -39,6 +41,7 @@ export const EXPORT_TABLES = [
   'dashboards',
   'ai_actions',
   'automations',
+  'day_notes',
   'captures',
   'ai_proposals',
   'ai_usage',
@@ -62,6 +65,7 @@ export const EXPORT_TABLE_KEYS: Record<ExportTable, { owner: string; order: read
   skill_items: { owner: 'owner_id', order: ['id'] },
   skill_item_resources: { owner: 'owner_id', order: ['id'] },
   entry_versions: { owner: 'owner_id', order: ['id'] },
+  entry_changes: { owner: 'owner_id', order: ['id'] },
   files: { owner: 'owner_id', order: ['id'] },
   file_pages: { owner: 'owner_id', order: ['file_id', 'page'] },
   transcripts: { owner: 'owner_id', order: ['id'] },
@@ -72,6 +76,7 @@ export const EXPORT_TABLE_KEYS: Record<ExportTable, { owner: string; order: read
   dashboards: { owner: 'owner_id', order: ['id'] },
   ai_actions: { owner: 'owner_id', order: ['id'] },
   automations: { owner: 'owner_id', order: ['id'] },
+  day_notes: { owner: 'owner_id', order: ['day'] },
   captures: { owner: 'owner_id', order: ['id'] },
   ai_proposals: { owner: 'owner_id', order: ['id'] },
   ai_usage: { owner: 'owner_id', order: ['id'] },
@@ -108,6 +113,13 @@ export const EXPORT_TEXT = {
   untitled: 'Sans titre',
   session: 'Séance',
   sessionOf: (day: string) => `Séance du ${day.split('-').reverse().join('/')}`,
+  /** The marks and words of the days (step 14), a file per year. */
+  days: (year: string) => `Journées ${year}`,
+  dayHeading: (day: string, rating: number | null) =>
+    [
+      day.split('-').reverse().join('/'),
+      ...(rating === null ? [] : [`${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`]),
+    ].join(' '),
   file: 'fichier',
   rawText: 'Texte d’origine',
   files: 'Fichiers',
@@ -144,7 +156,7 @@ export const EXPORT_TEXT = {
       `${entries} ${entries === 1 ? 'fiche' : 'fiches'}, ${files} ${files === 1 ? 'fichier joint' : 'fichiers joints'}.`,
     tree: [
       '- `fiches/` : une fiche par fichier Markdown, dans le dossier de son premier espace. Ses champs sont dans l’en-tête, entre les deux lignes `---`. Ses fichiers joints sont dans un dossier du même nom.',
-      '- `journal/` : les séances, datées.',
+      '- `journal/` : les séances, datées, et un fichier par année avec la note et le mot de tes journées.',
       '- `corbeille/` : les fiches de la corbeille.',
       '- `à ranger/` : les photos et fichiers des récits pas encore rangés.',
       '- `data.json` : toutes les données, table par table, y compris l’historique des versions et les captures. C’est lui qui servirait à tout restaurer.',
@@ -722,6 +734,26 @@ export function planExport(tables: ExportTables, exportedAt: string): ExportPlan
         to: relationsTo.get(entry.id) ?? [],
       }),
     });
+  }
+
+  const yearDays = new Map<string, ExportRow[]>();
+  for (const row of tables.day_notes) {
+    if (typeof row.rating !== 'number' && text(row.note).trim() === '') continue;
+    const year = day(row.day).slice(0, 4);
+    yearDays.set(year, [...(yearDays.get(year) ?? []), row]);
+  }
+  for (const [year, rows] of [...yearDays].sort(([a], [b]) => a.localeCompare(b))) {
+    const title = EXPORT_TEXT.days(year);
+    const name = book.free(title, (candidate) => [`${EXPORT_TEXT.journal}/${candidate}.md`]);
+    const path = `${EXPORT_TEXT.journal}/${name}.md`;
+    book.take(path);
+    const parts = rows
+      .sort((a, b) => day(a.day).localeCompare(day(b.day)))
+      .flatMap((row) => [
+        `## ${EXPORT_TEXT.dayHeading(day(row.day), typeof row.rating === 'number' ? row.rating : null)}`,
+        ...(text(row.note).trim() === '' ? [] : [docToMarkdown(textToDoc(text(row.note)))]),
+      ]);
+    texts.push({ path, text: `${[`# ${title}`, ...parts].join('\n\n')}\n` });
   }
 
   const data = {

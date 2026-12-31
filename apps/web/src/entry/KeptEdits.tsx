@@ -39,6 +39,7 @@ export function KeptEdits() {
       apply: (edit) => repo.applyKeptEdit(edit.entryId, edit.base, edit.patch),
       applied: (edit, result) => {
         followEntrySave(queryClient, edit.entryId, edit.patch, result.fields);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.allDays });
         if (result.conflict) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.versions(edit.entryId) });
         }

@@ -499,6 +499,24 @@ describe('planExport', () => {
     expect(textAt('corbeille/Vieux.md')).toContain('supprimée: "2026-12-14T08:00:00Z"');
   });
 
+  it('writes the marks and words of the days, a file per year (step 14)', () => {
+    const tables: ExportTables = {
+      ...emptyExportTables(),
+      day_notes: [
+        { day: '2027-01-01', rating: null, note: 'Repos.' },
+        { day: '2026-12-31', rating: 4, note: 'Réveillon.\n*Hades* fini' },
+        { day: '2026-12-30', rating: 2, note: '' },
+        { day: '2026-12-29', rating: null, note: '  ' },
+      ],
+    };
+    const plan = planExport(tables, '2027-01-01T10:00:00Z');
+    const textAt = (path: string) => plan.texts.find((item) => item.path === path)?.text;
+    expect(textAt('journal/Journées 2026.md')).toBe(
+      '# Journées 2026\n\n## 30/12/2026 ★★☆☆☆\n\n## 31/12/2026 ★★★★☆\n\nRéveillon.\n\n\\*Hades\\* fini\n',
+    );
+    expect(textAt('journal/Journées 2027.md')).toBe('# Journées 2027\n\n## 01/01/2027\n\nRepos.\n');
+  });
+
   it('puts every row in data.json, without the search vectors', () => {
     const data = JSON.parse(textAt('data.json') ?? '{}') as {
       format: string;
@@ -520,7 +538,7 @@ describe('planExport', () => {
       page: 1,
       text: 'x',
     });
-    expect(Object.keys(data.tables)).toHaveLength(26);
+    expect(Object.keys(data.tables)).toHaveLength(28);
   });
 
   it('lists in the readme the files that could not be read', () => {

@@ -72,14 +72,19 @@ export function localMoment(date: Date = new Date()): string {
   return `${localDay(date)}T${time}${sign}${hours}:${minutes}`;
 }
 
+/** "Jeudi 11 décembre" or "Jeudi 11 décembre 2025", from YYYY-MM-DD. */
+export function formatFullDay(day: string, now: Date = new Date()): string {
+  const value = dayDate(day);
+  const thisYear = value.getFullYear() === now.getFullYear();
+  return capitalize(format(thisYear ? longDay : longDayYear, value));
+}
+
 /** "Aujourd’hui", "Hier", "Jeudi 11 décembre" or "Jeudi 11 décembre 2025", from YYYY-MM-DD. */
 export function formatLongDay(day: string, now: Date = new Date()): string {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
-  const value = new Date(year, month - 1, date);
-  const days = Math.round((startOfDay(now) - startOfDay(value)) / 86_400_000);
+  const days = Math.round((startOfDay(now) - dayDate(day).getTime()) / 86_400_000);
   if (days === 0) return capitalize(common.today);
   if (days === 1) return capitalize(common.yesterday);
-  return capitalize(format(year === now.getFullYear() ? longDay : longDayYear, value));
+  return formatFullDay(day, now);
 }
 
 const calendarDay = new Intl.DateTimeFormat('fr-FR', {
