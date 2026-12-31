@@ -37,6 +37,8 @@ export const captureFilesText = {
   max: (max: number) => `${max} au plus`,
   notTaken: (name: string) =>
     `« ${name} » n’est pas joint : seuls les photos, les PDF, les PowerPoint et les textes le sont.`,
+  unreadable: (name: string) =>
+    `« ${name} » n’est pas jointe : l’app n’arrive pas à lire cette photo.`,
   tooBig: (name: string) => `« ${name} » n’est pas joint : 50 Mo au plus par fichier.`,
   tooMany: (max: number) =>
     `${max} photos ou fichiers au plus par récit : les suivants ne sont pas joints.`,

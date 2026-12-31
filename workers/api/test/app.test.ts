@@ -1353,7 +1353,8 @@ describe('POST /training/generate', () => {
         answer: '20 fois sans t’arrêter.',
         explanation: 'Garde le majeur en place.',
         rubric: '',
-        targets: ['i1'],
+        // Em7 → G is second in the list, which keeps its order.
+        targets: ['i2'],
         sources: [],
         general: true,
       },

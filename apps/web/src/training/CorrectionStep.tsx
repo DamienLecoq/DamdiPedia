@@ -5,7 +5,7 @@ import { Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { useAddFile, useAnswerTrainingItem, useCorrectTraining } from '@/data/queries';
 import type { Training, TrainingItem } from '@/data/repo';
-import { shrinkPhoto } from '@/lib/photos';
+import { PHOTO_ACCEPT, shrinkPhoto } from '@/lib/photos';
 import { cn } from '@/lib/utils';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
@@ -29,10 +29,13 @@ export function CorrectionStep({ training }: { training: Training }) {
   const paper = waiting.filter((item) => item.answer?.paper === true);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [self, setSelf] = useState(false);
+  /** A photo is made lighter before it goes: a HEIC one takes a second or more. */
+  const [preparing, setPreparing] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const addFile = useAddFile();
   const correct = useCorrectTraining(training.id);
-  const busy = addFile.isPending || correct.isPending;
+  const sending = preparing || addFile.isPending;
+  const busy = sending || correct.isPending;
   const failure = addFile.error ?? correct.error;
 
   async function run() {
@@ -41,10 +44,13 @@ export function CorrectionStep({ training }: { training: Training }) {
       let id = photo.id;
       if (id === null) {
         try {
+          setPreparing(true);
           const file = await shrinkPhoto(photo.file);
           id = (await addFile.mutateAsync({ entryId: training.id, file })).id;
         } catch {
           return; // Shown below.
+        } finally {
+          setPreparing(false);
         }
         const sent = id;
         setPhotos((current) =>
@@ -95,7 +101,7 @@ export function CorrectionStep({ training }: { training: Training }) {
           <input
             ref={picker}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={PHOTO_ACCEPT}
             multiple
             aria-label={trainingText.photoInput}
             className="sr-only"
@@ -159,7 +165,7 @@ export function CorrectionStep({ training }: { training: Training }) {
           {trainingText.selfCorrect}
         </Button>
         <Button type="button" disabled={!ready || busy} onClick={() => void run()}>
-          {addFile.isPending
+          {sending
             ? trainingText.sendingPhotos
             : correct.isPending
               ? trainingText.correcting

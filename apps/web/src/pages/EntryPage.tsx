@@ -256,18 +256,18 @@ function EntryEditor({
         page: Number.isInteger(focusedPage) && focusedPage > 0 ? focusedPage : null,
       }
     : undefined;
-  // A moment of a transcript: the recording, and when.
+  // A moment of a recording: its transcript, and when. The source of an older exercise only says
+  // when.
   const focusedTranscript = params.get('transcription');
-  const focusedAt = Number(params.get('t'));
-  const transcriptFocus = focusedTranscript
-    ? {
-        transcriptId: focusedTranscript,
-        at:
-          params.get('t') !== null && Number.isFinite(focusedAt) && focusedAt >= 0
-            ? focusedAt
-            : null,
-      }
-    : undefined;
+  const focusedTime = params.get('t');
+  const focusedAt = focusedTime === null ? NaN : Number(focusedTime);
+  const transcriptFocus =
+    focusedTranscript !== null || focusedTime !== null
+      ? {
+          transcriptId: focusedTranscript,
+          at: Number.isFinite(focusedAt) && focusedAt >= 0 ? focusedAt : null,
+        }
+      : undefined;
 
   useEffect(() => () => window.clearTimeout(offerTimer.current), []);
 

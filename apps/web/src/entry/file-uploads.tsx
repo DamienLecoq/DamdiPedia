@@ -5,6 +5,7 @@ import {
 } from '@damdipedia/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAddFile, useExtractFile } from '@/data/queries';
+import { HEIC_EXTENSIONS } from '@/lib/heic';
 import { describeError } from '@/texts/errors';
 import { filesText } from '@/texts/files';
 
@@ -73,6 +74,7 @@ export function useFileUploads(
         hidden
         accept={[
           ...ACCEPTED_FILE_EXTENSIONS,
+          ...HEIC_EXTENSIONS,
           ...(onRecordings ? ACCEPTED_RECORDING_EXTENSIONS : []),
         ].join(',')}
         aria-label={filesText.add}

@@ -15,6 +15,11 @@ import {
 import { DEFAULT_TYPE_ICON } from '@/lib/type-icons';
 import { typesText } from '@/texts/types';
 
+/** Opened from a space's settings: « Retour » leads back there. */
+export interface TypeEditorState {
+  fromSpace?: { id: string; name: string };
+}
+
 /** What the type editor changes before "Enregistrer". */
 export interface TypeDraft {
   name: string;

@@ -348,7 +348,7 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
 | Vidéo YouTube | Lien avec horaire cliquable (`&t=<secondes>s`). Transcription d'une vidéo YouTube : **à vérifier** (prise en charge des URL YouTube par l'API Gemini). Sinon, pas de transcription automatique. |
 | Playlist YouTube | Import par l'API YouTube Data (clé dans le Worker) : une fiche « Leçon vidéo » par vidéo, avec titre, lien, ordre et statut vue / pas vue. Premier cas : la playlist « Cours de japonais ! ». |
 | Repo GitHub | Description, sujets, langages, README, arborescence et date du dernier commit, via l'API GitHub. Le code n'est lu que sur demande (`read_repo_file`). Repos privés : avec un jeton GitHub en lecture seule donné dans Réglages (étape 10). |
-| Photos | Jointes aux séances, aux fiches et aux réponses d'entraînement. Lues par l'IA pour la correction : via Claude dès l'étape 4, dans l'app à l'étape 5. |
+| Photos | Jointes aux séances, aux fiches et aux réponses d'entraînement. Lues par l'IA pour la correction : via Claude dès l'étape 4, dans l'app à l'étape 5. JPEG, PNG, WebP, et HEIC (les photos de beaucoup de téléphones), converties en JPEG sur l'appareil. |
 
 ### 8.9 Pont vers Gemini Notebook
 
@@ -366,7 +366,8 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
   - les derniers résultats sur la même cible, pour viser les erreurs et éviter les répétitions ;
   - le profil IA.
 - **Sortie structurée** (schéma zod) : une liste d'exercices `{ kind, prompt, choices?, expected, rubric, targets, citations }`. `targets` désigne les choses à savoir visées. La réponse attendue n'est pas montrée avant la correction.
-- **Règle `base`** : en mode `base`, un exercice qui porte sur une notion absente de la base est un bug.
+- **Règle `base`** : en mode `base`, un exercice qui porte sur une notion absente de la base est un bug. Une carte ou un QCM s'apprend tel quel : ce qui s'affiche sous la réponse vient d'un passage cité, ou ne s'affiche pas.
+- **Une base qui ne donne que des noms** (des choses à savoir, sans note ni leçon) : `base_general`, étiqueté, et les cartes et QCM associent seulement une chose et ce qu'elle veut dire.
 - **Correction** :
   - formats fermés : comparaison locale, sans IA, avec tolérance pour les variantes de romaji (« shi » / « si », « tsu » / « tu ») ;
   - réponses ouvertes : l'IA compare à `expected` et `rubric`, puis rend `correct`, `partial` ou `wrong`, un retour court et la citation de la notion ;

@@ -29,7 +29,8 @@ import {
 
 /**
  * The transcripts of an entry's recorded courses (spec 8.8): where each one is, what it says with
- * its times, deleted after a confirmation. `focus`: the moment a search result points to.
+ * its times, deleted after a confirmation. `focus`: the moment a search result or the source of an
+ * exercise points to; without its transcript, or with one that is gone, it is in the only one left.
  * `videoIds`: the YouTube videos the entry holds; those not transcribed yet are offered.
  */
 export function EntryTranscripts({
@@ -41,13 +42,17 @@ export function EntryTranscripts({
 }: {
   entryId: string;
   picker: RecordingPicker;
-  focus?: { transcriptId: string; at: number | null };
+  focus?: { transcriptId: string | null; at: number | null };
   videoIds?: readonly string[];
   /** The entry's title, said in the offer when it holds one video. */
   videoTitle?: string | null;
 }) {
   const transcripts = useTranscripts(entryId);
   const list = transcripts.data ?? [];
+  const focused =
+    focus &&
+    (list.find((transcript) => transcript.id === focus.transcriptId) ??
+      (list.length === 1 ? list[0] : undefined));
   const { jobs, notices } = useTranscriptionJobs(entryId);
   const transcription = useTranscription();
   const remove = useDeleteTranscript();
@@ -115,7 +120,7 @@ export function EntryTranscripts({
             key={transcript.id}
             transcript={transcript}
             job={jobs.get(transcript.id)}
-            focusAt={focus?.transcriptId === transcript.id ? focus.at : undefined}
+            focusAt={transcript === focused ? focus?.at : undefined}
             onRetry={() => transcription.retry(transcript.id)}
             onResume={() =>
               transcript.source_kind === 'youtube'
@@ -361,7 +366,20 @@ function TranscriptLines({
               {transcriptsText.at(line.start_s)}
             </span>
           )}
-          <span className="min-w-0 break-words">{line.text}</span>
+          <span className="flex min-w-0 flex-col items-start break-words">
+            {line.text}
+            {videoId && index === focusIndex && (
+              <a
+                href={youtubeMomentUrl(videoId, line.start_s)}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="flex min-h-11 items-center gap-2 font-bold text-info underline underline-offset-4"
+              >
+                <MonitorPlay aria-hidden="true" className="size-5 shrink-0" />
+                {transcriptsText.openAt(line.start_s)}
+              </a>
+            )}
+          </span>
         </li>
       ))}
     </ol>

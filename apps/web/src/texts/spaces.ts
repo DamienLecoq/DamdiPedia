@@ -34,6 +34,8 @@ export const spacesText = {
   trainingFormatsIntro:
     '« S’entraîner » propose d’abord ces formats, dans l’ordre où tu les as cochés.',
   noTypes: 'Aucun type de fiche pour l’instant.',
+  editType: 'Modifier',
+  editTypeNamed: (name: string) => `Modifier le type « ${name} »`,
   archiveTitle: 'Archiver',
   archiveIntro: 'L’espace disparaît de la barre latérale. Ses fiches restent intactes.',
   archive: 'Archiver l’espace',

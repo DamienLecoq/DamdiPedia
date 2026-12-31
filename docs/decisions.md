@@ -953,3 +953,33 @@ Le premier déploiement plantait juste après la connexion (erreur React 525). L
 - **Un réseau qui ne répond pas compte comme pas de réseau** (Wi-Fi sans Internet, train) : le navigateur se dit alors en ligne. Une demande restée sans réponse fait poser au serveur la question « es-tu là ? », deux fois à 1,5 seconde d'écart pour ne pas s'alarmer au réveil d'un téléphone ; sans réponse, l'app passe d'elle-même hors ligne et redemande toutes les 5 secondes, seulement quand elle est à l'écran. Ce qui attend part donc quelques secondes après le vrai retour du réseau. Une erreur que le serveur renvoie vraiment s'affiche toujours. Écarté : garder l'ancien contenu à l'écran quelle que soit l'erreur, qui aurait caché une vraie panne et demandé de toucher une trentaine d'écrans.
 - **La recherche dit qu'elle attend le réseau** au lieu de « Recherche… » sans fin : elle se fait dans la base, pas sur l'appareil.
 - **Limites acceptées** : les règles des types passent à l'envoi, donc la première chose cochée sans réseau ne met la compétence « En cours » qu'au retour du réseau ; la leçon qui suit une leçon vue n'est pas connue sans réseau, la proposition s'efface jusque-là ; le calendrier montre ces gestes une fois envoyés ; ajouter, renommer, ranger ou supprimer une chose à savoir attend le réseau.
+
+## Ce que le test des lots en attente a montré (plan, ligne 65)
+
+L'utilisateur a passé le tuto le 2026-12-31 : 20 lots validés sur 21, quatre points à reprendre.
+
+**Photos HEIC**
+
+- **Lues sur l'appareil** : Chrome, Edge et Firefox ne savent pas lire ce format, seul Safari le lit (caniuse.com/heic, vu le 2026-12-31). `libheif-js` (libheif en WebAssembly, LGPL-3.0, utilisée sans modification) les convertit en JPEG au moment où on les choisit, dans un worker : l'écran ne se fige pas. Écarté : garder le HEIC tel quel, que ni le PC ni Android n'afficheraient dans l'app.
+- **Partout où l'app prend une photo** : un récit et une réponse (2000 px au plus, comme les autres photos), un fichier d'une fiche (4096 px au plus, pour garder les 12 millions de pixels d'un téléphone), un partage depuis Android. La photo est tournée comme le téléphone l'a noté. Une photo HEIC abîmée est refusée avec une phrase, au lieu d'être jointe sans pouvoir s'afficher.
+- **Le lecteur (1,5 Mo) est téléchargé d'avance** par le service worker : la première photo HEIC d'un téléphone peut être jointe sans réseau. Il n'est chargé en mémoire qu'à ce moment-là.
+
+**Citations d'un exercice**
+
+- **Un seul endroit construit l'adresse d'un passage** (`resultPath`) : celle des citations d'un exercice était faite à part, et ne gardait ni la transcription ni le moment.
+- **Des moments de moins d'une minute** (600 caractères) au lieu de 2500 : l'horaire cité tombe près de la réponse. Les anciens étaient en plus coupés à 1500 caractères, le reste se perdait.
+- **Un entraînement sur une leçon la lit en entier** (24 000 caractères) : elle n'en lisait que 6000, le début de la vidéo. Une leçon liée à une compétence garde cette part, pour laisser de la place aux autres.
+- **À l'arrivée, un lien « Ouvrir la vidéo à 25:40 »** sous la ligne mise en avant. Un entraînement d'avant, qui ne dit pas de quelle transcription il parle, ouvre la seule de la fiche.
+
+**Cartes fausses**
+
+- **La carte du test** (« Quel caractère vient immédiatement avant し ? ») n'a pas été reproduite à l'identique, mais son terrain est trouvé : une base qui ne donne que des noms (des kana, des accords), des exercices déjà faits, une difficulté moyenne ou difficile. À court de questions simples, l'IA inventait : l'ordre dans la liste, une ressemblance, la position des doigts. Dans ce cas, environ 13 cartes fausses sur 60, relues à la main.
+- **Avec des noms seulement, une chose et ce qu'elle veut dire**, dans un sens ou dans l'autre selon la difficulté, deux fois chacune au plus ; les autres choix d'un QCM viennent aussi de la liste. Des exemples ont mieux marché que des interdits : avec les interdits seuls, l'IA décrivait encore les doigtés. Avec les règles finales : 74 cartes relues, aucune fausse.
+- **Étiquetées « Connaissance générale »** : une séance liée suffisait à passer pour une base qui enseigne ; il faut maintenant une note, une leçon ou une page.
+- **La phrase sous la réponse vient d'un passage cité, ou n'est pas gardée** (cartes et QCM) : c'est le Worker qui le vérifie. Elle contenait autant d'erreurs que les réponses (« 水 se lit suji »), et s'apprend de la même façon.
+- **La liste est donnée à l'IA dans son ordre** : les choses pas encore cochées passaient devant, et l'IA prenait cet ordre pour le vrai. Elles décident seulement de ce qui est lu en premier.
+- **L'IA réfléchit un peu avant de répondre** (`thinkingLevel: low`) pour les exercices : moins d'erreurs dans chaque mesure, pour une demi-seconde de plus environ. Les modèles d'avant Gemini 3 refusent ce réglage : il ne leur est pas envoyé. Le niveau `medium` doublait presque l'attente sans rien gagner.
+- **Écartés** : faire écrire à l'IA la preuve de chaque réponse (elle rendait moins de cartes, ou aucune) ; faire relire les cartes par un second appel (aucune vraie erreur trouvée sur 380 cartes, et une fausse alerte).
+- **Une évaluation de plus dans la CI** reprend le cas du test : onze hiragana sans leçon, お et し ratés.
+
+**Ouvrir un type depuis les réglages de son espace** : le tuto demandait de passer par « Types de fiches », une carte des Réglages généraux, absente de ceux de l'espace. Plutôt que de corriger seulement le tuto, chaque type de « Types proposés ici » a son lien « Modifier », et la page du type revient à l'espace d'où l'on vient.

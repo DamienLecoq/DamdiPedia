@@ -33,6 +33,7 @@ import { notebookText } from '@/texts/notebook';
 import { spacesText } from '@/texts/spaces';
 import { formatHints, formatNames } from '@/texts/training';
 import { typesText } from '@/texts/types';
+import type { TypeEditorState } from '@/type-editor/draft';
 
 export function SpaceSettingsPage() {
   const { spaceId = '' } = useParams();
@@ -53,7 +54,7 @@ function SpaceSettings({ space }: { space: Space }) {
       <PageTitle>{spacesText.settingsTitle}</PageTitle>
       <GeneralCard space={space} />
       <TrainingFormatsCard space={space} />
-      <ProposedTypesCard spaceId={space.id} />
+      <ProposedTypesCard space={space} />
       <ArchiveCard space={space} />
       <DeleteCard space={space} />
     </>
@@ -198,7 +199,7 @@ function TrainingFormatsCard({ space }: { space: Space }) {
   );
 }
 
-function ProposedTypesCard({ spaceId }: { spaceId: string }) {
+function ProposedTypesCard({ space }: { space: Space }) {
   const types = useTypes();
   const typeSpaces = useTypeSpaces();
   const setSpaceTypes = useSetSpaceTypes();
@@ -216,13 +217,13 @@ function ProposedTypesCard({ spaceId }: { spaceId: string }) {
   } else {
     const userTypes = types.data.filter((type) => type.system_kind === null);
     const selected = new Set(
-      typeSpaces.data.filter((link) => link.space_id === spaceId).map((link) => link.type_id),
+      typeSpaces.data.filter((link) => link.space_id === space.id).map((link) => link.type_id),
     );
     const toggle = (typeId: string, checked: boolean) => {
       const next = new Set(selected);
       if (checked) next.add(typeId);
       else next.delete(typeId);
-      setSpaceTypes.mutate({ spaceId, typeIds: [...next] });
+      setSpaceTypes.mutate({ spaceId: space.id, typeIds: [...next] });
     };
     body =
       userTypes.length === 0 ? (
@@ -239,16 +240,26 @@ function ProposedTypesCard({ spaceId }: { spaceId: string }) {
         <ul className="flex flex-col gap-1">
           {userTypes.map((type) => {
             return (
-              <li key={type.id}>
-                <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-secondary">
+              <li key={type.id} className="flex items-center gap-2">
+                <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 hover:bg-secondary">
                   <Checkbox
                     checked={selected.has(type.id)}
                     disabled={setSpaceTypes.isPending}
                     onChange={(event) => toggle(type.id, event.target.checked)}
                   />
                   <TypeIcon icon={type.icon} className="size-5 text-muted-foreground" />
-                  <span className="font-bold">{type.name}</span>
+                  <span className="min-w-0 font-bold break-words">{type.name}</span>
                 </label>
+                <Link
+                  to={`/reglages/types/${type.id}`}
+                  state={
+                    { fromSpace: { id: space.id, name: space.name } } satisfies TypeEditorState
+                  }
+                  aria-label={spacesText.editTypeNamed(type.name)}
+                  className="flex min-h-11 shrink-0 items-center rounded-xl px-3 font-extrabold text-info hover:bg-secondary"
+                >
+                  {spacesText.editType}
+                </Link>
               </li>
             );
           })}

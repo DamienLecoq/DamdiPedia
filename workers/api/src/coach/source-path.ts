@@ -108,17 +108,20 @@ function lessonLabel(title: string, order: number | null, index: number): string
   return /^le[çc]on\b/i.test(name) ? name : `Leçon ${order ?? index + 1} : ${name}`;
 }
 
-/** The segments of a transcript, gathered in moments of at most unitChars characters. */
-export function momentsOf(segments: StoredSegment[]): { start_s: number; text: string }[] {
+/** The segments of a transcript, gathered in moments of at most `limit` characters. */
+export function momentsOf(
+  segments: StoredSegment[],
+  limit: number = L.unitChars,
+): { start_s: number; text: string }[] {
   const moments: { start_s: number; text: string }[] = [];
   let current: { start_s: number; text: string } | null = null;
   for (const segment of segments) {
     const text = segment.text.trim();
     if (text === '') continue;
-    if (current && current.text.length + 1 + text.length <= L.unitChars) {
+    if (current && current.text.length + 1 + text.length <= limit) {
       current.text += ` ${text}`;
     } else {
-      current = { start_s: segment.start_s, text: shorten(text, L.unitChars) };
+      current = { start_s: segment.start_s, text: shorten(text, limit) };
       moments.push(current);
     }
   }

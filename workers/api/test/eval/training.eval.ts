@@ -8,13 +8,31 @@ import { apiKey, model, noGemini, real } from './real';
 // Regression test of the Prof's prompt (step 5 lots 2 and 3, spec 6.6 and annex A7), asked of the
 // real Gemini: multiple choice questions in mode base on what a lesson says, each resting on the
 // base; sentences to translate with only what the lesson teaches; a guitar challenge in mode
-// base_general on Em7 → G. Run by `npm run eval:training`; skipped without GEMINI_API_KEY and
-// GEMINI_MODEL. Three calls on the free quota.
+// base_general on Em7 → G; flashcards on characters the base only names, all of them right. Run by
+// `npm run eval:training`; skipped without GEMINI_API_KEY and GEMINI_MODEL. Four calls on the free
+// quota.
 
 const PARTICLES = '00000000-0000-4000-8000-000000000101';
 const WA = '00000000-0000-4000-8000-000000000102';
 const GA = '00000000-0000-4000-8000-000000000103';
 const LESSON = '00000000-0000-4000-8000-000000000104';
+const HIRAGANA = '00000000-0000-4000-8000-000000000105';
+
+/** The characters of the false flashcard of 2026-12-31, and how each is read. */
+const READINGS: Record<string, string[]> = {
+  あ: ['a'],
+  い: ['i'],
+  う: ['u', 'ou'],
+  え: ['e', 'é'],
+  お: ['o'],
+  か: ['ka'],
+  き: ['ki'],
+  く: ['ku', 'kou'],
+  け: ['ke', 'ké'],
+  こ: ['ko'],
+  し: ['shi', 'chi', 'si'],
+};
+const KANA = Object.keys(READINGS);
 
 function request(overrides: Partial<TrainingGenerateRequest>): TrainingGenerateRequest {
   return {
@@ -194,5 +212,71 @@ describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () 
     expect(challenge?.prompt.text).toMatch(/\d/);
     expect(challenge?.expected.answer?.trim()).not.toBe('');
     expect(challenge?.targets).toContain(IDS.em7);
+  });
+
+  it('writes cards that are right on characters the base only names, labelled (mode base_general)', async ({
+    skip,
+  }) => {
+    // お and し missed, every character already asked, the hardest level: where the AI ran out of
+    // simple questions and asked which character comes just before し, with a wrong answer.
+    const missed = (label: string) => label === 'お' || label === 'し';
+    const store = fakeStore({
+      entry: {
+        ...CHORDS_ENTRY,
+        id: HIRAGANA,
+        title: 'Hiragana',
+        fields: { level: 1 },
+        content_text: '',
+        space_ids: [IDS.japonais],
+      },
+      skillItems: {
+        [HIRAGANA]: KANA.map((label, n) => ({
+          id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`,
+          label,
+          done: !missed(label),
+        })),
+      },
+      past: {
+        [HIRAGANA]: KANA.map((prompt) => ({
+          kind: 'recognition',
+          prompt,
+          result: missed(prompt) ? 'wrong' : 'correct',
+        })),
+      },
+    });
+    const training = await real(
+      () =>
+        generateTraining(
+          { ai, store, model, newId: () => crypto.randomUUID() },
+          request({ skill_id: HIRAGANA, format: 'flashcard', count: 10, difficulty: 'hard' }),
+        ),
+      skip,
+      'du Prof (cartes)',
+    );
+    console.log(JSON.stringify(training, null, 2));
+
+    expect(training.knowledge).toBe('base_general');
+    let checked = 0;
+    for (const item of training.items) {
+      const { text } = item.prompt;
+      const answer = item.expected.answer ?? '';
+      expect(item.prompt.general).toBe(true);
+      expect(item.expected.explanation).toBeUndefined();
+      // Neither its place in the list, nor what it looks like.
+      expect(`${text} ${answer}`).not.toMatch(
+        /\b(juste avant|juste après|vient avant|vient après|précède|suit|liste|ressembl|combien)/i,
+      );
+      // One character alone on a side, its reading at the end of the other (« le hiragana o »):
+      // they go together. Anything else is left out.
+      const kana = `${text}${answer}`.match(/[\p{Script=Hiragana}\p{Script=Han}]/gu) ?? [];
+      const said = (text.includes(kana[0] ?? '?') ? answer : text).toLowerCase();
+      const reading = /([a-zé]+)[^a-zé]*$/.exec(said)?.[1] ?? '';
+      const right = READINGS[kana[0] ?? ''];
+      if (kana.length !== 1 || !right || !Object.values(READINGS).flat().includes(reading))
+        continue;
+      expect(right).toContain(reading);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });

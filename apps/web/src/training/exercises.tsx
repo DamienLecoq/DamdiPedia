@@ -14,7 +14,9 @@ import { Textarea } from '@/components/ui/form-controls';
 import { Input } from '@/components/ui/input';
 import { useAddFile } from '@/data/queries';
 import type { TrainingAnswer, TrainingItem } from '@/data/repo';
+import { PHOTO_ACCEPT } from '@/lib/photos';
 import { cn } from '@/lib/utils';
+import { resultPath } from '@/search/describe';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
 import { expectedLabel, expectedText, isSelfAssessed } from './review';
@@ -52,15 +54,10 @@ export function GeneralBadge({ title }: { title?: string }) {
   );
 }
 
-function citationHref(citation: TrainingCitation): string {
-  const base = `/fiches/${citation.entry_id}`;
-  if (citation.file_id) {
-    return `${base}?fichier=${citation.file_id}${citation.page ? `&page=${citation.page}` : ''}`;
-  }
-  return base;
-}
-
-/** Where an exercise comes from in the base (spec 8.10): each place a link. */
+/**
+ * Where an exercise comes from in the base (spec 8.10): each place a link, to the page of the file
+ * or the moment of the recording.
+ */
 export function Citations({ citations }: { citations: TrainingCitation[] }) {
   if (citations.length === 0) return null;
   return (
@@ -68,11 +65,9 @@ export function Citations({ citations }: { citations: TrainingCitation[] }) {
       <BookOpen aria-hidden="true" className="size-4 shrink-0 self-center" />
       <span>{trainingText.seenIn}</span>
       {citations.map((citation, index) => (
-        <span
-          key={`${citation.entry_id}-${citation.file_id ?? ''}-${citation.page ?? ''}-${citation.start_s ?? ''}`}
-        >
+        <span key={`${index}-${resultPath(citation)}`}>
           <Link
-            to={citationHref(citation)}
+            to={resultPath(citation)}
             className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
           >
             « {citation.label} »
@@ -438,7 +433,7 @@ function ChallengeQuestion({
         <input
           ref={picker}
           type="file"
-          accept="image/*"
+          accept={PHOTO_ACCEPT}
           aria-label={trainingText.challengeShot}
           className="sr-only"
           onChange={(event) => {

@@ -53,6 +53,7 @@ import {
 import { extractPages } from '../files/extract';
 import type { MemoryActionTarget } from '../lib/api';
 import { dropFileContent, readFileContent } from '../lib/kept-files';
+import { keepablePhoto } from '../lib/photos';
 import { appendBlocks, orderAfterPath, pathToBlocks, type SavedPath } from '../skills/coach-path';
 import { useServices } from '../services';
 import {
@@ -1229,7 +1230,8 @@ export function useAddFile() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ entryId, file }: { entryId: string; file: File }) => repo.addFile(entryId, file),
+    mutationFn: async ({ entryId, file }: { entryId: string; file: File }) =>
+      repo.addFile(entryId, await keepablePhoto(file)),
     onSettled: (_file, _error, { entryId }) => refreshFiles(queryClient, entryId),
   });
 }

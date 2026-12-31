@@ -170,9 +170,7 @@ function sourceLabel(source: MemorySource): string {
 }
 
 function sourcePath(source: MemorySource): string {
-  return source.kind === 'day'
-    ? `/calendrier?jour=${source.day}`
-    : resultPath({ ...source, file_name: null, file_kind: null });
+  return source.kind === 'day' ? `/calendrier?jour=${source.day}` : resultPath(source);
 }
 
 function Inline({

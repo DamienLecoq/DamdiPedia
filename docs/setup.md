@@ -48,7 +48,7 @@ Le PC a Node 22.21, installé avec l'installeur officiel. react-router exige au 
    npm run build
    ```
 
-   Attendu : aucune erreur. Les tests affichent « 513 passed | 83 skipped » (app : les 83 tests d'intégration attendent la base locale, voir 0.3), « 366 passed | 16 skipped » (API : 16 tests d'intégration, de même), « 186 passed » (code partagé) puis « 6 passed | 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
+   Attendu : aucune erreur. Les tests affichent « 526 passed | 83 skipped » (app : les 83 tests d'intégration attendent la base locale, voir 0.3), « 374 passed | 16 skipped » (API : 16 tests d'intégration, de même), « 186 passed » (code partagé) puis « 6 passed | 1 skipped » (sauvegarde : son test d'intégration, de même), et le build se termine par « built in … ». En cas d'échec, garder le message d'erreur.
 
 ### 0.3 Docker Desktop (facultatif)
 
@@ -406,7 +406,7 @@ En local, l'app utilise le projet Supabase de production pour la connexion, avec
 
 Avant de pousser : `npm run lint`, `npm run typecheck`, `npm test` et `npm run build`.
 
-Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, quatre appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) `npm run eval:source-path` (un parcours depuis une playlist, un appel) `npm run eval:transcribe` (un cours enregistré de 74 s, transcrit en deux morceaux, deux appels) ou `npm run eval:meaning` (recherche par le sens : huit fiches et sept questions, deux appels), sur le quota gratuit.
+Évaluations de l'IA sur le PC (facultatif, la CI les lance à chaque push sur `main`) : `GEMINI_API_KEY` et `GEMINI_MODEL` dans l'environnement du terminal, puis `npm run eval:librarian` (Bibliothécaire, quatre appels), `npm run eval:setup` (création guidée d'un espace, deux appels), `npm run eval:entry` (Étoffer et réécriture, deux appels), `npm run eval:coach` (parcours du Coach, un appel) `npm run eval:memory` (une question à la Mémoire, sept appels au plus) `npm run eval:source-path` (un parcours depuis une playlist, un appel) `npm run eval:training` (des exercices du Prof et leur correction, six appels) `npm run eval:transcribe` (un cours enregistré de 74 s, transcrit en deux morceaux, deux appels) ou `npm run eval:meaning` (recherche par le sens : huit fiches et sept questions, deux appels), sur le quota gratuit.
 
 Banc d’essai des modèles (comparer des modèles Gemini sur les tâches de l’IA) : GitHub → Actions → **Model benchmark** → **Run workflow**, avec la liste des modèles (par défaut `gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash`). Il tourne sur la clé des évaluations, 17 appels par modèle, et donne la liste des modèles que la clé peut appeler dans le résumé du job. Le résultat est un artefact `bench-…` : `bench-results.json` et la page `bench-report.html`. Un modèle arrêté par son quota du jour se relance seul le lendemain ; `npm run bench:report --workspace @damdipedia/api -- a.json b.json --out page.html` réunit les fichiers de plusieurs lancements.
 

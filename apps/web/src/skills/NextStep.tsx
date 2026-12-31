@@ -21,12 +21,13 @@ import { keepCheck } from '@/entry/kept-changes';
 import { keepFields } from '@/entry/kept-edits';
 import { justSeen } from '@/entry/kept-view';
 import { formatCalendarDay, localDay } from '@/lib/dates';
+import { resultPath } from '@/search/describe';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
 import { nextStepText } from '@/texts/next-step';
 import { trainingText } from '@/texts/training';
 import { StartTraining } from '@/training/StartTraining';
-import { resourceHref, resourceLabel } from './item-resource';
+import { resourceLabel } from './item-resource';
 import {
   lessonSeen,
   setAside,
@@ -308,7 +309,7 @@ function ActionError({ error }: { error: unknown }) {
 function ResourceName({ resource }: { resource: ItemResource }) {
   return (
     <Link
-      to={resourceHref(resource)}
+      to={resultPath(resource)}
       className="font-bold text-info underline underline-offset-4 hover:text-[#b8d8ff]"
     >
       « {resourceLabel(resource)} »
@@ -331,7 +332,7 @@ function CheckItem({ idea, variant }: { idea: Extract<Idea, { kind: 'item' }>; v
     <>
       {resource && !known && (
         <Link
-          to={resourceHref(resource)}
+          to={resultPath(resource)}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
           {resource.file_id === null ? nextStepText.itemOpenLesson : nextStepText.itemOpenPage}

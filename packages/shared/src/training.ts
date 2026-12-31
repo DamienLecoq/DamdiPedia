@@ -214,6 +214,8 @@ export const trainingCitationSchema = z.object({
   label: z.string().min(1).max(300),
   file_id: z.uuid().nullable().optional(),
   page: z.number().int().min(1).nullable().optional(),
+  /** The transcript the moment is in; the trainings made before 2027 do not name it. */
+  transcript_id: z.uuid().nullable().optional(),
   start_s: z.number().min(0).nullable().optional(),
 });
 export type TrainingCitation = z.infer<typeof trainingCitationSchema>;
@@ -499,7 +501,9 @@ export const trainingAnswerSchema = z.object({
         ),
       explanation: z
         .string()
-        .describe('Une phrase courte montrée après la réponse : pourquoi, ou un conseil.'),
+        .describe(
+          'Une phrase courte montrée après la réponse, comme le format la demande ; sinon une chaîne vide.',
+        ),
       targets: z
         .array(z.string())
         .describe('Les références des choses à savoir travaillées (i1, i2…), souvent une.'),

@@ -129,7 +129,7 @@ function exercise(overrides: Partial<Exercise> = {}): Exercise {
     answer: 'が',
     rubric: '',
     explanation: 'が montre qui fait l’action.',
-    targets: ['i1'],
+    targets: ['i2'],
     sources: ['s2'],
     general: false,
     ...overrides,
@@ -137,7 +137,7 @@ function exercise(overrides: Partial<Exercise> = {}): Exercise {
 }
 
 describe('a training written by the AI: what it reads (spec 8.10)', () => {
-  it('gives the skill, its things to know (the open ones first), its lessons, pages and past exercises', async () => {
+  it('gives the skill, its things to know (in their order), its lessons, pages and past exercises', async () => {
     const context = await loadTrainingContext(deps(answering(null)), request());
     const { prompt, system, items, passages, knowledge } = buildTrainingPrompt(context);
 
@@ -147,8 +147,8 @@ describe('a training written by the AI: what it reads (spec 8.10)', () => {
     expect(prompt).toContain(
       'sa compétence « Particules » (espace : « Japonais »). Son niveau : En cours.',
     );
-    expect(prompt).toContain('- i1 : « La particule が »\n- i2 : « La particule は » (cochée)');
-    expect(items.get('i1')?.id).toBe(GA);
+    expect(prompt).toContain('- i1 : « La particule は » (cochée)\n- i2 : « La particule が »');
+    expect(items.get('i2')?.id).toBe(GA);
     expect(prompt).toContain('[s1] Particules\n<<<\nは marque le thème, が le sujet.\n>>>');
     expect(prompt).toContain(
       '[s3] Leçon 4 : が, 1:15\n<<<\nが montre qui fait l’action : 猫が寝る.\n>>>',
@@ -160,10 +160,95 @@ describe('a training written by the AI: what it reads (spec 8.10)', () => {
       file_id: PDF,
       page: 4,
     });
-    expect(passages.get('s3')?.citation.start_s).toBe(75);
+    // The transcript too: the source of an exercise leads to the moment.
+    expect(passages.get('s3')?.citation).toEqual({
+      entry_id: LESSON,
+      label: 'Leçon 4 : が, 1:15',
+      transcript_id: TRANSCRIPT.id,
+      start_s: 75,
+    });
     expect(prompt).toContain('- « Quelle particule marque le thème ? » : raté');
     expect(prompt).toContain('5 exercices, difficulté moyenne');
     expect(prompt).toContain('Japonais depuis trois mois.');
+  });
+
+  it('keeps the list in its order, reads first what teaches the open ones, and labels what nothing teaches', async () => {
+    // お and し missed, the others checked: were they put first, the AI could take お for the one
+    // that comes just before し (the false flashcard of 2026-12-31).
+    const kana = ['え', 'お', 'か', 'し'].map((label, n) => ({
+      id: `00000000-0000-4000-8000-00000000020${n}`,
+      label,
+      done: label === 'え' || label === 'か',
+    }));
+    const base = {
+      entry: { ...PARTICLES_ENTRY, content_text: '' },
+      skillItems: { [PARTICLES]: kana },
+      links: [
+        {
+          entry_id: IDS.session,
+          kind: 'evidence_for',
+          outgoing: false,
+          title: '',
+          type_id: '00000000-0000-4000-8000-0000000000e9',
+          fields: { date: '2026-12-31' },
+          excerpt: 'Entraînement « Lecture : Hiragana » : 2 sur 4. À revoir : お, し.',
+        },
+      ],
+    };
+    const read = async (
+      store: ReturnType<typeof fakeStore>,
+      overrides: Partial<TrainingGenerateRequest> = {},
+    ) =>
+      buildTrainingPrompt(
+        await loadTrainingContext(
+          deps(answering(null), store),
+          request({ format: 'flashcard', difficulty: 'hard', ...overrides }),
+        ),
+      );
+
+    // A session says what was done, it teaches nothing: general knowledge, labelled.
+    const bare = await read(fakeStore(base));
+    expect(bare.prompt).toContain(
+      '- i1 : « え » (cochée)\n- i2 : « お »\n- i3 : « か » (cochée)\n- i4 : « し »',
+    );
+    expect(bare.prompt).toContain('À revoir : お, し.');
+    expect(bare.knowledge).toBe('base_general');
+    // Nothing but names: a thing and what it means, the difficulty chooses which way.
+    expect(bare.namesOnly).toBe(true);
+    expect(bare.system).toContain('Des noms seulement');
+    expect(bare.prompt).toContain(
+      'difficulté difficile : donne ce que la chose veut dire, demande la chose.',
+    );
+    // Each thing twice at most, one way then the other.
+    expect(bare.prompt).toContain('Sa demande : 5 exercices');
+    const many = await read(fakeStore(base), { count: 10 });
+    expect(many.prompt).toContain('Sa demande : 8 exercices');
+    // The choices of a question come from the list too.
+    expect(bare.system).not.toContain('choices : la bonne réponse');
+    const mcq = await read(fakeStore(base), { format: 'mcq' });
+    expect(mcq.system).toContain('choices : la bonne réponse');
+    // An open question is corrected with its rubric: it keeps free rein.
+    const open = await read(fakeStore(base), { format: 'open' });
+    expect(open.namesOnly).toBe(false);
+    expect(open.system).not.toContain('Des noms seulement');
+
+    // A lesson for each: that of し is read before that of え, and the base is enough.
+    const lessons = [kana[0]!, kana[3]!].map((item, n) => ({
+      item_id: item.id,
+      entry_id: `00000000-0000-4000-8000-00000000030${n}`,
+      entry_title: `Leçon ${item.label}`,
+      entry_text: `Comment lire ${item.label}.`,
+      file_id: null,
+      file_name: null,
+      page: null,
+    }));
+    const taught = await read(fakeStore({ ...base, resources: lessons }));
+    expect(taught.passages.get('s1')?.citation.label).toBe('Leçon し');
+    expect(taught.passages.get('s2')?.citation.label).toBe('Leçon え');
+    expect(taught.knowledge).toBe('base');
+    expect(taught.namesOnly).toBe(false);
+    expect(taught.system).not.toContain('Des noms seulement');
+    expect(taught.prompt).toContain('difficulté difficile : combiner plusieurs notions');
   });
 
   it('aims first at the thing to know asked for, and passes on the free request', async () => {
@@ -241,6 +326,46 @@ describe('a training written by the AI: what it reads (spec 8.10)', () => {
     expect(items.get('i1')?.id).toBe(GA);
     expect(prompt).toContain('[s1] Leçon 4 : が\n<<<\nDescription de la vidéo sur が.');
     expect(prompt).toContain('[s2] Leçon 4 : が, 1:15');
+  });
+
+  it('cuts its recordings in moments under a minute, each with its transcript, nothing lost', async () => {
+    // Two recordings of one lesson: a sentence every five seconds, a hundred characters each.
+    const said = (name: string, count: number) =>
+      Array.from({ length: count }, (_, n) => ({
+        start_s: n * 5,
+        end_s: n * 5 + 5,
+        text: `${name}, phrase ${n}. `.padEnd(100, 'は'),
+      }));
+    const second = { ...TRANSCRIPT, id: '00000000-0000-4000-8000-000000000108', name: 'Suite' };
+    const context = await loadTrainingContext(
+      deps(
+        answering(null),
+        fakeStore({
+          entry: {
+            ...PARTICLES_ENTRY,
+            id: LESSON,
+            system_kind: null,
+            fields: {},
+            content_text: '',
+          },
+          transcripts: {
+            [LESSON]: [
+              { ...TRANSCRIPT, segments: said('Début', 90) },
+              { ...second, segments: said('Suite', 12) },
+            ],
+          },
+        }),
+      ),
+      request({ skill_id: null, entry_id: LESSON }),
+    );
+    const { passages } = context;
+    expect(passages.map(({ citation }) => [citation.transcript_id, citation.start_s])).toEqual([
+      ...Array.from({ length: 18 }, (_, n) => [TRANSCRIPT.id, n * 25]),
+      ...[0, 25, 50].map((at) => [second.id, at]),
+    ]);
+    const read = passages.map((passage) => passage.text).join(' ');
+    for (const { text } of [...said('Début', 90), ...said('Suite', 12)])
+      expect(read).toContain(text);
   });
 
   it('refuses a training as target, or an entry in the trash', async () => {
@@ -368,6 +493,72 @@ describe('a training written by the AI: what is kept', () => {
     });
   });
 
+  it('says beside an answer to learn only what a passage backs', async () => {
+    const about = (overrides: Partial<Exercise>) =>
+      exercise({ explanation: 'Rappelle-toi l’ordre de la liste.', ...overrides });
+    const kept = async (
+      overrides: Partial<TrainingGenerateRequest>,
+      written: Exercise,
+      store = particlesStore(),
+    ) => {
+      const context = await loadTrainingContext(deps(answering(null), store), request(overrides));
+      const prompt = buildTrainingPrompt(context);
+      return checkTraining({ title: 'T', exercises: [written] }, prompt, context).items[0];
+    };
+    const explanation = 'Rappelle-toi l’ordre de la liste.';
+    for (const format of ['flashcard', 'mcq'] as const) {
+      expect((await kept({ format }, about({})))?.expected.explanation).toBe(explanation);
+      const unbacked = await kept({ format }, about({ sources: [] }));
+      expect(unbacked?.targets).toEqual([GA]);
+      expect(unbacked?.expected.explanation).toBeUndefined();
+    }
+    // The answer to an open question is corrected, not learnt as it is.
+    expect(
+      (await kept({ format: 'open' }, about({ choices: [], sources: [] })))?.expected.explanation,
+    ).toBe(explanation);
+
+    // Names alone: nothing beside the answer, even with a session cited, and always labelled.
+    const names = fakeStore({
+      entry: CHORDS_ENTRY,
+      links: [CHORDS_SESSION],
+      skillItems: { [IDS.accords]: CHORDS_ITEMS },
+    });
+    const card = await kept(
+      { space_id: IDS.guitare, skill_id: IDS.accords, format: 'flashcard' },
+      about({ prompt: 'Em7', answer: 'Mi mineur 7', targets: ['i1'], sources: ['s1'] }),
+      names,
+    );
+    expect(card?.citations).toHaveLength(1);
+    expect(card?.expected).toEqual({ answer: 'Mi mineur 7' });
+    expect(card?.prompt).toEqual({ text: 'Em7', general: true });
+  });
+
+  it('takes the references out of what is read, and only them', async () => {
+    const { context, prompt } = await promptFor({ format: 'flashcard' });
+    const [card, bare] = checkTraining(
+      {
+        title: 'T',
+        exercises: [
+          exercise({
+            prompt: 'Que marque が (i2) ?',
+            answer: 'Le sujet (s1, s2)',
+            explanation: 'Dit dans la leçon (s2) ; (i9) et (s2, non) restent.',
+          }),
+          // Only a reference: the thing to know it names.
+          exercise({ prompt: 'i2', answer: 'le sujet' }),
+        ],
+      },
+      prompt,
+      context,
+    ).items;
+    expect(card?.prompt.text).toBe('Que marque が ?');
+    expect(card?.expected).toEqual({
+      answer: 'Le sujet',
+      explanation: 'Dit dans la leçon ; (i9) et (s2, non) restent.',
+    });
+    expect(bare?.prompt.text).toBe('La particule が');
+  });
+
   it('keeps a sentence to translate with its model answer and its rubric, in mode base', async () => {
     const { context, prompt } = await promptFor({ format: 'translation' });
     expect(prompt.knowledge).toBe('base');
@@ -419,11 +610,12 @@ describe('a training written by the AI: what is kept', () => {
 });
 
 describe('a training written by the AI: the call', () => {
-  it('makes one call, logged, and returns the training to start', async () => {
+  it('makes one call, thought over a little, logged, and returns the training to start', async () => {
     const ai = answering({ title: 'Les particules', exercises: [exercise()] });
     const d = deps(ai);
     const training = await generateTraining(d, request(), () => 0.5);
     expect(ai.generateStructured).toHaveBeenCalledTimes(1);
+    expect(ai.generateStructured.mock.calls[0]?.[0]).toMatchObject({ thinking: 'low' });
     expect(training.items).toHaveLength(1);
     expect(d.store.logUsage).toHaveBeenCalledWith(
       expect.objectContaining({ feature: 'training', ok: true }),

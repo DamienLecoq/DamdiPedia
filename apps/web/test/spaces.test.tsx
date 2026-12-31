@@ -60,6 +60,29 @@ describe('spaces', () => {
     expect(await sidebar().findByRole('link', { name: 'Japonais' })).toBeTruthy();
   });
 
+  it('opens a type of fiche from its settings, and comes back to them', async () => {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Cuisine', color: 'green', description: null });
+    const recipe = await repo.createType({
+      name: 'Recette',
+      icon: null,
+      fields: [{ key: 'portions', label: 'Portions', kind: 'number' }],
+    });
+    const { user, router } = renderApp(`/espaces/${space.id}/reglages`, repo);
+
+    await user.click(await screen.findByRole('link', { name: 'Modifier le type « Recette »' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/reglages/types/${recipe.id}`),
+    );
+    const contents = await screen.findByRole('region', { name: 'Ce que contient une fiche' });
+    expect(within(contents).getByDisplayValue('Portions')).toBeTruthy();
+
+    await user.click(screen.getByRole('link', { name: 'Réglages de Cuisine' }));
+    expect(await screen.findByRole('heading', { name: 'Types proposés ici' })).toBeTruthy();
+    // Opening the type did not check it for this space.
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Recette' }).checked).toBe(false);
+  });
+
   it('refuses to delete the only space of an entry, and deletes an empty one', async () => {
     const repo = newRepo();
     const kept = await repo.createSpace({ name: 'UE5', color: 'violet', description: null });

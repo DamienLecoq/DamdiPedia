@@ -15,6 +15,7 @@ export const typesText = {
     count === 0 ? 'Titre et texte' : count === 1 ? '1 élément' : `${count} éléments`,
 
   back: 'Types de fiches',
+  backToSpace: (name: string) => `Réglages de ${name}`,
   general: 'Général',
   appType: (app: string) =>
     `Les séances racontées par ${app} sont rangées ici d’elles-mêmes, avec ce qu’elles contiennent.`,

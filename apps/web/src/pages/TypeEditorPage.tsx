@@ -14,7 +14,7 @@ import {
 } from '@damdipedia/shared';
 import { ArrowDown, ArrowUp, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useNavigate, useParams } from 'react-router';
+import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import {
   BackLink,
   Card,
@@ -53,6 +53,7 @@ import {
   newField,
   sameDraft,
   type TypeDraft,
+  type TypeEditorState,
   withBlocks,
 } from '@/type-editor/draft';
 import { OptionsEditor } from '@/type-editor/OptionsEditor';
@@ -89,6 +90,11 @@ export function TypeEditorPage() {
 
 function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromSpace = (location.state as TypeEditorState | null)?.fromSpace;
+  const back = fromSpace
+    ? { to: `/espaces/${fromSpace.id}/reglages`, label: typesText.backToSpace(fromSpace.name) }
+    : { to: '/reglages/types', label: typesText.back };
   const updateType = useUpdateType();
   const deleteType = useDeleteType();
   const [draft, setDraft] = useState<TypeDraft>(() => draftOf(type));
@@ -172,7 +178,7 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
       await deleteType.mutateAsync(type.id);
       leaving.current = true;
       setConfirmingDelete(false);
-      await navigate('/reglages/types', { replace: true });
+      await navigate(back.to, { replace: true });
     } catch {
       // Shown in the dialog from the mutation state.
     }
@@ -180,7 +186,7 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
 
   return (
     <>
-      <BackLink to="/reglages/types">{typesText.back}</BackLink>
+      <BackLink to={back.to}>{back.label}</BackLink>
       <header className="flex items-center gap-4">
         <TypeIcon icon={draft.icon} className="size-8 shrink-0 text-sidebar-foreground" />
         <PageTitle className="min-w-0 flex-1 truncate">{draft.name.trim() || type.name}</PageTitle>

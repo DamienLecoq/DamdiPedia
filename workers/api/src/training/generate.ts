@@ -25,6 +25,7 @@ import type {
   StoredItemResource,
   StoredLink,
   StoredSkillItem,
+  TranscriptWithSegments,
 } from '../librarian/store';
 import { profileSection } from '../profile';
 import { extractTraining } from './extract';
@@ -36,16 +37,18 @@ import { extractTraining } from './extract';
  * exercises use only what the base holds (the notes
  * of the skill or the entry, the lessons, transcripts and pages that teach its things to know, the
  * sessions linked to it), and cite it. Mode `base_general` for practical challenges, and when the
- * base holds nothing to read but the names of the things to know: what comes from general knowledge
- * is labelled. Nothing is stored: the app starts the training with what is kept.
+ * base teaches nothing, only names the things to know: what comes from general knowledge is
+ * labelled. Nothing is stored: the app starts the training with what is kept.
  */
 
 /** What is read of the base, at most: a passage, and all of them. */
 const PASSAGE_CHARS = 1500;
 const PASSAGES_CHARS = 24_000;
 const MAX_PASSAGES = 40;
-/** A lesson (its notes and its transcript) takes at most this share of the passages. */
+/** A lesson (its notes and its transcripts) takes at most this share of the passages. */
 const LESSON_CHARS = 6000;
+/** A moment of a recording, under a minute: an exercise that cites it leads close to its answer. */
+const MOMENT_CHARS = 600;
 const SEGMENTS_READ = 1500;
 const PAGES_READ = 40;
 const NOTES_CHARS = 2000;
@@ -68,9 +71,11 @@ export interface TrainingContext {
   /** The skill aimed at, or the entry. */
   skill: StoredEntry | null;
   entry: StoredEntry | null;
-  /** The things to know aimed at: those of the skill, or those the entry teaches. */
+  /** The things to know aimed at, in their order: those of the skill, or those the entry teaches. */
   items: StoredSkillItem[];
   passages: Passage[];
+  /** Does a passage teach something (notes, a lesson, a page)? The sessions only say what was done. */
+  taught: boolean;
   past: PastExercise[];
 }
 
@@ -82,6 +87,8 @@ export interface TrainingPrompt {
   /** "s1" → a passage. */
   passages: Map<string, Passage>;
   knowledge: TrainingKnowledge;
+  /** Cards or questions on things to know the base only names: see NAMES_ONLY. */
+  namesOnly: boolean;
   schema: Record<string, unknown>;
 }
 
@@ -90,12 +97,12 @@ const FORMAT_RULES: Record<AiTrainingKind, string> = {
 - prompt : la question, claire, sur une seule notion.
 - choices : 3 ou 4 choix courts et plausibles, un seul juste, sans « toutes les réponses ».
 - answer : le texte exact du bon choix, recopié de choices.
-- explanation : pourquoi c'est la bonne réponse, en une phrase.`,
+- explanation : ce qu'un passage dit de la bonne réponse, en une phrase ; une chaîne vide si aucun n'en dit plus.`,
   flashcard: `Le format : des flashcards, recto verso. Elle lit le recto, cherche, retourne la carte et dit elle-même si elle savait.
 - prompt : le recto, court (un mot, une notion, une question brève).
 - choices : une liste vide.
 - answer : le verso, court.
-- explanation : un exemple ou un moyen de s'en souvenir, en une phrase.`,
+- explanation : ce qu'un passage ajoute à la réponse (un exemple, une précision), en une phrase ; une chaîne vide si aucun n'ajoute rien.`,
   practical: `Le format : des défis pratiques. Elle les fait hors de l'app (avec son instrument, son logiciel…), puis dit elle-même si c'est réussi : Réussi, Presque ou Pas encore.
 - prompt : ce qu'il faut faire, concret et mesurable (un tempo, un nombre de répétitions, un résultat visible), faisable en 5 à 30 minutes.
 - choices : une liste vide.
@@ -144,7 +151,37 @@ const DIFFICULTY_RULES: Record<TrainingDifficulty, string> = {
   hard: 'difficile : combiner plusieurs notions, des pièges plausibles, des cas moins fréquents.',
 };
 
-function systemPrompt(format: AiTrainingKind, knowledge: TrainingKnowledge): string {
+/**
+ * When the base only names the things to know, the AI has little to ask about: with free rein, it
+ * asked what comes before し in the list, what け looks like, where the fingers of a chord go, and
+ * got it wrong (measured on 2026-12-31). What stays right is a thing and what it means, one way or
+ * the other: the difficulty chooses which. The examples are followed better than the bans.
+ */
+const NAMES_ONLY = `
+
+Des noms seulement
+Sa base donne le nom de ses choses à savoir, sans rien en dire. Chaque exercice associe donc une chose et ce qu'elle veut dire, en dix mots au plus, sans rien ajouter. Par exemple :
+- un signe et sa lecture : « Ω » et « la lettre oméga » ;
+- un mot ou un sigle et ce qu'il désigne : « HTTP » et « le protocole des pages web » ;
+- un geste ou une technique et ce à quoi il sert : « gainage » et « renforcer les abdominaux ».
+Jamais comment la chose se fait (une position, un doigté, des étapes), à quoi elle ressemble, ce qui la distingue d'une autre, un piège ni une astuce : sa base ne le dit pas, et tu te tromperais.
+explanation : toujours une chaîne vide.`;
+/** The other choices are taken from the list too: written freely, they came with invented questions. */
+const NAMES_ONLY_CHOICES = `
+prompt : la chose, ou ce qu'elle veut dire, comme dans ces exemples ; jamais une description plus savante.
+choices : la bonne réponse, et ce que veulent dire d'autres choses de sa base (ou leurs noms, si c'est la chose qu'on cherche) : pour « Ω », « la lettre oméga », « la lettre sigma » et « la lettre delta ».`;
+const NAMES_ONLY_DIFFICULTY: Record<TrainingDifficulty, string> = {
+  easy: 'facile : donne la chose, demande ce qu’elle veut dire.',
+  medium:
+    'moyenne : une fois sur deux, donne la chose et demande ce qu’elle veut dire ; l’autre fois, l’inverse.',
+  hard: 'difficile : donne ce que la chose veut dire, demande la chose.',
+};
+
+function systemPrompt(
+  format: AiTrainingKind,
+  knowledge: TrainingKnowledge,
+  namesOnly: boolean,
+): string {
   const base =
     knowledge === 'base'
       ? `Ce que tu peux utiliser : sa base seulement (mode base)
@@ -157,11 +194,14 @@ function systemPrompt(format: AiTrainingKind, knowledge: TrainingKnowledge): str
 
 ${FORMAT_RULES[format]}
 
-${base}
+${base}${namesOnly ? NAMES_ONLY : ''}${namesOnly && format === 'mcq' ? NAMES_ONLY_CHOICES : ''}
 
 L'entraînement
+- Chaque réponse est exacte : elle l'apprendra telle quelle. N'invente ni mot, ni règle, ni ressemblance ; au moindre doute, écris un autre exercice.
 - Vise d'abord ses choses à savoir pas encore cochées, puis révise les autres. targets : les références (i1, i2…) des choses à savoir que l'exercice travaille, souvent une ; une liste vide si aucune ne convient.
-- Ne répète pas ses derniers exercices ; reviens sur les notions de ceux qu'elle a ratés, autrement.
+- Jamais de question ni d'explication sur la place d'une chose dans une liste, sur ce qui vient avant ou après elle, ni sur leur nombre, sauf si un passage le dit.
+- Ne recopie pas ses derniers exercices ; reviens sur les notions de ceux qu'elle a ratés, autrement.
+- Chaque question se comprend seule et ne contient pas sa réponse. Elle ne parle ni des références (i1, s2…), ni de la liste, ni de ce qui est coché, raté ou à revoir.
 - Chaque exercice est du format demandé, même si un autre irait mieux au sujet.
 - Des exercices tous différents, dans un ordre qui monte doucement.
 - Si elle a fait une demande libre, suis-la, dans le format demandé.
@@ -182,7 +222,13 @@ class Passages {
     if (flat === '' || this.list.length >= MAX_PASSAGES || this.chars >= PASSAGES_CHARS) {
       return false;
     }
-    const key = `${citation.entry_id}:${citation.file_id ?? ''}:${citation.page ?? ''}:${citation.start_s ?? ''}`;
+    const key = [
+      citation.entry_id,
+      citation.file_id,
+      citation.page,
+      citation.transcript_id,
+      citation.start_s,
+    ].join(':');
     if (this.seen.has(key)) return true;
     this.seen.add(key);
     this.list.push({ ref: `s${this.list.length + 1}`, citation, text: flat });
@@ -195,33 +241,37 @@ export function titleOf(text: string): string {
   return shorten(text, 120) || 'Sans titre';
 }
 
-/** The notes of a lesson, then its transcript in moments, within LESSON_CHARS. */
+/** The notes of a lesson, then its transcripts in moments, within `limit` characters. */
 function addLesson(
   passages: Passages,
   entryId: string,
   title: string,
   notes: string,
-  segments: ReadonlyArray<{ start_s: number; end_s: number; text: string }>,
+  transcripts: readonly TranscriptWithSegments[],
+  limit = LESSON_CHARS,
 ) {
-  let left = LESSON_CHARS;
+  let left = limit;
   const name = titleOf(title);
   if (notes.trim() !== '') {
     passages.add({ entry_id: entryId, label: name }, notes, Math.min(PASSAGE_CHARS, left));
     left -= Math.min(notes.length, PASSAGE_CHARS);
   }
-  for (const moment of momentsOf([...segments])) {
-    if (left <= 0) break;
-    const added = passages.add(
-      {
-        entry_id: entryId,
-        label: `${name}, ${formatClock(moment.start_s)}`,
-        start_s: moment.start_s,
-      },
-      moment.text,
-      Math.min(PASSAGE_CHARS, left),
-    );
-    if (!added) break;
-    left -= Math.min(moment.text.length, PASSAGE_CHARS);
+  for (const { transcript, segments } of transcripts) {
+    for (const moment of momentsOf(segments, MOMENT_CHARS)) {
+      if (left <= 0) return;
+      const added = passages.add(
+        {
+          entry_id: entryId,
+          label: `${name}, ${formatClock(moment.start_s)}`,
+          transcript_id: transcript.id,
+          start_s: moment.start_s,
+        },
+        moment.text,
+        Math.min(MOMENT_CHARS, left),
+      );
+      if (!added) return;
+      left -= moment.text.length;
+    }
   }
 }
 
@@ -248,8 +298,11 @@ function pageLabel(fileName: string | null, page: number): string {
   return `${fileName ?? 'Fichier'}, p. ${page}`;
 }
 
-/** The things to know of a skill, the one asked for first, then those not checked, then the rest. */
-function ordered(items: StoredSkillItem[], focus: string | null): StoredSkillItem[] {
+/**
+ * What to read first: what teaches the thing to know asked for, then those not checked, then the
+ * rest. The AI is given the list in its own order: it takes the order it sees for the real one.
+ */
+function toReadFirst(items: StoredSkillItem[], focus: string | null): StoredSkillItem[] {
   const first = items.filter((item) => item.id === focus);
   const open = items.filter((item) => item.id !== focus && !item.done);
   const done = items.filter((item) => item.id !== focus && item.done);
@@ -284,9 +337,7 @@ async function readResources(
         resource.entry_id,
         resource.entry_title,
         resource.entry_text,
-        transcripts
-          .filter((one) => one.transcript.entry_id === resource.entry_id)
-          .flatMap((one) => one.segments),
+        transcripts.filter((one) => one.transcript.entry_id === resource.entry_id),
       );
     } else if (resource.page !== null) {
       const page = pages.find((p) => p.file_id === resource.file_id && p.page === resource.page);
@@ -318,7 +369,7 @@ export async function loadTrainingContext(
   const space = spaces.find((one) => one.id === request.space_id) ?? null;
 
   if (target.system_kind === 'skill') {
-    const items = ordered(await store.skillItems(target.id), request.item_id);
+    const items = await store.skillItems(target.id);
     const [resources, links, past] = await Promise.all([
       store.itemResources(items.map((item) => item.id)),
       store.entryLinks(target.id),
@@ -331,7 +382,8 @@ export async function loadTrainingContext(
         NOTES_CHARS,
       );
     }
-    await readResources(deps, passages, items, resources);
+    await readResources(deps, passages, toReadFirst(items, request.item_id), resources);
+    const taught = passages.list.length > 0;
     addLinks(passages, links);
     return {
       now: request.now,
@@ -342,6 +394,7 @@ export async function loadTrainingContext(
       entry: null,
       items,
       passages: passages.list,
+      taught,
       past,
     };
   }
@@ -357,13 +410,9 @@ export async function loadTrainingContext(
     .map(([label, value]) => `${label} : ${value}`)
     .join('\n');
   const notes = [fields, target.content_text.trim()].filter((part) => part !== '').join('\n');
-  addLesson(
-    passages,
-    target.id,
-    target.title,
-    notes,
-    transcripts.flatMap((one) => one.segments),
-  );
+  // The training is on this lesson: it is read whole, but for the share of its files.
+  const share = pages.length > 0 ? LESSON_CHARS : PASSAGES_CHARS;
+  addLesson(passages, target.id, target.title, notes, transcripts, share);
   for (const page of pages) {
     passages.add(
       {
@@ -375,6 +424,7 @@ export async function loadTrainingContext(
       page.text,
     );
   }
+  const taught = passages.list.length > 0;
   addLinks(passages, links);
   return {
     now: request.now,
@@ -383,19 +433,18 @@ export async function loadTrainingContext(
     space,
     skill: null,
     entry: target,
-    items: ordered(items, request.item_id),
+    items,
     passages: passages.list,
+    taught,
     past,
   };
 }
 
 // The prompt ------------------------------------------------------------------------------------
 
-/** Practical challenges ask for general knowledge; so does a base with nothing to read. */
+/** Practical challenges ask for general knowledge; so does a base that teaches nothing. */
 export function knowledgeOf(context: TrainingContext): TrainingKnowledge {
-  return context.request.format === 'practical' || context.passages.length === 0
-    ? 'base_general'
-    : 'base';
+  return context.request.format === 'practical' || !context.taught ? 'base_general' : 'base';
 }
 
 export const RESULT_WORDS: Record<string, string> = {
@@ -455,18 +504,26 @@ export function buildTrainingPrompt(context: TrainingContext): TrainingPrompt {
     );
   }
 
+  const namesOnly =
+    !context.taught &&
+    items.size > 0 &&
+    (request.format === 'flashcard' || request.format === 'mcq');
+  const difficulty = (namesOnly ? NAMES_ONLY_DIFFICULTY : DIFFICULTY_RULES)[request.difficulty];
+  // A thing one way, then the other: past that, there would be only questions to invent.
+  const count = namesOnly ? Math.min(request.count, items.size * 2) : request.count;
   lines.push(
-    `Sa demande : ${request.count} exercice${request.count > 1 ? 's' : ''}, difficulté ${DIFFICULTY_RULES[request.difficulty]}${
+    `Sa demande : ${count} exercice${count > 1 ? 's' : ''}, difficulté ${difficulty}${
       request.request ? `\nSa demande libre : « ${request.request} »` : ''
     }`,
   );
 
   return {
-    system: systemPrompt(request.format, knowledge),
+    system: systemPrompt(request.format, knowledge, namesOnly),
     prompt: lines.join('\n\n'),
     items,
     passages,
     knowledge,
+    namesOnly,
     schema: z.toJSONSchema(trainingAnswerSchema),
   };
 }
@@ -484,6 +541,20 @@ export function shuffled<T>(list: readonly T[], random: () => number): T[] {
     [copy[index], copy[other]] = [copy[other] as T, copy[index] as T];
   }
   return copy;
+}
+
+/**
+ * The references are between the AI and the app: « (i5) » is taken out of what is read, and a card
+ * that says only « i5 » says the thing to know itself.
+ */
+function withoutRefs(text: string, prompt: TrainingPrompt): string {
+  const named = prompt.items.get(text.trim());
+  if (named) return named.label;
+  return text.replace(/\s*\(([is]\d+(?:[\s,;]+[is]\d+)*)\)/g, (whole, inside: string) =>
+    inside.split(/[\s,;]+/).every((ref) => prompt.items.has(ref) || prompt.passages.has(ref))
+      ? ''
+      : whole,
+  );
 }
 
 /** « Traduis : … », « Traduire en japonais : … », « Translate: … ». */
@@ -519,8 +590,9 @@ const FORMAT_TITLES: Record<AiTrainingKind, string> = {
  * What is kept of the AI's training: exercises of the format asked, each once, `count` at most.
  * A question without its right choice among 2 to 5, a card or a challenge without its answer is
  * dropped; in mode base, so is an exercise from general knowledge or resting on nothing of the
- * base. The choices are shuffled: the AI tends to put the right one first. Nothing left is a bad
- * answer.
+ * base. What a card or a question says beside its answer is learnt too: it is kept only when a
+ * passage backs it. The choices are shuffled: the AI tends to put the right one first. Nothing left
+ * is a bad answer.
  */
 export function checkTraining(
   answer: TrainingAnswer,
@@ -534,8 +606,8 @@ export function checkTraining(
 
   for (const exercise of answer.exercises) {
     if (items.length >= request.count) break;
-    let text = shorten(exercise.prompt, TRAINING_LIMITS.prompt);
-    let answerText = shorten(exercise.answer, TRAINING_LIMITS.answer);
+    let text = shorten(withoutRefs(exercise.prompt, prompt), TRAINING_LIMITS.prompt);
+    let answerText = shorten(withoutRefs(exercise.answer, prompt), TRAINING_LIMITS.answer);
     // A translation asks to translate: a question of the course in its place is dropped.
     if (request.format === 'translation') {
       if (!TRANSLATE.test(text)) continue;
@@ -575,14 +647,18 @@ export function checkTraining(
       targets.push(request.item_id);
     }
 
-    const explanation = shorten(exercise.explanation, TRAINING_LIMITS.explanation);
-    const general = prompt.knowledge === 'base_general' && exercise.general;
+    const learntAsIs = request.format === 'flashcard' || request.format === 'mcq';
+    const explanation =
+      learntAsIs && (prompt.namesOnly || citations.length === 0)
+        ? ''
+        : shorten(withoutRefs(exercise.explanation, prompt), TRAINING_LIMITS.explanation);
+    const general = prompt.namesOnly || (prompt.knowledge === 'base_general' && exercise.general);
     let item: NewTrainingItem;
     if (request.format === 'mcq') {
       const choices = [
         ...new Map(
           exercise.choices
-            .map((choice) => shorten(choice, TRAINING_LIMITS.choice))
+            .map((choice) => shorten(withoutRefs(choice, prompt), TRAINING_LIMITS.choice))
             .filter((choice) => choice !== '')
             .map((choice) => [sameText(choice), choice] as const),
         ).values(),
@@ -634,7 +710,8 @@ export async function generateTraining(
   if (request.file_id) return extractTraining(deps, request);
   const context = await loadTrainingContext(deps, request);
   const prompt = buildTrainingPrompt(context);
-  return askAi(deps, 'training', prompt, (data) =>
+  // A little thinking first: fewer wrong answers, for hardly more time (measured on 2026-12-31).
+  return askAi(deps, 'training', { ...prompt, thinking: 'low' }, (data) =>
     checkTraining(trainingAnswerSchema.parse(data), prompt, context, random),
   );
 }

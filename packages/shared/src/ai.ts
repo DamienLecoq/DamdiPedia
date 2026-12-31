@@ -68,6 +68,11 @@ export interface GenerateStructuredInput extends GenerateTextInput {
   schema: Record<string, unknown>;
   /** Pictures the AI reads before the prompt (spec 8.10: photos of answers written on paper). */
   images?: AiImage[];
+  /**
+   * How much the AI thinks before it answers, where a wrong answer costs more than a second or
+   * two. Without it, the least the model does by itself.
+   */
+  thinking?: 'low' | 'medium' | 'high';
 }
 
 /** A picture sent as it is: JPEG, PNG or WebP. */

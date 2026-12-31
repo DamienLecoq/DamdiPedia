@@ -136,11 +136,13 @@ export default defineConfig({
       workbox: {
         // Receives a share with photos or files (step 12, lot 2).
         importScripts: ['/share-target.js'],
-        // The shell, and the Latin Nunito. PDF reading (2 MB) and the Japanese font (129 files)
-        // are kept the first time they are used.
+        // The shell, the Latin Nunito, and the reader of HEIC photos (libheif, 1.5 MB): a phone
+        // may join its first one without a network. PDF reading (2 MB) and the Japanese font (129
+        // files) are kept the first time they are used.
         globPatterns: [
           '**/*.{js,css,html,svg,png,webmanifest}',
           'assets/nunito-latin-wght-normal-*.woff2',
+          'assets/libheif-*.wasm',
         ],
         globIgnores: ['**/pdf-*.js', '**/pdf.worker*'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,

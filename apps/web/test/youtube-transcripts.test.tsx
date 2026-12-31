@@ -1,4 +1,9 @@
-import type { TranscribeResponse, TranscribeVideoRequest, YoutubeVideo } from '@damdipedia/shared';
+import type {
+  TrainingCitation,
+  TranscribeResponse,
+  TranscribeVideoRequest,
+  YoutubeVideo,
+} from '@damdipedia/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetTranscriptions } from '../src/entry/transcription';
@@ -99,6 +104,74 @@ describe('transcripts of YouTube videos', () => {
     );
     const [transcript] = await repo.listTranscripts(id);
     expect(transcript).toMatchObject({ source_ref: ZOO.video_id, status: 'done', done_s: 1250 });
+  });
+
+  /** A quiz on a lesson whose video is transcribed, one line a minute; its first question cites it. */
+  async function quizCiting(
+    where: (transcriptId: string) => Pick<TrainingCitation, 'start_s' | 'transcript_id'>,
+  ) {
+    const { repo, space, id } = await lessonWith(ZOO.video_id);
+    const transcript = await repo.startTranscript({
+      entryId: id,
+      name: ZOO.title,
+      kind: 'youtube',
+      sourceRef: ZOO.video_id,
+      durationS: ZOO.duration_s,
+    });
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 0,
+      language: 'en',
+      doneS: ZOO.duration_s,
+      last: true,
+      segments: Array.from({ length: 20 }, (_, n) => ({
+        start_s: n * 60 + 2,
+        end_s: n * 60 + 58,
+        text: `Minute ${n}: the elephants.`,
+      })),
+    });
+    const training = await repo.startTraining({
+      spaceId: space.id,
+      title: 'QCM : le zoo',
+      format: 'mcq',
+      generator: 'ai',
+      knowledge: 'base',
+      targetIds: [id],
+      items: [
+        {
+          kind: 'mcq',
+          prompt: { text: 'Quels animaux voit-on ?', choices: ['Des éléphants', 'Des lions'] },
+          expected: { choice: 0 },
+          targets: [],
+          citations: [{ entry_id: id, label: 'Me at the zoo, 12:02', ...where(transcript.id) }],
+        },
+      ],
+    });
+    return { repo, id, training };
+  }
+
+  it.each([
+    ['its moment', (id: string) => ({ transcript_id: id, start_s: 722.4 })],
+    // A training made before 2027, or a video transcribed again since: the only transcript there is.
+    ['its time only', () => ({ start_s: 722.4 })],
+    [
+      'a transcript that is gone',
+      () => ({ transcript_id: '00000000-0000-4000-8000-0000000000aa', start_s: 722.4 }),
+    ],
+  ])('leads from an exercise to the video at the right time: %s', async (_name, where) => {
+    const { repo, id, training } = await quizCiting(where);
+    const { user, router } = renderApp(`/entrainements/${training}`, repo);
+
+    await user.click(await screen.findByRole('radio', { name: 'Des éléphants' }));
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    await user.click(await screen.findByRole('link', { name: '« Me at the zoo, 12:02 »' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/fiches/${id}`));
+    const line = (await screen.findByText('Minute 12: the elephants.')).closest('li');
+    expect(line?.className).toContain('ring-primary');
+    // One link says it in words, on that line only.
+    const video = screen.getByRole('link', { name: 'Ouvrir la vidéo à 12:02' });
+    expect(line?.contains(video)).toBe(true);
+    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=jNQXAC9IVRw&t=722s');
   });
 
   it('stops the videos waiting once the quota of the day is spent, and goes on when asked', async () => {

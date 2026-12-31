@@ -438,9 +438,12 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
     },
 
     async generateStructured(input: GenerateStructuredInput): Promise<GenerateStructuredResult> {
+      // The models before Gemini 3 have no levels, and refuse a call that names one.
+      const levels = /^gemini-([3-9]|\d{2,})\b/.test(model);
       const result = await generate(input, {
         responseMimeType: 'application/json',
         responseJsonSchema: toGeminiSchema(input.schema),
+        ...(input.thinking && levels ? { thinkingConfig: { thinkingLevel: input.thinking } } : {}),
       });
       return parseJson(result);
     },

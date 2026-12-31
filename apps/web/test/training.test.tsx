@@ -318,7 +318,8 @@ describe('training written by the AI', () => {
       count: 1,
       difficulty: 'medium',
     });
-    expect(screen.getAllByText('Connaissance générale').length).toBeGreaterThan(0);
+    // Said once, on the exercise itself.
+    expect(screen.getAllByText('Connaissance générale')).toHaveLength(1);
     expect(screen.getByText('Le son ne coupe pas au changement.')).toBeTruthy();
     await user.type(screen.getByLabelText('Une note (facultatif)'), 'Le G coince encore');
     await user.type(screen.getByLabelText('Un lien (facultatif)'), 'https://example.com/video');

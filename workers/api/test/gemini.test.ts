@@ -235,6 +235,27 @@ describe('generateStructured', () => {
     });
   });
 
+  it.each([
+    ['gemini-3.5-flash-lite', 'low', { thinkingLevel: 'low' }],
+    ['gemini-10-flash', 'high', { thinkingLevel: 'high' }],
+    // Not asked: the least the model does by itself.
+    ['gemini-3.5-flash-lite', undefined, undefined],
+    // No levels before Gemini 3: naming one gets the call refused.
+    ['gemini-2.5-flash-lite', 'low', undefined],
+  ] as const)('%s, asked to think « %s »', async (model, thinking, sent) => {
+    const fetchMock = fakeFetch(200, {
+      candidates: [{ content: { parts: [{ text: '{"name":"Ana","age":3}' }] } }],
+    });
+    const provider = createGeminiProvider({ apiKey: API_KEY, model, fetch: fetchMock });
+
+    await provider.generateStructured({ prompt: 'Qui ?', schema, thinking });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      generationConfig: { thinkingConfig?: unknown };
+    };
+    expect(body.generationConfig.thinkingConfig).toEqual(sent);
+  });
+
   it('sends the pictures inline, before the prompt', async () => {
     const fetchMock = fakeFetch(200, {
       candidates: [{ content: { parts: [{ text: '{"name":"Ana","age":3}' }] } }],

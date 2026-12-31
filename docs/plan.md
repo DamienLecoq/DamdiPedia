@@ -39,28 +39,28 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 25 | Étape 4, lot ajouté : plusieurs ressources par chose à savoir, un parcours étendu par une autre source | Fait (validé le 2026-12-21) |
 | 26 | Étape 4, lot 4 : transcription des cours MP4 | Fait (validé le 2026-12-21) |
 | 27 | Étape 4, lot 5 : pont vers Gemini Notebook | Fait (validé le 2026-12-21) : l'étape 4 est finie |
-| 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Déployé, à valider |
-| 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import (et import d’une vidéo seule) | Déployé, à valider |
-| 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Déployé, à valider |
-| 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Déployé, à valider |
-| 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | Déployé, à valider |
-| 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Déployé, à valider |
+| 28 | Étape 5, lot 1 : l'écran d'entraînement, la reconnaissance des kana sans IA, le bilan | Fait (validé le 2026-12-31) |
+| 29 | Lot ajouté : transcription des vidéos YouTube, choisie à l’import (et import d’une vidéo seule) | Fait (validé le 2026-12-31) |
+| 30 | Étape 5, lot 2 : entraînements générés par l'IA, formats de l'espace, défis pratiques | Validé le 2026-12-31, sauf les citations et les cartes, corrigées à la ligne 65 |
+| 31 | Étape 5, lot 3 : correction par l'IA, réponses ouvertes et photos | Fait (validé le 2026-12-31) |
+| 32 | Étape 5, lot 4 : entraînements à partir d'exercices importés en PDF | Fait (validé le 2026-12-31) |
+| 33 | Étape 6, lot 1 : vues en colonnes et tier lists (glisser-déposer), note /20 en étoiles | Fait (validé le 2026-12-31) |
 | 34 | Étape 6, lot 2 : morceaux de guitare (accords en diagrammes, grattage, grille de morceau, tablature) | Déployé, remplacé par les lots 35 à 37 (trop propre à la guitare) |
-| 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée ; champs et blocs réunis en une liste « Ce que contient une fiche » | Déployé, à valider |
-| 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Déployé, à valider |
-| 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Déployé, à valider |
-| 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Déployé, à valider |
-| 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Déployé, à valider |
-| 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Déployé, à valider |
-| 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Déployé, à valider |
-| 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Déployé, à valider |
-| 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Déployé, à valider |
-| 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Déployé, à valider |
-| 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Déployé, à valider |
-| 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Déployé, à valider |
+| 35 | Étape 6, lot 3 : modèles de fiche et blocs généraux (tableau, sections, étapes), proposés par la création guidée ; champs et blocs réunis en une liste « Ce que contient une fiche » | Validé le 2026-12-31, sauf l’accès au type, corrigé à la ligne 65 |
+| 36 | Étape 6, lot 4 : bloc Grille, avec un son (rythmes, grattage, semaines) | Fait (validé le 2026-12-31) |
+| 37 | Étape 6, lot 5 : bloc Notation (partition, formule, schéma, accords en diagrammes, texte à chasse fixe) | Fait (validé le 2026-12-31) |
+| 38 | Étape 6, lot 6 : frise, calendrier, grille des kana | Fait (validé le 2026-12-31) |
+| 39 | Étape 6, lot 7 : tableaux de bord à widgets (global et par espace) | Fait (validé le 2026-12-31) |
+| 40 | Étape 6, lot 8 : complétion web (durée, prix, note globale, avec sources), par Claude | Fait (validé le 2026-12-31) |
+| 41 | Étape 7, lot 1 : actions IA perso sur une fiche, réponse affichée, « Résumer » fourni | Fait (validé le 2026-12-31) |
+| 42 | Étape 7, lot 2 : sorties « nouvelle fiche » (« Fiche de révision » fournie) et « propositions » | Fait (validé le 2026-12-31) |
+| 43 | Étape 7, lot 3 : actions sur un espace (« Bilan du mois »), proposées par la création guidée | Fait (validé le 2026-12-31) |
+| 44 | Étape 7, lot 4 : automatisations « quand… alors… » (une compétence travaillée passe « En cours »), proposées par la création guidée | Fait (validé le 2026-12-31) |
+| 45 | Étape 8, lot 1 : navigation au téléphone (barre en bas avec un + pour raconter, fenêtres en feuilles du bas, encoche) | Fait (validé le 2026-12-31) |
+| 46 | Étape 8, lot 2 : écrans resserrés et toucher (tableaux en liste, colonnes qui défilent, « Déplacer vers… » au doigt) | Fait (validé le 2026-12-31) |
 | 47 | Étape 8, lot 3 : partager vers DamdiPedia depuis une autre app (un lien, un texte, une vidéo YouTube) | Fait (validé le 2026-12-25) |
-| 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Déployé, à valider |
-| 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Déployé, à valider |
+| 48 | Étape 9, lot 1 : raconter sans réseau (le récit attend sur l'appareil, part et se range au retour du réseau) | Fait (validé le 2026-12-31) |
+| 49 | Étape 9, lot 2 : lire sans réseau ce qui a déjà été ouvert sur l'appareil | Fait (validé le 2026-12-31) |
 | 50 | Étape 10 : repos GitHub privés (un jeton GitHub en lecture seule, donné dans Réglages) | Fait (validé le 2026-12-29) |
 | 51 | Étape 11, lot 1 : les fiches trouvées par le sens (Mémoire, Claude, écran de recherche) | Fait (validé le 2026-12-29) |
 | 52 | Étape 11, lot 2 : les sources trouvées par le sens (pages des fichiers, moments des cours enregistrés) | À faire, quand il y aura des PDF à l'usage |
@@ -69,13 +69,14 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 55 | Lot ajouté : une logique simple à l'écran : un espace montre ses dernières séances, une fiche montre à part les séances qui parlent d'elle | Fait (validé le 2026-12-29) |
 | 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Fait (validé le 2026-12-29) |
 | 57 | Étape 12, lot 1 : joindre des photos et des fichiers à un récit, lus par le Bibliothécaire et gardés avec la séance | Fait (validé le 2026-12-30) |
-| 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | Déployé, à valider |
+| 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | Fait (validé le 2026-12-31) |
 | 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Déployé, à valider |
 | 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, marquer une leçon vue, déplacer une carte sans réseau | Déployé, à valider |
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
 | 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
 | 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |
 | 64 | Lot ajouté (passé avant 60) : demander à l'IA depuis l'écran « Chercher », donc aussi au téléphone | Déployé, à valider |
+| 65 | Lot ajouté : ce que le test des lots en attente a montré : photos HEIC, citations au bon moment de la vidéo, cartes justes, un type ouvert depuis les réglages de son espace | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -430,3 +431,12 @@ Demandé par l'utilisateur le 2026-12-29, en validant la logique de la ligne 55 
 - Une vue par défaut : dans « Modifier la vue », « Ouvrir cette vue en premier ». Son onglet passe devant « Toutes les fiches », et l'espace s'ouvre dessus. Une vue sait déjà filtrer : avec une vue filtrée par défaut, l'espace s'ouvre sur une liste courte.
 - « Afficher plus » : un tableau ou une galerie montre les 24 premières fiches, puis la suite à la demande. Les colonnes, les tier lists, le calendrier et la frise restent entiers.
 - Fait : la vue par défaut se range dans les réglages de l'espace (colonne `settings`, déjà là : pas de migration) ; « Toutes les fiches » garde son onglet, son adresse devient `?vue=toutes` quand une autre vue s'ouvre en premier ; une vue supprimée qui s'ouvrait en premier laisse l'espace s'ouvrir sur « Toutes les fiches ». « Afficher plus (N autres) » ajoute 24 fiches ; changer de vue revient aux 24 premières ; un groupe coupé garde son nombre total en titre.
+
+### Ce que le test des lots en attente a montré
+
+L'utilisateur a passé le tuto de test le 2026-12-31 : 20 lots validés sur 21, et quatre points à reprendre. Un lot (ligne 65) :
+
+- **Photos HEIC** : le format des photos de son téléphone, que l'app refusait. Elles sont acceptées partout où l'app prend une photo, sans réseau aussi.
+- **Citations** : celle d'un exercice menait à la fiche de la leçon, pas au moment de la vidéo. Elle ouvre maintenant la transcription à ce moment, avec un lien vers la vidéo au même endroit.
+- **Cartes fausses** : « Quel caractère vient immédiatement avant し ? », avec une réponse fausse. Ce que la base n'explique pas est étiqueté « Connaissance générale » et reste simple : une chose et ce qu'elle veut dire. Ce qui s'affiche sous une réponse vient d'un passage de la base, ou ne s'affiche pas.
+- **Ouvrir un type depuis les réglages de son espace** : le tuto disait de passer par une carte qui n'existe que dans les Réglages généraux. Chaque type proposé dans l'espace a maintenant son lien « Modifier », et la page du type revient à l'espace.

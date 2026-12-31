@@ -17,6 +17,10 @@ La v1 est archivée dans la branche `v1`.
 | `packages/shared` | Types et schémas partagés (configuration, API, IA)          |
 | `supabase`        | Configuration, migrations, tests RLS, modèle d'e-mail       |
 
+## Bibliothèque sous licence LGPL
+
+Les photos HEIC sont lues par [libheif-js](https://github.com/catdad-experiments/libheif-js) (libheif, LGPL-3.0), utilisée sans modification et chargée depuis ses propres fichiers.
+
 ## Commandes
 
 Node.js 26 (LTS), 22.22 au minimum.

@@ -195,7 +195,10 @@ function Exercises({ training }: { training: Training }) {
         <p className="text-[15px] font-extrabold text-muted-foreground">
           {trainingText.progress(position, training.items.length)}
         </p>
-        {training.knowledge === 'base_general' && <GeneralBadge title={trainingText.generalHint} />}
+        {/* The exercise that has its own label says it once. */}
+        {training.knowledge === 'base_general' && shown.prompt.general !== true && (
+          <GeneralBadge title={trainingText.generalHint} />
+        )}
       </div>
       {notice && !checked && (
         <p role="status" className="text-muted-foreground">

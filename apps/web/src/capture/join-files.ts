@@ -5,6 +5,7 @@ import {
   MAX_FILE_BYTES,
   type NewCaptureFile,
 } from '@damdipedia/shared';
+import { isHeic } from '@/lib/heic';
 import { keepFileContent } from '@/lib/kept-files';
 import { shrinkPhoto } from '@/lib/photos';
 import { captureFilesText } from '@/texts/capture';
@@ -45,13 +46,16 @@ export async function prepareFiles(
       break;
     }
     const file = named(original);
-    // A photo from a phone may come without a known extension: its type says it.
-    const picture = file.type.startsWith('image/');
     const type = addedFileType(file.name);
-    const content = type?.kind === 'image' || (!type && picture) ? await shrinkPhoto(file) : file;
+    // A photo from a phone may come without a known extension: its type or its content says it.
+    const picture = type
+      ? type.kind === 'image'
+      : file.type.startsWith('image/') || (await isHeic(file));
+    const content = picture ? await shrinkPhoto(file) : file;
     const kept = addedFileType(content.name);
     if (!kept) {
-      problems.push(captureFilesText.notTaken(original.name || captureFilesText.unnamed));
+      const name = original.name || captureFilesText.unnamed;
+      problems.push(picture ? captureFilesText.unreadable(name) : captureFilesText.notTaken(name));
       continue;
     }
     if (content.size > MAX_FILE_BYTES) {

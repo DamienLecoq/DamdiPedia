@@ -55,15 +55,28 @@ export function resultKey(result: Found): string {
     : result.entry_id;
 }
 
-/** Where a result leads: its entry, with the file and the page when found in a file. */
-export function resultPath(result: Found): string {
-  if (result.transcript_id) {
-    const at = result.start_s == null ? '' : `&t=${Math.floor(result.start_s)}`;
-    return `/fiches/${result.entry_id}?transcription=${result.transcript_id}${at}`;
+/** A place of the base: an entry, and where in it. */
+interface Place {
+  entry_id: string;
+  file_id?: string | null;
+  page?: number | null;
+  transcript_id?: string | null;
+  start_s?: number | null;
+}
+
+/**
+ * Where a result, or the source of an exercise, leads: its entry, at the page of its file or at the
+ * moment of its recording.
+ */
+export function resultPath(place: Place): string {
+  const where = new URLSearchParams();
+  if (place.transcript_id) where.set('transcription', place.transcript_id);
+  if (place.start_s != null) where.set('t', String(Math.floor(place.start_s)));
+  if (place.file_id && where.size === 0) {
+    where.set('fichier', place.file_id);
+    if (place.page != null) where.set('page', String(place.page));
   }
-  if (!result.file_id) return `/fiches/${result.entry_id}`;
-  const page = result.page === null ? '' : `&page=${result.page}`;
-  return `/fiches/${result.entry_id}?fichier=${result.file_id}${page}`;
+  return `/fiches/${place.entry_id}${where.size === 0 ? '' : `?${where.toString()}`}`;
 }
 
 /**

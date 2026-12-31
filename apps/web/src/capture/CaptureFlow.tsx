@@ -23,6 +23,7 @@ import {
 import { repoErrorCode } from '@/data/repo';
 import { localDay } from '@/lib/dates';
 import { dropFileContent, useFileContentUrls } from '@/lib/kept-files';
+import { PHOTO_ACCEPT } from '@/lib/photos';
 import { isOnline } from '@/pwa/online';
 import { captureFilesText, captureText, keptText } from '@/texts/capture';
 import { describeError } from '@/texts/errors';
@@ -35,7 +36,7 @@ import { useShownCaptureFiles, type ShownFile } from './shown-files';
 import { AiDoneStep, ReviewStep, ThinkingStep } from './LibrarianSteps';
 
 /** What the picker offers: the camera or the gallery on a phone, and the files the app takes. */
-const JOINED_FILES = ['image/*', ...ACCEPTED_FILE_EXTENSIONS].join(',');
+const JOINED_FILES = [PHOTO_ACCEPT, ...ACCEPTED_FILE_EXTENSIONS].join(',');
 
 type Stage =
   | { name: 'write' }
