@@ -17,6 +17,7 @@ export const calendarText = {
   averageStars: (average: string) => `${average} étoiles sur 5 en moyenne`,
   emptyMonth: 'Rien de noté ce mois-là.',
   emptyYear: 'Rien de noté cette année-là.',
+  toGoals: 'Objectifs',
   session: 'Séance',
   more: (count: number) => `+ ${count}`,
   withWords: 'un mot',

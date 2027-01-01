@@ -4,7 +4,7 @@ Ce fichier suit l'avancement, lot par lot. Le contenu de chaque étape et ses cr
 
 Un lot est codé, testé et déployé, puis validé par l'utilisateur avant le suivant.
 
-**Dernière mise à jour** : 2026-12-31.
+**Dernière mise à jour** : 2027-01-01.
 
 ## Ordre de travail
 
@@ -77,6 +77,7 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |
 | 64 | Lot ajouté (passé avant 60) : demander à l'IA depuis l'écran « Chercher », donc aussi au téléphone | Déployé, à valider |
 | 65 | Lot ajouté : ce que le test des lots en attente a montré : photos HEIC, citations au bon moment de la vidéo, cartes justes, un type ouvert depuis les réglages de son espace | Déployé, à valider |
+| 66 | Étape 15, lot 1 : les objectifs d'une année, dans le calendrier ; lus par Claude et la Mémoire | Déployé, à valider |
 
 ## Étape 3 : compétences
 
@@ -315,6 +316,21 @@ Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente
    - « Mois | Année » : douze petits mois sur un écran, chaque jour coloré par sa note. Un clic sur un jour l'ouvre ; au doigt, c'est le mois qui s'ouvre.
    - Le récap d'une année, et le même pour un mois quand aucun jour n'est choisi (« ‹ Récap du mois ») : le temps par espace, les objectifs atteints, les compétences qui ont monté, les fiches qui ont avancé, regroupées par état, et les meilleures journées avec leur mot. Au-dessus, la période en une ligne : séances, temps, avancées, note moyenne.
    - Claude (connecteur) et la Mémoire (Ctrl+K) lisent les journées d'une période, jusqu'à un an : « Raconte-moi mon mois de décembre ». Une journée citée par la Mémoire est une puce qui l'ouvre dans le calendrier.
+
+## Étape 15 : les objectifs d'une année
+
+Demandée par l'utilisateur le 2027-01-01 : « Je veux pouvoir maintenant pour une année rentrer des objectifs divers que j'essaierai de respecter. Des objectifs de compétence, des envies, des choses à apprendre à obtenir, juste histoire d'avoir comme une idée de fil conducteur de chose que j'aimerai faire pendant l'année. Cela pourrait s'imbriquer avec la page de calendrier ».
+
+1. **Les écrire, les cocher, les retrouver.**
+   - Calendrier, « Année » : « Ce que tu aimerais faire en 2027 », à droite des douze mois ; dessous sur un écran étroit, avec un raccourci « Objectifs » en haut.
+   - Une ligne par objectif : Entrée l'ajoute et la zone attend le suivant, une liste collée en ajoute plusieurs. Un espace se choisit si on veut ; sans espace, l'objectif vit dans le calendrier.
+   - La case le marque atteint, avec le jour. Son titre ouvre sa fiche (notes, date visée, compétences liées, dont la ligne dit l'avancée). Le menu le passe à l'année suivante ou le met à la corbeille.
+   - « Reprendre un objectif » : ceux encore ouverts d'une année passée, ou sans année, s'ajoutent à cette année en un clic.
+   - Une année passée montre ce qu'on voulait y faire ; un objectif atteint pendant l'année y est aussi, même prévu pour une autre.
+   - Dans un espace, « Nouvel objectif » est pour l'année en cours, sauf si on décoche. Les objectifs ouverts y passent devant les autres. Le widget « Objectifs » du Journal mène à ceux de l'année.
+   - Cocher, passer à une autre année et reprendre marchent sans réseau ; ajouter l'attend.
+   - Claude et la Mémoire les lisent : « Où en sont mes objectifs de 2027 ? ». Le récap d'une année raconté par l'IA part aussi d'eux.
+2. **La suite, à décider** : une séance qui fait avancer un objectif, un objectif comme « Une idée pour la suite », les envies dictées à Claude.
 
 ## Lots ajoutés en cours de route
 

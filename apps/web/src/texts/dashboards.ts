@@ -79,6 +79,7 @@ export const dashboardsText = {
   // What widgets show.
   noSkill: 'Aucune compétence en cours.',
   noGoal: 'Aucun objectif en cours.',
+  goalsOfYear: (year: number) => `Voir ceux de ${year}`,
   nothingYet: 'Rien pour l’instant.',
   gone: 'Ce widget ne trouve plus ce qu’il montrait : règle-le, ou retire-le.',
   itemsDone: (done: number, total: number) => `${done} sur ${total}`,

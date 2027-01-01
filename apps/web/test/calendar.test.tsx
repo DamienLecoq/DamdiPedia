@@ -90,7 +90,11 @@ async function account() {
   for (const label of ['あ', 'い']) {
     await repo.updateSkillItem((await repo.addSkillItem(kana, label)).id, { done: true });
   }
-  const goal = await repo.createGoal({ spaceId: guitar.id, title: 'Jouer un morceau entier' });
+  const [goal = ''] = await repo.createGoals({
+    titles: ['Jouer un morceau entier'],
+    year: null,
+    spaceId: guitar.id,
+  });
   await repo.updateEntry(goal, { fields: { status: 'reached' } });
   return { repo, japanese, wonderwall, kana };
 }

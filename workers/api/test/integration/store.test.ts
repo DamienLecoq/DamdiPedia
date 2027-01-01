@@ -701,6 +701,36 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
       expect(items.every((item) => typeof item.id === 'string')).toBe(true);
       expect(tree.links).toEqual([{ from_id: hiragana, to_id: katakana, kind: 'prerequisite_of' }]);
       expect((await store.skillTree(ids.guitare)).skills).toEqual([]);
+
+      // The goals, in a space or in none, and the skill that serves one of them (step 15).
+      const [menu] = ok(
+        await client.rpc('create_goals', {
+          p_titles: ['Lire un menu', 'Lire un manga'],
+          p_year: 2027,
+          p_space_id: ids.japonais,
+        }),
+      );
+      const [licence] = ok(await client.rpc('create_goals', { p_titles: ['Passer le permis'] }));
+      if (!menu || !licence) throw new Error('No goal');
+      noError(
+        await client.rpc('link_entries', { p_from: menu, p_to: katakana, p_kind: 'related_to' }),
+      );
+      const goal = { status: 'open', year: 2027, target_date: null };
+      const inJapanese = [
+        { ...goal, id: menu, title: 'Lire un menu', space_ids: [ids.japonais] },
+        expect.objectContaining({ ...goal, title: 'Lire un manga' }) as unknown,
+      ];
+      expect(await store.listGoals(ids.japonais)).toEqual(inJapanese);
+      expect(await store.listGoals(null)).toEqual([
+        ...inJapanese,
+        { ...goal, id: licence, title: 'Passer le permis', year: null, space_ids: [] },
+      ]);
+      expect(await store.listGoals(ids.guitare)).toEqual([]);
+      expect((await store.skillTree(ids.japonais)).links).toContainEqual({
+        from_id: menu,
+        to_id: katakana,
+        kind: 'related_to',
+      });
     } finally {
       await account.cleanup();
     }
@@ -1177,6 +1207,8 @@ describe.skipIf(!configured)('Librarian store (local Supabase)', () => {
         emptyDays(),
       );
       expect(await other.store.skillTree(null)).toEqual({ skills: [], links: [] });
+      ok(await owner.client.rpc('create_goals', { p_titles: ['Passer le permis'] }));
+      expect(await other.store.listGoals(null)).toEqual([]);
       expect(await other.store.searchEntries('Wonderwall', { limit: 5, any: false })).toEqual([]);
       expect(await other.store.entrySpaces([ids.wonderwall])).toEqual(new Map());
       expect(await other.store.getEntry(ids.wonderwall)).toBeNull();

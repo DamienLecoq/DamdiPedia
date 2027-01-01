@@ -4,6 +4,7 @@ import {
   readDays,
   recapOfDays,
   totalOfDays,
+  yearOfGoal,
   type Day,
   type DayEntry,
   type DayProgress,
@@ -13,13 +14,15 @@ import {
   type EntryType,
 } from '@damdipedia/shared';
 import { shorten } from '../entry/ask';
-import type { ContextSpace, ContextType, LibrarianStore } from '../librarian/store';
+import type { ContextSpace, ContextType, LibrarianStore, StoredGoal } from '../librarian/store';
 import { entryTitle } from './describe';
+import { describeGoal } from './goals';
 
 /**
  * The days of a period as an AI reads them (step 14, lot 2), for the Memory and for Claude: day by
- * day up to a month; beyond, what the period adds up to and what was said of its days. What counts
- * as moving forward is chosen as in the app (packages/shared, days.ts).
+ * day up to a month; beyond, what the period adds up to, the goals of its years (step 15) and what
+ * was said of its days. What counts as moving forward is chosen as in the app (packages/shared,
+ * days.ts).
  */
 
 /** Up to this many days, each is told. */
@@ -30,6 +33,7 @@ const EXCERPT_LIMIT = 300;
 const WORDS_LIMIT = 200;
 const ADDED_LIMIT = 15;
 const LIST_LIMIT = 25;
+const GOALS_LIMIT = 60;
 const TITLES_LIMIT = 12;
 const SAID_DAYS_LIMIT = 60;
 
@@ -51,14 +55,17 @@ export function periodProblem(from: string, to: string): string | null {
 
 /** Reads a period and tells it; `periodProblem` is null for it. */
 export async function daysForAi(
-  store: Pick<LibrarianStore, 'readDays'>,
+  store: Pick<LibrarianStore, 'readDays' | 'listGoals'>,
   { from, to }: { from: string; to: string },
   known: { spaces: readonly ContextSpace[]; types: readonly ContextType[] },
   names: DayNames,
 ): Promise<Record<string, unknown>> {
   const detailed = dayCount(from, to) <= DETAILED_DAYS;
-  const data = await store.readDays(from, to, { texts: detailed });
-  return describeDays(data, { from, to, detailed, ...known, names });
+  const [data, goals] = await Promise.all([
+    store.readDays(from, to, { texts: detailed }),
+    detailed ? [] : store.listGoals(null),
+  ]);
+  return describeDays(data, { from, to, detailed, goals, ...known, names });
 }
 
 function describeTotal(total: DaysTotal): Record<string, unknown> {
@@ -93,6 +100,7 @@ export function describeDays(
     from,
     to,
     detailed,
+    goals,
     spaces,
     types,
     names,
@@ -100,6 +108,8 @@ export function describeDays(
     from: string;
     to: string;
     detailed: boolean;
+    /** Every goal, for a period that is not told day by day. */
+    goals: readonly StoredGoal[];
     spaces: readonly ContextSpace[];
     types: readonly ContextType[];
     names: DayNames;
@@ -180,6 +190,13 @@ export function describeDays(
         Number(b.note.trim() !== '') - Number(a.note.trim() !== '') ||
         (b.rating ?? 0) - (a.rating ?? 0),
     );
+  // What these years were for, and what was reached meanwhile, whatever year it was for.
+  const reached = new Map(recap.goals.map(({ entry, day }) => [entry.id, day]));
+  const yearOf = (date: string) => Number(date.slice(0, 4));
+  const wanted = goals.filter((goal) => {
+    const year = yearOfGoal(goal);
+    return reached.has(goal.id) || (year !== null && year >= yearOf(from) && year <= yearOf(to));
+  });
   return {
     period,
     total: describeTotal(recap.total),
@@ -192,9 +209,11 @@ export function describeDays(
       month,
       ...describeTotal(totalOfDays(held)),
     })),
-    goals_reached: recap.goals
-      .slice(0, LIST_LIMIT)
-      .map(({ entry, day }) => ({ ...named(entry), date: day })),
+    goals: wanted.slice(0, GOALS_LIMIT).map((goal) => ({
+      ...names.entry(goal.id, entryTitle(goal.title, 'goal', {})),
+      ...describeGoal(goal),
+      ...(reached.has(goal.id) ? { reached_on: reached.get(goal.id) } : {}),
+    })),
     skills: recap.skills.slice(0, LIST_LIMIT).map(({ entry, level, items }) => ({
       ...named(entry),
       ...(level ? { level: `${LEVEL_NAMES[level.from]} → ${LEVEL_NAMES[level.to]}` } : {}),

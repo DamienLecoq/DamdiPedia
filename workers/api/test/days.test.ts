@@ -1,7 +1,17 @@
 import type { DaysData } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { daysForAi, periodProblem, type DayNames } from '../src/base/days';
-import { DECEMBER_DAYS, fakeStore, IDS, SESSION_TYPE, SKILL_TYPE, SPACES, TYPES } from './fixtures';
+import type { StoredGoal } from '../src/librarian/store';
+import {
+  DECEMBER_DAYS,
+  fakeStore,
+  GOALS,
+  IDS,
+  SESSION_TYPE,
+  SKILL_TYPE,
+  SPACES,
+  TYPES,
+} from './fixtures';
 
 /** The days as an AI reads them (step 14, lot 2). */
 
@@ -10,12 +20,19 @@ const NAMES: DayNames = {
   day: (day) => ({ link: day }),
 };
 
-async function read(from: string, to: string, days: Partial<DaysData> = DECEMBER_DAYS) {
-  const store = fakeStore({ days });
+const GOAL_TYPE = { id: 'goal', name: 'Objectif', fields: [], space_ids: [], system_kind: 'goal' };
+
+async function read(
+  from: string,
+  to: string,
+  days: Partial<DaysData> = DECEMBER_DAYS,
+  goals: StoredGoal[] = [],
+) {
+  const store = fakeStore({ days, goals });
   const told = await daysForAi(
     store,
     { from, to },
-    { spaces: SPACES, types: [...TYPES, SKILL_TYPE, SESSION_TYPE] },
+    { spaces: SPACES, types: [...TYPES, SKILL_TYPE, SESSION_TYPE, GOAL_TYPE] },
     NAMES,
   );
   return { store, told };
@@ -129,7 +146,7 @@ describe('daysForAi', () => {
           days_marked: 2,
         },
       ],
-      goals_reached: [],
+      goals: [],
       skills: [{ title: 'Katakana', level: 'Découverte → En cours', things_learned: 1 }],
       entries: [{ type: 'Morceau', state: 'Appris', count: 1, which: [{ title: 'Wonderwall' }] }],
       grown: [{ title: 'Wonderwall', what: 'BPM : 80 bpm → 87 bpm' }],
@@ -139,6 +156,53 @@ describe('daysForAi', () => {
       ],
       detail: 'Pour lire les jours un par un, demande 31 jours au plus.',
     });
+  });
+
+  it('tells a long period with the goals of its years, and those reached meanwhile', async () => {
+    const [played, , , menu] = GOALS;
+    if (!played || !menu) throw new Error('No goal');
+    const days: Partial<DaysData> = {
+      ...DECEMBER_DAYS,
+      changes: [
+        {
+          day: '2026-12-12',
+          entry_id: played.id,
+          field: 'status',
+          before: 'open',
+          after: 'reached',
+          now: 'reached',
+        },
+      ],
+      entries: [
+        ...(DECEMBER_DAYS.entries ?? []),
+        { id: played.id, title: played.title, type_id: 'goal', space_ids: played.space_ids },
+      ],
+    };
+    const { told } = await read('2026-01-01', '2026-12-31', days, GOALS);
+    expect(told.goals).toEqual([
+      // For no year, reached in this one; for a day of it; given up; those of 2027 wait for theirs.
+      { title: 'Jouer un morceau en entier', state: 'atteint', reached_on: '2026-12-12' },
+      { title: 'Passer le JLPT N5', state: 'ouvert', year: 2026, target_date: '2026-12-06' },
+      { title: 'Lire six livres', state: 'abandonné', year: 2026 },
+    ]);
+
+    // Across two years, both; and none asked for a month, told day by day.
+    const winter = await read('2026-11-01', '2027-01-31', {}, [...GOALS, { ...menu, title: ' ' }]);
+    expect((winter.told.goals as Array<{ title: string }>).map((goal) => goal.title)).toEqual([
+      'Passer le JLPT N5',
+      'Lire six livres',
+      'Lire un menu au restaurant',
+      'Passer le permis',
+      'Sans titre',
+    ]);
+    const month = await read('2026-12-01', '2026-12-31', days, GOALS);
+    expect(month.told).not.toHaveProperty('goals');
+    expect(month.store.listGoals).not.toHaveBeenCalled();
+    expect(month.told.days).toMatchObject([
+      { moved_forward: [{ title: 'Jouer un morceau en entier', what: ['objectif atteint'] }] },
+      {},
+      {},
+    ]);
   });
 
   it('tells day by day up to 31 days', async () => {

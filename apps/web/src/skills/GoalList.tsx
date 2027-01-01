@@ -1,3 +1,4 @@
+import { GOAL_STATUSES } from '@damdipedia/shared';
 import { Flag, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -8,10 +9,12 @@ import { common } from '@/texts/common';
 import { goalsText } from '@/texts/skills';
 
 /**
- * The goals of a space (spec 5): a title, a status and a date if one was chosen. No countdown,
- * no « late »: a date is only a fact (P2). A goal opens as an entry.
+ * The goals of a space (spec 5): a title, a status, and a date or a year if one was chosen. No
+ * countdown, no « late »: a date is only a fact (P2). A goal opens as an entry. Those still open
+ * come first: years of goals reached pile up behind them.
  */
 export function GoalList({ goals, onNew }: { goals: GoalSummary[]; onNew: () => void }) {
+  const shown = GOAL_STATUSES.flatMap((status) => goals.filter((goal) => goal.status === status));
   return (
     <section aria-labelledby="space-goals" className="flex flex-col gap-4">
       <div className="flex items-center gap-4">
@@ -29,7 +32,7 @@ export function GoalList({ goals, onNew }: { goals: GoalSummary[]; onNew: () => 
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {goals.map((goal) => (
+          {shown.map((goal) => (
             <li key={goal.id}>
               <Link
                 to={`/fiches/${goal.id}`}
@@ -45,9 +48,11 @@ export function GoalList({ goals, onNew }: { goals: GoalSummary[]; onNew: () => 
                   >
                     {goal.title.trim() || common.untitled}
                   </span>
-                  {goal.target_date && (
+                  {(goal.target_date ?? goal.year) !== null && (
                     <span className="text-[15px] text-muted-foreground">
-                      {goalsText.target(formatCalendarDay(goal.target_date))}
+                      {goal.target_date
+                        ? goalsText.target(formatCalendarDay(goal.target_date))
+                        : goal.year && goalsText.forYear(goal.year)}
                     </span>
                   )}
                 </span>

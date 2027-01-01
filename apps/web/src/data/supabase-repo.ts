@@ -47,6 +47,7 @@ import {
   textToDoc,
   LESSON_FIELDS,
   daysDataSchema,
+  readGoal,
 } from '@damdipedia/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FileApi } from './file-api';
@@ -54,7 +55,6 @@ import {
   bySessionDate,
   readActor,
   readSnapshot,
-  readGoal,
   readLevel,
   readNextStepSettings,
   readTraining,
@@ -1641,16 +1641,12 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       }));
     },
 
-    async createGoal({ spaceId, title }) {
-      const goalType: { id: string } = data(
-        await supabase.from('entry_types').select('id').eq('system_kind', 'goal').single(),
-      );
+    async createGoals({ titles, year, spaceId }) {
       return data(
-        await supabase.rpc('create_entry', {
-          p_type_id: goalType.id,
-          p_space_ids: [spaceId],
-          p_title: title.trim(),
-          p_fields: { status: 'open' },
+        await supabase.rpc('create_goals', {
+          p_titles: titles,
+          ...(year === null ? {} : { p_year: year }),
+          ...(spaceId === null ? {} : { p_space_id: spaceId }),
         }),
       );
     },

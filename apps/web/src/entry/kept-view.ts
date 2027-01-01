@@ -1,6 +1,5 @@
-import { LESSON_FIELDS, type TierPlacement } from '@damdipedia/shared';
+import { LESSON_FIELDS, readGoal, type TierPlacement } from '@damdipedia/shared';
 import {
-  readGoal,
   readLevel,
   type GoalSummary,
   type NextLesson,
@@ -80,11 +79,11 @@ export function withKeptGoals(goals: GoalSummary[], edits: readonly KeptEdit[]):
   return goals.map((goal) => {
     const edit = kept.get(goal.id);
     if (!edit) return goal;
-    const { status, target_date } = goal;
+    const { status, year, target_date } = goal;
     return {
       ...goal,
       title: edit.patch.title ?? goal.title,
-      ...readGoal(withKeptFields({ status, target_date }, edit)),
+      ...readGoal(withKeptFields({ status, year, target_date }, edit)),
     };
   });
 }

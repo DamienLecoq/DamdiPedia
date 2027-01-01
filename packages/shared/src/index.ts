@@ -14,6 +14,7 @@ export * from './automations';
 export * from './fields';
 export * from './files';
 export * from './github';
+export * from './goals';
 export * from './links';
 export * from './meaning';
 export * from './model';

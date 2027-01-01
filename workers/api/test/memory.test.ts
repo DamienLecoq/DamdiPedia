@@ -15,6 +15,7 @@ import {
   DECEMBER_DAYS,
   fakeRepos,
   fakeStore,
+  GOALS,
   IDS,
   KATAKANA_ENTRY,
   KATAKANA_HIT,
@@ -462,7 +463,7 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
     const events = await run(ai, store);
     expect(events.filter((event) => event.type === 'step')).toEqual([
       { type: 'step', text: 'Je regarde tes séances dans « Japonais » depuis le 1er décembre…' },
-      { type: 'step', text: 'Je regarde l’arbre de tes compétences dans « Japonais »…' },
+      { type: 'step', text: 'Je regarde tes compétences et tes objectifs dans « Japonais »…' },
     ]);
     expect(store.listSessions).toHaveBeenCalledWith({
       spaceId: IDS.japonais,
@@ -503,8 +504,61 @@ describe('the Memory: a question on the base, with its sources (spec 6.3, 8.6)',
           to_see: ['ア行'],
         },
       ],
+      goals: [],
       links: ['e2 est un prérequis de e3'],
     });
+  });
+
+  it('reads the goals, each a source, with the skills that serve them (step 15)', async () => {
+    const [, , , menu] = GOALS;
+    const store = fakeStore({
+      goals: GOALS.slice(2),
+      tree: {
+        skills: [
+          {
+            id: IDS.katakana,
+            title: 'Katakana',
+            level: 2,
+            space_ids: [IDS.japonais],
+            items: [{ id: 'item-ka', label: 'ア行', done: true }],
+          },
+        ],
+        links: [{ from_id: menu?.id ?? '', to_id: IDS.katakana, kind: 'related_to' }],
+      },
+    });
+    const ai = scripted([
+      { calls: [{ name: 'get_skill_tree', args: {} }] },
+      { text: 'Cette année, tu voudrais lire un menu [[e3]] et passer le permis [[e4]].' },
+    ]);
+    const events = await run(ai, store);
+
+    expect(store.listGoals).toHaveBeenCalledWith(null);
+    expect(events[0]).toEqual({
+      type: 'step',
+      text: 'Je regarde tes compétences et tes objectifs…',
+    });
+    expect(responses(ai.chat.mock.calls[1]?.[0])[0]).toMatchObject({
+      skills: [{ ref: 'e1', title: 'Katakana', known: ['ア行'] }],
+      goals: [
+        { ref: 'e2', title: 'Lire six livres', state: 'abandonné', year: 2026, spaces: [] },
+        {
+          ref: 'e3',
+          title: 'Lire un menu au restaurant',
+          state: 'ouvert',
+          year: 2027,
+          spaces: ['Japonais'],
+          skills: ['e1'],
+        },
+        { ref: 'e4', title: 'Passer le permis', state: 'ouvert', year: 2027, spaces: [] },
+      ],
+      links: [],
+    });
+    const sources = events.flatMap((event) => (event.type === 'source' ? [event.source] : []));
+    expect(sources).toContainEqual(
+      expect.objectContaining({ ref: 'e4', kind: 'entry', title: 'Passer le permis' }),
+    );
+    // A goal still open is never told as something late.
+    expect(ai.chat.mock.calls[0]?.[0].system).toContain('est une envie, pas un retard');
   });
 
   it('reads the days of a month, each a source of its own (step 14)', async () => {

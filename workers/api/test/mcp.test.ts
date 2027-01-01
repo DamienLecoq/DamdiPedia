@@ -4,7 +4,7 @@ import type { EmbedInput, ProposalInput } from '@damdipedia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { handleRequest, type Deps } from '../src/app';
 import type { Env } from '../src/env';
-import { StoreError, type StoredEntry } from '../src/librarian/store';
+import { StoreError, type SkillTree, type StoredEntry } from '../src/librarian/store';
 import { answer, answerBody } from '../src/mcp/protocol';
 import { createMcpServer, MCP_TOOLS } from '../src/mcp/tools';
 import {
@@ -15,6 +15,7 @@ import {
   CHORDS_SESSION,
   DECEMBER_DAYS,
   fakeStore,
+  GOALS,
   IDS,
   KATAKANA_HIT,
   sequentialIds,
@@ -430,6 +431,91 @@ describe('the reading tools', () => {
         gemini_notebook_url: expect.anything() as unknown,
       }),
     );
+  });
+
+  // The skill Katakana, which the goal « Lire un menu au restaurant » needs.
+  const [, exam, , menu, licence] = GOALS;
+  const TREE: SkillTree = {
+    skills: [
+      {
+        id: IDS.katakana,
+        title: 'Katakana',
+        level: 2,
+        space_ids: [IDS.japonais],
+        items: [
+          { id: IDS.presentation, label: 'présentation', done: true },
+          { id: IDS.katakanisation, label: 'règles de katakanisation', done: false },
+        ],
+      },
+    ],
+    links: [{ from_id: menu?.id ?? '', to_id: IDS.katakana, kind: 'related_to' }],
+  };
+
+  it('get_space_overview: the skills and the goals of the space, with their state', async () => {
+    const { mcp } = server({ tree: TREE, goals: GOALS });
+    const result = data(await mcp.call('get_space_overview', { space: 'Japonais' }));
+    expect(result.skills).toEqual([
+      {
+        id: IDS.katakana,
+        url: `${APP}/fiches/${IDS.katakana}`,
+        title: 'Katakana',
+        level: 'En cours',
+        known: 1,
+        total: 2,
+      },
+    ]);
+    expect(result.goals).toEqual([
+      {
+        id: exam?.id,
+        url: `${APP}/fiches/${exam?.id}`,
+        title: 'Passer le JLPT N5',
+        state: 'ouvert',
+        year: 2026,
+        target_date: '2026-12-06',
+      },
+      {
+        id: menu?.id,
+        url: `${APP}/fiches/${menu?.id}`,
+        title: 'Lire un menu au restaurant',
+        state: 'ouvert',
+        year: 2027,
+      },
+    ]);
+  });
+
+  it('get_skill_tree: every goal, those in no space too, with the skills that serve it', async () => {
+    const { mcp, store } = server({ tree: TREE, goals: GOALS });
+    const all = data(await mcp.call('get_skill_tree', {}));
+    expect(all.skills).toMatchObject([
+      { title: 'Katakana', known: ['présentation'], to_see: ['règles de katakanisation'] },
+    ]);
+    expect(all.goals).toHaveLength(GOALS.length);
+    expect(all.goals).toContainEqual({
+      id: menu?.id,
+      url: `${APP}/fiches/${menu?.id}`,
+      title: 'Lire un menu au restaurant',
+      state: 'ouvert',
+      year: 2027,
+      spaces: ['Japonais'],
+      skills: [{ id: IDS.katakana, title: 'Katakana' }],
+    });
+    expect(all.goals).toContainEqual({
+      id: licence?.id,
+      url: `${APP}/fiches/${licence?.id}`,
+      title: 'Passer le permis',
+      state: 'ouvert',
+      year: 2027,
+      spaces: [],
+    });
+    // A link to a goal is told with the goal, not among those between skills.
+    expect(all.links).toEqual([]);
+
+    const japanese = data(await mcp.call('get_skill_tree', { space: 'Japonais' }));
+    expect(store.listGoals).toHaveBeenLastCalledWith(IDS.japonais);
+    expect(japanese.goals).toMatchObject([
+      { title: 'Passer le JLPT N5' },
+      { title: 'Lire un menu au restaurant' },
+    ]);
   });
 
   it('get_skill: the things to know with their ids; another entry is refused', async () => {

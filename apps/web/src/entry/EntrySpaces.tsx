@@ -1,6 +1,7 @@
 import type { Space } from '@damdipedia/shared';
-import { Plus } from 'lucide-react';
+import { CalendarDays, Plus } from 'lucide-react';
 import { Link } from 'react-router';
+import { GOALS_HASH } from '@/calendar/year-goals';
 import { Problem, SpaceDot } from '@/components/common';
 import {
   DropdownMenu,
@@ -12,19 +13,25 @@ import {
 import { useSetEntrySpaces } from '@/data/queries';
 import { entriesText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
+import { goalsText } from '@/texts/skills';
 
 const chipClass =
   'inline-flex min-h-9 items-center gap-2 rounded-full border-2 border-border-strong px-3 text-[13px] font-extrabold';
 
-/** The spaces of an entry, as chips, and the menu that changes them (at least one stays). */
+/**
+ * The spaces of an entry, as chips, and the menu that changes them: at least one stays. A `goal`
+ * may have none; its year leads to the others of that year, in the calendar.
+ */
 export function EntrySpaces({
   entryId,
   spaceIds,
   spaces,
+  goal,
 }: {
   entryId: string;
   spaceIds: string[];
   spaces: Space[];
+  goal?: { year: number | null };
 }) {
   const setSpaces = useSetEntrySpaces(entryId);
   // While a change is on its way, show it already.
@@ -32,10 +39,11 @@ export function EntrySpaces({
   // In the order of the sidebar.
   const chips = spaces.filter((space) => shown.includes(space.id));
   const choices = spaces.filter((space) => space.archived_at === null || shown.includes(space.id));
+  const last = !goal && shown.length === 1;
 
   function toggle(spaceId: string, checked: boolean) {
     const next = checked ? [...shown, spaceId] : shown.filter((id) => id !== spaceId);
-    if (next.length > 0) setSpaces.mutate(next);
+    if (next.length > 0 || goal) setSpaces.mutate(next);
   }
 
   return (
@@ -45,6 +53,17 @@ export function EntrySpaces({
         aria-label={entriesText.spaces}
         className="flex flex-wrap items-center gap-2"
       >
+        {goal && goal.year !== null && (
+          <Link
+            to={`/calendrier?annee=${goal.year}${GOALS_HASH}`}
+            aria-label={goalsText.goalsOf(goal.year)}
+            title={goalsText.goalsOf(goal.year)}
+            className={`${chipClass} hover:bg-secondary`}
+          >
+            <CalendarDays aria-hidden="true" className="size-4" />
+            {goal.year}
+          </Link>
+        )}
         {chips.map((space) => (
           <Link
             key={space.id}
@@ -73,7 +92,7 @@ export function EntrySpaces({
                 <DropdownMenuCheckboxItem
                   key={space.id}
                   checked={checked}
-                  disabled={(checked && shown.length === 1) || setSpaces.isPending}
+                  disabled={(checked && last) || setSpaces.isPending}
                   // Stays open: several spaces can be ticked in a row.
                   onSelect={(event) => event.preventDefault()}
                   onCheckedChange={(value) => toggle(space.id, value)}
@@ -83,7 +102,7 @@ export function EntrySpaces({
                 </DropdownMenuCheckboxItem>
               );
             })}
-            {shown.length === 1 && (
+            {last && (
               <p className="px-3 py-2 text-sm text-muted-foreground">{entriesText.lastSpace}</p>
             )}
           </DropdownMenuContent>

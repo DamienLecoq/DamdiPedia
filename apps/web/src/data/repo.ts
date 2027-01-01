@@ -21,6 +21,7 @@ import type {
   ExportTables,
   ExtractStatus,
   FieldDef,
+  GoalFields,
   GithubAccount,
   GithubPreview,
   NewTrainingItem,
@@ -381,8 +382,8 @@ export interface Repo {
   listSkillEvidence(skillId: string): Promise<SkillEvidence[]>;
   /** Every goal outside the trash (spec 5), the first created first. */
   listGoals(): Promise<GoalSummary[]>;
-  /** A new goal in a space, open, without a date. Returns its id. */
-  createGoal(input: NewSkill): Promise<string>;
+  /** Adds goals, open, without a date: all of them or none. Returns their ids, in their order. */
+  createGoals(input: NewGoals): Promise<string[]>;
 
   /**
    * Imports a YouTube playlist the Worker read (spec 8.8): a Source for the playlist, a « Leçon
@@ -519,10 +520,6 @@ export interface SkillLink {
   kind: string;
 }
 
-export const GOAL_STATUSES = ['open', 'reached', 'abandoned'] as const;
-export type GoalStatus = (typeof GOAL_STATUSES)[number];
-
-/** A goal (spec 5): optional, dated if wanted, never an alert. */
 /** The next lesson of an imported playlist (spec 6.7). */
 export interface NextLesson {
   playlist_id: string;
@@ -536,14 +533,20 @@ export interface NextLesson {
   remaining: number;
 }
 
-export interface GoalSummary {
+/** A goal (spec 5): optional, for a year or a day if wanted, never an alert. */
+export interface GoalSummary extends GoalFields {
   id: string;
   title: string;
-  status: GoalStatus;
-  /** YYYY-MM-DD, or null. */
-  target_date: string | null;
+  /** None for a goal that fits no space. */
   space_ids: string[];
   created_at: string;
+}
+
+/** Goals to add, in their order: for a year or not, in a space or in none. */
+export interface NewGoals {
+  titles: string[];
+  year: number | null;
+  spaceId: string | null;
 }
 
 /** The level of a skill as its fields store it (spec 10.2), and the day it was chosen. */
@@ -554,20 +557,6 @@ export function readLevel(
   return {
     level: readSkillLevel(fields),
     level_set_at: typeof day === 'string' && DAY_PATTERN.test(day) ? day : null,
-  };
-}
-
-/** The goal fields as stored (spec 10.2: target_date, status). */
-export function readGoal(
-  fields: Record<string, unknown>,
-): Pick<GoalSummary, 'status' | 'target_date'> {
-  const status = (GOAL_STATUSES as readonly unknown[]).includes(fields.status)
-    ? (fields.status as GoalStatus)
-    : 'open';
-  const date = fields.target_date;
-  return {
-    status,
-    target_date: typeof date === 'string' && DAY_PATTERN.test(date) ? date : null,
   };
 }
 

@@ -11,6 +11,7 @@ import {
 import { ArrowLeft, ArrowRight, Ellipsis, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { GOALS_HASH } from '@/calendar/year-goals';
 import { LoadError, Loading, Problem, SpaceDot } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import {
@@ -384,7 +385,10 @@ function SkillsBody({ spaceId }: { spaceId: string | null }) {
   );
 }
 
-/** The open goals, the nearest date first, those without a date after. */
+/**
+ * The open goals, the nearest date first, those without a date after; for the account, the way to
+ * those of the year.
+ */
 function GoalsBody({ spaceId }: { spaceId: string | null }) {
   const goals = useGoals();
   if (goals.isPending) return <Loading />;
@@ -399,15 +403,31 @@ function GoalsBody({ spaceId }: { spaceId: string | null }) {
         a.title.localeCompare(b.title, 'fr'),
     )
     .slice(0, LISTED);
-  if (shown.length === 0) return <Quiet>{dashboardsText.noGoal}</Quiet>;
+  const year = new Date().getFullYear();
   return (
-    <EntryList
-      rows={shown.map((goal) => ({
-        id: goal.id,
-        label: goal.title || common.untitled,
-        detail: goal.target_date ? formatDay(dayDate(goal.target_date).toISOString()) : undefined,
-      }))}
-    />
+    <>
+      {shown.length === 0 ? (
+        <Quiet>{dashboardsText.noGoal}</Quiet>
+      ) : (
+        <EntryList
+          rows={shown.map((goal) => ({
+            id: goal.id,
+            label: goal.title || common.untitled,
+            detail: goal.target_date
+              ? formatDay(dayDate(goal.target_date).toISOString())
+              : undefined,
+          }))}
+        />
+      )}
+      {spaceId === null && (
+        <Link
+          to={`/calendrier?annee=${year}${GOALS_HASH}`}
+          className="self-start text-sm font-bold text-muted-foreground hover:text-foreground hover:underline"
+        >
+          {dashboardsText.goalsOfYear(year)}
+        </Link>
+      )}
+    </>
   );
 }
 

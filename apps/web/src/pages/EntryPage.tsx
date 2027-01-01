@@ -6,6 +6,7 @@ import {
   mentionedIds,
   readFieldSources,
   readFieldValue,
+  readGoal,
   readSkillLevel,
   resultTypeFor,
   youtubeVideosIn,
@@ -13,6 +14,7 @@ import {
   SKILL_FIELD_KEYS,
   type SkillLevel,
   withFieldValue,
+  yearOfGoal,
   type AiAction,
   type EntryType,
   type FieldValue,
@@ -37,6 +39,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Card, LoadError, Loading, Problem, TypeIcon } from '@/components/common';
+import { GOALS_HASH } from '@/calendar/year-goals';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyCard } from '@/components/EmptyCard';
 import { MoreMenu } from '@/components/MoreMenu';
@@ -271,6 +274,9 @@ function EntryEditor({
 
   useEffect(() => () => window.clearTimeout(offerTimer.current), []);
 
+  // A goal may be in no space: it is found again with those of its year, in the calendar.
+  const isGoal = type?.system_kind === 'goal';
+  const goalYear = isGoal ? yearOfGoal(readGoal(fields)) : null;
   // A skill shows its things to know and its level instead of the fields that hold them.
   const isSkill = type?.system_kind === 'skill';
   const shownFields = (type?.fields ?? []).filter(
@@ -469,7 +475,8 @@ function EntryEditor({
       await trash.mutateAsync(entry.id);
       setConfirmingTrash(false);
       const firstSpace = entry.space_ids[0];
-      await navigate(firstSpace ? `/espaces/${firstSpace}` : '/', { replace: true });
+      const year = goalYear === null ? '/' : `/calendrier?annee=${goalYear}${GOALS_HASH}`;
+      await navigate(firstSpace ? `/espaces/${firstSpace}` : year, { replace: true });
     } catch {
       // Shown in the dialog from the mutation state.
     }
@@ -479,7 +486,12 @@ function EntryEditor({
     <>
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <EntrySpaces entryId={entry.id} spaceIds={entry.space_ids} spaces={spaces} />
+          <EntrySpaces
+            entryId={entry.id}
+            spaceIds={entry.space_ids}
+            spaces={spaces}
+            goal={isGoal ? { year: goalYear } : undefined}
+          />
         </div>
         <MoreMenu>
           {enrichable && (

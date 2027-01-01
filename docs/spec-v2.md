@@ -58,7 +58,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 | **Type de fiche** | Un modèle créé par l'utilisateur (Morceau, Jeu, Leçon vidéo, Notion…), avec ses champs. Un même type peut servir dans plusieurs espaces. |
 | **Modèle de fiche** | Le contenu de départ d'un type : ses blocs, déjà réglés pour le domaine (« Ingrédients », « Rythme », « Séries »…). L'IA le propose à la création guidée ; il se modifie dans l'éditeur de types, dans la même liste que les champs (« Ce que contient une fiche ») : l'utilisateur n'a pas à distinguer un champ d'un bloc. Une nouvelle fiche du type s'ouvre avec ces blocs, vides (10.4). |
 | **Fiche** | L'unité de contenu : un titre, des valeurs de champs, un contenu en blocs, des fichiers, des relations. **Tout est une fiche**, y compris les séances, compétences, objectifs, sources et entraînements (types système, 10.2). |
-| **Appartenance** | Une fiche appartient à un ou plusieurs espaces. Par exemple, la notion « Types primitifs » est une seule fiche, visible dans Java et dans C++. |
+| **Appartenance** | Une fiche appartient à un ou plusieurs espaces ; seul un objectif peut n'en avoir aucun. Par exemple, la notion « Types primitifs » est une seule fiche, visible dans Java et dans C++. |
 | **Champ** | Une donnée structurée d'un type : capo, BPM, note /20… Les genres de champ sont listés en 10.3. |
 | **Bloc** | Un élément du contenu : texte, liste, code… et les blocs généraux (tableau, sections, étapes, grille, notation) que l'IA règle selon le domaine (10.4). Aucun bloc n'est propre à un domaine. |
 | **Séance** | Une entrée du journal : date, durée facultative, résumé propre, texte brut, et liens vers les fiches et compétences concernées. |
@@ -69,7 +69,7 @@ Thèmes d'exemple, dont aucun n'est codé en dur : Unreal Engine 5 et développe
 | **Preuve** | Un lien d'une séance, d'une fiche ou d'un entraînement vers une compétence. |
 | **Entraînement** | Une série d'exercices ou de défis générée à la demande pour une compétence, une fiche ou un espace, dans des formats adaptés au thème. Ses résultats deviennent des preuves. |
 | **Format d'exercice** | La forme d'un exercice : question ouverte, QCM, flashcard, traduction, reconnaissance, écriture manuscrite (photo), code, explication inverse, défi pratique (auto-évalué). Chaque espace a ses formats préférés. |
-| **Objectif** | Une fiche système facultative, datée si on veut, sans aucune alerte. |
+| **Objectif** | Une fiche système facultative : ce qu'on aimerait faire, apprendre ou obtenir, pour une année, pour un jour précis ou ni l'un ni l'autre (6.9). Sans aucune alerte. |
 | **Source** | Un document importé (PDF, TXT, PPTX, transcription, repo GitHub, playlist) dont le texte est indexé et citable par page, diapositive ou horaire. |
 | **Relation** | Un lien typé entre deux fiches : *fait partie de*, *prérequis de*, *lié à*. Le système gère aussi *preuve de* et *mentionne*. |
 | **Vue** | Une façon d'afficher des fiches : tableau, galerie, colonnes, tier list, frise, calendrier, arbre, chemin, grille. Un espace s'ouvre sur « Toutes les fiches », ou sur la vue choisie pour s'ouvrir en premier (filtrée au besoin) ; un tableau ou une galerie montre 24 fiches, puis « Afficher plus ». |
@@ -201,6 +201,17 @@ Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à teni
 - **Raconté par l'IA, sur demande** : la Mémoire (8.6) et Claude (9) lisent les journées d'une période, jusqu'à un an : « Raconte-moi mon mois de décembre ». Une journée est une source, citée par une puce qui l'ouvre dans le calendrier.
 - **Des constats, jamais des objectifs** (P2) : rien de ce qui recule, aucun jour vide montré du doigt, pas de série, aucune période comparée à une autre, aucune liste de mauvaises journées. L'app ne demande jamais de noter une journée.
 
+### 6.9 Écrire ce qu'on aimerait faire dans l'année
+
+Le but : garder un fil conducteur pour l'année, sans en faire une liste de devoirs (étape 15).
+
+- **Où** : l'écran « Calendrier », vue « Année ». À côté des douze mois (dessous sur un écran étroit), « Ce que tu aimerais faire en 2027 » : ce qu'on voulait et ce qu'on a fait, sur le même écran.
+- **Quoi** : des compétences, des envies, des choses à apprendre ou à obtenir. Un objectif par ligne ; Entrée l'ajoute et la zone attend le suivant ; une liste collée en fait autant d'objectifs. Rien d'autre n'est demandé : ni catégorie, ni date, ni espace. Un espace peut être donné, et c'est lui qui dit le thème.
+- **Ce sont les objectifs des espaces** : la même fiche se voit dans son espace et dans le calendrier. Elle s'ouvre, avec ses notes, sa date visée si on en veut une, et les compétences qui la servent ; la ligne dit alors où elles en sont (« Hiragana : 6 sur 7 »).
+- **Atteint** : on coche, et la ligne garde le jour. Elle reste à sa place, comme sur une liste de papier.
+- **D'une année à l'autre** : un objectif passe à l'année suivante en un geste, ou s'y reprend (« Reprendre un objectif ») s'il n'a pas d'année ou s'il vient d'une année passée. L'app ne déplace rien d'elle-même. Une année passée montre ce qu'on voulait y faire.
+- **Un fil, pas une dette** (P2) : ni pourcentage, ni nombre restant, ni rappel, ni « en retard ». Ce qui n'est pas atteint est seulement encore ouvert, et l'IA en parle ainsi.
+
 ## 7. Écrans
 
 **La règle à l'écran** (ajoutée le 2026-12-29, plan ligne 55) : ce que tu racontes devient une séance, datée, dans le Journal ; un espace montre ce que tu y as fait (ses dernières séances) et ce que tu y suis (ses fiches) ; l'IA relie les deux, et une fiche montre les séances qui parlent d'elle. Compétences, objectifs, entraînements et tableaux de bord sont en plus, pour suivre une progression.
@@ -211,7 +222,7 @@ Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à teni
 |---|---|
 | Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
-| Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit ; sans jour choisi, c'est le récap du mois. « Mois \| Année » passe à l'année en un écran, avec son récap dessous. |
+| Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit ; sans jour choisi, c'est le récap du mois. « Mois \| Année » passe à l'année en un écran, avec ce qu'on aimerait y faire à côté (6.9) et son récap dessous. |
 | À ranger | Captures non traitées et propositions en attente. |
 | Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
 | Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
@@ -220,7 +231,7 @@ Le but : se souvenir de chaque jour, puis de l'année, sans rien de plus à teni
 | Réglages | Compte, politique de validation, profil IA (lecture et notes), types de fiches, formats d'entraînement par espace, actions IA perso, « Une idée pour la suite » (activée ou non), consommation IA du jour, export, connecteur Claude (mode d'emploi, jetons actifs). |
 | Page publique (plus tard) | Lecture seule d'une fiche rendue publique. |
 
-**7.1 Tableaux de bord.** Cinq sortes de widgets, les mêmes pour le tableau global et pour celui d'un espace, chacune réglée pour ce qu'elle montre : *Chiffre* (combien de séances ou de fiches d'un type, le temps passé, ou le total d'un champ nombre ou durée, sur le mois, l'année ou depuis toujours), *Au fil des mois* (le même nombre, mois par mois), *Compétences* (celles en cours, avec leur progression), *Dernières fiches* (séances, fiches d'un type ou d'une vue) et *Objectifs* (en cours, avec leur date s'ils en ont une). Aucun ne presse (P2) : ni série, ni retard, ni compte à rebours. Le tableau global montre au départ, pour chaque espace, le premier widget de son tableau (hors compétences et objectifs, sinon son temps de séance du mois), ce temps mois par mois, les compétences en cours et les objectifs ; celui d'un espace, son temps du mois, ses compétences en cours et ses dernières séances, ou les widgets que la création guidée a proposés (6.2).
+**7.1 Tableaux de bord.** Cinq sortes de widgets, les mêmes pour le tableau global et pour celui d'un espace, chacune réglée pour ce qu'elle montre : *Chiffre* (combien de séances ou de fiches d'un type, le temps passé, ou le total d'un champ nombre ou durée, sur le mois, l'année ou depuis toujours), *Au fil des mois* (le même nombre, mois par mois), *Compétences* (celles en cours, avec leur progression), *Dernières fiches* (séances, fiches d'un type ou d'une vue) et *Objectifs* (en cours, avec leur date s'ils en ont une ; celui du Journal mène à ceux de l'année). Aucun ne presse (P2) : ni série, ni retard, ni compte à rebours. Le tableau global montre au départ, pour chaque espace, le premier widget de son tableau (hors compétences et objectifs, sinon son temps de séance du mois), ce temps mois par mois, les compétences en cours et les objectifs ; celui d'un espace, son temps du mois, ses compétences en cours et ses dernières séances, ou les widgets que la création guidée a proposés (6.2).
 
 **Style** : thème sombre, seul thème au départ. Des écrans sobres : une action principale par écran (P11), peu de texte, le reste replié. Maquette de référence pour PC : le canvas « DamdiPedia v2 — maquette PC » (https://claude.ai/artifact/WhR5r3zFf3gzUpYS6QcD7V), avec trois écrans : Aujourd'hui, Espace Japonais, Entraînement. Les références choisies viennent d'applis mobiles ; on en reprend l'esprit sur grand écran :
 - Duolingo : couleurs franches sur fond sombre, gros boutons arrondis, animations de réussite, chemin de progression, et l'écran d'exercice (un exercice à la fois, retour immédiat).
@@ -400,6 +411,7 @@ Il sert à Claude dès maintenant, et pourra servir à Gemini si ses connecteurs
 - **Identité** : le compte DamdiPedia (Supabase Auth). Chaque utilisateur relie son propre compte Claude.
 - **Ajout** : sur claude.ai (web ou bureau), dans les connecteurs, ajouter un connecteur personnalisé avec l'URL du serveur. Une fois ajouté, il est aussi utilisable sur mobile.
 - **Outils de lecture** : `search`, `get_entry`, `list_spaces`, `get_space_overview`, `list_sessions`, `list_days`, `list_trainings`, `get_skill_tree`, `get_skill`, `get_profile`, `get_transcript`, `search_sources`.
+- **Les objectifs** se lisent avec les compétences (`get_skill_tree`, `get_space_overview`) : leur état, l'année ou le jour visé, les compétences qui les servent. `list_days` les donne aussi quand la période dépasse un mois.
 - **Outils d'écriture** :
   - `log_session(space, text, date?, duration_min?)` : automatique, conformément à 8.4 ;
   - `propose_changes(ops[])` : crée des propositions et renvoie un résumé lisible avec leurs identifiants ;
@@ -510,7 +522,7 @@ Ils sont créés pour chaque compte à l'inscription. Ce ne sont pas des modèle
 |---|---|---|
 | `session` | Séance du journal | `date` (timestamptz), `duration_min` (facultatif) |
 | `skill` | Compétence | `level` (0-4), `level_suggested` (0-4), `level_set_at` |
-| `goal` | Objectif | `target_date` (facultative), `status` (ouvert, atteint, abandonné) |
+| `goal` | Objectif | `year` (facultative), `target_date` (facultative ; son année vaut `year` quand celle-ci manque), `status` (ouvert, atteint, abandonné) |
 | `source` | Document importé | `source_kind` (pdf, pptx, txt, mp4, youtube, playlist, github), `url` |
 | `training` | Entraînement | `format`, `generator` (ai ou local), `knowledge` (base ou base_general), `status` (en cours, terminé), `score`. Ses cibles passent par des relations `mentions` vers les compétences ou fiches visées. |
 
@@ -790,6 +802,15 @@ Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente
 - L'année en un écran, ses jours colorés par leur note, et son récap : le temps par espace, ce qui a progressé, les meilleures journées. Claude et la Mémoire lisent aussi les journées (« Raconte-moi mon mois de décembre ») (lot 2).
 
 **Fini quand** : sans rien saisir d'autre que ses séances, on retrouve pour n'importe quel jour ce qu'on y a fait et ce qui a avancé, et l'année se lit en un écran.
+
+### Étape 15 — Les objectifs d'une année
+
+Demandée par l'utilisateur le 2027-01-01 : « pour une année rentrer des objectifs divers que j'essaierai de respecter […] juste histoire d'avoir comme une idée de fil conducteur ».
+
+- Dans l'année du calendrier, ce qu'on aimerait y faire : écrire, cocher, passer à l'année suivante, reprendre de l'an dernier (6.9, lot 1). Claude et la Mémoire les lisent (« Où en sont mes objectifs de 2027 ? »).
+- À décider avec l'utilisateur, une fois les premiers objectifs écrits : une séance racontée qui fait avancer un objectif (le Bibliothécaire propose de la relier, puis « atteint ») ; un objectif comme « Une idée pour la suite » (6.7) ; dicter ses envies à Claude, qui propose les objectifs.
+
+**Fini quand** : ses objectifs de l'année s'écrivent en deux minutes, se retrouvent à côté de ce qui a été fait, et rien ne reproche ceux qui attendent.
 
 ## 15. Hors périmètre
 

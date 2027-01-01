@@ -263,9 +263,10 @@ describe('what the lists show meanwhile', () => {
     expect(withKeptOpenItems(open, [])).toBe(open);
   });
 
-  it('shows the cards moved, and the status of a goal', () => {
+  it('shows the cards moved, and the status and the year of a goal', () => {
     keepFields(USER, HADES, { ...HADES.fields, statut: 'fini' });
-    keepFields(USER, { id: 'g', title: 'Lire', fields: { status: 'open' } }, { status: 'reached' });
+    const goal = { id: 'g', title: 'Lire', fields: { status: 'open', year: 2027 } };
+    keepFields(USER, goal, { status: 'reached', year: 2028 });
     const edits = readKeptEdits(USER);
     const entries = [{ ...HADES, updated_at: '2026-12-01T10:00:00Z' }] as unknown as SpaceEntry[];
     expect(withKeptEntries(entries, edits)[0]).toMatchObject({
@@ -273,10 +274,11 @@ describe('what the lists show meanwhile', () => {
       updated_at: edits[0]?.at,
     });
     const goals = [
-      { id: 'g', title: 'Lire', status: 'open', target_date: '2027-01-31' },
+      { id: 'g', title: 'Lire', status: 'open', year: 2027, target_date: '2027-01-31' },
     ] as unknown as GoalSummary[];
     expect(withKeptGoals(goals, edits)[0]).toMatchObject({
       status: 'reached',
+      year: 2028,
       target_date: '2027-01-31',
     });
 

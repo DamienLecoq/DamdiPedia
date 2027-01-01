@@ -2162,7 +2162,9 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     });
 
     const [japanese] = await repo.listSpaces();
-    const goal = await repo.createGoal({ spaceId: defined(japanese).id, title: 'Lire un menu' });
+    const spaceId = defined(japanese).id;
+    const added = await repo.createGoals({ titles: ['Lire un menu'], year: 2027, spaceId });
+    const goal = defined(added[0]);
     await repo.updateEntry(goal, { fields: { status: 'reached' } });
     await chooseLevel(skill, 4, today);
     expect(await dayOf(today)).toMatchObject({
@@ -2896,12 +2898,18 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     const kana = await repo.createSkill({ spaceId: japanese.id, title: 'Kana' });
     const hiragana = await repo.createSkill({ spaceId: japanese.id, title: 'Hiragana' });
     const katakana = await repo.createSkill({ spaceId: japanese.id, title: 'Katakana' });
-    const goal = await repo.createGoal({ spaceId: japanese.id, title: ' Lire un manga ' });
+    const added = await repo.createGoals({
+      titles: [' Lire un manga '],
+      year: null,
+      spaceId: japanese.id,
+    });
+    const goal = defined(added[0]);
     expect(await repo.listGoals()).toMatchObject([
       {
         id: goal,
         title: 'Lire un manga',
         status: 'open',
+        year: null,
         target_date: null,
         space_ids: [japanese.id],
       },
@@ -2940,6 +2948,46 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     // In the trash, a skill leaves the links.
     await repo.trashEntry(katakana);
     expect((await repo.listSkillLinks()).map((link) => link.id)).not.toContain(before);
+  });
+
+  it('adds the goals of a year in their order, in a space or in none', async () => {
+    const japanese = await space('Japonais');
+    const song = await type('Chanson');
+    const titles = ['Passer le permis', 'Aller au Japon', 'Finir un jeu'];
+    const ids = await repo.createGoals({ titles, year: 2027, spaceId: null });
+    await repo.createGoals({ titles: ['Lire un manga'], year: 2027, spaceId: japanese.id });
+    expect(
+      (await repo.listGoals()).map((goal) => [goal.title, goal.status, goal.year, goal.space_ids]),
+    ).toEqual([
+      ...titles.map((title) => [title, 'open', 2027, []]),
+      ['Lire un manga', 'open', 2027, [japanese.id]],
+    ]);
+    expect((await repo.listGoals()).slice(0, 3).map((goal) => goal.id)).toEqual(ids);
+
+    // All of them or none.
+    const refused = [
+      { titles: [], year: 2027, spaceId: null },
+      { titles: ['Courir', ' '], year: 2027, spaceId: null },
+      { titles: ['Courir'], year: 2027, spaceId: crypto.randomUUID() },
+    ];
+    for (const input of refused) expect(await codeOf(repo.createGoals(input))).toBe('invalid');
+    expect(await repo.listGoals()).toHaveLength(4);
+
+    // A goal is an entry like another, but for its space: it may have none, and lose the last one.
+    const permit = defined(ids[0]);
+    expect((await repo.getEntry(permit))?.space_ids).toEqual([]);
+    await repo.setEntrySpaces(permit, [japanese.id]);
+    expect((await repo.getEntry(permit))?.space_ids).toEqual([japanese.id]);
+    await repo.setEntrySpaces(permit, []);
+    expect((await repo.getEntry(permit))?.space_ids).toEqual([]);
+
+    // A space that goes leaves its goals; it stays while it is the only one of another entry.
+    const note = await repo.createEntry({ typeId: song.id, spaceIds: [japanese.id] });
+    expect(await codeOf(repo.deleteSpace(japanese.id))).toBe('space_not_empty');
+    await repo.trashEntry(note);
+    await repo.deleteEntryForever(note);
+    await repo.deleteSpace(japanese.id);
+    expect((await repo.listGoals()).map((goal) => goal.space_ids)).toEqual([[], [], [], []]);
   });
 
   it('creates a guided space with its skills, things to know, units and prerequisites', async () => {

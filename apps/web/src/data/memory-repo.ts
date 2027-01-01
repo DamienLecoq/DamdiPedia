@@ -26,6 +26,7 @@ import {
   referencedIds,
   textToDoc,
   viewSchema,
+  readGoal,
   readWidgets,
   type AiAction,
   type Widget,
@@ -70,7 +71,6 @@ import {
   bySessionDate,
   MARK_END,
   MARK_START,
-  readGoal,
   readLevel,
   readTraining,
   RepoError,
@@ -259,10 +259,26 @@ const SESSION_FIELDS: FieldDef[] = [
   { key: 'difficulties', label: 'Difficultés', kind: 'long_text' },
 ];
 
+const GOAL_FIELDS: FieldDef[] = [
+  { key: 'year', label: 'Année', kind: 'number', min: 1900, max: 2999 },
+  { key: 'target_date', label: 'Date visée', kind: 'date' },
+  {
+    key: 'status',
+    label: 'Statut',
+    kind: 'status',
+    required: true,
+    options: [
+      { value: 'open', label: 'Ouvert' },
+      { value: 'reached', label: 'Atteint' },
+      { value: 'abandoned', label: 'Abandonné' },
+    ],
+  },
+];
+
 const SYSTEM_TYPES: [SystemKind, string, string, FieldDef[]][] = [
   ['session', 'Séance', 'notebook-pen', SESSION_FIELDS],
   ['skill', 'Compétence', 'sprout', []],
-  ['goal', 'Objectif', 'flag', []],
+  ['goal', 'Objectif', 'flag', GOAL_FIELDS],
   ['source', 'Source', 'file-text', []],
   ['training', 'Entraînement', 'dumbbell', []],
 ];
@@ -647,6 +663,11 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       });
     }
     return typeId;
+  }
+
+  /** Every entry keeps a space, but for the goals. Like private.needs_a_space. */
+  function needsASpace(typeId: string): boolean {
+    return types.get(typeId)?.system_kind !== 'goal';
   }
 
   function knownSpaces(spaceIds: string[]): string[] {
@@ -1043,8 +1064,8 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     switch (proposal.op) {
       case 'create_entry': {
         const spaceIds = Array.isArray(payload.space_ids) ? payload.space_ids.map(String) : [];
-        if (spaceIds.length === 0) throw new RepoError('needs_a_space');
         const typeId = String(payload.type_id);
+        if (spaceIds.length === 0 && needsASpace(typeId)) throw new RepoError('needs_a_space');
         if (!types.has(typeId)) throw new RepoError('invalid', 'unknown type');
         const ids = knownSpaces(spaceIds);
         const at = now();
@@ -1566,7 +1587,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       await settle();
       found(spaces.get(id));
       for (const entry of entries.values()) {
-        if (entry.space_ids.has(id) && entry.space_ids.size === 1) {
+        if (entry.space_ids.has(id) && entry.space_ids.size === 1 && needsASpace(entry.type_id)) {
           throw new RepoError('space_not_empty');
         }
       }
@@ -1780,7 +1801,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     async createEntry({ typeId, spaceIds, title = '' }) {
       await settle();
-      if (spaceIds.length === 0) throw new RepoError('needs_a_space');
+      if (spaceIds.length === 0 && needsASpace(typeId)) throw new RepoError('needs_a_space');
       if (!types.has(typeId)) throw new RepoError('invalid', 'unknown type');
       const ids = knownSpaces(spaceIds);
       const at = now();
@@ -1814,8 +1835,10 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
 
     async setEntrySpaces(id, spaceIds) {
       await settle();
-      if (spaceIds.length === 0) throw new RepoError('needs_a_space');
       const entry = found(entries.get(id));
+      if (spaceIds.length === 0 && needsASpace(entry.type_id)) {
+        throw new RepoError('needs_a_space');
+      }
       entry.space_ids = new Set(knownSpaces(spaceIds));
     },
 
@@ -3128,18 +3151,22 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         }));
     },
 
-    async createGoal({ spaceId, title }) {
+    async createGoals({ titles, year, spaceId }) {
       await settle();
+      if (titles.length === 0 || titles.length > 100 || titles.some((one) => one.trim() === '')) {
+        throw new RepoError('invalid', 'titles');
+      }
       const type = found([...types.values()].find((candidate) => candidate.system_kind === 'goal'));
-      const id = await repo.createEntry({
-        typeId: type.id,
-        spaceIds: [spaceId],
-        title: title.trim(),
-      });
-      const goal = found(entries.get(id));
-      goal.fields = { status: 'open' };
-      keepChanges(goal, null);
-      return id;
+      const spaceIds = spaceId === null ? [] : knownSpaces([spaceId]);
+      const ids: string[] = [];
+      for (const title of titles) {
+        const id = await repo.createEntry({ typeId: type.id, spaceIds, title: title.trim() });
+        const goal = found(entries.get(id));
+        goal.fields = { status: 'open', ...(year === null ? {} : { year }) };
+        keepChanges(goal, null);
+        ids.push(id);
+      }
+      return ids;
     },
 
     async importPlaylist(spaceId, playlist) {

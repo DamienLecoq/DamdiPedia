@@ -117,14 +117,39 @@ export const skillsText = {
   linking: 'Liaison…',
 } as const;
 
-/** Goals of a space (spec 5 and P2): optional, dated if wanted, never an alert. */
+/** Goals (spec 5, 6.9 and P2): optional, for a year or a day if wanted, never an alert. */
 export const goalsText = {
   title: 'Objectifs',
   none: 'Aucun objectif ici. Un objectif est facultatif : daté si tu veux, sans aucune alerte.',
   newGoal: 'Nouvel objectif',
   newTitle: 'Nouvel objectif',
-  newIntro: 'Ce que tu vises : lire un manga sans aide, jouer « Wonderwall » en entier…',
+  newIntro: 'Ce que tu vises : lire un manga sans aide, jouer Wonderwall en entier…',
   namePlaceholder: 'Lire un manga sans aide',
   status: { open: 'Ouvert', reached: 'Atteint', abandoned: 'Abandonné' },
   target: (day: string) => `Pour le ${day}`,
+  forYear: (year: number) => `Pour ${year}`,
+  forYearHint: (year: number) => `Il se retrouvera aussi dans le calendrier, à l’année ${year}.`,
+
+  // The goals of a year, in the calendar.
+  yearTitle: (year: number) => `Ce que tu aimerais faire en ${year}`,
+  yearPast: (year: number) => `Ce que tu voulais faire en ${year}`,
+  yearIntro:
+    'Une compétence, une envie, une chose à apprendre ou à obtenir : un objectif par ligne, sans date ni rappel. Juste un fil conducteur.',
+  reachedCount: (count: number) => (count === 1 ? '1 atteint' : `${count} atteints`),
+  isReached: (title: string) => `« ${title} » est atteint`,
+  reachedOn: (day: string) => `Atteint ${day}`,
+  ofYear: (year: number) => `Objectif de ${year}`,
+  goalsOf: (year: number) => `Les objectifs de ${year}`,
+  noYear: 'Sans année',
+  skill: (title: string, done: number, total: number) => `${title} : ${done} sur ${total}`,
+  menu: (title: string) => `Actions pour « ${title} »`,
+  putOff: (year: number) => `Passer à ${year}`,
+  add: (year: number) => `Ajouter un objectif pour ${year}`,
+  addPlaceholder: 'Passer le permis, finir un jeu…',
+  addIn: 'Espace de l’objectif ajouté',
+  noSpace: 'Sans espace',
+  addOne: 'Ajouter',
+  addMany: (count: number) => `Ajouter les ${count}`,
+  takeUp: (count: number) => `Reprendre un objectif (${count})`,
+  takeUpIn: (title: string, year: number) => `Ajouter « ${title} » à ${year}`,
 } as const;

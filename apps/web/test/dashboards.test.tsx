@@ -1,5 +1,5 @@
 import { newWidget } from '@damdipedia/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MemoryRepo } from '../src/data/memory-repo';
 import { addMonths, localDay } from '../src/lib/dates';
@@ -114,7 +114,7 @@ describe('dashboard of the account', () => {
     await repo.addSkillItem(kana, 'い');
     const [first] = await repo.listSkillItems(kana);
     await repo.updateSkillItem(first!.id, { done: true });
-    await repo.createGoal({ spaceId: japanese.id, title: 'JLPT N5' });
+    await repo.createGoals({ titles: ['JLPT N5'], year: null, spaceId: japanese.id });
     // A space with its own dashboard stands by its first widget that is not skills or goals.
     const games = await repo.createSpace({ name: 'Jeux vidéo', color: 'blue', description: null });
     const game = await repo.createType({ name: 'Jeu', icon: 'gamepad', fields: [] });
@@ -153,5 +153,31 @@ describe('dashboard of the account', () => {
     );
     expect(widget('Compétences en cours').getByText('1 sur 2')).toBeTruthy();
     expect(widget('Objectifs').getByRole('link', { name: 'JLPT N5' })).toBeTruthy();
+    // The way to those of the year, in the calendar.
+    const year = new Date().getFullYear();
+    expect(
+      widget('Objectifs')
+        .getByRole('link', { name: `Voir ceux de ${year}` })
+        .getAttribute('href'),
+    ).toBe(`/calendrier?annee=${year}#objectifs`);
+  });
+
+  it('leads to the goals of the year from the account only, even without one', async () => {
+    const repo = newRepo();
+    const space = await repo.createSpace({ name: 'Guitare', color: 'green', description: null });
+    await repo.saveDashboard(space.id, [newWidget('goals', 'a')]);
+    await repo.saveDashboard(null, [newWidget('goals', 'b')]);
+    const inSpace = renderApp(`/espaces/${space.id}`, repo);
+    await inSpace.user.click(await screen.findByRole('button', { name: 'Plus' }));
+    await inSpace.user.click(await screen.findByRole('menuitem', { name: 'Tableau de bord' }));
+    const none = 'Aucun objectif en cours.';
+    await waitFor(() => expect(widget('Objectifs').getByText(none)).toBeTruthy());
+    expect(widget('Objectifs').queryByRole('link', { name: /Voir ceux de/ })).toBeNull();
+    cleanup();
+
+    const { user } = renderApp('/journal', repo);
+    await user.click(await screen.findByText('Tableau de bord'));
+    await waitFor(() => expect(widget('Objectifs').getByText(none)).toBeTruthy());
+    expect(widget('Objectifs').getByRole('link', { name: /Voir ceux de/ })).toBeTruthy();
   });
 });

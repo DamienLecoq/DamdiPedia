@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { FormField, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/form-controls';
 import {
   Dialog,
   DialogContent,
@@ -10,13 +11,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useCreateGoal, useCreateSkill } from '@/data/queries';
+import { useCreateGoals, useCreateSkill } from '@/data/queries';
 import { describeError } from '@/texts/errors';
 import { goalsText, skillsText } from '@/texts/skills';
 
 /**
  * « Nouvelle compétence » or « Nouvel objectif »: its name, then the skill opens in its panel, the
- * goal on its page.
+ * goal on its page. A goal is for this year, with the others of the calendar, unless unchecked.
  */
 export function NewSkillDialog({
   kind = 'skill',
@@ -51,8 +52,10 @@ function NewSkillForm({
   onCreated: (skillId: string) => void;
 }) {
   const createSkill = useCreateSkill();
-  const createGoal = useCreateGoal();
-  const create = kind === 'skill' ? createSkill : createGoal;
+  const createGoals = useCreateGoals();
+  const create = kind === 'skill' ? createSkill : createGoals;
+  const thisYear = new Date().getFullYear();
+  const [forThisYear, setForThisYear] = useState(true);
   const texts =
     kind === 'skill'
       ? skillsText
@@ -68,7 +71,13 @@ function NewSkillForm({
     event.preventDefault();
     if (title.trim() === '') return;
     try {
-      onCreated(await create.mutateAsync({ spaceId, title }));
+      if (kind === 'skill') {
+        onCreated(await createSkill.mutateAsync({ spaceId, title }));
+      } else {
+        const year = forThisYear ? thisYear : null;
+        const [id] = await createGoals.mutateAsync({ titles: [title], year, spaceId });
+        if (id) onCreated(id);
+      }
     } catch {
       // Shown below from the mutation state.
     }
@@ -91,6 +100,25 @@ function NewSkillForm({
           onChange={(event) => setTitle(event.target.value)}
         />
       </FormField>
+      {kind === 'goal' && (
+        <div className="flex gap-3">
+          <Checkbox
+            id="new-goal-year"
+            className="mt-0.5"
+            checked={forThisYear}
+            aria-describedby="new-goal-year-hint"
+            onChange={(event) => setForThisYear(event.target.checked)}
+          />
+          <div className="flex flex-col gap-0.5">
+            <label htmlFor="new-goal-year" className="font-extrabold">
+              {goalsText.forYear(thisYear)}
+            </label>
+            <p id="new-goal-year-hint" className="text-sm text-muted-foreground">
+              {goalsText.forYearHint(thisYear)}
+            </p>
+          </div>
+        </div>
+      )}
       {create.isError && <Problem>{describeError(create.error)}</Problem>}
       <DialogFooter>
         <Button type="submit" disabled={create.isPending || title.trim() === ''}>

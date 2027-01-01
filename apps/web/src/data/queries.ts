@@ -66,6 +66,7 @@ import {
   type GoalSummary,
   type LinkKind,
   type NewEntry,
+  type NewGoals,
   type NewSkill,
   type NewSpaceWithTypes,
   type SavedAction,
@@ -1612,11 +1613,14 @@ export function useGoals() {
   });
 }
 
-export function useCreateGoal() {
+export function useCreateGoals() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: NewSkill) => repo.createGoal(input),
+    mutationFn: (input: NewGoals) => repo.createGoals(input),
+    // Tried without a network too: it fails at once, and the screen gives back what was typed
+    // instead of holding it until the network is back, or the app closed.
+    networkMode: 'always',
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.goals }),

@@ -983,3 +983,20 @@ L'utilisateur a passé le tuto le 2026-12-31 : 20 lots validés sur 21, quatre p
 - **Une évaluation de plus dans la CI** reprend le cas du test : onze hiragana sans leçon, お et し ratés.
 
 **Ouvrir un type depuis les réglages de son espace** : le tuto demandait de passer par « Types de fiches », une carte des Réglages généraux, absente de ceux de l'espace. Plutôt que de corriger seulement le tuto, chaque type de « Types proposés ici » a son lien « Modifier », et la page du type revient à l'espace d'où l'on vient.
+
+## Étape 15 : les objectifs d'une année (2027-01-01)
+
+- **Des fiches « Objectif », pas une notion de plus** : elles existaient déjà dans les espaces. Il leur manquait une année et un endroit où les voir ensemble. Un objectif écrit dans le calendrier a donc d'emblée ses notes, ses liens, sa recherche, son historique, sa corbeille et sa place dans l'export. Écarté : une liste à part, plus simple à coder, qui n'aurait rien eu de tout ça et aurait doublé les objectifs des espaces.
+- **Une année, pas une date** (champ « Année », ajouté aux comptes existants) : viser le 31 décembre aurait mis une échéance là où il n'y a qu'une envie. Un objectif qui vise un jour appartient à l'année de ce jour, sans rien saisir de plus.
+- **Un objectif peut n'être dans aucun espace**, seule exception à la règle : « passer le permis » n'a pas de thème, et créer un espace pour lui serait lourd. La base continue de le refuser pour toute autre fiche. Supprimer un espace garde ses objectifs ; jusque-là, la base refusait de supprimer un espace dont c'étaient les dernières fiches.
+- **Dans « Année », à côté des douze mois**, plutôt qu'un écran de plus : ce qu'on voulait et ce qu'on a fait se lisent ensemble. Sur un écran étroit, ils sont sous les mois, avec un raccourci en haut.
+- **Aucune catégorie à choisir** (compétence, envie, chose à obtenir) : l'espace dit déjà le thème, et une question par objectif casse l'élan quand on en écrit dix.
+- **L'ordre où ils ont été écrits**, et un objectif atteint reste à sa place, comme sur une feuille. Les abandonnés passent à la fin. Ranger par espace ou par date aurait déplacé les lignes à chaque changement.
+- **« 1 atteint », jamais « 7 restants »** : ni pourcentage, ni reste, ni compte à rebours (P2). Une année passée dit « Ce que tu voulais faire en 2026 », et l'app ne reporte rien d'elle-même : « Reprendre un objectif » est replié, et n'apparaît que s'il y en a.
+- **Passer à une autre année retire la date visée** quand elle tombe dans l'ancienne : la garder aurait laissé l'objectif affiché « Pour le 30 juin 2027 » en 2028.
+- **Le récap de l'année ne répète pas « Objectifs atteints »**, qui sont sur la même page avec leur jour. Celui d'un mois les garde.
+- **Plusieurs à la fois** (`create_goals`, tout ou rien, dans l'ordre donné) : une liste collée depuis un carnet ou une note ne demande pas d'être ressaisie. Ses marques (« - », « 1. », « [ ] », « ☐ ») sont retirées. Si l'envoi échoue, le texte tapé revient dans la zone, et y reste même si l'app est fermée entre-temps.
+- **Cocher, passer à une autre année et reprendre suivent le chemin de l'étape 13** (gardé sur l'appareil, puis envoyé). Ajouter demande le réseau, comme toute nouvelle fiche : sans lui, l'app le dit aussitôt et garde le texte dans la zone, au lieu de montrer une ligne en attente qui se serait perdue en fermant l'app. L'étape 13, lot 3, pourra le changer.
+- **L'IA les lit avec les compétences** (`get_skill_tree`, connecteur et Mémoire), et avec les journées d'une période de plus d'un mois. Sa consigne dit qu'un objectif encore ouvert est une envie, pas un retard.
+- **Un défaut trouvé en chemin** : la vue d'ensemble d'un espace annonçait les objectifs à Claude, sans jamais en donner, parce qu'elle les cherchait parmi les types créés par l'utilisateur. Corrigé.
+- **Pas encore fait, à proposer** : relier une séance à un objectif et proposer « atteint », un objectif comme « Une idée pour la suite », les envies dictées à Claude. Mieux vaut d'abord voir quels objectifs s'écrivent vraiment.

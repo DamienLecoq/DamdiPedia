@@ -25,18 +25,21 @@ export function Recap({
   spaces,
   types,
   onChooseDay,
+  withGoals = true,
 }: {
   days: readonly Day[];
   spaces: Map<string, Space>;
   types: Map<string, EntryType>;
   onChooseDay: (day: string) => void;
+  /** Without them, when they are shown elsewhere on the screen. */
+  withGoals?: boolean;
 }) {
   const recap = useMemo(() => recapOfDays(days), [days]);
   const { goals, skills, states, growth, best } = recap;
   return (
     <>
       {recap.spaces.length > 0 && <SpaceTimes recap={recap} spaces={spaces} />}
-      {goals.length > 0 && (
+      {withGoals && goals.length > 0 && (
         <Part title={calendarText.goalsTitle}>
           <ShortList items={goals} keyOf={({ entry }) => entry.id}>
             {({ entry, day }) => (

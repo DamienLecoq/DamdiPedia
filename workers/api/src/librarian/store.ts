@@ -5,6 +5,7 @@ import {
   githubRepoRef,
   parseFieldDefs,
   profileFromSkills,
+  readGoal,
   readSkillLevel,
   trainingCitationSchema,
   TRAINING_PHOTO_BYTES,
@@ -15,6 +16,7 @@ import {
   type Database,
   type DaysData,
   type FieldDef,
+  type GoalFields,
   type Json,
   type MeaningHit,
   type ProposalInput,
@@ -149,6 +151,13 @@ export interface SkillTree {
     items: Array<{ id: string; label: string; done: boolean }>;
   }>;
   links: Array<{ from_id: string; to_id: string; kind: string }>;
+}
+
+/** A goal (spec 6.9): for a year, for a day or for neither, in its spaces or in none. */
+export interface StoredGoal extends GoalFields {
+  id: string;
+  title: string;
+  space_ids: string[];
 }
 
 /** A lesson of an imported playlist: part of its Source (step 4 lot 3). */
@@ -403,8 +412,10 @@ export interface LibrarianStore {
    * of the sessions' texts on demand.
    */
   readDays(from: string, to: string, options: { texts: boolean }): Promise<DaysData>;
-  /** The skills of a space (every space when null) and the links between skills. */
+  /** The skills of a space (every space when null), their links with each other and the goals. */
   skillTree(spaceId: string | null): Promise<SkillTree>;
+  /** The goals of a space (when null, all of them, in a space or not), the first written first. */
+  listGoals(spaceId: string | null): Promise<StoredGoal[]>;
   /**
    * Files the capture: its session at once, the proposals the settings let the AI apply, and the
    * others waiting.
@@ -900,6 +911,17 @@ export function createSupabaseStore(
           .filter((link) => ids.has(link.from_id) || ids.has(link.to_id))
           .map((link) => ({ from_id: link.from_id, to_id: link.to_id, kind: link.kind })),
       };
+    },
+
+    async listGoals(spaceId) {
+      return data(await supabase.rpc('list_goals'))
+        .filter((goal) => !spaceId || goal.space_ids.includes(spaceId))
+        .map(({ id, title, space_ids, fields }) => ({
+          id,
+          title,
+          space_ids,
+          ...readGoal(readFields(fields)),
+        }));
     },
 
     async skillItems(skillId) {

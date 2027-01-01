@@ -47,7 +47,7 @@ export function renderApp(
   const services = { repo, supabase: {}, api, connector } as unknown as Services;
   const user = userEvent.setup();
 
-  render(
+  const { unmount } = render(
     <ServicesContext value={services}>
       <QueryClientProvider client={queryClient}>
         <AuthContext value={signedIn}>
@@ -56,7 +56,7 @@ export function renderApp(
       </QueryClientProvider>
     </ServicesContext>,
   );
-  return { repo, router, user, queryClient };
+  return { repo, router, user, queryClient, unmount };
 }
 
 /** The OAuth server of Supabase Auth, played by the test: no access given yet. */

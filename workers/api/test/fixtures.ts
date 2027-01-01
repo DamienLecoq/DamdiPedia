@@ -44,6 +44,7 @@ import type {
   LibrarianStore,
   StoredCapture,
   StoredEntry,
+  StoredGoal,
   StoredLink,
   SessionType,
 } from '../src/librarian/store';
@@ -505,6 +506,53 @@ export const DECEMBER_DAYS: Partial<DaysData> = {
   ],
 };
 
+/**
+ * Some goals, as list_goals gives them (step 15): two of 2027, one in no space, and three of before,
+ * one for a day, one given up and one of no year.
+ */
+export const GOALS: StoredGoal[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000301',
+    title: 'Jouer un morceau en entier',
+    space_ids: [IDS.guitare],
+    status: 'reached',
+    year: null,
+    target_date: null,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000302',
+    title: 'Passer le JLPT N5',
+    space_ids: [IDS.japonais],
+    status: 'open',
+    year: null,
+    target_date: '2026-12-06',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000303',
+    title: 'Lire six livres',
+    space_ids: [],
+    status: 'abandoned',
+    year: 2026,
+    target_date: null,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000304',
+    title: 'Lire un menu au restaurant',
+    space_ids: [IDS.japonais],
+    status: 'open',
+    year: 2027,
+    target_date: null,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000305',
+    title: 'Passer le permis',
+    space_ids: [],
+    status: 'open',
+    year: 2027,
+    target_date: null,
+  },
+];
+
 export interface FakeStoreOptions {
   /** Entries whose meaning print is to be made (step 11), and the entries close in meaning. */
   toEmbed?: EntryToEmbed[];
@@ -534,6 +582,7 @@ export interface FakeStoreOptions {
   /** What read_days gives, whatever the period. */
   days?: Partial<DaysData>;
   tree?: SkillTree;
+  goals?: StoredGoal[];
   /** More entries getEntry reads, beside `entry`. */
   stored?: StoredEntry[];
   /** Things to know by their id, with their skill. */
@@ -664,6 +713,11 @@ export function fakeStore(options: FakeStoreOptions = {}) {
         skills: tree.skills.filter((skill) => !spaceId || skill.space_ids.includes(spaceId)),
       });
     }),
+    listGoals: vi.fn((spaceId: string | null) =>
+      Promise.resolve(
+        (options.goals ?? []).filter((goal) => !spaceId || goal.space_ids.includes(spaceId)),
+      ),
+    ),
     fileWithAi: vi.fn((input: FileWithAiInput) =>
       Promise.resolve({ sessionId: IDS.session, pending: input.proposals.length }),
     ),

@@ -1493,6 +1493,10 @@ export type Database = {
         Args: { p_fields?: Json; p_space_ids: string[]; p_title?: string; p_type_id: string };
         Returns: string;
       };
+      create_goals: {
+        Args: { p_space_id?: string; p_titles: string[]; p_year?: number };
+        Returns: string[];
+      };
       create_space_with_types: {
         Args: {
           p_skills?: Json;

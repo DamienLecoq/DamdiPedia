@@ -8,6 +8,7 @@ import {
   normalizeWords,
   readFieldValue,
   readSkillLevel,
+  skillsOfGoals,
   textToDoc,
   type FieldDef,
   type FieldSource,
@@ -19,6 +20,7 @@ import {
 import { z } from 'zod';
 import { daysForAi, periodProblem } from '../base/days';
 import { day, difficultiesOf, entryTitle, TIME_ZONE } from '../base/describe';
+import { describeGoal } from '../base/goals';
 import { shorten } from '../entry/ask';
 import { librarianFields } from '../librarian/context';
 import {
@@ -29,6 +31,7 @@ import {
   type LibrarianStore,
   type SearchHit,
   type StoredEntry,
+  type StoredGoal,
 } from '../librarian/store';
 import { describeRepo, findRepo, readRepoFile, type RepoReader } from '../github/repos';
 import { mixResults, searchByMeaning } from '../search/meaning';
@@ -302,7 +305,7 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
     name: 'list_days',
     title: 'Lire les journées',
     description:
-      "Ce que chaque jour d'une période a contenu : la note que l'utilisateur lui a donnée (sur 5) et son mot, ses séances, ce qui a avancé (niveaux, choses apprises, objectifs, statuts, nombres) et les fiches ajoutées. Jusqu'à un mois, jour par jour ; au-delà, le récap de la période (temps par espace et par mois, ce qui a avancé) et les jours dont il a dit quelque chose. À lire pour raconter ou résumer une journée, une semaine, un mois ou une année.",
+      "Ce que chaque jour d'une période a contenu : la note que l'utilisateur lui a donnée (sur 5) et son mot, ses séances, ce qui a avancé (niveaux, choses apprises, objectifs, statuts, nombres) et les fiches ajoutées. Jusqu'à un mois, jour par jour ; au-delà, le récap de la période (temps par espace et par mois, ce qui a avancé), les objectifs de l'année et les jours dont il a dit quelque chose. À lire pour raconter ou résumer une journée, une semaine, un mois ou une année.",
     annotations: READ,
   },
   {
@@ -314,9 +317,9 @@ const TOOLS: Array<Omit<McpTool, 'inputSchema'> & { name: ToolName }> = [
   },
   {
     name: 'get_skill_tree',
-    title: 'Arbre des compétences',
+    title: 'Compétences et objectifs',
     description:
-      "Les compétences (d'un espace ou de tous) avec leur niveau, ce qui est acquis et ce qui reste, et les prérequis entre elles.",
+      "Les compétences (d'un espace ou de tous) avec leur niveau, ce qui est acquis et ce qui reste, et les prérequis entre elles ; et les objectifs, ceux d'une année par exemple : leur état, l'année ou le jour visé, les compétences qui les servent. Sans espace, tous ses objectifs, y compris ceux qui ne sont dans aucun espace. Un objectif encore ouvert est une envie, pas un retard à signaler.",
     annotations: READ,
   },
   {
@@ -611,14 +614,12 @@ function itemsSummary(items: ReadonlyArray<{ label: string; done: boolean }>) {
 }
 
 async function spaceOverview(space: ContextSpace, base: Base): Promise<Record<string, unknown>> {
-  const types = await base.types();
-  const goalType = types.find((type) => type.system_kind === 'goal');
-  const [sessions, tree, goals] = await Promise.all([
+  const [types, sessions, tree, goals] = await Promise.all([
+    base.types(),
     base.store.listSessions({ spaceId: space.id, from: null, to: null, limit: 5 }),
     base.store.skillTree(space.id),
-    goalType ? base.store.entriesOfTypes([goalType.id], 50) : Promise.resolve([]),
+    base.store.listGoals(space.id),
   ]);
-  const goalSpaces = await base.store.entrySpaces(goals.map((goal) => goal.id));
   return {
     space: {
       id: space.id,
@@ -638,15 +639,16 @@ async function spaceOverview(space: ContextSpace, base: Base): Promise<Record<st
       known: skill.items.filter((item) => item.done).length,
       total: skill.items.length,
     })),
-    goals: goals
-      .filter((goal) => goalSpaces.get(goal.id)?.includes(space.id))
-      .map((goal) => ({
-        id: goal.id,
-        url: base.entryUrl(goal.id),
-        title: goal.title,
-        ...(day(goal.fields.target_date) ? { target_date: goal.fields.target_date } : {}),
-        ...(typeof goal.fields.status === 'string' ? { status: goal.fields.status } : {}),
-      })),
+    goals: goals.map((goal) => goalSummary(goal, base)),
+  };
+}
+
+function goalSummary(goal: StoredGoal, base: Base): Record<string, unknown> {
+  return {
+    id: goal.id,
+    url: base.entryUrl(goal.id),
+    title: entryTitle(goal.title, 'goal', {}),
+    ...describeGoal(goal),
   };
 }
 
@@ -764,8 +766,12 @@ async function listTrainings(
 }
 
 async function skillTree(space: ContextSpace | null, base: Base): Promise<Record<string, unknown>> {
-  const tree = await base.store.skillTree(space?.id ?? null);
+  const [tree, goals] = await Promise.all([
+    base.store.skillTree(space?.id ?? null),
+    base.store.listGoals(space?.id ?? null),
+  ]);
   const titles = new Map(tree.skills.map((skill) => [skill.id, skill.title]));
+  const served = skillsOfGoals(tree.links, tree.skills);
   return {
     skills: await Promise.all(
       tree.skills.map(async (skill) => ({
@@ -776,6 +782,18 @@ async function skillTree(space: ContextSpace | null, base: Base): Promise<Record
         spaces: await base.spaceNames(skill.space_ids),
         ...itemsSummary(skill.items),
       })),
+    ),
+    goals: await Promise.all(
+      goals.map(async (goal) => {
+        const skills = served.get(goal.id) ?? [];
+        return {
+          ...goalSummary(goal, base),
+          spaces: await base.spaceNames(goal.space_ids),
+          ...(skills.length > 0
+            ? { skills: skills.map(({ id: skillId, title }) => ({ id: skillId, title })) }
+            : {}),
+        };
+      }),
     ),
     links: tree.links.flatMap((link) => {
       const from = titles.get(link.from_id);
