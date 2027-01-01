@@ -270,6 +270,23 @@ describe('a goal written before its space', () => {
     expect((await goalOf(repo, 'Lire un manga'))?.space_ids).toEqual([japanese.id, added?.id]);
   });
 
+  it('is not left behind by a space made for it before the goals are read', async () => {
+    const { repo, ids } = await account([{ title: 'Apprendre à coudre', year: 2026 }]);
+    const { user } = renderApp(`/fiches/${ids[0]}`, {
+      ...repo,
+      listGoals: () => Promise.reject(new Error('no answer')),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Espaces' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Nouvel espace' }));
+    const dialog = await findNewSpace();
+    await user.type(dialog.getByLabelText('Nom'), 'Textile');
+    expect(dialog.queryByRole('group', { name: 'Ses objectifs' })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Commencer vide' }));
+
+    const chips = within(await screen.findByRole('group', { name: 'Espaces de la fiche' }));
+    expect(await chips.findByRole('link', { name: 'Textile' })).toBeTruthy();
+  });
+
   it('shares the way to a new space with any other entry', async () => {
     const { repo, japanese } = await account([]);
     const type = await repo.createType({ name: 'Mot', icon: null, fields: [] });
@@ -359,9 +376,12 @@ describe('which goals a new space may take in', () => {
     await user.type(dialog.getByLabelText('Nom'), 'Manga');
     await waitFor(() => expect(offered(dialog)).toEqual([['Lire un manga', false]]));
     await user.click(dialog.getByRole('checkbox', { name: 'Lire un manga' }));
+    // Chosen, it stays whatever the name becomes.
+    await user.type(dialog.getByLabelText('Nom'), ' et romans');
+    expect(offered(dialog)).toEqual([['Lire un manga', true]]);
     await user.click(dialog.getByRole('button', { name: 'Commencer vide' }));
-    await screen.findByRole('heading', { level: 1, name: 'Manga' });
-    const manga = (await repo.listSpaces()).find((one) => one.name === 'Manga');
+    await screen.findByRole('heading', { level: 1, name: 'Manga et romans' });
+    const manga = (await repo.listSpaces()).find((one) => one.name === 'Manga et romans');
     expect((await goalOf(repo, 'Lire un manga'))?.space_ids).toEqual([japanese.id, manga?.id]);
   });
 });

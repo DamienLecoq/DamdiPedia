@@ -25,12 +25,14 @@ function saysWord(title: readonly string[], word: string): boolean {
 /**
  * The open goals a new space named `name` may take in (spec 6.2): those that say every word of its
  * name, wherever they are, then the others that are in no space. The one it is made for
- * (`madeForId`) comes first, whatever it says and wherever it stands.
+ * (`madeForId`) comes first, whatever it says and wherever it stands; one ticked by hand
+ * (`chosen`) stays, whatever the name becomes.
  */
 export function goalsForSpace(
   goals: readonly GoalSummary[],
   name: string,
   madeForId?: string,
+  chosen?: ReadonlyMap<string, boolean>,
 ): { about: GoalSummary[]; others: GoalSummary[] } {
   const words = wordsOf(name);
   const about = goals.filter((goal) => goal.id === madeForId);
@@ -39,7 +41,7 @@ export function goalsForSpace(
     if (goal.status !== 'open' || goal.id === madeForId) continue;
     const title = wordsOf(goal.title);
     if (words.length > 0 && words.every((word) => saysWord(title, word))) about.push(goal);
-    else if (goal.space_ids.length === 0) others.push(goal);
+    else if (goal.space_ids.length === 0 || chosen?.get(goal.id)) others.push(goal);
   }
   return { about, others };
 }

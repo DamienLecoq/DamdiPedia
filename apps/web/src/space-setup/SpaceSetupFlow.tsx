@@ -129,12 +129,13 @@ export function SpaceSetupFlow({
     () => new Map(goalId === undefined ? [] : [[goalId, true]]),
   );
 
-  const { about, others } = goalsForSpace(goals.data ?? [], name, goalId);
+  const { about, others } = goalsForSpace(goals.data ?? [], name, goalId, chosen);
   // One its name speaks of is taken in, unless it is in a space already.
   const isKept = (goal: GoalSummary) =>
     chosen.get(goal.id) ?? (goal.space_ids.length === 0 && about.includes(goal));
   const kept = [...about, ...others].filter(isKept);
-  const goalIds = kept.map((goal) => goal.id);
+  // The one it is made for does not wait for the goals to be read.
+  const goalIds = goals.data ? kept.map((goal) => goal.id) : goalId ? [goalId] : [];
 
   const chosenColor = color ?? nextSpaceColor((spaces.data ?? []).map((space) => space.color));
   const basics = { name: name.trim(), description: description.trim() || null };
