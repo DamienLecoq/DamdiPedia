@@ -163,7 +163,7 @@ export function EntryTranscripts({
           if (!open) setRemoving(null);
         }}
         title={transcriptsText.removeTitle(removing?.name ?? '')}
-        body={transcriptsText.removeBody}
+        body={transcriptsText.removeBody(removing?.source_kind === 'youtube')}
         confirmLabel={transcriptsText.removeConfirm}
         busy={remove.isPending}
         problem={remove.isError ? describeError(remove.error) : undefined}

@@ -33,6 +33,19 @@ const READINGS: Record<string, string[]> = {
   し: ['shi', 'chi', 'si'],
 };
 const KANA = Object.keys(READINGS);
+const SOUNDS = Object.values(READINGS).flat();
+
+/** The reading a side gives: its last word (« le hiragana o »), or the only one there (« ki en hiragana »). */
+function readingIn(side: string): string | undefined {
+  const words =
+    side
+      .toLowerCase()
+      .replace(/\bse (lit|dit|prononce|note|écrit)/g, '')
+      .match(/\p{L}+/gu) ?? [];
+  const sounds = words.filter((word) => SOUNDS.includes(word));
+  const last = words.at(-1) ?? '';
+  return SOUNDS.includes(last) ? last : sounds.length === 1 ? sounds[0] : undefined;
+}
 
 function request(overrides: Partial<TrainingGenerateRequest>): TrainingGenerateRequest {
   return {
@@ -266,14 +279,12 @@ describe.skipIf(noGemini)('Prof, a training written by the AI, real Gemini', () 
       expect(`${text} ${answer}`).not.toMatch(
         /\b(juste avant|juste après|vient avant|vient après|précède|suit|liste|ressembl|combien)/i,
       );
-      // One character alone on a side, its reading at the end of the other (« le hiragana o »):
-      // they go together. Anything else is left out.
+      // One character alone on a side, one reading on the other: they go together. Anything else is
+      // left out.
       const kana = `${text}${answer}`.match(/[\p{Script=Hiragana}\p{Script=Han}]/gu) ?? [];
-      const said = (text.includes(kana[0] ?? '?') ? answer : text).toLowerCase();
-      const reading = /([a-zé]+)[^a-zé]*$/.exec(said)?.[1] ?? '';
+      const reading = readingIn(text.includes(kana[0] ?? '?') ? answer : text);
       const right = READINGS[kana[0] ?? ''];
-      if (kana.length !== 1 || !right || !Object.values(READINGS).flat().includes(reading))
-        continue;
+      if (kana.length !== 1 || !right || !reading) continue;
       expect(right).toContain(reading);
       checked += 1;
     }

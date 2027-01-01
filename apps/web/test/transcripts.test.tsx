@@ -215,6 +215,9 @@ describe('transcripts of recorded courses', () => {
     const dialog = await screen.findByRole('dialog', {
       name: 'Supprimer la transcription de « Vieux cours.mp4 » ?',
     });
+    expect(
+      within(dialog).getByText(/Ton enregistrement, lui, n’a jamais quitté ton appareil/),
+    ).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: /Transcriptions/ })).toBeNull(),

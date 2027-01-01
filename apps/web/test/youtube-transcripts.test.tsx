@@ -249,6 +249,29 @@ describe('transcripts of YouTube videos', () => {
     );
     expect(transcribeVideo).toHaveBeenCalledTimes(1);
   });
+
+  it('says that the video stays on YouTube when its transcript is deleted', async () => {
+    const { repo, id } = await lessonWith(ZOO.video_id);
+    await repo.startTranscript({
+      entryId: id,
+      name: ZOO.title,
+      kind: 'youtube',
+      sourceRef: ZOO.video_id,
+      durationS: 1250,
+    });
+    const { user } = renderApp(`/fiches/${id}`, repo);
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Supprimer la transcription de « Me at the zoo »',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Supprimer la transcription de « Me at the zoo » ?',
+    });
+    expect(within(dialog).getByText(/La vidéo, elle, reste sur YouTube/)).toBeTruthy();
+    expect(within(dialog).queryByText(/ton appareil/)).toBeNull();
+  });
 });
 
 describe('a transcript made again', () => {

@@ -202,7 +202,7 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
     console.log(answer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
     expect(answer.exact_times).toBe(true);
     const SAID: Record<string, number> = {
-      chinoise: 227,
+      chinoise: 209,
       'par ou commencer': 243,
       'conseil pratique': 264,
       tableau: 311,

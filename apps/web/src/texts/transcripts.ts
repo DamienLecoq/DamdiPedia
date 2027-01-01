@@ -31,8 +31,12 @@ export const transcriptsText = {
   at: (seconds: number) => formatClock(seconds),
   remove: (name: string) => `Supprimer la transcription de « ${name} »`,
   removeTitle: (name: string) => `Supprimer la transcription de « ${name} » ?`,
-  removeBody:
-    'La transcription est supprimée pour de bon, et les choses à savoir ne renvoient plus à ses moments. Ta vidéo, elle, n’a jamais quitté ton appareil.',
+  removeBody: (onYoutube: boolean) =>
+    `La transcription est supprimée pour de bon, et les choses à savoir ne renvoient plus à ses moments. ${
+      onYoutube
+        ? 'La vidéo, elle, reste sur YouTube.'
+        : 'Ton enregistrement, lui, n’a jamais quitté ton appareil.'
+    }`,
   removeConfirm: 'Supprimer',
   dismiss: 'Fermer',
   noSound: (name: string) => `« ${name} » n’a pas de son à transcrire.`,
