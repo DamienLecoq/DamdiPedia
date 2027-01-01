@@ -471,7 +471,8 @@ describe('a goal elsewhere in the app', () => {
 
     const list = within(await screen.findByRole('region', { name: 'Objectifs' }));
     expect(list.getByText('Pour 2026')).toBeTruthy();
-    await user.click(list.getByRole('button', { name: /Nouvel objectif/ }));
+    await user.click(screen.getByRole('button', { name: 'Plus' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Nouvel objectif' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Nouvel objectif' }));
     expect(dialog.getByText(/aussi dans le calendrier, à l’année 2026/)).toBeTruthy();
     await user.type(dialog.getByLabelText('Nom'), 'Un jour peut-être');
@@ -484,23 +485,6 @@ describe('a goal elsewhere in the app', () => {
         year: null,
         space_ids: [japanese.id],
       }),
-    );
-  });
-
-  it('comes first in its space while it is open', async () => {
-    const { repo, japanese } = await account([
-      { title: 'Lire un manga', status: 'reached', space_ids: ['any'] },
-      { title: 'Lire un roman', status: 'abandoned', space_ids: ['any'] },
-      { title: 'Lire un menu', space_ids: ['any'] },
-    ]);
-    renderApp(`/espaces/${japanese.id}`, repo);
-    const list = within(await screen.findByRole('region', { name: 'Objectifs' }));
-    await waitFor(() =>
-      expect(list.getAllByRole('link').map((link) => link.textContent)).toEqual([
-        'Lire un menuOuvert',
-        'Lire un mangaAtteint',
-        'Lire un romanAbandonné',
-      ]),
     );
   });
 

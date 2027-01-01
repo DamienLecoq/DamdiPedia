@@ -210,6 +210,13 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
   const doFetch = options.fetch ?? fetch;
   const model = options.model.replace(/^models\//, '');
 
+  /** How much to think first. The models before Gemini 3 have no levels, and refuse a call that names one. */
+  function thinkingOf(level: GenerateStructuredInput['thinking']) {
+    return level && /^gemini-([3-9]|\d{2,})\b/.test(model)
+      ? { thinkingConfig: { thinkingLevel: level } }
+      : {};
+  }
+
   /** One call to generateContent, tried again after a passing failure; its answer, read. */
   async function post(
     body: Record<string, unknown>,
@@ -438,12 +445,10 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
     },
 
     async generateStructured(input: GenerateStructuredInput): Promise<GenerateStructuredResult> {
-      // The models before Gemini 3 have no levels, and refuse a call that names one.
-      const levels = /^gemini-([3-9]|\d{2,})\b/.test(model);
       const result = await generate(input, {
         responseMimeType: 'application/json',
         responseJsonSchema: toGeminiSchema(input.schema),
-        ...(input.thinking && levels ? { thinkingConfig: { thinkingLevel: input.thinking } } : {}),
+        ...thinkingOf(input.thinking),
       });
       return parseJson(result);
     },
@@ -521,6 +526,7 @@ export function createGeminiProvider(options: GeminiOptions): Required<AiProvide
             responseJsonSchema: toGeminiSchema(input.schema),
             // The words matter, not the picture: a few tokens per frame.
             mediaResolution: 'MEDIA_RESOLUTION_LOW',
+            ...thinkingOf(input.thinking),
           }),
         },
         TRANSCRIBE_TIMEOUT_MS,

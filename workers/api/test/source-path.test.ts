@@ -415,6 +415,67 @@ describe('a path built from a source: what is kept of the answer', () => {
     ]);
   });
 
+  it('leads each thing to know to the sentence about it, in the moment that teaches it', async () => {
+    const TRANSCRIPT_ID = '00000000-0000-4000-8000-0000000000f9';
+    const store = playlistStore({
+      transcripts: {
+        [LESSON(2)]: [
+          {
+            id: TRANSCRIPT_ID,
+            entry_id: LESSON(2),
+            name: 'Les katakana',
+            duration_s: 300,
+            status: 'done',
+            done_s: 300,
+            language: 'fr',
+            segments: [
+              { start_s: 4, end_s: 9, text: 'Bienvenue dans cette leçon.' },
+              { start_s: 62.5, end_s: 70, text: 'La ligne ア : a, i, u, e, o.' },
+              { start_s: 130.8, end_s: 140, text: 'La ligne カ : ka, ki, ku, ke, ko.' },
+            ],
+          },
+        ],
+      },
+    });
+    const context = await loadSourceContext(deps(answering(), store), REQUEST);
+    const path = checkSourcePath(
+      answer({
+        skills: [
+          {
+            ref: 's1',
+            title: 'Katakana',
+            part_of: null,
+            after: [],
+            items: [
+              // Already there, its name not copied: its own says what to look for.
+              { existing: 's1.1', label: '', resources: ['M1', 'M1'], general: false },
+              { existing: null, label: 'La ligne カ', resources: ['L2', 'M1'], general: false },
+              { existing: null, label: 'Écrire son nom', resources: ['M1'], general: false },
+            ],
+          },
+        ],
+      }),
+      context.units,
+      TREE,
+      sequentialIds(),
+      false,
+    );
+    const moment = (label: string, start_s: number) => ({
+      entry_id: LESSON(2),
+      file_id: null,
+      page: null,
+      transcript_id: TRANSCRIPT_ID,
+      start_s,
+      label: `Leçon 2 : les katakana, ${label}`,
+    });
+    expect(path.skills[0]?.items.map((item) => [item.label, item.resources])).toEqual([
+      ['La ligne ア', [moment('1:02', 62)]],
+      ['La ligne カ', [context.units[1]?.resource, moment('2:10', 130)]],
+      // Nothing said of it in these words: the beginning of the moment.
+      ['Écrire son nom', [moment('0:04', 4)]],
+    ]);
+  });
+
   it('refuses a path without any thing to know', () => {
     expect(() =>
       checkSourcePath(

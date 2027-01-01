@@ -203,15 +203,59 @@ export function readVideoAnswer(
     : readTimed(answer, 0, stretch.startS, stretch.endS);
 }
 
+/**
+ * The models that tell well when a sentence is said, in the order they are asked. Measured on
+ * 2027-01-01 against YouTube's own times, on four stretches of ten minutes: 9 sentences out of 10
+ * within 4 seconds and none past 10, for both, in 25 to 190 s for the first one, 145 to 270 s for
+ * the second. The fast model of the app answers in 15 s, but 1 sentence out of 8 is 10 seconds
+ * late or more, up to 100: no way of asking helped. Each of the two has 20 free calls a day.
+ */
+export const EXACT_VIDEO_MODELS: readonly string[] = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
+
+/** A model that watches videos; `exact`: it tells the times right. */
+export interface VideoWatcher {
+  ai: AiProvider;
+  model: string;
+  exact: boolean;
+}
+
+/** A stretch of a public video, and what is known of the course. */
+export interface StretchToWatch {
+  videoId: string;
+  startS: number;
+  endS: number;
+  language: string | null;
+  topic: string | null;
+}
+
+/**
+ * The transcript of a stretch of a video, by the first model that gives one: out of calls for the
+ * day, busy, too slow, or answering nonsense, it leaves the stretch to the next. The answer says
+ * whether its times can be trusted.
+ */
 export async function transcribeVideo(
-  deps: TranscribeDeps,
-  stretch: {
-    videoId: string;
-    startS: number;
-    endS: number;
-    language: string | null;
-    topic: string | null;
-  },
+  { store, watchers }: { store: TranscribeDeps['store']; watchers: readonly VideoWatcher[] },
+  stretch: StretchToWatch,
+): Promise<TranscribeResponse> {
+  let failure: unknown = new TranscribeError('unavailable');
+  for (const watcher of watchers) {
+    try {
+      const answer = await watchStretch({ ...watcher, store }, stretch);
+      return { ...answer, exact_times: watcher.exact };
+    } catch (error) {
+      failure = error;
+      console.warn(
+        `${watcher.model} did not watch`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+  throw failure;
+}
+
+async function watchStretch(
+  deps: TranscribeDeps & { exact: boolean },
+  stretch: StretchToWatch,
 ): Promise<TranscribeResponse> {
   if (!deps.ai.transcribeVideo) throw new TranscribeError('unavailable');
   let result: GenerateStructuredResult;
@@ -224,6 +268,8 @@ export async function transcribeVideo(
       prompt: transcribeVideoPrompt(stretch, stretch.language, stretch.topic),
       schema: z.toJSONSchema(transcribeAnswerSchema),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+      // They think long by themselves: a little is as right, and faster.
+      ...(deps.exact ? { thinking: 'low' as const } : {}),
     });
   } catch (error) {
     await logUsage(deps.store, {

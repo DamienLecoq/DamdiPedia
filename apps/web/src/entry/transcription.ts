@@ -1,6 +1,7 @@
 import {
   audioChunkCount,
   audioChunks,
+  followLines,
   Mp4AudioError,
   readMp4Audio,
   recordingKind,
@@ -10,6 +11,7 @@ import {
   YOUTUBE_VIDEOS_MAX,
   type ByteSource,
   type Mp4Audio,
+  type SaidMove,
   type TranscribeResponse,
   type YoutubeVideo,
 } from '@damdipedia/shared';
@@ -30,12 +32,17 @@ import { SoundError, toWav } from './to-wav';
  * What is saved stays; picking the same file again goes on from there.
  *
  * A public YouTube video (lot added to step 4) is watched by the AI from its link, ten minutes at a
- * time, in the same queue: nothing is read in the browser, and it goes on without a file.
+ * time, in the same queue: nothing is read in the browser, and it goes on without a file. It can be
+ * watched again, by the models that tell the times right only: the transcript there stays until the
+ * new one is whole, and what led to its moments follows.
  */
 
-export type TranscriptionJob =
-  | { status: 'waiting' | 'running'; done: number; total: number }
-  | { status: 'failed'; done: number; total: number; problem: string };
+export type TranscriptionJob = {
+  done: number;
+  total: number;
+  /** Made again: the transcript there stays until the new one is whole. */
+  again?: true;
+} & ({ status: 'waiting' | 'running' } | { status: 'failed'; problem: string });
 
 /** What is transcribed: a recording picked on the device, or a YouTube video. */
 type JobSource =
@@ -51,6 +58,8 @@ interface Job {
   /** How far what is saved goes, and the language heard: where to go on from. */
   savedS: number;
   language: string | null;
+  /** The video is watched again from its beginning: its pieces wait here until the last one. */
+  again?: TranscribeResponse[];
   state: TranscriptionJob;
   /** The transcript was deleted meanwhile. */
   dropped?: boolean;
@@ -65,7 +74,9 @@ export interface TranscriptionNotice {
 
 const jobs = new Map<string, Job>();
 let notices: TranscriptionNotice[] = [];
-let snapshot = { jobs: new Map<string, TranscriptionJob>(), notices };
+/** Where the lines of the transcripts made again in this tab went: a moment shown follows its own. */
+let moves: ReadonlyMap<string, SaidMove[]> = new Map();
+let snapshot = { jobs: new Map<string, TranscriptionJob>(), notices, moves };
 const listeners = new Set<() => void>();
 let queue: Promise<void> = Promise.resolve();
 /**
@@ -80,6 +91,7 @@ function changed() {
   snapshot = {
     jobs: new Map([...jobs].map(([id, job]) => [id, job.state])),
     notices,
+    moves,
   };
   for (const listener of listeners) listener();
 }
@@ -92,7 +104,7 @@ function subscribe(listener: () => void) {
 }
 
 function setState(job: Job, state: TranscriptionJob) {
-  job.state = state;
+  job.state = job.again ? { ...state, again: true } : state;
   changed();
 }
 
@@ -145,6 +157,40 @@ function refresh({ queryClient }: Deps, entryId: string, transcriptId?: string) 
   ]);
 }
 
+const lengthOf = (lines: readonly { text: string }[]) =>
+  lines.reduce((sum, { text }) => sum + text.length, 0);
+
+/**
+ * The transcript made again takes the place of the old one, and the things to know and the
+ * exercises that led to its moments follow. Much shorter, it stopped on the way: the old one stays.
+ */
+async function replace(deps: Deps, job: Job, parts: TranscribeResponse[]) {
+  const { repo, queryClient } = deps;
+  const lines = { queryKey: queryKeys.transcriptLines(job.transcriptId) };
+  const before = await repo.transcriptLines(job.transcriptId);
+  const segments = parts.flatMap((part) => part.segments);
+  if (lengthOf(segments) < lengthOf(before) / 2) {
+    job.again = [];
+    job.savedS = 0;
+    throw new ApiError('ai_error', transcriptsText.againShort);
+  }
+  const went = followLines(before, segments);
+  await repo.replaceTranscript(job.transcriptId, {
+    segments,
+    language: job.language,
+    exactTimes: parts.every((part) => part.exact_times === true),
+    moves: went,
+  });
+  void Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSkillItems }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allTrainings }),
+  ]);
+  // The screen takes the new lines and where the old ones went together: the sentence shown stays.
+  await refresh(deps, job.entryId);
+  await queryClient.invalidateQueries(lines);
+  moves = new Map([...moves, [job.transcriptId, went]]);
+}
+
 /** A piece of the recording or of the video, sent to the Worker and saved where it starts. */
 interface Piece {
   index: number;
@@ -180,6 +226,7 @@ async function* piecesOf({ api }: Deps, job: Job, from: number): AsyncGenerator<
             end_s: stretch.endS,
             language,
             topic,
+            ...(job.again ? { exact_only: true } : {}),
           }),
       };
     }
@@ -242,18 +289,24 @@ async function run(deps: Deps, job: Job) {
       if (job.dropped) return;
       const last = piece.index === total - 1;
       const doneS = last ? durationOf(job.source) : piece.endS;
-      await repo.saveTranscriptPart(job.transcriptId, {
-        fromS: piece.startS,
-        segments: answer.segments,
-        doneS,
-        last,
-        language: language ?? answer.language,
-      });
-      job.savedS = doneS;
       job.language = language ?? answer.language;
+      if (job.again) {
+        job.again[piece.index] = answer;
+        if (last) await replace(deps, job, job.again);
+      } else {
+        await repo.saveTranscriptPart(job.transcriptId, {
+          fromS: piece.startS,
+          segments: answer.segments,
+          doneS,
+          last,
+          language: job.language,
+          exactTimes: answer.exact_times,
+        });
+        void refresh(deps, job.entryId, job.transcriptId);
+      }
+      job.savedS = doneS;
       done = piece.index + 1;
       setState(job, { status: 'running', done, total });
-      void refresh(deps, job.entryId, job.transcriptId);
     }
     jobs.delete(job.transcriptId);
     changed();
@@ -265,8 +318,9 @@ async function run(deps: Deps, job: Job) {
         : error instanceof SoundError
           ? transcriptsText.notDecoded
           : describeError(error);
-    if (error instanceof ApiError && error.code === 'ai_quota') spent = problem;
-    setState(job, { status: 'failed', done, total, problem });
+    // Out of calls for a video watched again, the precise models leave the app's own to the others.
+    if (error instanceof ApiError && error.code === 'ai_quota' && !job.again) spent = problem;
+    setState(job, { status: 'failed', ...progressOf(job), problem });
   } finally {
     void refresh(deps, job.entryId);
   }
@@ -312,6 +366,8 @@ export interface Transcription {
    * YouTube video, from its link.
    */
   resume: (transcript: Transcript, file?: File) => Promise<void>;
+  /** A YouTube video is watched again: its transcript gives way once the new one is whole. */
+  again: (transcript: Transcript) => void;
   /** A chunk failed: the recording is still at hand, it is tried again from there. */
   retry: (transcriptId: string) => void;
   dismiss: (key: string) => void;
@@ -388,6 +444,12 @@ export function useTranscription(): Transcription {
         language: transcript.language,
         state: idle,
       });
+    },
+
+    again(transcript) {
+      if (!transcript.source_ref || isBusy(transcript.id)) return;
+      spent = null;
+      enqueue(deps, { ...youtubeJob(transcript), savedS: 0, again: [] });
     },
 
     retry(transcriptId) {
@@ -519,14 +581,19 @@ async function startVideos(deps: Deps, videos: VideoToTranscribe[]): Promise<Vid
   return result;
 }
 
-/** Where the transcriptions of this tab are, by transcript id, and the problems of an entry. */
+/**
+ * Where the transcriptions of this tab are, by transcript id, where the lines of those made again
+ * went, and the problems of an entry.
+ */
 export function useTranscriptionJobs(entryId: string): {
   jobs: ReadonlyMap<string, TranscriptionJob>;
+  moves: ReadonlyMap<string, SaidMove[]>;
   notices: TranscriptionNotice[];
 } {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return {
     jobs: state.jobs,
+    moves: state.moves,
     notices: state.notices.filter((notice) => notice.entryId === entryId),
   };
 }
@@ -548,6 +615,7 @@ export function resetTranscriptions() {
   for (const job of jobs.values()) job.dropped = true;
   jobs.clear();
   notices = [];
+  moves = new Map();
   queue = Promise.resolve();
   spent = null;
   changed();

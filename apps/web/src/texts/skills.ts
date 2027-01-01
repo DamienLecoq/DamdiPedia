@@ -120,7 +120,9 @@ export const skillsText = {
 /** Goals (spec 5, 6.9 and P2): optional, for a year or a day if wanted, never an alert. */
 export const goalsText = {
   title: 'Objectifs',
-  none: 'Aucun objectif ici. Un objectif est facultatif : daté si tu veux, sans aucune alerte.',
+  /** Said of a space whose goals are all done. */
+  reachedIn: (count: number) =>
+    count === 1 ? '1 objectif atteint' : `${count} objectifs atteints`,
   newGoal: 'Nouvel objectif',
   newTitle: 'Nouvel objectif',
   newIntro: 'Ce que tu vises : lire un manga sans aide, jouer Wonderwall en entier…',
@@ -147,7 +149,7 @@ export const goalsText = {
   add: (year: number) => `Ajouter un objectif pour ${year}`,
   addPlaceholder: 'Passer le permis, finir un jeu…',
   addIn: 'Espace de l’objectif ajouté',
-  noSpace: 'Sans espace',
+  noSpace: 'Sans espace pour l’instant',
   addOne: 'Ajouter',
   addMany: (count: number) => `Ajouter les ${count}`,
   takeUp: (count: number) => `Reprendre un objectif (${count})`,

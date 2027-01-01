@@ -25,6 +25,21 @@ export function goalsOfYear(
   ];
 }
 
+/** How many goals « Aujourd’hui » shows. */
+const SHOWN_A_DAY = 3;
+
+/**
+ * The goals « Aujourd’hui » shows on a day: the open ones of its year, three at most. When there
+ * are more, each day shows the next three: none waits behind the same ones.
+ */
+export function goalsOfDay(goals: readonly GoalSummary[], day: string): GoalSummary[] {
+  const year = Number(day.slice(0, 4));
+  const open = goals.filter((goal) => goal.status === 'open' && yearOfGoal(goal) === year);
+  if (open.length <= SHOWN_A_DAY) return open;
+  const first = ((Date.parse(day) / 86_400_000) * SHOWN_A_DAY) % open.length;
+  return [...open.slice(first), ...open].slice(0, SHOWN_A_DAY);
+}
+
 /** The open goals a year can take up: those of no year, or of one before. */
 export function goalsToTakeUp(goals: readonly GoalSummary[], year: number): GoalSummary[] {
   return goals.filter((goal) => goal.status === 'open' && (yearOfGoal(goal) ?? 0) < year);

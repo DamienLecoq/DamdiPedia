@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { navText } from '@/texts/app';
 import { common } from '@/texts/common';
 import { openCapture } from '@/capture/open-capture';
+import { BackButton } from './BackButton';
 import { SpaceDot } from './common';
 import { Logo } from './Logo';
 import { NewSpaceDialog } from './NewSpaceDialog';
@@ -103,35 +104,41 @@ function SpacesNav() {
   );
 }
 
-/** The navigation itself: the sidebar on a wide screen, the menu on a phone. */
-function NavPanel({ className }: { className?: string }) {
+/**
+ * The navigation itself: the sidebar on a wide screen, the menu on a phone. Its top stays while
+ * the spaces scroll. `back`: with the arrow that goes back.
+ */
+function NavPanel({ back = false, className }: { back?: boolean; className?: string }) {
   return (
     <nav
       aria-label={navText.label}
-      className={cn('flex flex-col gap-6 overflow-y-auto bg-sidebar px-3.5 py-6', className)}
+      className={cn('flex flex-col gap-6 bg-sidebar py-6', className)}
     >
-      <div className="px-2.5">
+      <div className={cn('flex items-center gap-0.5', back ? 'px-1.5' : 'px-6')}>
+        {back && <BackButton />}
         <Logo />
       </div>
 
-      <div className="flex flex-col gap-1">
-        <NavItem to="/" end icon={Sun} label={navText.today} />
-        <NavItem to="/journal" icon={BookOpen} label={navText.journal} />
-        <NavItem to="/calendrier" icon={CalendarDays} label={navText.calendar} />
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3.5">
+        <div className="flex flex-col gap-1">
+          <NavItem to="/" end icon={Sun} label={navText.today} />
+          <NavItem to="/journal" icon={BookOpen} label={navText.journal} />
+          <NavItem to="/calendrier" icon={CalendarDays} label={navText.calendar} />
+        </div>
 
-      <SpacesNav />
+        <SpacesNav />
 
-      <div className="mt-auto flex flex-col gap-1">
-        <NavLink to="/chercher" className={navClass}>
-          <Search aria-hidden="true" className="size-5" />
-          {navText.search}
-          <kbd className="ml-auto rounded-md pointer-coarse:hidden border border-border-strong px-1.5 font-sans text-xs font-extrabold text-muted-foreground">
-            {navText.searchShortcut}
-          </kbd>
-        </NavLink>
-        <NavItem to="/corbeille" icon={Trash2} label={navText.trash} />
-        <NavItem to="/reglages" icon={Settings} label={navText.settings} />
+        <div className="mt-auto flex flex-col gap-1">
+          <NavLink to="/chercher" className={navClass}>
+            <Search aria-hidden="true" className="size-5" />
+            {navText.search}
+            <kbd className="ml-auto rounded-md pointer-coarse:hidden border border-border-strong px-1.5 font-sans text-xs font-extrabold text-muted-foreground">
+              {navText.searchShortcut}
+            </kbd>
+          </NavLink>
+          <NavItem to="/corbeille" icon={Trash2} label={navText.trash} />
+          <NavItem to="/reglages" icon={Settings} label={navText.settings} />
+        </div>
       </div>
     </nav>
   );
@@ -139,7 +146,10 @@ function NavPanel({ className }: { className?: string }) {
 
 export function Sidebar() {
   return (
-    <NavPanel className="sticky top-0 hidden h-screen w-[220px] shrink-0 border-r border-sidebar-border md:flex" />
+    <NavPanel
+      back
+      className="sticky top-0 hidden h-screen w-[220px] shrink-0 border-r border-sidebar-border md:flex"
+    />
   );
 }
 
@@ -172,7 +182,7 @@ function BarLink({
 /**
  * On a phone (below 768 px), a bar at the bottom of the screen (spec 11), within reach of the
  * thumb: Aujourd’hui, Journal, a + in the middle that opens the capture, Chercher, and a menu
- * that slides the whole navigation in.
+ * that slides the whole navigation in. In a narrow window of a computer, « Retour » beside it.
  */
 export function BottomBar() {
   const location = useLocation();
@@ -184,9 +194,10 @@ export function BottomBar() {
   return (
     <nav
       aria-label={navText.bar}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-5 items-center">
+      <BackButton className="ml-1.5 hidden pointer-fine:inline-flex" />
+      <ul className="mx-auto grid w-full max-w-md grid-cols-5 items-center">
         <li>
           <BarLink to="/" end icon={Sun} label={navText.today} />
         </li>

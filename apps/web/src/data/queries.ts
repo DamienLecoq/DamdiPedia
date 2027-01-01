@@ -153,6 +153,7 @@ export const queryKeys = {
   nextStep: ['next-step'] as const,
   goals: ['goals'] as const,
   nextLessons: ['next-lessons'] as const,
+  allTrainings: ['training'] as const,
   training: (id: string) => ['training', id] as const,
   linkPreviews: (kind: PreviewKind, refs: readonly string[]) =>
     ['link-previews', kind, ...refs] as const,
@@ -227,12 +228,30 @@ export function useEntry(id: string, enabled = true) {
   return useQuery({ queryKey: queryKeys.entry(id), queryFn: () => repo.getEntry(id), enabled });
 }
 
+/** What a new space changes of the goals it took in. */
+function rereadGoals(
+  queryClient: ReturnType<typeof useQueryClient>,
+  goalIds: readonly string[] = [],
+) {
+  if (goalIds.length === 0) return [];
+  return [
+    queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.allSearch }),
+    ...goalIds.map((id) => queryClient.invalidateQueries({ queryKey: queryKeys.entry(id) })),
+  ];
+}
+
 export function useCreateSpace() {
   const { repo } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: SpaceInput) => repo.createSpace(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
+    mutationFn: ({ goalIds, ...input }: SpaceInput & { goalIds: string[] }) =>
+      repo.createSpace(input, goalIds),
+    onSuccess: (_space, { goalIds }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
+        ...rereadGoals(queryClient, goalIds),
+      ]),
   });
 }
 
@@ -242,8 +261,9 @@ export function useCreateSpaceWithTypes() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: NewSpaceWithTypes) => repo.createSpaceWithTypes(input),
-    onSuccess: () =>
+    onSuccess: (_space, { goalIds }) =>
       Promise.all([
+        ...rereadGoals(queryClient, goalIds),
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.types }),
         queryClient.invalidateQueries({ queryKey: queryKeys.typeSpaces }),

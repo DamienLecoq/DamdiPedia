@@ -1280,6 +1280,7 @@ export type Database = {
           done_s: number;
           duration_s: number;
           entry_id: string;
+          exact_times: boolean | null;
           id: string;
           language: string | null;
           name: string;
@@ -1295,6 +1296,7 @@ export type Database = {
           done_s?: number;
           duration_s: number;
           entry_id: string;
+          exact_times?: boolean | null;
           id?: string;
           language?: string | null;
           name: string;
@@ -1309,6 +1311,7 @@ export type Database = {
           done_s?: number;
           duration_s?: number;
           entry_id?: string;
+          exact_times?: boolean | null;
           id?: string;
           language?: string | null;
           name?: string;
@@ -1497,6 +1500,17 @@ export type Database = {
         Args: { p_space_id?: string; p_titles: string[]; p_year?: number };
         Returns: string[];
       };
+      create_space_with_goals: {
+        Args: {
+          p_goal_ids?: string[];
+          p_skills?: Json;
+          p_space: Json;
+          p_type_ids?: string[];
+          p_types?: Json;
+          p_views?: Json;
+        };
+        Returns: string;
+      };
       create_space_with_types: {
         Args: {
           p_skills?: Json;
@@ -1620,6 +1634,16 @@ export type Database = {
         Returns: Json;
       };
       reorder_skill_items: { Args: { p_ids: string[]; p_skill_id: string }; Returns: undefined };
+      replace_transcript: {
+        Args: {
+          p_exact_times: boolean;
+          p_language: string;
+          p_moves: Json;
+          p_segments: Json;
+          p_transcript_id: string;
+        };
+        Returns: number;
+      };
       restore_entry_version: { Args: { p_version_id: string }; Returns: undefined };
       review_training: {
         Args: { p_item_ids: string[]; p_skill_ids: string[]; p_training_id: string };
@@ -1633,6 +1657,7 @@ export type Database = {
       save_transcript_part: {
         Args: {
           p_done_s: number;
+          p_exact_times?: boolean;
           p_from_s: number;
           p_language?: string;
           p_last: boolean;

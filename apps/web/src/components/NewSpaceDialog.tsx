@@ -7,11 +7,14 @@ export function NewSpaceDialog({
   open,
   onOpenChange,
   onCreated,
+  goalId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Called with the new space instead of opening it: the person stays where they are. */
   onCreated?: (space: Space) => void;
+  /** The goal it is made for, kept from the start. */
+  goalId?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -22,7 +25,7 @@ export function NewSpaceDialog({
         onInteractOutside={(event) => event.preventDefault()}
       >
         {/* Mounted only while open: the creation starts over every time. */}
-        <SpaceSetupFlow onDone={() => onOpenChange(false)} onCreated={onCreated} />
+        <SpaceSetupFlow onDone={() => onOpenChange(false)} onCreated={onCreated} goalId={goalId} />
       </DialogContent>
     </Dialog>
   );

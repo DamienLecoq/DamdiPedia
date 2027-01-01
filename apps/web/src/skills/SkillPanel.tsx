@@ -53,7 +53,8 @@ export function SkillPanel({
   return (
     <aside
       aria-labelledby="skill-panel-title"
-      className="fixed inset-0 z-40 overflow-y-auto bg-background xl:inset-y-0 xl:right-0 xl:left-auto xl:w-[460px] xl:border-l-2 xl:border-border xl:shadow-[0_0_32px_rgb(0_0_0/0.35)]"
+      // Beside the sidebar on a computer, and its « Retour »; over the whole screen of a phone.
+      className="fixed inset-0 z-40 overflow-y-auto bg-background md:left-[220px] xl:left-auto xl:w-[460px] xl:border-l-2 xl:border-border xl:shadow-[0_0_32px_rgb(0_0_0/0.35)]"
       onKeyDown={(event) => {
         // Échap closes it, unless a menu of the panel (rendered elsewhere) handled it.
         if (

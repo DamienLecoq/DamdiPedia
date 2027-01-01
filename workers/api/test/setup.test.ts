@@ -94,6 +94,21 @@ describe('buildQuestionsPrompt', () => {
       'Phrase de contexte : (aucune)',
     );
   });
+
+  it('gives the goals the space takes in, and says nothing of them without any', () => {
+    const goals = ['Jouer Wonderwall en entier', 'Accompagner une chanson'];
+    const said = '(ses objectifs, déjà notés dans l’app)'.replaceAll('’', "'");
+    for (const { prompt } of [
+      buildQuestionsPrompt({ ...BASICS, goals }),
+      buildProposalPrompt({ ...BASICS, goals, answers: [] }, { spaces: SPACES, types: TYPES }),
+    ]) {
+      expect(prompt).toContain(said);
+      expect(prompt).toContain('« Jouer Wonderwall en entier »');
+      expect(prompt).toContain('« Accompagner une chanson »');
+    }
+    expect(buildQuestionsPrompt(BASICS).prompt).not.toContain('objectif');
+    expect(buildQuestionsPrompt({ ...BASICS, goals: [] }).prompt).not.toContain('objectif');
+  });
 });
 
 describe('buildProposalPrompt', () => {

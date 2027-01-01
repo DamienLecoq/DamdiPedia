@@ -4,11 +4,12 @@ import type {
   TranscribeVideoRequest,
   YoutubeVideo,
 } from '@damdipedia/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetTranscriptions } from '../src/entry/transcription';
 import { ApiError } from '../src/lib/api';
 import { common } from '../src/texts/common';
+import { transcriptsText } from '../src/texts/transcripts';
 import { newRepo, renderApp } from './render';
 
 // Transcripts of YouTube videos (lot added to step 4): the AI watches a public video from its link,
@@ -70,6 +71,7 @@ async function lessonWith(...videoIds: string[]) {
 
 afterEach(() => {
   resetTranscriptions();
+  vi.restoreAllMocks();
 });
 
 describe('transcripts of YouTube videos', () => {
@@ -98,9 +100,9 @@ describe('transcripts of YouTube videos', () => {
 
     await user.click(within(done).getByRole('button', { name: /^Me at the zoo/ }));
     expect(await within(done).findByText('At 600 seconds: the elephants.')).toBeTruthy();
-    // Each time opens the video there.
+    // Each time opens the video there, three seconds before.
     expect(within(done).getByRole('link', { name: '10:02' }).getAttribute('href')).toBe(
-      'https://www.youtube.com/watch?v=jNQXAC9IVRw&t=602s',
+      'https://www.youtube.com/watch?v=jNQXAC9IVRw&t=599s',
     );
     const [transcript] = await repo.listTranscripts(id);
     expect(transcript).toMatchObject({ source_ref: ZOO.video_id, status: 'done', done_s: 1250 });
@@ -171,7 +173,7 @@ describe('transcripts of YouTube videos', () => {
     // One link says it in words, on that line only.
     const video = screen.getByRole('link', { name: 'Ouvrir la vidéo à 12:02' });
     expect(line?.contains(video)).toBe(true);
-    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=jNQXAC9IVRw&t=722s');
+    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=jNQXAC9IVRw&t=719s');
   });
 
   it('stops the videos waiting once the quota of the day is spent, and goes on when asked', async () => {
@@ -246,6 +248,345 @@ describe('transcripts of YouTube videos', () => {
       ),
     );
     expect(transcribeVideo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a transcript made again', () => {
+  /** Forty sentences, one every thirty seconds: « Les éléphants arrivent. », « Les girafes arrivent. »… */
+  const SENTENCES = [
+    'arrivent',
+    'mangent',
+    'boivent',
+    'jouent',
+    'crient',
+    'courent',
+    'dorment',
+    'repartent',
+  ].flatMap((doing) =>
+    ['éléphants', 'girafes', 'lions', 'singes', 'ours'].map((who) => `Les ${who} ${doing}.`),
+  );
+  /** The fast model tells them 40 seconds late: past the next one. */
+  const lines = (late: number) =>
+    SENTENCES.map((text, n) => ({
+      start_s: n * 30 + 5 + late,
+      end_s: n * 30 + 10 + late,
+      text,
+    }));
+  const LATE = lines(40);
+  const RIGHT = lines(0);
+  function toldRight(request: TranscribeVideoRequest): TranscribeResponse {
+    return {
+      language: 'fr',
+      segments: RIGHT.filter(
+        ({ start_s }) => start_s >= request.start_s && start_s < request.end_s,
+      ),
+      exact_times: true,
+    };
+  }
+
+  /** A lesson transcribed by the fast model, and a quiz whose two questions lead to its sentences. */
+  async function lateLesson(exactTimes: boolean | undefined = false) {
+    const { repo, space, id } = await lessonWith(ZOO.video_id);
+    const transcript = await repo.startTranscript({
+      entryId: id,
+      name: ZOO.title,
+      kind: 'youtube',
+      sourceRef: ZOO.video_id,
+      durationS: ZOO.duration_s,
+    });
+    await repo.saveTranscriptPart(transcript.id, {
+      fromS: 0,
+      language: 'fr',
+      doneS: ZOO.duration_s,
+      last: true,
+      segments: LATE,
+      exactTimes,
+    });
+    const training = await repo.startTraining({
+      spaceId: space.id,
+      title: 'QCM : le zoo',
+      format: 'mcq',
+      generator: 'ai',
+      knowledge: 'base',
+      targetIds: [id],
+      items: [
+        {
+          kind: 'mcq',
+          prompt: { text: 'Qui boit ?', choices: ['Des girafes', 'Des lièvres'] },
+          expected: { choice: 0 },
+          targets: [],
+          citations: [
+            {
+              entry_id: id,
+              label: 'Me at the zoo, 6:15',
+              transcript_id: transcript.id,
+              start_s: 375,
+            },
+          ],
+        },
+        {
+          kind: 'mcq',
+          prompt: { text: 'Les éléphants mangent ?', choices: ['Oui', 'Non'] },
+          expected: { choice: 0 },
+          targets: [],
+          citations: [
+            {
+              entry_id: id,
+              label: 'Me at the zoo, 3:15',
+              transcript_id: transcript.id,
+              start_s: 195,
+            },
+          ],
+        },
+      ],
+    });
+    return { repo, space, id, transcript, training };
+  }
+
+  /** The sentence shown, and the moment its link opens the video at. */
+  async function shown(moment: string) {
+    const link = await screen.findByRole('link', { name: `Ouvrir la vidéo à ${moment}` });
+    const line = link.closest('li');
+    expect(line?.className).toContain('ring-primary');
+    return line?.textContent;
+  }
+  /** As in the app, a page read a moment ago is not read again unless it is told to. */
+  const KEPT = { queries: { retry: false, staleTime: 30_000 } };
+
+  it('is offered where the times may be wrong, and keeps showing the sentence one came for', async () => {
+    const { repo, id, transcript, training } = await lateLesson();
+    let finish = () => {};
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      request.start_s === 0
+        ? Promise.resolve(toldRight(request))
+        : new Promise<TranscribeResponse>((resolve) => {
+            finish = () => resolve(toldRight(request));
+          }),
+    );
+    const { user, router, queryClient } = renderApp(`/entrainements/${training}`, repo, {
+      transcribeVideo,
+    });
+    queryClient.setDefaultOptions(KEPT);
+    await user.click(await screen.findByRole('radio', { name: 'Des girafes' }));
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    await user.click(await screen.findByRole('link', { name: '« Me at the zoo, 6:15 »' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/fiches/${id}`));
+    expect(await shown('6:15')).toContain('Les girafes boivent.');
+
+    expect(screen.getByText(transcriptsText.inexact)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Transcrire de nouveau' }));
+    await waitFor(() => expect(transcribeVideo).toHaveBeenCalledTimes(2));
+    expect(transcribeVideo.mock.calls.map(([request]) => request)).toEqual([
+      expect.objectContaining({ start_s: 0, end_s: 600, language: 'fr', exact_only: true }),
+      expect.objectContaining({ start_s: 600, end_s: 1250, exact_only: true }),
+    ]);
+    // Halfway, the one there is still whole, and nothing offers to start again.
+    expect(screen.getByText(transcriptsText.againWarning)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Transcrire de nouveau' })).toBeNull();
+    expect(await repo.transcriptLines(transcript.id)).toEqual(LATE);
+
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    finish();
+    // The same sentence, at its time; the link of the page still says the old one. The page does
+    // not move by itself: the person may be writing further down.
+    expect(await shown('5:35')).toContain('Les girafes boivent.');
+    expect(scroll).not.toHaveBeenCalled();
+    expect(screen.queryByText(transcriptsText.inexact)).toBeNull();
+    expect(await repo.transcriptLines(transcript.id)).toEqual(RIGHT);
+    expect(await repo.listTranscripts(id)).toEqual([
+      expect.objectContaining({ id: transcript.id, status: 'done', exact_times: true }),
+    ]);
+
+    // Another moment of the same page, found since: it is where it says, and comes in sight.
+    await act(() => router.navigate(`/fiches/${id}?transcription=${transcript.id}&t=605`));
+    expect(await shown('10:05')).toContain('Les éléphants crient.');
+    expect(scroll).toHaveBeenCalled();
+
+    // Back to the quiz: what it cites next is at its time too.
+    await act(() => router.navigate(`/entrainements/${training}`));
+    await user.click(await screen.findByRole('radio', { name: 'Oui' }));
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    await user.click(await screen.findByRole('link', { name: '« Me at the zoo, 2:35 »' }));
+    expect(await shown('2:35')).toContain('Les éléphants mangent.');
+  });
+
+  it('moves the things to know that lead to it, on a page already read too', async () => {
+    const { repo, space, id, transcript } = await lateLesson();
+    const skill = await repo.createSkill({ spaceId: space.id, title: 'Animaux' });
+    await repo.applySourcePath(space.id, id, [
+      {
+        id: crypto.randomUUID(),
+        existing_id: skill,
+        title: 'Animaux',
+        part_of: null,
+        after: [],
+        items: [
+          {
+            label: 'Ce que boit une girafe',
+            existing_item_id: null,
+            resources: [
+              {
+                entry_id: id,
+                file_id: null,
+                page: null,
+                transcript_id: transcript.id,
+                start_s: 375,
+                label: '',
+              },
+            ],
+            general: false,
+          },
+        ],
+      },
+    ]);
+    const { user, router, queryClient } = renderApp(
+      `/espaces/${space.id}?competence=${skill}`,
+      repo,
+      { transcribeVideo: (request) => Promise.resolve(toldRight(request)) },
+    );
+    queryClient.setDefaultOptions(KEPT);
+    const [late] = await screen.findAllByRole('link', { name: 'Me at the zoo, 6:15' });
+    await user.click(late as HTMLElement);
+    await user.click(await screen.findByRole('button', { name: 'Transcrire de nouveau' }));
+    expect(await shown('5:35')).toContain('Les girafes boivent.');
+    await act(() => router.navigate(-1));
+    const moved = await screen.findAllByRole('link', { name: 'Me at the zoo, 5:35' });
+    expect(moved[0]?.getAttribute('href')).toBe(
+      `/fiches/${id}?transcription=${transcript.id}&t=335`,
+    );
+    expect(screen.queryByRole('link', { name: 'Me at the zoo, 6:15' })).toBeNull();
+  });
+
+  it('keeps the one there when a stretch fails, and goes on from that stretch', async () => {
+    const { repo, id, transcript } = await lateLesson(undefined);
+    let busy = true;
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      request.start_s > 0 && busy
+        ? Promise.reject(new ApiError('ai_busy', 'L’IA est surchargée.'))
+        : Promise.resolve(toldRight(request)),
+    );
+    const { user } = renderApp(`/fiches/${id}`, repo, { transcribeVideo });
+    await user.click(await screen.findByRole('button', { name: /^Me at the zoo/ }));
+    await user.click(await screen.findByRole('button', { name: 'Transcrire de nouveau' }));
+    expect(
+      await screen.findByText(
+        /Le morceau 2 sur 2 a échoué. L’IA est surchargée. L’ancienne transcription reste là./,
+      ),
+    ).toBeTruthy();
+    expect(await repo.transcriptLines(transcript.id)).toEqual(LATE);
+
+    busy = false;
+    await user.click(screen.getByRole('button', { name: common.retry }));
+    await waitFor(async () => expect((await repo.listTranscripts(id))[0]?.exact_times).toBe(true));
+    expect(transcribeVideo.mock.calls.map(([request]) => request.start_s)).toEqual([0, 600, 600]);
+    expect(await repo.transcriptLines(transcript.id)).toEqual(RIGHT);
+  });
+
+  it('does not give way to one that stopped on the way', async () => {
+    const { repo, id, transcript } = await lateLesson();
+    let whole = false;
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) => {
+      const answer = toldRight(request);
+      const kept = whole ? answer.segments : answer.segments.slice(0, 9);
+      return Promise.resolve({ ...answer, segments: kept });
+    });
+    const { user } = renderApp(`/fiches/${id}`, repo, { transcribeVideo });
+    await user.click(await screen.findByRole('button', { name: /^Me at the zoo/ }));
+    await user.click(await screen.findByRole('button', { name: 'Transcrire de nouveau' }));
+    expect(
+      await screen.findByText(
+        new RegExp(`Le morceau 1 sur 2 a échoué. ${transcriptsText.againShort}`),
+      ),
+    ).toBeTruthy();
+    expect(await repo.transcriptLines(transcript.id)).toEqual(LATE);
+
+    // All of it is asked again, not its end only.
+    whole = true;
+    await user.click(screen.getByRole('button', { name: common.retry }));
+    await waitFor(async () => expect((await repo.listTranscripts(id))[0]?.exact_times).toBe(true));
+    expect(transcribeVideo.mock.calls.map(([request]) => request.start_s)).toEqual([
+      0, 600, 0, 600,
+    ]);
+  });
+
+  it('out of calls, leaves the videos waiting to the other model', async () => {
+    const other = 'bbbbbbbbbbb';
+    const { repo, id } = await lateLesson();
+    await repo.updateEntry(id, {
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `Voir https://www.youtube.com/watch?v=${other}` }],
+          },
+        ],
+      },
+    });
+    let refuse = () => {};
+    const transcribeVideo = vi.fn((request: TranscribeVideoRequest) =>
+      request.exact_only
+        ? new Promise<TranscribeResponse>((_resolve, reject) => {
+            refuse = () => reject(new ApiError('ai_quota', 'Quota des modèles précis atteint.'));
+          })
+        : Promise.resolve(watched(request)),
+    );
+    const { user } = renderApp(`/fiches/${id}`, repo, {
+      youtubeVideos: () =>
+        Promise.resolve([{ ...ZOO, video_id: other, title: 'Autre leçon', duration_s: 300 }]),
+      transcribeVideo,
+    });
+    await user.click(await screen.findByRole('button', { name: /^Me at the zoo/ }));
+    await user.click(await screen.findByRole('button', { name: 'Transcrire de nouveau' }));
+    await user.click(screen.getByRole('button', { name: 'Transcrire la vidéo' }));
+    expect(await screen.findByText('En attente…')).toBeTruthy();
+    refuse();
+    expect(await screen.findByText(/Quota des modèles précis atteint/)).toBeTruthy();
+    await waitFor(() =>
+      expect(transcribeVideo).toHaveBeenLastCalledWith(
+        expect.objectContaining({ video_id: other, start_s: 0 }),
+      ),
+    );
+  });
+
+  it('is not offered for a transcript told right, nor before it is opened', async () => {
+    const late = await lateLesson();
+    const first = renderApp(`/fiches/${late.id}`, late.repo);
+    const row = await screen.findByRole('button', { name: /^Me at the zoo/ });
+    expect(screen.queryByRole('button', { name: 'Transcrire de nouveau' })).toBeNull();
+    await first.user.click(row);
+    expect(screen.getByRole('button', { name: 'Transcrire de nouveau' })).toBeTruthy();
+    first.unmount();
+
+    const right = await lateLesson(true);
+    const second = renderApp(`/fiches/${right.id}`, right.repo);
+    await second.user.click(await screen.findByRole('button', { name: /^Me at the zoo/ }));
+    expect(await screen.findByText('Les girafes boivent.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Transcrire de nouveau' })).toBeNull();
+    second.unmount();
+
+    // Stopped halfway, it goes on first.
+    const half = await lessonWith(ZOO.video_id);
+    const { id } = await half.repo.startTranscript({
+      entryId: half.id,
+      name: ZOO.title,
+      kind: 'youtube',
+      sourceRef: ZOO.video_id,
+      durationS: ZOO.duration_s,
+    });
+    await half.repo.saveTranscriptPart(id, {
+      fromS: 0,
+      language: 'fr',
+      doneS: 600,
+      last: false,
+      segments: LATE.filter(({ start_s }) => start_s < 600),
+      exactTimes: false,
+    });
+    const third = renderApp(`/fiches/${half.id}`, half.repo);
+    await third.user.click(await screen.findByRole('button', { name: /^Me at the zoo/ }));
+    expect(await screen.findByText('Les girafes boivent.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: transcriptsText.resume })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Transcrire de nouveau' })).toBeNull();
   });
 });
 

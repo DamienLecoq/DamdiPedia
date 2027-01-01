@@ -1,3 +1,5 @@
+import { VIDEO_TIME } from './transcripts';
+
 /** Import of a YouTube playlist (spec 8.8): a lesson per video, in order, seen or not. */
 export const playlistText = {
   menu: 'Importer une playlist YouTube',
@@ -22,8 +24,7 @@ export const playlistText = {
   importLessons: (count: number) => (count === 1 ? 'Importer 1 leçon' : `Importer ${count} leçons`),
   importing: 'Import…',
   transcribeTitle: 'Transcriptions',
-  transcribeHint:
-    'Coche les vidéos dont l’IA écrira la transcription : elle les regarde depuis leur lien, une à une après l’import. Les transcriptions aident à bâtir le parcours et les exercices. Seules les vidéos publiques se transcrivent.',
+  transcribeHint: `Coche les vidéos dont l’IA écrira la transcription : elle les regarde depuis leur lien, une à une après l’import. ${VIDEO_TIME} Les transcriptions aident à bâtir le parcours et les exercices. Seules les vidéos publiques se transcrivent.`,
   transcribe: (title: string) => `Transcrire « ${title} »`,
   checkAll: 'Tout cocher',
   uncheckAll: 'Tout décocher',
@@ -75,8 +76,7 @@ export const videoImportText = {
   notFound: 'Vidéo introuvable : elle est peut-être privée ou supprimée.',
   length: (duration: string) => `Durée : ${duration}`,
   transcribe: 'Transcrire la vidéo',
-  transcribeHint:
-    'L’IA la regarde depuis son lien, par passages de 10 minutes : garde l’onglet ouvert, tu suis l’avancée sur la fiche. Chaque passage compte dans le quota du jour.',
+  transcribeHint: `L’IA la regarde depuis son lien. ${VIDEO_TIME} Garde l’onglet ouvert : tu suis l’avancée sur la fiche. Chaque passage de dix minutes compte dans le quota du jour.`,
   importLesson: 'Importer la leçon',
   importing: 'Import…',
   otherAddress: 'Autre adresse',

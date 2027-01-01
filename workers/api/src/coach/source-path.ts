@@ -1,9 +1,11 @@
 import {
   formatClock,
+  lineAbout,
   SOURCE_PATH_LIMITS,
   sourcePathAnswerSchema,
   type PathResource,
   type PathSkill,
+  type SaidLine,
   type SourcePath,
   type SourcePathAnswer,
   type SourcePathDraft,
@@ -15,11 +17,11 @@ import type {
   SkillTree,
   SourceLesson,
   StoredEntry,
-  StoredSegment,
   StoredTranscript,
   TranscriptWithSegments,
 } from '../librarian/store';
 import { profileSection } from '../profile';
+import { momentsOf, type Moment } from './moments';
 
 /**
  * A path of skills built from a source (step 4, added lot): the AI reads the lessons of a playlist
@@ -38,6 +40,8 @@ export interface SourceUnit {
   label: string;
   text: string;
   resource: PathResource;
+  /** For a moment of a recording: what it is a moment of, and its lines. */
+  said?: { name: string; lines: readonly SaidLine[] };
 }
 
 export interface SourceContext {
@@ -108,24 +112,39 @@ function lessonLabel(title: string, order: number | null, index: number): string
   return /^le[çc]on\b/i.test(name) ? name : `Leçon ${order ?? index + 1} : ${name}`;
 }
 
-/** The segments of a transcript, gathered in moments of at most `limit` characters. */
-export function momentsOf(
-  segments: StoredSegment[],
-  limit: number = L.unitChars,
-): { start_s: number; text: string }[] {
-  const moments: { start_s: number; text: string }[] = [];
-  let current: { start_s: number; text: string } | null = null;
-  for (const segment of segments) {
-    const text = segment.text.trim();
-    if (text === '') continue;
-    if (current && current.text.length + 1 + text.length <= limit) {
-      current.text += ` ${text}`;
-    } else {
-      current = { start_s: segment.start_s, text: shorten(text, limit) };
-      moments.push(current);
-    }
-  }
-  return moments;
+/** A moment of a recording as a resource: « cours-1.mp4, 12:40 », to the second. */
+function momentResource(
+  entryId: string,
+  transcriptId: string,
+  name: string,
+  startS: number,
+): PathResource {
+  return {
+    entry_id: entryId,
+    file_id: null,
+    page: null,
+    transcript_id: transcriptId,
+    start_s: Math.floor(startS),
+    label: `${shorten(name, 120)}, ${formatClock(startS)}`,
+  };
+}
+
+/** A moment of a recording, as the AI reads it. */
+function momentUnit(
+  ref: string,
+  entryId: string,
+  transcriptId: string,
+  name: string,
+  moment: Moment,
+): SourceUnit {
+  const resource = momentResource(entryId, transcriptId, name, moment.start_s);
+  return {
+    ref,
+    label: resource.label,
+    text: moment.text,
+    resource,
+    said: { name, lines: moment.lines },
+  };
 }
 
 /** Segments read of one transcript: about ten hours of course. */
@@ -141,13 +160,10 @@ const LESSON_TRANSCRIPT_CHARS = Math.floor(L.chunkChars * L.chunks * 0.9);
 function lessonMoments(
   lessons: SourceLesson[],
   transcripts: TranscriptWithSegments[],
-): Map<string, { transcript: StoredTranscript; start_s: number; text: string }[]> {
-  const byLesson = new Map<
-    string,
-    { transcript: StoredTranscript; start_s: number; text: string }[]
-  >();
+): Map<string, (Moment & { transcript: StoredTranscript })[]> {
+  const byLesson = new Map<string, (Moment & { transcript: StoredTranscript })[]>();
   for (const { transcript, segments } of transcripts) {
-    const moments = momentsOf(segments).map((moment) => ({ transcript, ...moment }));
+    const moments = momentsOf(segments, L.unitChars).map((one) => ({ transcript, ...one }));
     byLesson.set(transcript.entry_id, [...(byLesson.get(transcript.entry_id) ?? []), ...moments]);
   }
   const described = lessons.reduce(
@@ -219,22 +235,9 @@ export async function loadSourceContext(
         label,
       },
     });
-    for (const { transcript, start_s, text } of momentsByLesson.get(lesson.id) ?? []) {
+    for (const one of momentsByLesson.get(lesson.id) ?? []) {
       moment += 1;
-      const at = `${shorten(label, 120)}, ${formatClock(start_s)}`;
-      units.push({
-        ref: `M${moment}`,
-        label: at,
-        text,
-        resource: {
-          entry_id: lesson.id,
-          file_id: null,
-          page: null,
-          transcript_id: transcript.id,
-          start_s: Math.floor(start_s),
-          label: at,
-        },
-      });
+      units.push(momentUnit(`M${moment}`, lesson.id, one.transcript.id, label, one));
     }
   });
   pages.forEach((page, index) => {
@@ -254,22 +257,9 @@ export async function loadSourceContext(
     });
   });
   transcripts.forEach((transcript, index) => {
-    for (const { start_s, text } of momentsOf(segments[index] ?? [])) {
+    for (const one of momentsOf(segments[index] ?? [], L.unitChars)) {
       moment += 1;
-      const label = `${shorten(transcript.name, 120)}, ${formatClock(start_s)}`;
-      units.push({
-        ref: `M${moment}`,
-        label,
-        text,
-        resource: {
-          entry_id: source.id,
-          file_id: null,
-          page: null,
-          transcript_id: transcript.id,
-          start_s: Math.floor(start_s),
-          label,
-        },
-      });
+      units.push(momentUnit(`M${moment}`, source.id, transcript.id, transcript.name, one));
     }
   });
   if (units.length === 0) throw new EntryAiError('not_enrichable');
@@ -469,7 +459,7 @@ export function checkSourcePath(
   newId: () => string,
   truncated: boolean,
 ): SourcePath {
-  const byRef = new Map(units.map((unit) => [unit.ref, unit.resource]));
+  const byRef = new Map(units.map((unit) => [unit.ref, unit]));
   const existing = existingRefs(tree);
   const existingById = new Map(tree.skills.map((skill) => [skill.id, skill]));
   const existingByTitle = new Map(tree.skills.map((skill) => [same(skill.title), skill]));
@@ -517,12 +507,25 @@ export function checkSourcePath(
     return draft;
   }
 
-  /** The resources named, each once, as many as a thing to know can get. */
-  function resourcesOf(refs: string[]): PathResource[] {
+  /**
+   * The resources named, each once, as many as a thing to know can get. A moment of a recording
+   * leads to the sentence about it: the moment the AI read lasts a few minutes.
+   */
+  function resourcesOf(refs: string[], about: string): PathResource[] {
     const seen = new Set<string>();
     const resources: PathResource[] = [];
     for (const ref of refs) {
-      const resource = byRef.get(ref.trim());
+      const unit = byRef.get(ref.trim());
+      const line = unit?.said && lineAbout(unit.said.lines, [{ text: about, weight: 1 }]);
+      const resource =
+        unit?.said && unit.resource.transcript_id && line
+          ? momentResource(
+              unit.resource.entry_id,
+              unit.resource.transcript_id,
+              unit.said.name,
+              line.start_s,
+            )
+          : unit?.resource;
       const key = resource && resourceKey(resource);
       if (!resource || !key || seen.has(key) || resources.length >= L.resources) continue;
       seen.add(key);
@@ -574,9 +577,9 @@ export function checkSourcePath(
     if (ref !== '') byAnswerRef.set(ref, draft);
 
     for (const item of proposed.items) {
-      const resources = resourcesOf(item.resources);
       const named = item.existing ? itemRefs.get(item.existing.trim()) : undefined;
       const label = shorten(item.label, L.label);
+      const resources = resourcesOf(item.resources, named?.label ?? label);
       const known = label === '' ? undefined : draft.known.get(same(label));
       if (named) {
         if (resources.length > 0) attach(named.skillId, named, resources);

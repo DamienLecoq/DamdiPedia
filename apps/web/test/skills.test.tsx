@@ -19,7 +19,7 @@ describe('skills of a space', () => {
     const { repo, space } = await japanese();
     const { user, router } = renderApp(`/espaces/${space.id}`, repo);
 
-    expect(await screen.findByRole('heading', { name: 'Compétences et objectifs' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Compétences' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Nouvelle compétence' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nouvelle compétence' });
     await user.type(within(dialog).getByLabelText('Nom'), 'Hiragana');
@@ -250,11 +250,12 @@ describe('the path, the tree and the goals of a space', () => {
     }
   });
 
-  it('creates a goal, listed in its space with its status and date', async () => {
+  it('creates a goal from the menu of its space, which then shows it in a line', async () => {
     const { repo, space } = await japanese();
     const { user, router } = renderApp(`/espaces/${space.id}`, repo);
 
-    await user.click(await screen.findByRole('button', { name: 'Nouvel objectif' }));
+    await user.click(await screen.findByRole('button', { name: 'Plus' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Nouvel objectif' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nouvel objectif' });
     await user.type(within(dialog).getByLabelText('Nom'), 'Lire un manga');
     await user.click(within(dialog).getByRole('button', { name: 'Créer' }));
@@ -271,17 +272,18 @@ describe('the path, the tree and the goals of a space', () => {
       fields: { status: 'open', target_date: '2027-03-01' },
     });
     await router.navigate(`/espaces/${space.id}`);
-    const goals = await screen.findByRole('region', { name: 'Objectifs' });
-    expect(await within(goals).findByText('Lire un manga')).toBeTruthy();
-    expect(within(goals).getByText('Pour le 1er mars 2027')).toBeTruthy();
-    expect(within(goals).getByText('Ouvert')).toBeTruthy();
+    // Alone, it is a link to its page, with nothing to unfold.
+    const goals = within(await screen.findByRole('region', { name: 'Objectifs' }));
+    const link = await goals.findByRole('link', { name: 'Lire un mangaPour le 1er mars 2027' });
+    expect(link.getAttribute('href')).toBe(`/fiches/${goal?.id}`);
+    expect(goals.queryByRole('button')).toBeNull();
   });
 
   it('puts the entries last, under the way to follow skills (plan, line 56)', async () => {
     const { repo, space } = await japanese();
     renderApp(`/espaces/${space.id}`, repo);
 
-    const track = await screen.findByRole('region', { name: 'Compétences et objectifs' });
+    const track = await screen.findByRole('region', { name: 'Compétences' });
     const entries = screen.getByRole('region', { name: 'Fiches' });
     expect(track.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

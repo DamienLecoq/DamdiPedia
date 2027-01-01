@@ -31,6 +31,7 @@ import type {
   PlaylistImport,
   VideoImport,
   PreviewKind,
+  SaidMove,
   SkillLevel,
   SourcePathApplied,
   ProposalEdit,
@@ -70,7 +71,8 @@ export interface SavedAutomation {
 
 export interface Repo {
   listSpaces(): Promise<Space[]>;
-  createSpace(input: SpaceInput): Promise<Space>;
+  /** With the goals it takes in (spec 6.2), which stay in their other spaces too. */
+  createSpace(input: SpaceInput, goalIds?: string[]): Promise<Space>;
   updateSpace(id: string, patch: SpacePatch): Promise<Space>;
   /** The view the page of a space opens on (plan, line 56); null for « Toutes les fiches ». */
   setDefaultView(spaceId: string, viewId: string | null): Promise<Space>;
@@ -347,6 +349,11 @@ export interface Repo {
    * again is not written twice). `last` marks the transcript done.
    */
   saveTranscriptPart(transcriptId: string, part: TranscriptPart): Promise<void>;
+  /**
+   * The whole of a transcript, made again: its lines are replaced at once, and the things to know
+   * and the exercises that lead to a moment of it follow their sentence (`moves`, of followLines).
+   */
+  replaceTranscript(transcriptId: string, transcript: TranscriptAgain): Promise<void>;
   deleteTranscript(transcriptId: string): Promise<void>;
 
   /**
@@ -658,6 +665,8 @@ export interface Transcript {
   /** How far it goes: the whole recording once done. */
   done_s: number;
   status: 'pending' | 'done';
+  /** All its times come from a model that tells them right; null when nobody knows. */
+  exact_times: boolean | null;
   created_at: string;
 }
 
@@ -676,6 +685,16 @@ export interface TranscriptPart {
   doneS: number;
   last: boolean;
   language: string | null;
+  /** Its times come from a model that tells them right. */
+  exactTimes?: boolean | undefined;
+}
+
+export interface TranscriptAgain {
+  segments: TranscriptSegment[];
+  language: string | null;
+  exactTimes: boolean;
+  /** Where each line of the old one is said in the new one. */
+  moves: SaidMove[];
 }
 
 export interface NewView {
@@ -810,6 +829,8 @@ export interface NewSpaceWithTypes {
    * for the creation only: `partOf` names the skill each is part of, `after` those before it.
    */
   skills?: NewSpaceSkill[];
+  /** The goals it takes in, written before it. */
+  goalIds?: string[];
 }
 
 export interface NewSpaceSkill {

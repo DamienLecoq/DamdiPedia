@@ -17,12 +17,14 @@ import {
   emptyDays,
   docToText,
   FIELD_SOURCES_KEY,
+  formatClock,
   formatPoints,
   trainingScore,
   TRAINING_MAX_ITEMS,
   entryTypeSchema,
   isNotebookUrl,
   mentionedIds,
+  moveMoment,
   referencedIds,
   textToDoc,
   viewSchema,
@@ -48,6 +50,7 @@ import {
   type SessionInput,
   type Space,
   type SystemKind,
+  type TrainingCitation,
   type TrainingResult,
   type TranscriptSegment,
   type TierPlacement,
@@ -90,6 +93,7 @@ import {
   type SpaceEntry,
   type SearchResult,
   type Transcript,
+  type TranscriptPart,
   type VersionActor,
   type SpaceInput,
   type TypeInput,
@@ -464,6 +468,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     const { id, entry_id, name, source_kind, language, duration_s, done_s, status, created_at } =
       stored;
     const source_ref = stored.source_ref ?? null;
+    const exact_times = stored.exact_times ?? null;
     return {
       id,
       entry_id,
@@ -474,8 +479,36 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       duration_s,
       done_s,
       status,
+      exact_times,
       created_at,
     };
+  }
+
+  /** As save_transcript_part: what was kept from fromS is replaced. */
+  function savePart(
+    transcript: Transcript & { segments: StoredSegment[] },
+    { fromS, segments, doneS, last, language, exactTimes }: TranscriptPart,
+  ) {
+    if (fromS < 0 || doneS < fromS) throw new RepoError('invalid', 'times');
+    transcript.segments = [
+      ...transcript.segments.filter((segment) => segment.start_s < fromS),
+      ...segments
+        .filter((segment) => segment.start_s >= fromS && segment.text.trim() !== '')
+        .map((segment) => ({
+          id: crypto.randomUUID(),
+          start_s: segment.start_s,
+          end_s: Math.max(segment.end_s, segment.start_s),
+          text: segment.text.trim().slice(0, 5000),
+        })),
+    ];
+    transcript.done_s = doneS;
+    transcript.status = last ? 'done' : 'pending';
+    transcript.language ??= language?.trim().slice(0, 20) || null;
+    // Each chunk can only take it back: SQL's "and", where nobody knows stays so.
+    if (fromS === 0) transcript.exact_times = exactTimes ?? null;
+    else if (transcript.exact_times === false || exactTimes === false) {
+      transcript.exact_times = false;
+    } else if (exactTimes === undefined) transcript.exact_times = null;
   }
 
   /**
@@ -591,6 +624,15 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
     };
     spaces.set(space.id, space);
     return space;
+  }
+
+  /** The goals a new space takes in, as create_space_with_goals does. */
+  function takeIn(spaceId: string, goalIds: readonly string[]) {
+    for (const id of goalIds) {
+      const entry = entries.get(id);
+      if (!entry || entry.deleted_at !== null) continue;
+      if (types.get(entry.type_id)?.system_kind === 'goal') entry.space_ids.add(spaceId);
+    }
   }
 
   function addType(input: TypeInput): EntryType {
@@ -1552,10 +1594,12 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       );
     },
 
-    async createSpace(input: SpaceInput) {
+    async createSpace(input: SpaceInput, goalIds = []) {
       await settle();
       requireName(input.name);
-      return clone(addSpace(input));
+      const space = addSpace(input);
+      takeIn(space.id, goalIds);
+      return clone(space);
     },
 
     async updateSpace(id, { archived, ...patch }) {
@@ -1605,6 +1649,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       typeIds,
       views: newViews,
       skills: newSkills = [],
+      goalIds = [],
     }) {
       await settle();
       // All or nothing, like the database function: everything is checked before anything is made.
@@ -1719,6 +1764,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
           ...clone(parsed.data),
         });
       }
+      takeIn(space.id, goalIds);
       return clone(space);
     },
 
@@ -2984,6 +3030,7 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
         duration_s: durationS,
         done_s: 0,
         status: 'pending' as const,
+        exact_times: null,
         created_at: now(),
         segments: [],
       };
@@ -2991,25 +3038,59 @@ export function createMemoryRepo(options: { systemTypes?: boolean } = {}): Memor
       return transcriptOf(transcript);
     },
 
-    async saveTranscriptPart(transcriptId, { fromS, segments, doneS, last, language }) {
+    async saveTranscriptPart(transcriptId, part) {
+      await settle();
+      savePart(found(transcripts.get(transcriptId)), part);
+    },
+
+    async replaceTranscript(transcriptId, { segments, language, exactTimes, moves }) {
       await settle();
       const transcript = found(transcripts.get(transcriptId));
-      if (fromS < 0 || doneS < fromS) throw new RepoError('invalid', 'times');
-      // As save_transcript_part: what was kept from fromS is replaced.
-      transcript.segments = [
-        ...transcript.segments.filter((segment) => segment.start_s < fromS),
-        ...segments
-          .filter((segment) => segment.start_s >= fromS && segment.text.trim() !== '')
-          .map((segment) => ({
-            id: crypto.randomUUID(),
-            start_s: segment.start_s,
-            end_s: Math.max(segment.end_s, segment.start_s),
-            text: segment.text.trim().slice(0, 5000),
-          })),
-      ];
-      transcript.done_s = doneS;
-      transcript.status = last ? 'done' : 'pending';
-      transcript.language ??= language?.trim().slice(0, 20) || null;
+      savePart(transcript, {
+        fromS: 0,
+        segments,
+        doneS: transcript.duration_s,
+        last: true,
+        language,
+        exactTimes,
+      });
+      // As replace_transcript: what led to a moment follows its sentence.
+      for (const item of skillItems.values()) {
+        const met = new Set<number>();
+        item.resources = [...(item.resources ?? [])]
+          .sort((a, b) => a.position - b.position)
+          .flatMap((resource) => {
+            if (resource.transcript_id !== transcriptId || resource.start_s == null) {
+              return [resource];
+            }
+            const at = Math.floor(moveMoment(moves, resource.start_s));
+            if (met.has(at)) return [];
+            met.add(at);
+            return [{ ...resource, start_s: at }];
+          });
+      }
+      const alone = [...transcripts.values()].every(
+        (other) => other.id === transcriptId || other.entry_id !== transcript.entry_id,
+      );
+      for (const item of trainingItems.values()) {
+        item.citations = item.citations.map((stored) => {
+          const citation = stored as Partial<TrainingCitation>;
+          if (
+            typeof citation.start_s !== 'number' ||
+            citation.entry_id !== transcript.entry_id ||
+            !(alone || citation.transcript_id === transcriptId)
+          ) {
+            return stored;
+          }
+          const at = moveMoment(moves, citation.start_s);
+          return {
+            ...citation,
+            transcript_id: transcriptId,
+            start_s: at,
+            label: citation.label?.replace(/\d+(:\d{2}){1,2}$/, formatClock(at)),
+          };
+        });
+      }
     },
 
     async deleteTranscript(transcriptId) {

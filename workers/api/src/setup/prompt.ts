@@ -223,6 +223,14 @@ function spaceLines(request: SetupQuestionsRequest): string[] {
   return [
     `Nom de l'espace : « ${request.name} »`,
     `Phrase de contexte : ${request.description ? `« ${request.description} »` : '(aucune)'}`,
+    // Said only when there are some: they are kept already, and say what the space is for.
+    ...(request.goals?.length
+      ? [
+          `Ce qu'elle aimerait y faire (ses objectifs, déjà notés dans l'app) : ${request.goals
+            .map((title) => `« ${title} »`)
+            .join(', ')}`,
+        ]
+      : []),
   ];
 }
 

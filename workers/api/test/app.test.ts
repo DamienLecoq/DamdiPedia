@@ -1179,7 +1179,7 @@ describe('transcribe', () => {
     );
   });
 
-  it('says when the AI answers wrong or is out of quota, and that what was done is kept', async () => {
+  it('says when the AI answers wrong or is out of quota', async () => {
     const wrong = await handleRequest(
       transcribeRequest('start=0&duration=60'),
       makeEnv(),
@@ -1187,7 +1187,7 @@ describe('transcribe', () => {
     );
     expect(wrong.status).toBe(502);
     expect(await wrong.json()).toMatchObject({
-      error: { code: 'ai_error', message: expect.stringContaining('déjà transcrit') as string },
+      error: { code: 'ai_error', message: 'L’IA a répondu de travers. Réessaie.' },
     });
 
     const spent = await handleRequest(
@@ -1284,18 +1284,151 @@ describe('YouTube videos', () => {
     expect(await response.json()).toEqual({
       language: 'ja',
       segments: [{ start_s: 602, end_s: 607, text: 'こんにちは。' }],
+      exact_times: true,
     });
     const input = transcribeVideo.mock.calls[0]?.[0];
     expect(input).toMatchObject({
       url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
       startS: 600,
       endS: 1200,
+      thinking: 'low',
     });
     expect(input?.prompt).toContain('de 10:00 à 20:00');
     expect(input?.prompt).toContain('« Les hiragana »');
     expect(deps.store.logUsage).toHaveBeenCalledWith(
       expect.objectContaining({ feature: 'transcribe', ok: true, inputTokens: 51_000 }),
     );
+  });
+
+  it('asks the models that tell the times right, each once, then the one of the app', async () => {
+    const deps = makeDeps();
+    const asked: string[] = [];
+    const createAi = vi.fn<Deps['createAi']>((config, options) => ({
+      generateText: vi.fn(),
+      generateStructured: vi.fn(),
+      transcribeVideo: (input) => {
+        const model = options?.model ?? config.GEMINI_MODEL;
+        asked.push(`${model}, ${input.thinking ?? 'sans consigne'}`);
+        if (model === 'gemini-4-hydrogen') return Promise.reject(new AiQuotaError('day'));
+        if (model === 'gemini-3.8-flash') {
+          return Promise.reject(new AiProviderError('Gemini a répondu 503', 503));
+        }
+        return Promise.resolve({
+          data: { language: 'en', segments: [{ start: '0:04', end: '0:06', text: 'Trunks.' }] },
+          model: 'gemini-test-001',
+          usage: { inputTokens: 51_000, outputTokens: 40 },
+        });
+      },
+    }));
+    deps.createAi = createAi;
+    const response = await handleRequest(
+      videoRequest({
+        video_id: 'jNQXAC9IVRw',
+        start_s: 0,
+        end_s: 19,
+        language: null,
+        topic: null,
+      }),
+      makeEnv(),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    // Its times are not those of a model that tells them right: the app says so.
+    expect(await response.json()).toEqual({
+      language: 'en',
+      segments: [{ start_s: 4, end_s: 6, text: 'Trunks.' }],
+      exact_times: false,
+    });
+    expect(asked).toEqual([
+      'gemini-4-hydrogen, low',
+      'gemini-3.8-flash, low',
+      'gemini-test, sans consigne',
+    ]);
+    // Each of the first two has a few minutes and one attempt: another one waits behind.
+    expect(createAi.mock.calls.map(([, options]) => options)).toEqual([
+      { model: 'gemini-4-hydrogen', timeoutMs: 240_000, retryDelays: [] },
+      { model: 'gemini-3.8-flash', timeoutMs: 240_000, retryDelays: [] },
+      undefined,
+    ]);
+    expect(
+      vi.mocked(deps.store.logUsage).mock.calls.map(([usage]) => [usage.model, usage.ok]),
+    ).toEqual([
+      ['gemini-4-hydrogen', false],
+      ['gemini-3.8-flash', false],
+      ['gemini-test-001', true],
+    ]);
+  });
+
+  it('leaves a video watched again to the models that tell the times right', async () => {
+    const asked: string[] = [];
+    const deps = makeDeps();
+    let period: 'day' | 'minute' = 'day';
+    deps.createAi = (config, options) => ({
+      generateText: vi.fn(),
+      generateStructured: vi.fn(),
+      transcribeVideo: () => {
+        asked.push(options?.model ?? config.GEMINI_MODEL);
+        return Promise.reject(new AiQuotaError(period));
+      },
+    });
+    const again = () =>
+      handleRequest(
+        videoRequest({
+          video_id: 'jNQXAC9IVRw',
+          start_s: 0,
+          end_s: 19,
+          language: 'en',
+          topic: null,
+          exact_only: true,
+        }),
+        makeEnv(),
+        deps,
+      );
+    const spent = await again();
+    expect(asked).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash']);
+    expect(spent.status).toBe(429);
+    // The app's own model still has calls: the message speaks of these only.
+    expect(await spent.json()).toEqual({
+      error: {
+        code: 'ai_quota',
+        message: 'Les modèles les plus précis ont atteint leur quota du jour (retour vers 9 h).',
+      },
+    });
+    period = 'minute';
+    expect(await (await again()).json()).toMatchObject({ error: { code: 'rate_limited' } });
+  });
+
+  it('asks once the model of the app, should it be one that tells the times right', async () => {
+    const deps = makeDeps({ transcribeVideo: () => Promise.reject(new AiQuotaError()) });
+    const env = makeEnv({ GEMINI_MODEL: 'gemini-4-hydrogen' });
+    const body = {
+      video_id: 'jNQXAC9IVRw',
+      start_s: 0,
+      end_s: 19,
+      language: null,
+      topic: null,
+    };
+    expect((await handleRequest(videoRequest(body), env, deps)).status).toBe(429);
+    expect(vi.mocked(deps.store.logUsage).mock.calls.map(([usage]) => usage.model)).toEqual([
+      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
+    ]);
+
+    // The last one asked, and its times can be trusted all the same.
+    deps.createAi = (_config, options) => ({
+      generateText: vi.fn(),
+      generateStructured: vi.fn(),
+      transcribeVideo: () =>
+        options?.model
+          ? Promise.reject(new AiQuotaError())
+          : Promise.resolve({
+              data: { language: 'en', segments: [] },
+              model: 'gemini-4-hydrogen',
+              usage: { inputTokens: 51_000, outputTokens: 4 },
+            }),
+    });
+    const answer = await handleRequest(videoRequest(body), env, deps);
+    expect(await answer.json()).toMatchObject({ exact_times: true });
   });
 
   it('refuses a stretch it cannot read, and says when the AI is out of quota', async () => {
@@ -1315,7 +1448,10 @@ describe('YouTube videos', () => {
     expect(await status({ ...stretch, language: '<x>' })).toBe(400);
     const spent = await handleRequest(videoRequest(stretch), makeEnv(), deps);
     expect(spent.status).toBe(429);
-    expect(await spent.json()).toMatchObject({ error: { code: 'ai_quota' } });
+    // All of them, not the precise ones only; the app says itself that what is done is kept.
+    expect(await spent.json()).toEqual({
+      error: { code: 'ai_quota', message: 'Quota IA du jour atteint (retour vers 9 h).' },
+    });
   });
 });
 

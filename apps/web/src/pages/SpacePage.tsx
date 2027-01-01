@@ -2,6 +2,7 @@ import { spaceActionAppliesTo, type AiAction, type Space } from '@damdipedia/sha
 import {
   ExternalLink,
   FileDown,
+  Flag,
   LayoutDashboard,
   ListVideo,
   Plus,
@@ -28,10 +29,11 @@ import {
 } from '@/data/queries';
 import { NewEntryDialog } from '@/entry/NewEntryDialog';
 import { NotebookExportDialog } from '@/export/NotebookExportDialog';
-import { GoalList } from '@/skills/GoalList';
+import { useLeave } from '@/lib/way-back';
 import { NewSkillDialog } from '@/skills/NewSkillDialog';
 import { SkillMap } from '@/skills/SkillMap';
 import { SkillPanel } from '@/skills/SkillPanel';
+import { SpaceGoals } from '@/skills/SpaceGoals';
 import { SpaceSessions } from '@/sessions/SpaceSessions';
 import { PlaylistImportDialog } from '@/sources/PlaylistImportDialog';
 import { VideoImportDialog } from '@/sources/VideoImportDialog';
@@ -63,6 +65,7 @@ function SpaceHeader({
   actions,
   running,
   onAction,
+  onNewGoal,
   onImport,
   onImportVideo,
   onExport,
@@ -72,6 +75,7 @@ function SpaceHeader({
   actions: AiAction[];
   running: boolean;
   onAction: (action: AiAction) => void;
+  onNewGoal: () => void;
   onImport: () => void;
   onImportVideo: () => void;
   onExport: () => void;
@@ -115,6 +119,10 @@ function SpaceHeader({
             <LayoutDashboard aria-hidden="true" />
             {dashboardsText.menu}
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onNewGoal}>
+          <Flag aria-hidden="true" />
+          {goalsText.newGoal}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onImport}>
           <ListVideo aria-hidden="true" />
@@ -169,10 +177,10 @@ function SpaceEntries({
 }
 
 /**
- * A space (spec 7, plan lines 55 and 56): what was done there (its latest sessions), then what is
- * followed there. One that follows skills or goals shows them first, its path (or its tree) and its
- * goals; any other space, a way to start following skills. Its entries come last, being the one
- * part that can be long.
+ * A space (spec 7, plan lines 55, 56 and 67): its goals in a line, what was done there (its latest
+ * sessions), then what is followed there. One that follows skills shows them first, as a path or a
+ * tree; any other space, a way to start following some. Its entries come last, being the one part
+ * that can be long.
  */
 function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const [picking, setPicking] = useState(false);
@@ -200,6 +208,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
     setCreating(true);
   };
   const navigate = useNavigate();
+  const leave = useLeave();
   const [params] = useSearchParams();
   const skills = useSkills();
   const goals = useGoals();
@@ -212,14 +221,13 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
   const failed = skills.isError ? skills : goals.isError ? goals : links.isError ? links : null;
   const spaceSkills = skills.data?.filter((skill) => skill.space_ids.includes(space.id)) ?? [];
   const spaceGoals = goals.data?.filter((goal) => goal.space_ids.includes(space.id)) ?? [];
-  const tracking = spaceSkills.length > 0 || spaceGoals.length > 0;
 
   let body;
   if (loading) {
     body = <Loading />;
   } else if (failed) {
     body = <LoadError error={failed.error} onRetry={() => void failed.refetch()} />;
-  } else if (tracking) {
+  } else if (spaceSkills.length > 0) {
     body = (
       <>
         <Button className="self-start" onClick={() => create('skill')}>
@@ -233,7 +241,6 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
           spaces={spaces}
           openId={openSkill}
         />
-        <GoalList goals={spaceGoals} onNew={() => create('goal')} />
         <SpaceSessions spaceId={space.id} />
         <SpaceEntries space={space} primary={false} onNew={() => setPicking(true)} />
       </>
@@ -250,16 +257,15 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
             {spacesText.track}
           </h2>
           <p className="text-muted-foreground">{spacesText.trackIntro}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" size="sm" onClick={() => create('skill')}>
-              <Plus aria-hidden="true" className="size-5" />
-              {skillsText.newSkill}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => create('goal')}>
-              <Plus aria-hidden="true" className="size-5" />
-              {goalsText.newGoal}
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => create('skill')}
+          >
+            <Plus aria-hidden="true" className="size-5" />
+            {skillsText.newSkill}
+          </Button>
         </section>
         <SpaceEntries space={space} primary onNew={() => setPicking(true)} />
       </>
@@ -270,6 +276,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
     <>
       <SpaceHeader
         space={space}
+        onNewGoal={() => create('goal')}
         onImport={() => setImporting(true)}
         onImportVideo={() => setImportingVideo(true)}
         onExport={() => setExporting(true)}
@@ -277,6 +284,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
         running={memory.state?.status === 'asking'}
         onAction={(one) => runAction(one)}
       />
+      <SpaceGoals goals={spaceGoals} />
       {action && memory.state && (
         <SpaceActionPanel
           space={space}
@@ -309,11 +317,7 @@ function SpaceView({ space, spaces }: { space: Space; spaces: Space[] }) {
         }}
       />
       {openSkill && (
-        <SkillPanel
-          skillId={openSkill}
-          spaceId={space.id}
-          onClose={() => void navigate(spacePath)}
-        />
+        <SkillPanel skillId={openSkill} spaceId={space.id} onClose={() => leave(spacePath)} />
       )}
     </>
   );

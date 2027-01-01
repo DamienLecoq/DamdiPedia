@@ -71,9 +71,12 @@ export const LESSON_FIELDS = {
   seen: 'vue',
 } as const;
 
-/** A moment of a video: its link, at that time. */
+/** A transcript is at times a second or two late, hardly ever early: the video opens before. */
+const MOMENT_LEAD_S = 3;
+
+/** A moment of a video: its link, just before what is said at that time. */
 export function youtubeMomentUrl(id: string, seconds: number): string {
-  return `${youtubeVideoUrl(id)}&t=${Math.max(0, Math.floor(seconds))}s`;
+  return `${youtubeVideoUrl(id)}&t=${Math.max(0, Math.floor(seconds - MOMENT_LEAD_S))}s`;
 }
 
 /** The most videos read in one call: the YouTube Data API reads 50 at a time. */

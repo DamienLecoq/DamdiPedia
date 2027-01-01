@@ -27,12 +27,19 @@ export const SETUP_LIMITS = {
   widgets: 6,
   actions: 4,
   automations: 4,
+  goals: 10,
+  goalTitle: 200,
 } as const;
 
 const spaceBasics = {
   name: z.string().trim().min(1).max(80),
   /** The sentence of context, if the user gave one. */
   description: z.string().trim().max(400).nullable(),
+  /** The goals the space takes in, by their titles: written before it, they say what it is for. */
+  goals: z
+    .array(z.string().trim().min(1).max(SETUP_LIMITS.goalTitle))
+    .max(SETUP_LIMITS.goals)
+    .optional(),
 };
 
 // The questions ---------------------------------------------------------------------------------

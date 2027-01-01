@@ -110,10 +110,10 @@ describe('transcripts of YouTube videos', () => {
     expect(youtubeVideosIn([], null)).toEqual([]);
   });
 
-  it('links a moment of a video, and takes stretches of at most eleven minutes', () => {
-    expect(youtubeMomentUrl('aaaaaaaaaa1', 75.6)).toBe(
-      'https://www.youtube.com/watch?v=aaaaaaaaaa1&t=75s',
-    );
+  it('links a moment of a video a little before it, and takes stretches of at most eleven minutes', () => {
+    const link = (seconds: number) => youtubeMomentUrl('aaaaaaaaaa1', seconds);
+    expect(link(75.6)).toBe('https://www.youtube.com/watch?v=aaaaaaaaaa1&t=72s');
+    expect(link(2.5)).toBe('https://www.youtube.com/watch?v=aaaaaaaaaa1&t=0s');
     const stretch = {
       video_id: 'aaaaaaaaaa1',
       start_s: 600,

@@ -256,6 +256,39 @@ describe('generateStructured', () => {
     expect(body.generationConfig.thinkingConfig).toEqual(sent);
   });
 
+  it('watches a stretch of a video from its link, thinking as much as asked', async () => {
+    const fetchMock = fakeFetch(200, {
+      candidates: [{ content: { parts: [{ text: '{"name":"Ana","age":3}' }] } }],
+    });
+    const provider = createGeminiProvider({
+      apiKey: API_KEY,
+      model: 'gemini-4-hydrogen',
+      fetch: fetchMock,
+    });
+    const video = { url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', startS: 600, endS: 1200 };
+    const sent = (call: number) =>
+      JSON.parse(fetchMock.mock.calls[call]?.[1]?.body as string) as {
+        contents: Array<{ parts: unknown[] }>;
+        generationConfig: Record<string, unknown>;
+      };
+
+    await provider.transcribeVideo({ ...video, prompt: 'Transcris.', schema, thinking: 'low' });
+    expect(sent(0).contents[0]?.parts).toEqual([
+      {
+        fileData: { fileUri: video.url },
+        videoMetadata: { startOffset: '600s', endOffset: '1200s' },
+      },
+      { text: 'Transcris.' },
+    ]);
+    expect(sent(0).generationConfig).toMatchObject({
+      mediaResolution: 'MEDIA_RESOLUTION_LOW',
+      thinkingConfig: { thinkingLevel: 'low' },
+    });
+
+    await provider.transcribeVideo({ ...video, prompt: 'Transcris.', schema });
+    expect(sent(1).generationConfig).not.toHaveProperty('thinkingConfig');
+  });
+
   it('sends the pictures inline, before the prompt', async () => {
     const fetchMock = fakeFetch(200, {
       candidates: [{ content: { parts: [{ text: '{"name":"Ana","age":3}' }] } }],

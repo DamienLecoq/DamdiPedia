@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { TodayGoals } from '@/calendar/TodayGoals';
 import { CaptureFlow } from '@/capture/CaptureFlow';
 import { TODAY_CAPTURE_ID } from '@/capture/CaptureShortcut';
 import { Card, CardTitle, PageTitle } from '@/components/common';
@@ -28,6 +29,7 @@ export function TodayPage() {
         />
       </Card>
       <PendingLink current={current} />
+      <TodayGoals />
     </>
   );
 }

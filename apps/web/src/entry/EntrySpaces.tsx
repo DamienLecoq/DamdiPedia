@@ -1,16 +1,21 @@
 import type { Space } from '@damdipedia/shared';
 import { CalendarDays, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { GOALS_HASH } from '@/calendar/year-goals';
 import { Problem, SpaceDot } from '@/components/common';
+import { NewSpaceDialog } from '@/components/NewSpaceDialog';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useSetEntrySpaces } from '@/data/queries';
+import { navText } from '@/texts/app';
 import { entriesText } from '@/texts/entries';
 import { describeError } from '@/texts/errors';
 import { goalsText } from '@/texts/skills';
@@ -19,8 +24,9 @@ const chipClass =
   'inline-flex min-h-9 items-center gap-2 rounded-full border-2 border-border-strong px-3 text-[13px] font-extrabold';
 
 /**
- * The spaces of an entry, as chips, and the menu that changes them: at least one stays. A `goal`
- * may have none; its year leads to the others of that year, in the calendar.
+ * The spaces of an entry, as chips, and the menu that changes them, or makes a new one for it: at
+ * least one stays. A `goal` may have none; its year leads to the others of that year, in the
+ * calendar.
  */
 export function EntrySpaces({
   entryId,
@@ -34,6 +40,7 @@ export function EntrySpaces({
   goal?: { year: number | null };
 }) {
   const setSpaces = useSetEntrySpaces(entryId);
+  const [creating, setCreating] = useState(false);
   // While a change is on its way, show it already.
   const shown = (setSpaces.isPending ? setSpaces.variables : undefined) ?? spaceIds;
   // In the order of the sidebar.
@@ -105,9 +112,21 @@ export function EntrySpaces({
             {last && (
               <p className="px-3 py-2 text-sm text-muted-foreground">{entriesText.lastSpace}</p>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              {navText.newSpace}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* A goal is taken in with the creation, where it is checked. */}
+      <NewSpaceDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(space) => !goal && setSpaces.mutate([...shown, space.id])}
+        {...(goal && { goalId: entryId })}
+      />
       {setSpaces.isError && <Problem>{describeError(setSpaces.error)}</Problem>}
     </div>
   );

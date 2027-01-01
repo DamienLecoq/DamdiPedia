@@ -8,7 +8,11 @@ import {
 } from '@damdipedia/shared';
 import { describe, expect, it } from 'vitest';
 import { createGeminiProvider } from '../../src/ai/gemini';
-import { transcribeChunk, transcribeVideo } from '../../src/transcribe/transcribe';
+import {
+  EXACT_VIDEO_MODELS,
+  transcribeChunk,
+  transcribeVideo,
+} from '../../src/transcribe/transcribe';
 import { fakeStore } from '../fixtures';
 import { apiKey, model, noGemini, real } from './real';
 
@@ -152,7 +156,10 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
     const answer = await real(
       () =>
         transcribeVideo(
-          { ai: createGeminiProvider({ apiKey, model }), store, model },
+          {
+            store,
+            watchers: [{ ai: createGeminiProvider({ apiKey, model }), model, exact: false }],
+          },
           { videoId: 'jNQXAC9IVRw', startS: 8, endS: 19, language: null, topic: 'Me at the zoo' },
         ),
       skip,
@@ -164,5 +171,48 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
     expect(said).not.toContain('elephant');
     expect(answer.segments.every((s) => s.start_s >= 8 && s.end_s <= 19)).toBe(true);
     expect(answer.language).toBe('en');
+  });
+
+  // A video opens at the right moment (2027-01-01): the first model asked tells when each sentence
+  // is said. A public lesson of six minutes (yf_afnj0Qq8), from its third one: words said there
+  // once, and when, read on YouTube. The fast model of the app was up to 100 s late. One call.
+  it('tells when each sentence of a video is said', { timeout: 400_000 }, async ({ skip }) => {
+    const [exactModel = ''] = EXACT_VIDEO_MODELS;
+    const ai = createGeminiProvider({
+      apiKey,
+      model: exactModel,
+      timeoutMs: 240_000,
+      retryDelays: [],
+    });
+    const answer = await real(
+      () =>
+        transcribeVideo(
+          { store: fakeStore(), watchers: [{ ai, model: exactModel, exact: true }] },
+          {
+            videoId: 'yf_afnj0Qq8',
+            startS: 180,
+            endS: 377,
+            language: 'fr',
+            topic: 'Hiragana, katakana ou kanji : par où commencer ?',
+          },
+        ),
+      skip,
+      'des horaires d’une vidéo',
+    );
+    console.log(answer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
+    expect(answer.exact_times).toBe(true);
+    const SAID: Record<string, number> = {
+      chinoise: 227,
+      'par ou commencer': 243,
+      'conseil pratique': 264,
+      tableau: 311,
+      atelier: 344,
+    };
+    for (const [words, at] of Object.entries(SAID)) {
+      const line = answer.segments.find((s) => plain(s.text).includes(words));
+      expect(line, words).toBeDefined();
+      expect(line?.start_s, words).toBeLessThanOrEqual(at + 5);
+      expect(line?.end_s, words).toBeGreaterThanOrEqual(at - 5);
+    }
   });
 });

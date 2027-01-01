@@ -63,7 +63,7 @@ function answering(data: unknown) {
   } satisfies AiProvider;
 }
 
-function particlesStore() {
+function particlesStore(transcript = TRANSCRIPT) {
   return fakeStore({
     entry: PARTICLES_ENTRY,
     skillItems: { [PARTICLES]: PARTICLE_ITEMS },
@@ -87,7 +87,7 @@ function particlesStore() {
         page: 4,
       },
     ],
-    transcripts: { [LESSON]: [TRANSCRIPT] },
+    transcripts: { [LESSON]: [transcript] },
     filePages: [{ file_id: PDF, page: 4, text: 'Exercices : complète avec は ou が.' }],
     past: {
       [PARTICLES]: [{ kind: 'mcq', prompt: 'Quelle particule marque le thème ?', result: 'wrong' }],
@@ -404,6 +404,69 @@ describe('a training written by the AI: what is kept', () => {
     expect(item?.citations?.[0]?.label).toBe('Leçon 4 : が');
     expect(item?.expected.explanation).toBe('が montre qui fait l’action.');
     expect(item?.prompt.general).toBeUndefined();
+  });
+
+  it('leads to the sentence of the video that answers, not to the beginning of its passage', async () => {
+    const store = particlesStore({
+      ...TRANSCRIPT,
+      segments: [
+        { start_s: 60, end_s: 64, text: 'Bonjour, on continue avec les particules.' },
+        { start_s: 64, end_s: 75, text: 'は marque le thème de la phrase.' },
+        { start_s: 92.4, end_s: 99, text: 'が montre qui fait l’action : 猫が寝る.' },
+      ],
+    });
+    const context = await loadTrainingContext(deps(answering(null), store), request());
+    const prompt = buildTrainingPrompt(context);
+    // One passage for the AI, which cites it for two questions.
+    expect(prompt.passages.get('s3')?.citation).toMatchObject({ start_s: 60 });
+    const theme = exercise({
+      prompt: 'Quelle particule marque le thème ?',
+      answer: 'は',
+      explanation: 'は marque le thème.',
+      sources: ['s3', 's1'],
+    });
+    const kept = checkTraining(
+      { title: 'T', exercises: [exercise({ sources: ['s3'] }), theme] },
+      prompt,
+      context,
+    );
+    const moment = (label: string, start_s: number) => ({
+      entry_id: LESSON,
+      label: `Leçon 4 : が, ${label}`,
+      transcript_id: TRANSCRIPT.id,
+      start_s,
+    });
+    expect(kept.items.map((item) => item.citations)).toEqual([
+      [moment('1:32', 92.4)],
+      // Notes have no moment: they stay what they are.
+      [moment('1:04', 64), prompt.passages.get('s1')?.citation],
+    ]);
+  });
+
+  it('leads to the answer rather than to the moment that only asks the question', async () => {
+    const store = particlesStore({
+      ...TRANSCRIPT,
+      segments: [
+        { start_s: 60, end_s: 64, text: 'Quelle particule marque le sujet ?' },
+        { start_s: 92, end_s: 99, text: 'On écoute : ねこ が ねる.' },
+      ],
+    });
+    const context = await loadTrainingContext(deps(answering(null), store), request());
+    const asked = exercise({
+      prompt: 'Quelle particule marque le sujet ?',
+      choices: ['ねこ が ねる', 'ねこ を ねる'],
+      answer: 'ねこ が ねる',
+      explanation: '',
+      sources: ['s3'],
+    });
+    const kept = checkTraining(
+      { title: 'T', exercises: [asked] },
+      buildTrainingPrompt(context),
+      context,
+    );
+    expect(kept.items[0]?.citations).toEqual([
+      expect.objectContaining({ label: 'Leçon 4 : が, 1:32', start_s: 92 }),
+    ]);
   });
 
   it('drops a question without its right choice, a repeat, one from general knowledge in mode base, one resting on nothing', async () => {

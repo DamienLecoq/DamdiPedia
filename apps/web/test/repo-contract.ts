@@ -14,6 +14,7 @@ import {
   type GithubAccount,
   type ViewConfig,
   type ProposalInput,
+  type TrainingCitation,
 } from '@damdipedia/shared';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AiFilingInput, EntryProposalsInput } from '../src/data/memory-repo';
@@ -2697,6 +2698,174 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     expect(await codeOf(repo.deleteTranscript(transcript.id))).toBe('not_found');
   });
 
+  it('knows whether the times of a transcript can be trusted, from every chunk of it', async () => {
+    const japanese = await space('Japonais');
+    const lesson = await type('Leçon');
+    const entry = await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Salutations',
+    });
+    const { id } = await repo.startTranscript({
+      entryId: entry,
+      name: 'Salutations',
+      kind: 'youtube',
+      sourceRef: 'jNQXAC9IVRw',
+      durationS: 1200,
+    });
+    const exactTimes = async () => (await repo.listTranscripts(entry))[0]?.exact_times;
+    const chunk = (fromS: number, exact?: boolean) =>
+      repo.saveTranscriptPart(id, {
+        fromS,
+        segments: [{ start_s: fromS, end_s: fromS + 5, text: `Dit à ${fromS}.` }],
+        doneS: fromS + 600,
+        last: fromS === 600,
+        language: 'fr',
+        exactTimes: exact,
+      });
+    expect(await exactTimes()).toBeNull();
+    await chunk(0, true);
+    expect(await exactTimes()).toBe(true);
+    await chunk(600, false);
+    expect(await exactTimes()).toBe(false);
+    // Its first chunk again: what the others said of it does not count any more.
+    await chunk(0, true);
+    await chunk(600, true);
+    expect(await exactTimes()).toBe(true);
+    await chunk(0);
+    expect(await exactTimes()).toBeNull();
+  });
+
+  it('replaces a transcript at once, and what led to its moments follows', async () => {
+    const japanese = await space('Japonais');
+    const lesson = await type('Leçon');
+    const entry = await repo.createEntry({
+      typeId: lesson.id,
+      spaceIds: [japanese.id],
+      title: 'Salutations',
+    });
+    const { id } = await repo.startTranscript({
+      entryId: entry,
+      name: 'Salutations',
+      kind: 'youtube',
+      sourceRef: 'jNQXAC9IVRw',
+      durationS: 600,
+    });
+    await repo.saveTranscriptPart(id, {
+      fromS: 0,
+      segments: [
+        { start_s: 0, end_s: 5, text: 'Bonjour.' },
+        { start_s: 60, end_s: 70, text: 'Le matin, ohayo.' },
+        { start_s: 75, end_s: 80, text: 'Plus poli, ohayo gozaimasu.' },
+        { start_s: 200, end_s: 210, text: 'Le soir, konbanwa.' },
+      ],
+      doneS: 600,
+      last: true,
+      language: 'fr',
+      exactTimes: false,
+    });
+
+    const skill = await repo.createSkill({ spaceId: japanese.id, title: 'Saluer' });
+    const moment = (startS: number | null) => ({
+      entry_id: entry,
+      file_id: null,
+      page: null,
+      transcript_id: startS === null ? null : id,
+      start_s: startS,
+      label: '',
+    });
+    await repo.applySourcePath(japanese.id, entry, [
+      {
+        id: crypto.randomUUID(),
+        existing_id: skill,
+        title: 'Saluer',
+        part_of: null,
+        after: [],
+        items: [
+          {
+            label: 'Le matin',
+            existing_item_id: null,
+            resources: [moment(60), moment(75), moment(200)],
+            general: false,
+          },
+          {
+            label: 'La leçon',
+            existing_item_id: null,
+            resources: [moment(null)],
+            general: false,
+          },
+        ],
+      },
+    ]);
+    const quiz = (citations: TrainingCitation[]) =>
+      repo.startTraining({
+        spaceId: japanese.id,
+        title: 'QCM : Salutations',
+        format: 'mcq',
+        generator: 'ai',
+        knowledge: 'base',
+        targetIds: [entry],
+        items: [
+          {
+            kind: 'mcq',
+            prompt: { text: 'Le soir ?', choices: ['konbanwa', 'ohayo'] },
+            expected: { choice: 0 },
+            targets: [],
+            citations,
+          },
+        ],
+      });
+    const going = await quiz([
+      { entry_id: entry, label: 'Salutations, 3:22', transcript_id: id, start_s: 202 },
+      { entry_id: entry, label: 'Salutations' },
+    ]);
+    // Finished, and its moment stays where it is: nothing stands in the way.
+    const done = await quiz([
+      { entry_id: entry, label: 'Salutations, 0:00', transcript_id: id, start_s: 0 },
+    ]);
+    const answered = defined((await trainingOf(done)).items[0]);
+    await repo.answerTrainingItem(answered.id, { text: 'konbanwa', choice: 0 }, 'correct');
+    await repo.finishTraining(done, { date: '2026-12-22', durationMin: 1 });
+
+    const segments = [
+      { start_s: 0, end_s: 4, text: 'Bonjour.' },
+      { start_s: 48.6, end_s: 62, text: 'Le matin, ohayo. Plus poli, ohayo gozaimasu.' },
+      { start_s: 171.5, end_s: 180, text: 'Le soir, konbanwa.' },
+    ];
+    const again = {
+      segments,
+      language: 'fr',
+      exactTimes: true,
+      moves: [
+        { from_s: 0, to_s: 0 },
+        { from_s: 60, to_s: 48.6 },
+        { from_s: 75, to_s: 48.6 },
+        { from_s: 200, to_s: 171.5 },
+      ],
+    };
+    await repo.replaceTranscript(id, again);
+
+    expect(await repo.transcriptLines(id)).toEqual(segments);
+    expect(await repo.listTranscripts(entry)).toEqual([
+      expect.objectContaining({ id, status: 'done', done_s: 600, exact_times: true }),
+    ]);
+    const items = await repo.listSkillItems(skill);
+    // Two moments that are now the same sentence make one.
+    expect(items[0]?.resources.map(({ start_s }) => start_s)).toEqual([48, 171]);
+    expect(items[1]?.resources).toEqual([
+      expect.objectContaining({ entry_id: entry, transcript_id: null, start_s: null }),
+    ]);
+    expect((await trainingOf(going)).items[0]?.citations).toEqual([
+      { entry_id: entry, label: 'Salutations, 2:51', transcript_id: id, start_s: 171.5 },
+      { entry_id: entry, label: 'Salutations' },
+    ]);
+    expect((await trainingOf(done)).items[0]).toMatchObject({
+      result: 'correct',
+      citations: [{ entry_id: entry, label: 'Salutations, 0:00', transcript_id: id, start_s: 0 }],
+    });
+    expect(await codeOf(repo.replaceTranscript(MISSING, again))).toBe('not_found');
+  });
+
   it('exports every row of the account, ready to be written as Markdown', async () => {
     const guitar = await space('Guitare');
     const song = await type('Morceau', [STATUS, CAPO]);
@@ -2988,6 +3157,58 @@ export function repoContract(newAccount: () => Promise<TestAccount>) {
     await repo.deleteEntryForever(note);
     await repo.deleteSpace(japanese.id);
     expect((await repo.listGoals()).map((goal) => goal.space_ids)).toEqual([[], [], [], []]);
+  });
+
+  it('creates a space with the goals it takes in, written before it', async () => {
+    const japanese = await space('Japonais');
+    const song = await type('Chanson');
+    const [guitar, permit] = await repo.createGoals({
+      titles: ['Apprendre la guitare', 'Passer le permis'],
+      year: 2027,
+      spaceId: null,
+    });
+    const [manga] = await repo.createGoals({
+      titles: ['Lire un manga'],
+      year: null,
+      spaceId: japanese.id,
+    });
+    const note = await repo.createEntry({ typeId: song.id, spaceIds: [japanese.id] });
+    const spacesOf = async (id: string | undefined) =>
+      [...((await repo.getEntry(defined(id)))?.space_ids ?? [])].sort();
+
+    // Empty: one goal of no space, one that stays in its own too; not an entry of another type.
+    const empty = await repo.createSpace({ name: 'Guitare', color: 'pink', description: 'Folk' }, [
+      defined(guitar),
+      defined(manga),
+      note,
+      crypto.randomUUID(),
+    ]);
+    expect(empty).toMatchObject({ name: 'Guitare', color: 'pink', description: 'Folk' });
+    expect(empty.position).toBeGreaterThan(japanese.position);
+    expect(await spacesOf(guitar)).toEqual([empty.id]);
+    expect(await spacesOf(manga)).toEqual([japanese.id, empty.id].sort());
+    expect(await spacesOf(note)).toEqual([japanese.id]);
+    expect(await spacesOf(permit)).toEqual([]);
+
+    // Guided: with its types, and its goals.
+    const guided = await repo.createSpaceWithTypes({
+      space: { name: 'Conduite', color: null, description: null },
+      types: [],
+      typeIds: [song.id],
+      views: [],
+      goalIds: [defined(permit)],
+    });
+    expect(await spacesOf(permit)).toEqual([guided.id]);
+
+    // Refused, it leaves the goals as they were.
+    const before = (await repo.listSpaces()).length;
+    expect(
+      await codeOf(
+        repo.createSpace({ name: ' ', color: null, description: null }, [defined(permit)]),
+      ),
+    ).toBe('invalid');
+    expect(await spacesOf(permit)).toEqual([guided.id]);
+    expect(await repo.listSpaces()).toHaveLength(before);
   });
 
   it('creates a guided space with its skills, things to know, units and prerequisites', async () => {

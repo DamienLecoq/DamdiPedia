@@ -1,11 +1,13 @@
 import {
   formatClock,
   LEVEL_NAMES,
+  lineAbout,
   readSkillLevel,
   TRAINING_LIMITS,
   trainingAnswerSchema,
   type AiTrainingKind,
   type NewTrainingItem,
+  type SaidLine,
   type TrainingAnswer,
   type TrainingCitation,
   type TrainingDifficulty,
@@ -15,7 +17,7 @@ import {
 } from '@damdipedia/shared';
 import { z } from 'zod';
 import { describeFields } from '../base/describe';
-import { momentsOf } from '../coach/source-path';
+import { momentsOf } from '../coach/moments';
 import { askAi, EntryAiError, shorten, type EntryAiDeps } from '../entry/ask';
 import { dayAndMonth, describeNow } from '../librarian/context';
 import type {
@@ -47,7 +49,7 @@ const PASSAGES_CHARS = 24_000;
 const MAX_PASSAGES = 40;
 /** A lesson (its notes and its transcripts) takes at most this share of the passages. */
 const LESSON_CHARS = 6000;
-/** A moment of a recording, under a minute: an exercise that cites it leads close to its answer. */
+/** A moment of a recording, under a minute: the sentence that answers is looked for in there. */
 const MOMENT_CHARS = 600;
 const SEGMENTS_READ = 1500;
 const PAGES_READ = 40;
@@ -61,6 +63,8 @@ export interface Passage {
   ref: string;
   citation: TrainingCitation;
   text: string;
+  /** For a moment of a recording: what it is a moment of, and its lines. */
+  said?: { name: string; lines: readonly SaidLine[] };
 }
 
 export interface TrainingContext {
@@ -217,7 +221,12 @@ class Passages {
   private chars = 0;
   private readonly seen = new Set<string>();
 
-  add(citation: TrainingCitation, text: string, limit = PASSAGE_CHARS): boolean {
+  add(
+    citation: TrainingCitation,
+    text: string,
+    limit = PASSAGE_CHARS,
+    said?: Passage['said'],
+  ): boolean {
     const flat = shorten(text, limit);
     if (flat === '' || this.list.length >= MAX_PASSAGES || this.chars >= PASSAGES_CHARS) {
       return false;
@@ -231,7 +240,12 @@ class Passages {
     ].join(':');
     if (this.seen.has(key)) return true;
     this.seen.add(key);
-    this.list.push({ ref: `s${this.list.length + 1}`, citation, text: flat });
+    this.list.push({
+      ref: `s${this.list.length + 1}`,
+      citation,
+      text: flat,
+      ...(said ? { said } : {}),
+    });
     this.chars += flat.length;
     return true;
   }
@@ -239,6 +253,29 @@ class Passages {
 
 export function titleOf(text: string): string {
   return shorten(text, 120) || 'Sans titre';
+}
+
+function momentLabel(name: string, startS: number): string {
+  return `${name}, ${formatClock(startS)}`;
+}
+
+/**
+ * The citation of a passage for an exercise. That of a recording leads to the sentence that gives
+ * the answer: its passage may begin up to a minute before.
+ */
+function citationFor(
+  { citation, said }: Passage,
+  exercise: { question: string; answer: string; explanation: string },
+): TrainingCitation {
+  const line = said
+    ? lineAbout(said.lines, [
+        { text: exercise.answer, weight: 3 },
+        { text: exercise.explanation, weight: 1 },
+        { text: exercise.question, weight: 1 },
+      ])
+    : null;
+  if (!said || !line) return citation;
+  return { ...citation, label: momentLabel(said.name, line.start_s), start_s: line.start_s };
 }
 
 /** The notes of a lesson, then its transcripts in moments, within `limit` characters. */
@@ -262,12 +299,13 @@ function addLesson(
       const added = passages.add(
         {
           entry_id: entryId,
-          label: `${name}, ${formatClock(moment.start_s)}`,
+          label: momentLabel(name, moment.start_s),
           transcript_id: transcript.id,
           start_s: moment.start_s,
         },
         moment.text,
         Math.min(MOMENT_CHARS, left),
+        { name, lines: moment.lines },
       );
       if (!added) return;
       left -= moment.text.length;
@@ -628,10 +666,16 @@ export function checkTraining(
       ...new Map(
         exercise.sources.flatMap((ref) => {
           const passage = prompt.passages.get(ref.trim());
-          return passage ? [[passage.ref, passage.citation] as const] : [];
+          return passage ? [[passage.ref, passage] as const] : [];
         }),
       ).values(),
-    ];
+    ].map((passage) =>
+      citationFor(passage, {
+        question: text,
+        answer: answerText,
+        explanation: exercise.explanation,
+      }),
+    );
     if (
       prompt.knowledge === 'base' &&
       (exercise.general || (citations.length === 0 && targets.length === 0))

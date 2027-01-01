@@ -1,4 +1,4 @@
-import { youtubeMomentUrl } from '@damdipedia/shared';
+import { lineAt, moveMoment, youtubeMomentUrl, type SaidMove } from '@damdipedia/shared';
 import {
   AudioLines,
   ChevronDown,
@@ -53,7 +53,7 @@ export function EntryTranscripts({
     focus &&
     (list.find((transcript) => transcript.id === focus.transcriptId) ??
       (list.length === 1 ? list[0] : undefined));
-  const { jobs, notices } = useTranscriptionJobs(entryId);
+  const { jobs, moves, notices } = useTranscriptionJobs(entryId);
   const transcription = useTranscription();
   const remove = useDeleteTranscript();
   const [removing, setRemoving] = useState<Transcript | null>(null);
@@ -75,9 +75,9 @@ export function EntryTranscripts({
       setStarting(false);
     }
   }
-  const busy = list.some((transcript) => {
-    const status = jobs.get(transcript.id)?.status;
-    return status === 'running' || status === 'waiting';
+  const going = list.flatMap((transcript) => {
+    const job = jobs.get(transcript.id);
+    return job?.status === 'running' || job?.status === 'waiting' ? [job] : [];
   });
 
   return (
@@ -113,13 +113,20 @@ export function EntryTranscripts({
           </Button>
         </div>
       )}
-      {busy && <p className="text-sm text-muted-foreground">{transcriptsText.leaveWarning}</p>}
+      {going.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {going.every((job) => job.again)
+            ? transcriptsText.againWarning
+            : transcriptsText.leaveWarning}
+        </p>
+      )}
       <ul className="flex flex-col gap-2">
         {list.map((transcript) => (
           <TranscriptRow
             key={transcript.id}
             transcript={transcript}
             job={jobs.get(transcript.id)}
+            moves={moves.get(transcript.id)}
             focusAt={transcript === focused ? focus?.at : undefined}
             onRetry={() => transcription.retry(transcript.id)}
             onResume={() =>
@@ -127,6 +134,7 @@ export function EntryTranscripts({
                 ? void transcription.resume(transcript)
                 : picker.pickAgain(transcript)
             }
+            onAgain={() => transcription.again(transcript)}
             onRemove={() => {
               remove.reset();
               setRemoving(transcript);
@@ -172,19 +180,32 @@ export function EntryTranscripts({
 function TranscriptRow({
   transcript,
   job,
-  focusAt,
+  moves,
+  focusAt: askedAt,
   onRetry,
   onResume,
+  onAgain,
   onRemove,
 }: {
   transcript: Transcript;
   job: TranscriptionJob | undefined;
+  /** Made again in this tab: where its lines went. */
+  moves: SaidMove[] | undefined;
   /** The moment a search result points to (null: the transcript itself); undefined otherwise. */
   focusAt: number | null | undefined;
   onRetry: () => void;
   onResume: () => void;
+  /** A YouTube video only: watch it again, for times closer to what is said. */
+  onAgain: () => void;
   onRemove: () => void;
 }) {
+  // Made again under the eyes of the person, it still shows the sentence they came for.
+  const [asked, setAsked] = useState({ at: askedAt, moves });
+  if (asked.at !== askedAt) setAsked({ at: askedAt, moves });
+  const focusAt =
+    typeof askedAt === 'number' && moves && moves !== asked.moves
+      ? moveMoment(moves, askedAt)
+      : askedAt;
   const focused = focusAt !== undefined;
   // Opened by a search result, until it is folded or unfolded by hand.
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -210,6 +231,11 @@ function TranscriptRow({
     transcript.language ? transcriptsText.language(transcript.language) : '',
   ].filter(Boolean);
   const readable = transcript.done_s > 0;
+  const inexact =
+    transcript.source_kind === 'youtube' &&
+    transcript.status === 'done' &&
+    !transcript.exact_times &&
+    !job;
 
   return (
     <li
@@ -248,10 +274,19 @@ function TranscriptRow({
         </Button>
       </div>
       <TranscriptState transcript={transcript} job={job} onRetry={onRetry} onResume={onResume} />
+      {open && inexact && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground">
+          <p>{transcriptsText.inexact}</p>
+          <Button variant="outline" size="sm" onClick={onAgain}>
+            {transcriptsText.again}
+          </Button>
+        </div>
+      )}
       {open && readable && (
         <TranscriptLines
           transcriptId={transcript.id}
           videoId={transcript.source_kind === 'youtube' ? transcript.source_ref : null}
+          askedAt={askedAt ?? null}
           focusAt={focusAt ?? null}
         />
       )}
@@ -283,7 +318,8 @@ function TranscriptState({
   if (job?.status === 'failed') {
     return (
       <Problem onRetry={onRetry}>
-        {transcriptsText.failed(job.done, job.total)} {job.problem} {transcriptsText.kept}
+        {transcriptsText.failed(job.done, job.total)} {job.problem}{' '}
+        {job.again ? transcriptsText.againKept : transcriptsText.kept}
       </Problem>
     );
   }
@@ -305,26 +341,32 @@ function TranscriptState({
   return null;
 }
 
+/** In the middle of its list, the page staying where it is: the person may be reading elsewhere. */
+function centerInList(line: HTMLElement) {
+  const list = line.parentElement;
+  if (!list) return;
+  const below = line.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  list.scrollTop += below - (list.clientHeight - line.clientHeight) / 2;
+}
+
 function TranscriptLines({
   transcriptId,
   videoId,
+  askedAt,
   focusAt,
 }: {
   transcriptId: string;
   /** A YouTube video's id: each time opens the video there. */
   videoId: string | null;
+  /** The moment someone came for, and where it is now: elsewhere once the transcript is made again. */
+  askedAt: number | null;
   focusAt: number | null;
 }) {
   const lines = useTranscriptLines(transcriptId, true);
   const list = lines.data ?? [];
-  // The line the moment falls in: the last one starting at or before it.
-  let focusIndex = -1;
-  if (focusAt !== null) {
-    list.forEach((line, index) => {
-      if (line.start_s <= focusAt + 0.5) focusIndex = index;
-    });
-    if (focusIndex === -1 && list.length > 0) focusIndex = 0;
-  }
+  // Before the first line: that one.
+  const focusIndex =
+    focusAt === null || list.length === 0 ? -1 : Math.max(lineAt(list, focusAt), 0);
   const focusLine = useRef<HTMLLIElement>(null);
   const shown = focusIndex >= 0;
   useEffect(() => {
@@ -333,7 +375,10 @@ function TranscriptLines({
     show();
     const timer = window.setTimeout(show, 700);
     return () => window.clearTimeout(timer);
-  }, [shown]);
+  }, [shown, askedAt]);
+  useEffect(() => {
+    if (focusLine.current) centerInList(focusLine.current);
+  }, [focusAt]);
 
   if (lines.isError) return <LoadError error={lines.error} onRetry={() => void lines.refetch()} />;
   if (lines.isPending) return <Loading text={transcriptsText.loading} className="px-2 text-sm" />;

@@ -1,5 +1,7 @@
 export const navText = {
   label: 'Navigation principale',
+  back: 'Écran précédent',
+  backTitle: 'Écran précédent (Alt + ←)',
   menu: 'Menu',
   /** The bar at the bottom of a phone's screen. */
   bar: 'Raccourcis',

@@ -14,7 +14,7 @@ import {
 } from '@damdipedia/shared';
 import { ArrowDown, ArrowUp, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
+import { useBlocker, useLocation, useParams } from 'react-router';
 import {
   BackLink,
   Card,
@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { BlockDialog } from '@/blocks/BlockDialog';
 import { blockDetail, blockName, starterBlock } from '@/blocks/starter';
 import { useDeleteType, useTypeContents, useTypes, useUpdateType } from '@/data/queries';
+import { useLeave } from '@/lib/way-back';
 import { blocksText } from '@/texts/blocks';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
@@ -89,7 +90,7 @@ export function TypeEditorPage() {
 }
 
 function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
-  const navigate = useNavigate();
+  const leave = useLeave();
   const location = useLocation();
   const fromSpace = (location.state as TypeEditorState | null)?.fromSpace;
   const back = fromSpace
@@ -178,7 +179,7 @@ function TypeEditor({ type, types }: { type: EntryType; types: EntryType[] }) {
       await deleteType.mutateAsync(type.id);
       leaving.current = true;
       setConfirmingDelete(false);
-      await navigate(back.to, { replace: true });
+      leave(back.to);
     } catch {
       // Shown in the dialog from the mutation state.
     }

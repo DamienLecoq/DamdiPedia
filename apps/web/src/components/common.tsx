@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { spaceColorValue } from '@/lib/space-colors';
 import { typeIcon } from '@/lib/type-icons';
 import { cn } from '@/lib/utils';
+import { leaveOnClick, useLeave } from '@/lib/way-back';
 import { useOnline } from '@/pwa/online';
 import { common } from '@/texts/common';
 import { describeError } from '@/texts/errors';
@@ -17,10 +18,13 @@ export function PageTitle({ children, className }: { children: ReactNode; classN
   );
 }
 
+/** Leaves a screen for the one it belongs to. */
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  const leave = useLeave();
   return (
     <Link
       to={to}
+      onClick={(event) => leaveOnClick(event, () => leave(to))}
       className="-ml-1 inline-flex items-center gap-1 self-start text-[15px] font-extrabold text-muted-foreground hover:text-foreground"
     >
       <ChevronLeft aria-hidden="true" className="size-5" />

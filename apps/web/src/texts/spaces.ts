@@ -18,9 +18,9 @@ export const spacesText = {
   allSessions: (count: number) =>
     count === 1 ? 'Voir dans le Journal' : `Les ${count} dans le Journal`,
   settings: 'Réglages de l’espace',
-  track: 'Compétences et objectifs',
+  track: 'Compétences',
   trackIntro:
-    'Suis ce que tu apprends : des compétences, avec leurs choses à savoir à cocher au fil des séances, et des objectifs si tu veux, sans aucune alerte.',
+    'Suis ce que tu apprends : des compétences, avec leurs choses à savoir à cocher au fil des séances.',
   archived: 'Archivé',
   notFound: 'Cet espace n’existe pas, ou plus.',
 
@@ -55,6 +55,9 @@ export const spaceSetupText = {
   empty: 'Commencer vide',
   startHint:
     'L’IA te pose quelques questions, puis propose les types de fiches de cet espace, des vues pour les voir et les compétences à suivre. Rien n’est créé avant que tu valides.',
+
+  goals: 'Ses objectifs',
+  otherGoals: 'Choisir parmi tes objectifs sans espace',
 
   askingTitle: 'Questions en préparation…',
   asking: 'L’IA prépare quelques questions sur ton espace. Cela prend quelques secondes.',

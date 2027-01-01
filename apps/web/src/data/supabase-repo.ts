@@ -94,7 +94,7 @@ const SKILL_ITEM_COLUMNS =
   'transcript:transcripts!skill_item_resources_transcript_fkey(id, name))';
 
 const TRANSCRIPT_COLUMNS =
-  'id, entry_id, name, source_kind, source_ref, language, duration_s, done_s, status, created_at';
+  'id, entry_id, name, source_kind, source_ref, language, duration_s, done_s, status, exact_times, created_at';
 
 /** A thing to know as read with SKILL_ITEM_COLUMNS. */
 interface SkillItemRow {
@@ -126,6 +126,7 @@ function readTranscript(row: {
   duration_s: number;
   done_s: number;
   status: string;
+  exact_times: boolean | null;
   created_at: string;
 }): Transcript {
   return {
@@ -380,6 +381,14 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
     return files.cleanUp();
   }
 
+  /** The space a function of the base just made, from the id it gives back. */
+  async function createdSpace(result: { data: string | null; error: DbError | null }) {
+    const id = data(result);
+    return spaceFromRow(
+      data(await supabase.from('spaces').select(SPACE_COLUMNS).eq('id', id).single()),
+    );
+  }
+
   return {
     async listSpaces() {
       const rows = data(
@@ -388,23 +397,13 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       return rows.map((row) => spaceFromRow(row));
     },
 
-    async createSpace(input) {
-      const last = data(
-        await supabase
-          .from('spaces')
-          .select('position')
-          .order('position', { ascending: false })
-          .limit(1),
+    async createSpace(input, goalIds = []) {
+      return createdSpace(
+        await supabase.rpc('create_space_with_goals', {
+          p_space: toJson(input),
+          p_goal_ids: goalIds,
+        }),
       );
-      const position = (last[0]?.position ?? 0) + 1;
-      const row = data(
-        await supabase
-          .from('spaces')
-          .insert({ ...input, position })
-          .select(SPACE_COLUMNS)
-          .single(),
-      );
-      return spaceFromRow(row);
     },
 
     async updateSpace(id, patch: SpacePatch) {
@@ -443,9 +442,9 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
       );
     },
 
-    async createSpaceWithTypes({ space, types, typeIds, views, skills = [] }) {
-      const id = data(
-        await supabase.rpc('create_space_with_types', {
+    async createSpaceWithTypes({ space, types, typeIds, views, skills = [], goalIds = [] }) {
+      return createdSpace(
+        await supabase.rpc('create_space_with_goals', {
           p_space: toJson(space),
           p_types: toJson(types),
           p_type_ids: typeIds,
@@ -466,10 +465,9 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
               after: skill.after,
             })),
           ),
+          p_goal_ids: goalIds,
         }),
       );
-      const row = data(await supabase.from('spaces').select(SPACE_COLUMNS).eq('id', id).single());
-      return spaceFromRow(row);
     },
 
     async listTypes() {
@@ -1454,6 +1452,20 @@ export function createSupabaseRepo(supabase: Client, files: FileApi): Repo {
           p_done_s: part.doneS,
           p_last: part.last,
           ...(part.language ? { p_language: part.language } : {}),
+          ...(part.exactTimes === undefined ? {} : { p_exact_times: part.exactTimes }),
+        }),
+        { P0002: 'not_found', '22P02': 'not_found' },
+      );
+    },
+
+    async replaceTranscript(transcriptId, { segments, language, exactTimes, moves }) {
+      data(
+        await supabase.rpc('replace_transcript', {
+          p_transcript_id: transcriptId,
+          p_segments: toJson(segments),
+          p_language: language ?? '',
+          p_exact_times: exactTimes,
+          p_moves: toJson(moves),
         }),
         { P0002: 'not_found', '22P02': 'not_found' },
       );

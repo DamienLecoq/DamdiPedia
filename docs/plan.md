@@ -70,14 +70,15 @@ L'étape 2 est passée avant la fin de l'étape 1 : saisir chaque fiche à la ma
 | 56 | Lot ajouté : les fiches d'un espace en dernier, une vue ouverte par défaut, « Afficher plus » après 24 fiches | Fait (validé le 2026-12-29) |
 | 57 | Étape 12, lot 1 : joindre des photos et des fichiers à un récit, lus par le Bibliothécaire et gardés avec la séance | Fait (validé le 2026-12-30) |
 | 58 | Étape 12, lot 2 : partager une photo ou un fichier vers DamdiPedia depuis une autre app (Android) | Fait (validé le 2026-12-31) |
-| 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Déployé, à valider |
-| 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, marquer une leçon vue, déplacer une carte sans réseau | Déployé, à valider |
+| 59 | Étape 13, lot 1 : modifier une fiche sans réseau (titre, champs, texte), envoyée au retour du réseau, ce qui a changé ailleurs gardé | Fait (validé le 2027-01-01) |
+| 60 | Étape 13, lot 2 : cocher une chose à savoir, changer un niveau, marquer une leçon vue, déplacer une carte sans réseau | Fait (validé le 2027-01-01) |
 | 61 | Étape 13, lot 3 : créer une fiche sans réseau | À faire |
-| 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Déployé, à valider |
-| 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Déployé, à valider |
-| 64 | Lot ajouté (passé avant 60) : demander à l'IA depuis l'écran « Chercher », donc aussi au téléphone | Déployé, à valider |
-| 65 | Lot ajouté : ce que le test des lots en attente a montré : photos HEIC, citations au bon moment de la vidéo, cartes justes, un type ouvert depuis les réglages de son espace | Déployé, à valider |
-| 66 | Étape 15, lot 1 : les objectifs d'une année, dans le calendrier ; lus par Claude et la Mémoire | Déployé, à valider |
+| 62 | Étape 14, lot 1 (passé avant 60 et 61) : le calendrier de tes journées : pour chaque jour, ses séances et ses avancées, une note sur 5 étoiles et un mot | Fait (validé le 2027-01-01) |
+| 63 | Étape 14, lot 2 : l'année en un écran, le récap d'un mois et d'une année ; les journées lues par Claude et la Mémoire | Fait (validé le 2027-01-01) |
+| 64 | Lot ajouté (passé avant 60) : demander à l'IA depuis l'écran « Chercher », donc aussi au téléphone | Fait (validé le 2027-01-01) |
+| 65 | Lot ajouté : ce que le test des lots en attente a montré : photos HEIC, citations au bon moment de la vidéo, cartes justes, un type ouvert depuis les réglages de son espace | Fait (validé le 2027-01-01), sauf la vidéo ouverte au bon moment, reprise à la ligne 67 |
+| 66 | Étape 15, lot 1 : les objectifs d'une année, dans le calendrier ; lus par Claude et la Mémoire | Fait (validé le 2027-01-01) |
+| 67 | Lot ajouté : ce que le deuxième passage du test a montré : une vidéo ouverte à la phrase citée et « Transcrire de nouveau », une flèche de retour sur PC, un objectif écrit avant son espace, les objectifs en petit dans les espaces et un rappel sur « Aujourd'hui » | Déployé, à valider |
 
 ## Étape 3 : compétences
 

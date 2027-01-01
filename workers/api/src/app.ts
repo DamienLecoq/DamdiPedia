@@ -34,6 +34,7 @@ import {
   type MemoryEvent,
 } from '@damdipedia/shared';
 import { AiQuotaError, isTransientAiError } from './ai/errors';
+import type { GeminiOptions } from './ai/gemini';
 import type { AuthUser } from './auth';
 import { githubTokenOf, readerFor } from './github/account';
 import { GITHUB_USER_AGENT, type RepoReader } from './github/repos';
@@ -46,7 +47,7 @@ import { EntryAiError } from './entry/ask';
 import { enrichEntry } from './entry/enrich';
 import { rewriteEntry } from './entry/rewrite';
 import type { Env } from './env';
-import { bearerToken, corsHeaders, errorBody, json } from './http';
+import { bearerToken, corsHeaders, errorBody, json, whenReady } from './http';
 import { handleFiles, isFilePath } from './files/route';
 import { createFileRows, type FileRows } from './files/rows';
 import { fileCaptureWithAi, LibrarianError } from './librarian/file';
@@ -64,14 +65,23 @@ import {
 } from './setup/run';
 import { correctTraining, TrainingCorrectError } from './training/correct';
 import { generateTraining } from './training/generate';
-import { transcribeChunk, TranscribeError, transcribeVideo } from './transcribe/transcribe';
+import {
+  EXACT_VIDEO_MODELS,
+  transcribeChunk,
+  TranscribeError,
+  transcribeVideo,
+  type VideoWatcher,
+} from './transcribe/transcribe';
 import { logUsage } from './usage';
+
+export type AiOptions = Partial<Pick<GeminiOptions, 'model' | 'timeoutMs' | 'retryDelays'>>;
 
 export interface Deps {
   verifyToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
   /** A token given to Claude by the OAuth server (the connector, spec 9). */
   verifyMcpToken(token: string, config: ApiConfig): Promise<AuthUser | null>;
-  createAi(config: ApiConfig): AiProvider;
+  /** The app's model, unless a task names another one, and how long to wait for it. */
+  createAi(config: ApiConfig, options?: AiOptions): AiProvider;
   /** Reads and writes the base as the user whose token it is; `files`, the stored files. */
   createStore(config: ApiConfig, token: string, files?: R2Bucket): LibrarianStore;
   newId: () => string;
@@ -721,7 +731,6 @@ async function trainingCorrect({
   }
 }
 
-const TRANSCRIPT_KEPT = 'Ce qui est déjà transcrit est gardé.';
 const TOO_LARGE = errorBody('too_large', 'Ce morceau de son est trop gros.');
 const MIME_TYPES: ReadonlySet<string> = new Set(TRANSCRIBE_MIME_TYPES);
 
@@ -777,26 +786,45 @@ async function transcribe({
 }
 
 function transcribeFailure(reply: Reply, error: unknown): Response {
-  if (error instanceof AiQuotaError) return quotaReply(reply, error, TRANSCRIPT_KEPT);
+  if (error instanceof AiQuotaError) return quotaReply(reply, error, '');
   if (error instanceof TranscribeError) {
     if (error.code === 'bad_answer') {
-      return reply(
-        502,
-        errorBody('ai_error', `L’IA a répondu de travers. Réessaie. ${TRANSCRIPT_KEPT}`),
-      );
+      return reply(502, errorBody('ai_error', 'L’IA a répondu de travers. Réessaie.'));
     }
     return reply(500, errorBody('server_error', 'La transcription n’est pas disponible.'));
   }
   console.error('Transcribe call failed', error instanceof Error ? error.message : error);
-  return aiFailureReply(reply, error, `Réessaie plus tard. ${TRANSCRIPT_KEPT}`);
+  return aiFailureReply(reply, error, 'Réessaie plus tard.');
+}
+
+const EXACT_QUOTA = 'Les modèles les plus précis ont atteint leur quota du jour (retour vers 9 h).';
+
+/** How long a model that tells the times right may take for a stretch: 25 s to 3 minutes, measured. */
+const EXACT_VIDEO_MS = 240_000;
+
+/**
+ * The models that watch a video, in the order they are asked: those that tell the times right, each
+ * once, then the app's, which always has calls left.
+ */
+function videoWatchers(config: ApiConfig, deps: Deps): VideoWatcher[] {
+  const own = config.GEMINI_MODEL;
+  return [
+    ...EXACT_VIDEO_MODELS.filter((model) => model !== own).map((model) => ({
+      ai: deps.createAi(config, { model, timeoutMs: EXACT_VIDEO_MS, retryDelays: [] }),
+      model,
+      exact: true,
+    })),
+    { ai: deps.createAi(config), model: own, exact: EXACT_VIDEO_MODELS.includes(own) },
+  ];
 }
 
 /**
  * A stretch of a public YouTube video to transcribe (lot added to step 4): the AI watches it from
- * its link. Nothing is stored: the app saves the segments.
+ * its link, which takes up to a few minutes. Nothing is stored: the app saves the segments.
  */
 async function transcribeYoutube({
   request,
+  cors,
   config,
   deps,
   store,
@@ -804,16 +832,22 @@ async function transcribeYoutube({
 }: RouteContext): Promise<Response> {
   const input = transcribeVideoRequestSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return reply(400, BAD_REQUEST);
-  const { video_id, start_s, end_s, language, topic } = input.data;
-  try {
-    const body = await transcribeVideo(
-      { ai: deps.createAi(config), store, model: config.GEMINI_MODEL },
-      { videoId: video_id, startS: start_s, endS: end_s, language, topic: topic || null },
-    );
-    return reply(200, body);
-  } catch (error) {
-    return transcribeFailure(reply, error);
-  }
+  const { video_id, start_s, end_s, language, topic, exact_only } = input.data;
+  const answer = transcribeVideo(
+    {
+      store,
+      watchers: videoWatchers(config, deps).filter((watcher) => watcher.exact || !exact_only),
+    },
+    { videoId: video_id, startS: start_s, endS: end_s, language, topic: topic || null },
+  ).then(
+    (body) => reply(200, body),
+    (error: unknown) =>
+      // The other model still has calls: only these are out of theirs.
+      exact_only && error instanceof AiQuotaError && error.period !== 'minute'
+        ? reply(429, errorBody('ai_quota', EXACT_QUOTA))
+        : transcribeFailure(reply, error),
+  );
+  return whenReady(answer, cors ?? undefined);
 }
 
 /** YouTube videos, read before their transcript (lot added to step 4): nothing is stored here. */

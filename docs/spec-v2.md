@@ -94,7 +94,7 @@ Variante : raconter sa séance à Claude, dans l'application Claude (sur PC ou t
 
 ### 6.2 Créer un espace (création guidée)
 
-1. L'utilisateur donne un nom (« Salle de sport ») et, s'il le souhaite, une phrase de contexte.
+1. L'utilisateur donne un nom (« Salle de sport ») et, s'il le souhaite, une phrase de contexte. Ses objectifs qui parlent de ce nom et n'ont pas encore d'espace sont proposés déjà cochés, les autres sans espace sont à un clic : ceux qu'il garde entrent dans l'espace avec sa création, et l'IA en tient compte dans ses questions et sa proposition.
 2. L'IA pose 3 à 6 questions, une à la fois. Exemples :
    - Que veux-tu suivre ?
    - Quelles informations veux-tu garder pour chaque élément ?
@@ -207,24 +207,26 @@ Le but : garder un fil conducteur pour l'année, sans en faire une liste de devo
 
 - **Où** : l'écran « Calendrier », vue « Année ». À côté des douze mois (dessous sur un écran étroit), « Ce que tu aimerais faire en 2027 » : ce qu'on voulait et ce qu'on a fait, sur le même écran.
 - **Quoi** : des compétences, des envies, des choses à apprendre ou à obtenir. Un objectif par ligne ; Entrée l'ajoute et la zone attend le suivant ; une liste collée en fait autant d'objectifs. Rien d'autre n'est demandé : ni catégorie, ni date, ni espace. Un espace peut être donné, et c'est lui qui dit le thème.
-- **Ce sont les objectifs des espaces** : la même fiche se voit dans son espace et dans le calendrier. Elle s'ouvre, avec ses notes, sa date visée si on en veut une, et les compétences qui la servent ; la ligne dit alors où elles en sont (« Hiragana : 6 sur 7 »).
+- **Un objectif peut précéder son espace** : « Commencer la guitare électrique » s'écrit sans espace, et le rejoint le jour où il est créé (6.2). L'espace se crée aussi depuis l'objectif lui-même, ou depuis toute autre fiche : « Nouvel espace », dans le menu de ses espaces.
+- **Ce sont les objectifs des espaces** : la même fiche se voit dans son espace, où une seule ligne sous le nom de l'espace les dit tous et se déplie, et dans le calendrier. Elle s'ouvre, avec ses notes, sa date visée si on en veut une, et les compétences qui la servent ; la ligne dit alors où elles en sont (« Hiragana : 6 sur 7 »).
 - **Atteint** : on coche, et la ligne garde le jour. Elle reste à sa place, comme sur une liste de papier.
 - **D'une année à l'autre** : un objectif passe à l'année suivante en un geste, ou s'y reprend (« Reprendre un objectif ») s'il n'a pas d'année ou s'il vient d'une année passée. L'app ne déplace rien d'elle-même. Une année passée montre ce qu'on voulait y faire.
-- **Un fil, pas une dette** (P2) : ni pourcentage, ni nombre restant, ni rappel, ni « en retard ». Ce qui n'est pas atteint est seulement encore ouvert, et l'IA en parle ainsi.
+- **Un petit rappel sur « Aujourd'hui »** : en dernier et en petit, trois objectifs encore ouverts de l'année au plus (les trois suivants le lendemain) et le lien vers tous. Rien à cocher, aucun nombre.
+- **Un fil, pas une dette** (P2) : ni pourcentage, ni nombre restant, ni notification, ni « en retard ». Ce qui n'est pas atteint est seulement encore ouvert, et l'IA en parle ainsi.
 
 ## 7. Écrans
 
 **La règle à l'écran** (ajoutée le 2026-12-29, plan ligne 55) : ce que tu racontes devient une séance, datée, dans le Journal ; un espace montre ce que tu y as fait (ses dernières séances) et ce que tu y suis (ses fiches) ; l'IA relie les deux, et une fiche montre les séances qui parlent d'elle. Compétences, objectifs, entraînements et tableaux de bord sont en plus, pour suivre une progression.
 
-**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · Calendrier · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. Sur téléphone (étape 8), une barre en bas avec un + central ; le calendrier et les espaces sont dans son menu.
+**Navigation.** Sur PC, une barre latérale sobre : Aujourd'hui · Journal · Calendrier · un lien par espace · Chercher (Ctrl+K). Les compétences et les entraînements se trouvent dans leur espace. Un raccourci clavier ouvre la capture depuis n'importe quel écran. En haut de la barre, une flèche ramène à l'écran précédent, là où on l'avait laissé : elle est sur tous les écrans, car l'app installée n'a pas celle du navigateur. Sans écran derrière, elle mène à « Aujourd'hui ». Fermer ce qu'on a ouvert depuis un écran (une compétence, un entraînement) y ramène de la même façon. Sur téléphone (étape 8), une barre en bas avec un + central ; le calendrier et les espaces sont dans son menu.
 
 | Écran | Contenu |
 |---|---|
-| Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? », rien d'autre. Un lien discret vers « À ranger » s'il reste des captures. Rien qui ressemble à une liste de tâches. |
+| Aujourd'hui | Une idée pour la suite (6.7) et la zone « Qu'as-tu fait ? ». Dessous, en petit : un lien vers « À ranger » s'il reste des captures, et trois objectifs de l'année au plus (6.9). Rien qui ressemble à une liste de tâches. |
 | Journal | Le fil des séances et des entraînements (cartes avec espace, durée, photos, score), filtrable par espace. Le tableau de bord global y est replié. |
 | Calendrier | Les jours d'un mois (6.8) ; sur chacun, sa note, les espaces de ses séances, le début de son mot, ses avancées et son temps. Le jour choisi s'ouvre à côté, ou dessous sur un écran étroit ; sans jour choisi, c'est le récap du mois. « Mois \| Année » passe à l'année en un écran, avec ce qu'on aimerait y faire à côté (6.9) et son récap dessous. |
 | À ranger | Captures non traitées et propositions en attente. |
-| Espace | En-tête (nom, couleur) et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, imports et export, réglages de l'espace. |
+| Espace | En-tête (nom, couleur), ses objectifs en une ligne discrète, et chemin (ou arbre) de compétences ; une compétence s'ouvre dans un panneau à côté (6.4). Puis ses trois dernières séances, avec un lien vers toutes dans le Journal, et en dernier ses fiches et leurs vues (la seule partie qui peut être longue). Dans un menu « Plus » : actions IA, tableau de bord de l'espace, nouvel objectif, imports et export, réglages de l'espace. |
 | Fiche | Titre, champs et contenu en blocs, plus « S'entraîner » quand la fiche s'y prête. Les séances qui parlent d'elle, à part et ouvertes, les plus récentes d'abord. Repliés ou dans un menu : « Texte d'origine », fichiers et sources, relations (dont les liens entrants), historique des versions, actions IA, Étoffer. |
 | Entraînement | Plein écran, un exercice à la fois : réponse au clavier, en photo ou par auto-évaluation, puis correction et bilan (6.6). |
 | Création d'espace | Une courte conversation guidée (6.2). |
@@ -248,12 +250,12 @@ Contrainte : **aucun coût en plus des abonnements existants**, Claude Pro et Go
 
 | Moteur | Sert à | Mise en œuvre |
 |---|---|---|
-| API Gemini, niveau gratuit | Toute l'IA intégrée à l'app : Bibliothécaire, Mémoire, réécriture, Étoffer, création guidée, entraînements (génération et correction), transcription, actions perso | Appelée uniquement depuis le Worker `api` : la clé n'est jamais côté client. Modèle principal : Gemini 3.5 Flash Lite, identifiant `gemini-3.5-flash-lite`, depuis le 2026-12-15 (avant : Gemini 4 Hydrogen, `gemini-4-hydrogen`, le seul Gemini 4 de texte gratuit, mais limité à 20 appels par jour et souvent surchargé). La documentation ne publie pas ses quotas gratuits : ils ne sont visibles que dans AI Studio. Les quotas sont comptés par projet et remis à zéro à minuit, heure du Pacifique (vers 9 h à Paris). |
+| API Gemini, niveau gratuit | Toute l'IA intégrée à l'app : Bibliothécaire, Mémoire, réécriture, Étoffer, création guidée, entraînements (génération et correction), transcription, actions perso | Appelée uniquement depuis le Worker `api` : la clé n'est jamais côté client. Modèle principal : Gemini 3.5 Flash Lite, identifiant `gemini-3.5-flash-lite`, depuis le 2026-12-15 (avant : Gemini 4 Hydrogen, `gemini-4-hydrogen`, le seul Gemini 4 de texte gratuit, mais limité à 20 appels par jour et souvent surchargé). Une exception : les vidéos YouTube, regardées d'abord par les deux modèles qui situent bien les phrases (8.8). La documentation ne publie pas ses quotas gratuits : ils ne sont visibles que dans AI Studio. Les quotas sont comptés par projet et remis à zéro à minuit, heure du Pacifique (vers 9 h à Paris). |
 | Claude (abonnement Pro), via le connecteur MCP | Conversations sur la base : bilans et parcours (Coach), correction sur photo (Correcteur), exercices à la volée, saisie de séance | Serveur MCP distant (partie 9), ajouté par l'utilisateur comme connecteur personnalisé. |
 | Gemini Notebook (ex-NotebookLM ; limites relevées par Google AI Plus, existe aussi en gratuit) | Prof, pour les documents de cours : quiz, flashcards, fiches de révision et examens blancs | Hors de l'app : un lien vers le carnet depuis une fiche ou un espace, et un export de fiches comme source (8.9). |
 | Application Gemini | Rien pour l'instant | Ses connecteurs personnalisés (MCP) sont réservés aux États-Unis à ce jour. Le serveur MCP standard de la partie 9 y fonctionnera tel quel s'ils arrivent en France. |
 
-**Couche interchangeable.** Tout appel passe par une interface unique (`generateText`, `generateStructured(schema)`, `stream`, `transcribe`). Changer de fournisseur, par exemple pour l'API Claude, revient à écrire un adaptateur et à changer une variable. Aucun identifiant de modèle n'est codé en dur hors de la configuration. Une configuration manquante provoque une erreur explicite au démarrage, jamais un repli silencieux.
+**Couche interchangeable.** Tout appel passe par une interface unique (`generateText`, `generateStructured(schema)`, `stream`, `transcribe`). Changer de fournisseur, par exemple pour l'API Claude, revient à écrire un adaptateur et à changer une variable. Aucun identifiant de modèle n'est codé en dur hors de la configuration, sauf les deux qui regardent les vidéos : ils sont là pour une qualité mesurée, et en changer demande de mesurer à nouveau. Une configuration manquante provoque une erreur explicite au démarrage, jamais un repli silencieux.
 
 **Économie de quota.**
 - Envoyer des contextes courts et ciblés : chercher d'abord, n'envoyer que l'utile, jamais toute la base.
@@ -356,7 +358,8 @@ Les valeurs par défaut ci-dessous sont modifiables dans les réglages.
 | PPTX | Texte des diapositives et des notes extrait (un PPTX est une archive ZIP de XML, lisible avec JSZip). Une diapositive = une page. |
 | TXT, Markdown | Indexés tels quels. |
 | MP4 (cours enregistrés) | **La vidéo n'est ni envoyée ni stockée.** L'audio est extrait dans le navigateur (**à prototyper** : ffmpeg.wasm ou WebCodecs), découpé en morceaux d'environ 10 minutes, puis transcrit avec horodatage. Modèle **à comparer** : Gemini 4 Hydrogen, ou `gemini-transcribe-1`, qui a son propre quota gratuit. Les horaires de chaque morceau sont décalés pour correspondre à la vidéo complète, puis enregistrés dans `transcripts`. L'app affiche les horaires, et l'utilisateur ouvre sa vidéo dans son propre lecteur. |
-| Vidéo YouTube | Lien avec horaire cliquable (`&t=<secondes>s`). Transcription d'une vidéo YouTube : **à vérifier** (prise en charge des URL YouTube par l'API Gemini). Sinon, pas de transcription automatique. |
+| Vidéo YouTube | Chaque phrase a un lien avec son horaire (`&t=<secondes>s`), qui ouvre la vidéo 3 secondes avant. Gemini transcrit une vidéo publique depuis son lien, par passages de 10 minutes. Les horaires comptent autant que les mots : `gemini-4-hydrogen` puis `gemini-3.8-flash`, qui situent bien les phrases, sont essayés d'abord (20 appels gratuits par jour chacun, soit six heures de vidéo environ). Quand ils n'ont plus d'appels ou ne répondent pas, le modèle de l'app prend le relais : la fiche dit que ses moments peuvent être décalés et propose de « Transcrire de nouveau ». L'ancienne transcription reste jusqu'à ce que la nouvelle soit complète, et ce qui menait à l'un de ses moments (choses à savoir, exercices) suit sa phrase. |
+| Citation d'une vidéo ou d'un cours | Un exercice mène à la phrase qui donne sa réponse, une chose à savoir à celle qui en parle, et non au début du passage que l'IA a lu. |
 | Playlist YouTube | Import par l'API YouTube Data (clé dans le Worker) : une fiche « Leçon vidéo » par vidéo, avec titre, lien, ordre et statut vue / pas vue. Premier cas : la playlist « Cours de japonais ! ». |
 | Repo GitHub | Description, sujets, langages, README, arborescence et date du dernier commit, via l'API GitHub. Le code n'est lu que sur demande (`read_repo_file`). Repos privés : avec un jeton GitHub en lecture seule donné dans Réglages (étape 10). |
 | Photos | Jointes aux séances, aux fiches et aux réponses d'entraînement. Lues par l'IA pour la correction : via Claude dès l'étape 4, dans l'app à l'étape 5. JPEG, PNG, WebP, et HEIC (les photos de beaucoup de téléphones), converties en JPEG sur l'appareil. |
@@ -500,7 +503,8 @@ files               id, owner_id, entry_id null, capture_id null, bucket, path, 
                     extract_status, page_count
 file_pages          id, owner_id, file_id, page, text, search tsvector
 transcripts         id, owner_id, entry_id, source_kind 'mp4' | 'audio' | 'youtube',
-                    source_ref, language, duration_s
+                    source_ref, language, duration_s,
+                    exact_times null   -- écrite par un modèle qui situe bien les phrases (8.8)
 transcript_segments id, owner_id, transcript_id, start_s, end_s, text, search tsvector
 
 views               id, owner_id, space_id null, type_id null, name,
@@ -808,6 +812,7 @@ Demandée par l'utilisateur le 2026-12-31, pendant ses tests des lots en attente
 Demandée par l'utilisateur le 2027-01-01 : « pour une année rentrer des objectifs divers que j'essaierai de respecter […] juste histoire d'avoir comme une idée de fil conducteur ».
 
 - Dans l'année du calendrier, ce qu'on aimerait y faire : écrire, cocher, passer à l'année suivante, reprendre de l'an dernier (6.9, lot 1). Claude et la Mémoire les lisent (« Où en sont mes objectifs de 2027 ? »).
+- Après le premier essai, demandés par l'utilisateur : un objectif écrit avant son espace et qui le rejoint à sa création, les objectifs en petit dans les espaces, et un petit rappel sur « Aujourd'hui » (6.2, 6.9 et 7, plan, ligne 67).
 - À décider avec l'utilisateur, une fois les premiers objectifs écrits : une séance racontée qui fait avancer un objectif (le Bibliothécaire propose de la relier, puis « atteint ») ; un objectif comme « Une idée pour la suite » (6.7) ; dicter ses envies à Claude, qui propose les objectifs.
 
 **Fini quand** : ses objectifs de l'année s'écrivent en deux minutes, se retrouvent à côté de ce qui a été fait, et rien ne reproche ceux qui attendent.

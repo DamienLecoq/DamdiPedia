@@ -173,6 +173,8 @@ export interface ApiClient {
  * call): this only guards against a Worker that never answers, so the screen never spins forever.
  */
 const TIMEOUT_MS = 180_000;
+/** A stretch of a video: several models may take their few minutes in turn. */
+const VIDEO_TIMEOUT_MS = 720_000;
 
 /** Calls the `api` Worker with the user's Supabase access token. */
 export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiClient {
@@ -190,11 +192,11 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
   }
 
   /** `body` is sent as JSON, unless it is a Blob, sent as it is with its own type. */
-  async function post(path: string, body?: unknown): Promise<unknown> {
+  async function post(path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<unknown> {
     const token = await accessToken();
     const raw = body instanceof Blob;
 
-    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const signal = AbortSignal.timeout(timeoutMs);
     let response: Response;
     let answer: unknown;
     try {
@@ -216,11 +218,10 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
       throw new ApiError('network', apiErrorsText.network);
     }
 
-    if (!response.ok) {
-      const parsed = apiErrorBodySchema.safeParse(answer);
-      if (parsed.success) throw new ApiError(parsed.data.error.code, parsed.data.error.message);
-      throw new ApiError('unknown', apiErrorsText.unexpected(response.status));
-    }
+    // An answer awaited for long has left with its status: only its body tells an error.
+    const failed = apiErrorBodySchema.safeParse(answer);
+    if (failed.success) throw new ApiError(failed.data.error.code, failed.data.error.message);
+    if (!response.ok) throw new ApiError('unknown', apiErrorsText.unexpected(response.status));
     return answer;
   }
 
@@ -341,7 +342,9 @@ export function createApiClient(env: WebEnv, supabase: AppSupabaseClient): ApiCl
     },
 
     async transcribeVideo(request) {
-      return transcribeResponseSchema.parse(await post(API_ROUTES.transcribeVideo, request));
+      return transcribeResponseSchema.parse(
+        await post(API_ROUTES.transcribeVideo, request, VIDEO_TIMEOUT_MS),
+      );
     },
 
     async generateTraining(input) {

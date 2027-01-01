@@ -1000,3 +1000,45 @@ L'utilisateur a passé le tuto le 2026-12-31 : 20 lots validés sur 21, quatre p
 - **L'IA les lit avec les compétences** (`get_skill_tree`, connecteur et Mémoire), et avec les journées d'une période de plus d'un mois. Sa consigne dit qu'un objectif encore ouvert est une envie, pas un retard.
 - **Un défaut trouvé en chemin** : la vue d'ensemble d'un espace annonçait les objectifs à Claude, sans jamais en donner, parce qu'elle les cherchait parmi les types créés par l'utilisateur. Corrigé.
 - **Pas encore fait, à proposer** : relier une séance à un objectif et proposer « atteint », un objectif comme « Une idée pour la suite », les envies dictées à Claude. Mieux vaut d'abord voir quels objectifs s'écrivent vraiment.
+
+## Ce que le deuxième passage du test a montré (plan, ligne 67)
+
+L'utilisateur a repassé le tuto le 2027-01-01 : six lots validés, un point à revoir (« Ouvrir la vidéo à … » n'ouvre pas au bon moment) et trois remarques d'usage.
+
+**La vidéo au bon moment**
+
+- **Deux causes, mesurées séparément** contre les horaires des sous-titres de YouTube. L'adresse était juste, et YouTube la suit ; c'est le moment qui était faux.
+  1. La citation menait au début du passage donné à l'IA, pas à la phrase qui répond. Sur 134 exercices et choses à savoir écrits par la vraie IA à partir de quatre leçons, 31 % menaient à la bonne phrase, 23 secondes trop tôt en moyenne.
+  2. Le modèle de l'app, `gemini-3.5-flash-lite`, situe mal les phrases : la moitié à une seconde près, mais une sur huit a 10 secondes de retard ou plus, et jusqu'à 100. Il s'arrête aussi parfois avant la fin.
+- **La phrase est cherchée par le Worker** (`lineAbout`), sans appel à l'IA : celle où s'entendent le plus de mots de l'exercice, la réponse comptant trois fois plus que la question et que l'explication, les mots rares plus que les courants. 94 % des 134 cas mènent à la bonne phrase, à 2,5 secondes en moyenne.
+- **Les vidéos sont confiées à deux modèles plus précis**, `gemini-4-hydrogen` puis `gemini-3.8-flash` : neuf phrases sur dix à moins de 4 secondes, la pire à 10, et un texte complet à chaque fois. Ils sont plus lents (de 25 secondes à 4 minutes 30 par passage de dix minutes, contre 15 secondes) et n'ont que 20 appels gratuits par jour chacun. Le modèle de l'app reste le dernier recours : une transcription approximative vaut mieux que pas de transcription, et elle est marquée comme telle.
+- **Écarté** : demander les horaires autrement au modèle rapide (sous-titres courts, autres formats, autres consignes) : aucune façon n'a corrigé les grands retards. Et passer toute l'app sur un modèle précis : 20 appels par jour n'y suffiraient pas.
+- **Ces deux modèles sont dans le code**, contre la règle « aucun identifiant hors de la configuration » : ils valent pour ce qui a été mesuré. Une variable à changer laisserait croire qu'un autre modèle ferait l'affaire sans mesure.
+- **« Transcrire de nouveau », sur la fiche de la leçon**, pour les transcriptions faites avant ou par le modèle rapide. Rien n'est refait d'office (P8), et seuls les modèles précis sont essayés : sans eux, refaire ne servirait à rien. L'ancienne reste lisible jusqu'à ce que la nouvelle soit complète ; une nouvelle deux fois plus courte est refusée, elle s'est arrêtée en route.
+- **Ce qui menait à l'ancienne suit sa phrase** : choses à savoir et citations d'exercices, même dans un entraînement fini (la base n'y laisse changer que les citations). Les phrases des deux transcriptions sont appariées dans l'ordre, par leurs mots (`followLines`) : sur 4 153 phrases réelles, 96 % arrivent à la bonne et 99,9 % à elle ou à sa voisine ; laisser les horaires tels quels en aurait gardé 76 %, et chercher chaque phrase seule, sans tenir compte de l'ordre, 92 %. Tout passe en une fois dans la base, ou rien.
+- **Limite acceptée** : un exercice ou une chose à savoir d'avant garde le début de son passage, puisque c'est ce qu'il citait. Il suit cette phrase-là, jusqu'à une minute avant la réponse. Un nouvel entraînement mène à la phrase exacte.
+- **La vidéo s'ouvre 3 secondes avant la phrase** : une transcription, même précise, a parfois une seconde ou deux de retard (plus de 3 secondes une fois sur dix) et presque jamais d'avance. Mieux vaut entendre la fin de la phrase d'avant que manquer le début de la bonne.
+- **Une réponse de plusieurs minutes** traverse Cloudflare sans limite de durée tant que l'app reste connectée (documentation lue le 2027-01-01). Le Worker envoie un espace toutes les 20 secondes : un intermédiaire ne peut pas prendre l'attente pour une connexion morte, et le JSON ignore ces espaces. L'erreur, s'il y en a une, est alors dans le corps de la réponse, le code 200 étant déjà parti.
+- **Les cours enregistrés (MP4) gardent le modèle rapide** : leurs horaires n'ont pas été mesurés, et l'utilisateur ouvre sa vidéo dans son propre lecteur, sans lien à suivre. À mesurer si le même décalage y gêne.
+- **Une évaluation de plus dans la CI** : cinq expressions d'une leçon publique, chacune à 5 secondes près de son vrai moment.
+
+**La flèche de retour**
+
+- **Toujours à la même place**, en haut à gauche, sur chaque écran de PC : l'app installée n'a ni barre d'adresse ni bouton de retour. Dans une fenêtre étroite d'ordinateur, elle est au bout de la barre du bas ; pas sur un téléphone, qui a son geste.
+- **Elle fait exactement ce que fait le retour du navigateur** (et Alt + ←) : l'écran d'avant, là où on l'avait laissé. Sans écran derrière (une page ouverte depuis un lien), elle mène à « Aujourd'hui », et s'éteint une fois là.
+- **Fermer revient, au lieu d'avancer** : fermer une compétence, quitter un entraînement ou suivre « ‹ Japonais » ajoutaient un écran de plus à l'historique, et la flèche rouvrait ce qu'on venait de fermer. Ces gestes reculent maintenant jusqu'à l'écran d'où l'on vient quand il est derrière.
+- **Une compétence ouverte laisse la barre latérale visible** dès 768 px de large : elle la couvrait jusqu'à 1280 px, flèche comprise.
+
+**Un objectif écrit avant son espace**
+
+- **Rien à préparer** : l'objectif reste sans espace, et l'app le dit (« Sans espace pour l'instant »). Écarté : lui faire annoncer le nom d'un espace futur, une chose de plus à saisir et à tenir à jour pour un espace qui n'existera peut-être pas, ou pas sous ce nom.
+- **Le rapprochement se fait à la création de l'espace**, par les mots : chaque mot du nom doit être dans l'objectif, sans tenir compte des accents, des majuscules ni du pluriel. « Guitare électrique » retrouve « Commencer à apprendre la guitare electrique ». Sans appel à l'IA, et visible avant de créer : une case déjà cochée, qui se décoche. Les autres objectifs sans espace sont repliés dessous.
+- **Un objectif déjà rangé ailleurs est proposé, mais pas coché** : il peut servir deux espaces, à l'utilisateur de le dire.
+- **L'IA de la création guidée lit les objectifs gardés** : ils disent mieux que le nom ce que l'espace doit permettre.
+- **Une seule opération dans la base** (`create_space_with_goals`) : un espace qui n'a pas pu être créé laisse ses objectifs où ils étaient.
+- **« Nouvel espace » depuis n'importe quelle fiche**, dans le menu de ses espaces : le besoin d'un espace apparaît souvent devant la fiche qui n'a pas sa place.
+
+**Les objectifs en petit**
+
+- **Une ligne par espace**, sous son nom : le titre quand il n'y en a qu'un, la suite des titres sinon, qui se déplie. Ni cadre, ni titre de section, ni bouton : « Nouvel objectif » est dans « Plus ». Rien ne s'affiche sans objectif.
+- **« Aujourd'hui » en montre trois au plus**, en dernier et sans rien à cocher ; les trois suivants le lendemain, pour que les derniers écrits ne soient pas toujours cachés par les premiers. Ils ne changent pas dans la journée.

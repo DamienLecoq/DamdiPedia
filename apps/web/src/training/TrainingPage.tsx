@@ -1,7 +1,7 @@
 import { formatPoints, isAiCorrected } from '@damdipedia/shared';
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { LineItem } from '@/components/LineItem';
 import { LoadError, Loading, Problem } from '@/components/common';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import {
 import type { Training, TrainingItem } from '@/data/repo';
 import { localDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { leaveOnClick, useLeave } from '@/lib/way-back';
 import { SkillNextStep } from '@/skills/NextStep';
 import { describeError } from '@/texts/errors';
 import { trainingText } from '@/texts/training';
@@ -86,6 +87,8 @@ function backTo(
 
 function TopBar({ training }: { training: Training | null }) {
   const skills = useSkills();
+  const leave = useLeave();
+  const to = backTo(training, skills.data);
   const answered =
     training?.items.filter((item) => item.result !== null || item.answer !== null).length ?? 0;
   const total = training?.items.length ?? 0;
@@ -93,7 +96,8 @@ function TopBar({ training }: { training: Training | null }) {
   return (
     <div className="flex items-center gap-4">
       <Link
-        to={backTo(training, skills.data)}
+        to={to}
+        onClick={(event) => leaveOnClick(event, () => leave(to))}
         aria-label={trainingText.quit}
         className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'shrink-0')}
       >
@@ -248,7 +252,7 @@ function Review({ training }: { training: Training }) {
   const skills = useSkills();
   const open = useOpenSkillItems();
   const review = useReviewTraining(training.id);
-  const navigate = useNavigate();
+  const leave = useLeave();
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
   const results = training.items.map((item) => item.result);
   const skill = skills.data?.find((candidate) => training.target_ids.includes(candidate.id));
@@ -346,10 +350,7 @@ function Review({ training }: { training: Training }) {
           {skill && space && <SkillNextStep skillId={skill.id} spaceId={space} />}
           <div className="flex flex-wrap gap-2">
             {space && (
-              <Button
-                variant="outline"
-                onClick={() => void navigate(backTo(training, skills.data))}
-              >
+              <Button variant="outline" onClick={() => leave(backTo(training, skills.data))}>
                 {skill || training.target_ids.length === 0
                   ? trainingText.backToSpace
                   : trainingText.backToEntry}

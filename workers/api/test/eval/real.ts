@@ -22,6 +22,20 @@ function quotaOfTheDaySpent(): boolean {
   return daySpent || (flag !== '' && existsSync(flag));
 }
 
+/** A minute, and a little more: the calls of the minute are back. */
+const A_MINUTE_MS = 65_000;
+
+/** Too many calls in the minute: this one is made again once the minute is over. */
+async function patiently<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!(error instanceof AiQuotaError) || error.period !== 'minute') throw error;
+    await new Promise((resolve) => setTimeout(resolve, A_MINUTE_MS));
+    return call();
+  }
+}
+
 /** Runs one real call for the evaluation `what` ("du Bibliothécaire", "des liens"…). */
 export async function real<T>(
   call: () => Promise<T>,
@@ -33,7 +47,7 @@ export async function real<T>(
     skip();
   }
   try {
-    return await call();
+    return await patiently(call);
   } catch (error) {
     if (error instanceof AiQuotaError && error.period === 'day') {
       daySpent = true;

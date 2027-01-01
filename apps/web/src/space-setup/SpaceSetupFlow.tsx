@@ -1,4 +1,10 @@
-import { type Block, kindHasOptions, type SetupQuestion, type Space } from '@damdipedia/shared';
+import {
+  type Block,
+  kindHasOptions,
+  SETUP_LIMITS,
+  type SetupQuestion,
+  type Space,
+} from '@damdipedia/shared';
 import { Check, LoaderCircle, Plus } from 'lucide-react';
 import { blockName, blockSummary } from '@/blocks/starter';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -13,11 +19,13 @@ import { Input } from '@/components/ui/input';
 import {
   useCreateSpace,
   useCreateSpaceWithTypes,
+  useGoals,
   useSetupProposal,
   useSetupQuestions,
   useSpaces,
   useTypes,
 } from '@/data/queries';
+import type { GoalSummary } from '@/data/repo';
 import { ApiError } from '@/lib/api';
 import { nextSpaceColor, type SpaceColor } from '@/lib/space-colors';
 import { cn } from '@/lib/utils';
@@ -28,6 +36,7 @@ import { formatHints, formatNames } from '@/texts/training';
 import { fieldKindLabels } from '@/texts/types';
 import { OptionsEditor } from '@/type-editor/OptionsEditor';
 import { withExample } from './answer';
+import { goalsForSpace } from './goals';
 import {
   creationOf,
   keptFormats,
@@ -57,11 +66,13 @@ import {
   type TypeTarget,
   type ViewLine,
 } from './review';
+import { SpaceGoalsField } from './SpaceGoalsField';
 
 /**
- * Guided creation of a space (spec 6.2): its name and a sentence of context, a few questions of
- * the AI answered one at a time, then the types of entries, the views and the skills it proposes,
- * reviewed before anything is created. « Commencer vide » creates the space alone, at every step.
+ * Guided creation of a space (spec 6.2): its name, a sentence of context and the goals it takes
+ * in, a few questions of the AI answered one at a time, then the types of entries, the views and
+ * the skills it proposes, reviewed before anything is created. « Commencer vide » creates the
+ * space with its goals alone, at every step.
  */
 
 type Step = 'start' | 'asking' | 'question' | 'proposing' | 'review';
@@ -88,15 +99,19 @@ function toggle(set: ReadonlySet<string>, key: string, on: boolean): ReadonlySet
 export function SpaceSetupFlow({
   onDone,
   onCreated,
+  goalId,
 }: {
   onDone: () => void;
   /** Called with the new space instead of opening it: the person stays where they are. */
   onCreated: ((space: Space) => void) | undefined;
+  /** The goal it is made for. */
+  goalId: string | undefined;
 }) {
   const navigate = useNavigate();
   const spaces = useSpaces();
   // Loaded now: the review names the person's types that the AI proposes to use again.
   const types = useTypes();
+  const goals = useGoals();
   const askQuestions = useSetupQuestions();
   const propose = useSetupProposal();
   const createSpace = useCreateSpace();
@@ -109,9 +124,26 @@ export function SpaceSetupFlow({
   const [questions, setQuestions] = useState<SetupQuestion[]>([]);
   const [answers, setAnswers] = useState<(string | null)[]>([]);
   const [review, setReview] = useState<SetupReview | null>(null);
+  // The goals checked or unchecked by hand; the others follow the name.
+  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(goalId === undefined ? [] : [[goalId, true]]),
+  );
+
+  const { about, others } = goalsForSpace(goals.data ?? [], name);
+  // One its name speaks of is taken in, unless it is in a space already.
+  const isKept = (goal: GoalSummary) =>
+    chosen.get(goal.id) ?? (goal.space_ids.length === 0 && about.includes(goal));
+  const kept = [...about, ...others].filter(isKept);
+  const goalIds = kept.map((goal) => goal.id);
 
   const chosenColor = color ?? nextSpaceColor((spaces.data ?? []).map((space) => space.color));
   const basics = { name: name.trim(), description: description.trim() || null };
+  // What the AI is told of them: their titles say what the space is for.
+  const goalTitles = kept
+    .map((goal) => goal.title.trim().slice(0, SETUP_LIMITS.goalTitle))
+    .filter((title) => title !== '')
+    .slice(0, SETUP_LIMITS.goals);
+  const told = goalTitles.length > 0 ? { ...basics, goals: goalTitles } : basics;
   const creating = createSpace.isPending || createWithTypes.isPending;
   const creationError = createSpace.error ?? createWithTypes.error;
 
@@ -123,7 +155,7 @@ export function SpaceSetupFlow({
 
   async function startEmpty() {
     try {
-      finish(await createSpace.mutateAsync({ ...basics, color: chosenColor }));
+      finish(await createSpace.mutateAsync({ ...basics, color: chosenColor, goalIds }));
     } catch {
       // Shown from the mutation state.
     }
@@ -132,7 +164,7 @@ export function SpaceSetupFlow({
   async function ask() {
     setStep('asking');
     try {
-      const response = await askQuestions.mutateAsync(basics);
+      const response = await askQuestions.mutateAsync(told);
       setQuestions(response.questions);
       setAnswers([]);
       setStep('question');
@@ -146,7 +178,7 @@ export function SpaceSetupFlow({
     setStep('proposing');
     try {
       const proposal = await propose.mutateAsync({
-        ...basics,
+        ...told,
         answers: questions
           .slice(0, given.length)
           .map((question, index) => ({ question: question.text, answer: given[index] ?? null })),
@@ -179,6 +211,7 @@ export function SpaceSetupFlow({
             automations,
           },
           ...creation,
+          goalIds,
         }),
       );
     } catch {
@@ -244,6 +277,13 @@ export function SpaceSetupFlow({
             onChange={(event) => setDescription(event.target.value)}
           />
         </FormField>
+
+        <SpaceGoalsField
+          about={about}
+          others={others}
+          isKept={isKept}
+          onKeep={(goal, on) => setChosen((current) => new Map(current).set(goal.id, on))}
+        />
 
         <p className="text-[15px] text-muted-foreground">{spaceSetupText.startHint}</p>
         {problem}

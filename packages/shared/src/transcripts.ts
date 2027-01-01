@@ -105,6 +105,8 @@ export const transcribeResponseSchema = z.object({
   /** The main language heard, as a code (fr, ja, en…), or null when nothing is said. */
   language: z.string().nullable(),
   segments: z.array(transcriptSegmentSchema),
+  /** Written by a model that tells the times right; absent when nobody knows. */
+  exact_times: z.boolean().optional(),
 });
 export type TranscribeResponse = z.infer<typeof transcribeResponseSchema>;
 
@@ -184,6 +186,8 @@ export const transcribeVideoRequestSchema = z
     language: z.string().regex(LANGUAGE).nullable(),
     /** The title of the lesson's fiche: the topic of the course. */
     topic: z.string().trim().max(TRANSCRIBE_TOPIC_MAX).nullable(),
+    /** Only by a model that tells the times right: what a transcript is made again for. */
+    exact_only: z.boolean().optional(),
   })
   .refine(
     (input) => input.end_s > input.start_s && input.end_s - input.start_s <= TRANSCRIBE_MAX_S,

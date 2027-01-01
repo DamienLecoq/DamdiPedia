@@ -51,8 +51,8 @@ export const transcriptsText = {
   transcribeVideos: (count: number) => `Transcrire les ${count} vidéos`,
   videoOffer: (title: string | null) =>
     title
-      ? `« ${title} » est une vidéo YouTube : l’IA peut la regarder et en écrire la transcription, par passages de dix minutes.`
-      : 'Cette fiche contient une vidéo YouTube : l’IA peut la regarder et en écrire la transcription, par passages de dix minutes.',
+      ? `« ${title} » est une vidéo YouTube : l’IA peut la regarder et en écrire la transcription. ${VIDEO_TIME}`
+      : `Cette fiche contient une vidéo YouTube : l’IA peut la regarder et en écrire la transcription. ${VIDEO_TIME}`,
   videoStarting: 'Préparation de la transcription…',
   videosFailed: 'Les vidéos n’ont pas pu être lues.',
   videoNotFound: (id: string) =>
@@ -61,10 +61,20 @@ export const transcriptsText = {
     blocker === 'private'
       ? `« ${title} » n’est pas publique : l’IA ne peut regarder que les vidéos publiques.`
       : `« ${title} » est un direct pas encore fini : sa transcription sera possible une fois le direct terminé.`,
+  /** For a transcript whose times may be wrong: made before, or by the fast model. */
+  inexact: 'Faite par un modèle moins précis : ses moments peuvent être décalés.',
+  again: 'Transcrire de nouveau',
+  againWarning:
+    'Garde cet onglet ouvert : l’ancienne transcription reste là jusqu’à ce que la nouvelle soit complète.',
+  againKept: 'L’ancienne transcription reste là.',
+  againShort: 'La nouvelle transcription s’est arrêtée en route.',
   openAt: (seconds: number) => `Ouvrir la vidéo à ${formatClock(seconds)}`,
   /** In the search results and the links of things to know. */
   moment: (name: string, seconds: number) => `${name}, ${formatClock(seconds)}`,
 };
+
+/** Measured: 25 s to 3 minutes a stretch, more when the first model has no calls left. */
+export const VIDEO_TIME = 'Compte une à trois minutes pour dix minutes de vidéo.';
 
 const LANGUAGES: Record<string, string> = {
   fr: 'français',

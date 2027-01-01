@@ -4,7 +4,13 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
+import {
+  createBrowserRouter,
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  type DataRouter,
+} from 'react-router';
 import { vi } from 'vitest';
 import { AuthContext, type AuthState } from '../src/auth/auth-context';
 import { createMemoryRepo, type MemoryRepo } from '../src/data/memory-repo';
@@ -40,10 +46,27 @@ export function renderApp(
   api: Partial<ApiClient> = {},
   connector: ConnectorClient = fakeConnector(),
 ) {
+  return renderRouter(createMemoryRouter(routes, { initialEntries: [path] }), repo, api, connector);
+}
+
+/**
+ * The same with the browser's own history, for what depends on the screens behind. Starts on a
+ * screen with none of the app behind it. Dispose the router at the end of the test.
+ */
+export function renderInBrowser(path: string, repo: Repo = newRepo()) {
+  window.history.pushState(null, '', path);
+  return renderRouter(createBrowserRouter(routes), repo, {}, fakeConnector());
+}
+
+function renderRouter(
+  router: DataRouter,
+  repo: Repo,
+  api: Partial<ApiClient>,
+  connector: ConnectorClient,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
   const services = { repo, supabase: {}, api, connector } as unknown as Services;
   const user = userEvent.setup();
 

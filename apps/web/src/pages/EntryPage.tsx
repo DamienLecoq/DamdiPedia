@@ -87,6 +87,7 @@ import { useEntryNotebookExport } from '@/export/entry-notebook';
 import { EntryNotebookNotice } from '@/export/EntryNotebookNotice';
 import { formatOnDay, localDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { useLeave } from '@/lib/way-back';
 import { SkillDetails } from '@/skills/SkillDetails';
 import { SourcePathDialog } from '@/sources/SourcePathDialog';
 import { useServices } from '@/services';
@@ -200,6 +201,7 @@ function EntryEditor({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const leave = useLeave();
   const queryClient = useQueryClient();
   const { repo } = useServices();
   const trash = useTrashEntry();
@@ -476,7 +478,7 @@ function EntryEditor({
       setConfirmingTrash(false);
       const firstSpace = entry.space_ids[0];
       const year = goalYear === null ? '/' : `/calendrier?annee=${goalYear}${GOALS_HASH}`;
-      await navigate(firstSpace ? `/espaces/${firstSpace}` : year, { replace: true });
+      leave(firstSpace ? `/espaces/${firstSpace}` : year);
     } catch {
       // Shown in the dialog from the mutation state.
     }
