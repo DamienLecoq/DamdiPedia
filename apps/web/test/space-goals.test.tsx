@@ -251,6 +251,25 @@ describe('a goal written before its space', () => {
     expect(router.state.location.pathname).toBe(`/fiches/${ids[0]}`);
   });
 
+  it('gets one more space from its own page, even reached, whatever the name', async () => {
+    const { repo, japanese, ids } = await account([
+      { title: 'Lire un manga', status: 'reached', inSpace: true },
+    ]);
+    const { user } = renderApp(`/fiches/${ids[0]}`, repo);
+    await user.click(await screen.findByRole('button', { name: 'Espaces' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Nouvel espace' }));
+    const dialog = await findNewSpace();
+    await waitFor(() => expect(offered(dialog)).toEqual([['Lire un manga', true]]));
+    await user.type(dialog.getByLabelText('Nom'), 'Lectures');
+    expect(offered(dialog)).toEqual([['Lire un manga', true]]);
+    await user.click(dialog.getByRole('button', { name: 'Commencer vide' }));
+
+    const chips = within(await screen.findByRole('group', { name: 'Espaces de la fiche' }));
+    expect(await chips.findByRole('link', { name: 'Lectures' })).toBeTruthy();
+    const added = (await repo.listSpaces()).find((one) => one.name === 'Lectures');
+    expect((await goalOf(repo, 'Lire un manga'))?.space_ids).toEqual([japanese.id, added?.id]);
+  });
+
   it('shares the way to a new space with any other entry', async () => {
     const { repo, japanese } = await account([]);
     const type = await repo.createType({ name: 'Mot', icon: null, fields: [] });
@@ -320,6 +339,16 @@ describe('which goals a new space may take in', () => {
     // One its name speaks of is offered even from another space.
     expect(titlesOf(about)).toEqual(['Chanter à la guitare', 'Apprendre la guitare']);
     expect(titlesOf(others)).toEqual(['Passer le permis']);
+
+    // The one it is made for is always offered: reached, or in another space of another name.
+    const madeFor = (id: string) => goalsForSpace(goals, 'Guitare', id);
+    expect(titlesOf(madeFor('Courir').about)).toEqual([
+      'Courir',
+      'Chanter à la guitare',
+      'Apprendre la guitare',
+    ]);
+    expect(titlesOf(madeFor('Lire un manga').about)[0]).toBe('Lire un manga');
+    expect(titlesOf(madeFor('Passer le permis').others)).toEqual([]);
   });
 
   it('leaves one in another space there unless it is chosen', async () => {

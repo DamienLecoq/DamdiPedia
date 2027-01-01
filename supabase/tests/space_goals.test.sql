@@ -31,6 +31,8 @@ begin
   perform set_config('test.note', public.create_entry(
     'aaaaaaaa-0000-4000-8000-000000000002', array['aaaaaaaa-0000-4000-8000-000000000001']::uuid[], 'Une note')::text, true);
   update public.entries set deleted_at = now() where id = current_setting('test.gone')::uuid;
+  -- Reached, a goal still takes a space: the one made from its own page.
+  update public.entries set fields = fields || '{"status": "reached"}' where id = current_setting('test.solo')::uuid;
 
   perform set_config('test.space', public.create_space_with_goals(
     '{"name": " Guitare électrique ", "color": "pink", "description": null}',
@@ -59,12 +61,13 @@ select results_eq(
 select is(
   (select count(*)::int from public.entry_spaces where entry_id = current_setting('test.solo')::uuid),
   2, 'Un objectif déjà rangé ailleurs y reste aussi');
+-- Put in at the same instant here, its spaces have no order of their own.
 select results_eq(
-  $$ select title, space_ids from public.list_goals() order by title $$,
-  $$ values ('Apprendre la guitare électrique'::text, array[current_setting('test.space')::uuid]),
-            ('Jouer un solo', (select array_agg(s.space_id order by sp.position)
-              from public.entry_spaces as s join public.spaces as sp on sp.id = s.space_id
-              where s.entry_id = current_setting('test.solo')::uuid)) $$,
+  $$ select g.title, s.name from public.list_goals() as g
+     cross join unnest(g.space_ids) as space_id join public.spaces as s on s.id = space_id
+     order by g.title, s.position $$,
+  $$ values ('Apprendre la guitare électrique'::text, 'Guitare électrique'::text),
+            ('Jouer un solo', 'Guitare'), ('Jouer un solo', 'Guitare électrique') $$,
   'La liste des objectifs le dit');
 
 -- Without types nor goals: a space alone, as « Commencer vide » makes it.

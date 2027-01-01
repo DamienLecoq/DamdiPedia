@@ -129,7 +129,7 @@ export function SpaceSetupFlow({
     () => new Map(goalId === undefined ? [] : [[goalId, true]]),
   );
 
-  const { about, others } = goalsForSpace(goals.data ?? [], name);
+  const { about, others } = goalsForSpace(goals.data ?? [], name, goalId);
   // One its name speaks of is taken in, unless it is in a space already.
   const isKept = (goal: GoalSummary) =>
     chosen.get(goal.id) ?? (goal.space_ids.length === 0 && about.includes(goal));

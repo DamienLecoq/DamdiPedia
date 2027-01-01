@@ -1024,7 +1024,7 @@ L'utilisateur a repassé le tuto le 2027-01-01 : six lots validés, un point à 
 
 **La flèche de retour**
 
-- **Toujours à la même place**, en haut à gauche, sur chaque écran de PC : l'app installée n'a ni barre d'adresse ni bouton de retour. Dans une fenêtre étroite d'ordinateur, elle est au bout de la barre du bas ; pas sur un téléphone, qui a son geste.
+- **Toujours à la même place**, en haut à gauche de la barre latérale, donc sur chaque écran de PC : l'app installée n'a ni barre d'adresse ni bouton de retour. Un entraînement, en plein écran, garde à cette place sa croix, qui ramène d'où l'on vient. Dans une fenêtre étroite d'ordinateur, elle est au bout de la barre du bas ; pas sur un téléphone, qui a son geste.
 - **Elle fait exactement ce que fait le retour du navigateur** (et Alt + ←) : l'écran d'avant, là où on l'avait laissé. Sans écran derrière (une page ouverte depuis un lien), elle mène à « Aujourd'hui », et s'éteint une fois là.
 - **Fermer revient, au lieu d'avancer** : fermer une compétence, quitter un entraînement ou suivre « ‹ Japonais » ajoutaient un écran de plus à l'historique, et la flèche rouvrait ce qu'on venait de fermer. Ces gestes reculent maintenant jusqu'à l'écran d'où l'on vient quand il est derrière.
 - **Une compétence ouverte laisse la barre latérale visible** dès 768 px de large : elle la couvrait jusqu'à 1280 px, flèche comprise.
