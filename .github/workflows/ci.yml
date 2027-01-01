@@ -68,7 +68,8 @@ jobs:
     # (GEMINI_EVAL_API_KEY, from another Google project): the app's quota is never touched. They run only when a push changes what the AI is asked or how its answer is
     # read, or by hand (workflow_dispatch). They inform and never block the deployment; without the
     # key, or with the quota used up, the tests are skipped. Once Gemini says the quota of the day
-    # is used up, the file GEMINI_QUOTA_FLAG marks it and the later evaluations skip without calling.
+    # is used up for a model, the file GEMINI_QUOTA_FLAG names it and the later evaluations that ask it
+    # skip without calling.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

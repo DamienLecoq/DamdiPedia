@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { TestContext } from 'vitest';
 import { AiQuotaError, isTransientAiError } from '../../src/ai/errors';
 
@@ -11,15 +11,19 @@ export const model = import.meta.env.GEMINI_MODEL ?? '';
 export const noGemini = apiKey === '' || model === '';
 
 /**
- * File that marks the quota of the day as used up, for the whole CI job (GEMINI_QUOTA_FLAG): the
- * later evaluations skip without calling, so as not to spend what the app gets back next. In
- * memory as well, for the calls of the same file.
+ * File that names the models whose quota of the day is used up, for the whole CI job
+ * (GEMINI_QUOTA_FLAG): the later evaluations that ask them skip without calling, so as not to spend
+ * what the app gets back next. In memory as well, for the calls of the same file. Each model has its
+ * own quota: the few calls of the precise ones say nothing of the app's.
  */
 const flag = import.meta.env.GEMINI_QUOTA_FLAG ?? '';
-let daySpent = false;
+const spent = new Set<string>();
 
-function quotaOfTheDaySpent(): boolean {
-  return daySpent || (flag !== '' && existsSync(flag));
+function quotaOfTheDaySpent(asked: string): boolean {
+  if (flag !== '' && existsSync(flag)) {
+    for (const name of readFileSync(flag, 'utf8').split('\n')) spent.add(name);
+  }
+  return spent.has(asked);
 }
 
 /** A minute, and a little more: the calls of the minute are back. */
@@ -36,13 +40,17 @@ async function patiently<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Runs one real call for the evaluation `what` ("du Bibliothécaire", "des liens"…). */
+/**
+ * Runs one real call for the evaluation `what` ("du Bibliothécaire", "des liens"…). `asked`: who is
+ * asked, when it is not the app's model.
+ */
 export async function real<T>(
   call: () => Promise<T>,
   skip: TestContext['skip'],
   what: string,
+  asked = model,
 ): Promise<T> {
-  if (quotaOfTheDaySpent()) {
+  if (quotaOfTheDaySpent(asked)) {
     console.warn(`::notice::Quota Gemini du jour déjà atteint : évaluation ${what} sautée.`);
     skip();
   }
@@ -50,10 +58,10 @@ export async function real<T>(
     return await patiently(call);
   } catch (error) {
     if (error instanceof AiQuotaError && error.period === 'day') {
-      daySpent = true;
-      if (flag !== '') writeFileSync(flag, new Date().toISOString());
+      spent.add(asked);
+      if (flag !== '') appendFileSync(flag, `${asked}\n`);
       console.warn(
-        `::notice::Quota Gemini du jour atteint : évaluation ${what} sautée, et les suivantes aussi.`,
+        `::notice::Quota Gemini du jour atteint (${asked}) : évaluation ${what} sautée, et les suivantes du même modèle aussi.`,
       );
       skip();
     }

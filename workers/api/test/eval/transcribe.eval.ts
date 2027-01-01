@@ -173,21 +173,20 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
     expect(answer.language).toBe('en');
   });
 
-  // A video opens at the right moment (2027-01-01): the first model asked tells when each sentence
-  // is said. A public lesson of six minutes (yf_afnj0Qq8), from its third one: words said there
-  // once, and when, read on YouTube. The fast model of the app was up to 100 s late. One call.
-  it('tells when each sentence of a video is said', { timeout: 400_000 }, async ({ skip }) => {
-    const [exactModel = ''] = EXACT_VIDEO_MODELS;
-    const ai = createGeminiProvider({
-      apiKey,
-      model: exactModel,
-      timeoutMs: 240_000,
-      retryDelays: [],
-    });
+  // A video opens at the right moment (2027-01-01): the precise models, asked in turn as the app
+  // does, tell when each sentence is said. A public lesson of six minutes (yf_afnj0Qq8), from its
+  // third one: words said there once, and when, read on YouTube. The fast model of the app was up to
+  // 100 s late. One call, two when the first model is out of calls or busy.
+  it('tells when each sentence of a video is said', { timeout: 600_000 }, async ({ skip }) => {
+    const watchers = EXACT_VIDEO_MODELS.map((name) => ({
+      ai: createGeminiProvider({ apiKey, model: name, timeoutMs: 240_000, retryDelays: [] }),
+      model: name,
+      exact: true,
+    }));
     const answer = await real(
       () =>
         transcribeVideo(
-          { store: fakeStore(), watchers: [{ ai, model: exactModel, exact: true }] },
+          { store: fakeStore(), watchers },
           {
             videoId: 'yf_afnj0Qq8',
             startS: 180,
@@ -198,6 +197,7 @@ describe.skipIf(noGemini)('Transcript of a recorded course, real Gemini', () => 
         ),
       skip,
       'des horaires d’une vidéo',
+      EXACT_VIDEO_MODELS.join(' et '),
     );
     console.log(answer.segments.map((s) => `[${s.start_s}–${s.end_s}] ${s.text}`).join('\n'));
     expect(answer.exact_times).toBe(true);
